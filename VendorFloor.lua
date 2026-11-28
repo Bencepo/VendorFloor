@@ -755,6 +755,7 @@ StartScan = function()
 	end
 	if buy.state or full.active then return end
 	scan.active, scan.seen, scan.nextAt, scan.lastAt = true, 0, nil, GetTime()
+	scan.paused, scan.urgent, scan.resumeAt, scan.checked = false, nil, nil, 0
 	scan.mode = db.tab == "de" and "de" or "vendor"
 	scan.round = scan.round + 1
 	tries = 0
@@ -777,6 +778,7 @@ end
 
 StopScan = function(msg)
 	scan.active, scan.nextAt = false, nil
+	scan.paused, scan.urgent, scan.resumeAt = false, nil, nil
 	pendingSend, sentAt = nil, nil
 	if msg then SetStatus(msg) end
 	Refresh()
@@ -885,6 +887,7 @@ end
 
 local function FinishScan()
 	scan.active, sentAt = false, nil
+	scan.paused, scan.urgent, scan.resumeAt = false, nil, nil
 	local removed = false
 	for i = #order, 1, -1 do
 		local d = order[i]
@@ -916,11 +919,114 @@ local function ContinueScan()
 	sentAt, tries = nil, 0
 	if AH.HasFullBrowseResults() then
 		FinishScan()
-	else
+	elseif not ns.UrgentPause() then
 		Send(AH.RequestMoreBrowseResults)
 		SetStatus(L["Scanning … %d items read, %d finds"]:format(scan.seen, #order + #queue))
 		ns.UpdateProgress()
 	end
+end
+
+-- Strong finds are checked while the item list is read, not after it: a find read at the
+-- start of a long scan could be gone by the time the whole list is through. After a page
+-- with a vendor, disenchant or watchlist candidate at or above the minimum profit, the
+-- browse pauses (it keeps what it read: queue, stale marks), up to URGENT_MAX of these
+-- candidates are checked like after a scan, then the browse asks for its next page.
+-- (helpers in ns: the main chunk is at Lua's limit of 200 locals)
+ns.URGENT_MAX = 5      -- urgent checks per pause
+ns.RESUME_WAIT = 2     -- seconds the resumed browse may take to answer before the scan ends
+
+-- true when the browse was paused for urgent checks (the next page is asked for later).
+function ns.UrgentPause()
+	if scan.paused or not db then return false end
+	local list, minProfit = nil, db.minProfit or 0
+	for _, d in ipairs(queue) do
+		-- each candidate is looked at once per round; flips wait for the end of the scan
+		if d.urgentRound ~= scan.round and not d.dropped and d.mode ~= "flips" and d.vendor
+			and d.vendor - (d.browsePrice or d.price or d.vendor) >= minProfit then
+			d.urgentRound = scan.round
+			list = list or {}
+			list[#list + 1] = d
+		end
+	end
+	if not list then return false end
+	table.sort(list, ns.CmpQueue)
+	for i = #list, ns.URGENT_MAX + 1, -1 do list[i] = nil end -- the rest is checked after the scan
+	scan.paused, scan.urgent, scan.resumeAt = true, list, nil
+	ns.Log("scan paused after %d auctions: checking %d finds at once", scan.seen or 0, #list)
+	ns.UrgentNext()
+	return true
+end
+
+function ns.Unqueue(d, alsoUrgent)
+	for i = #queue, 1, -1 do
+		if queue[i] == d then table.remove(queue, i) end
+	end
+	if alsoUrgent and scan.urgent then
+		for i = #scan.urgent, 1, -1 do
+			if scan.urgent[i] == d then table.remove(scan.urgent, i) end
+		end
+	end
+end
+
+-- The next urgent check of the paused browse; with none left, the browse goes on. Waits
+-- while the player buys (or has a ready find): it goes on once that is bought or let go.
+function ns.UrgentNext()
+	if not scan.paused or buy.state then return end
+	local list = scan.urgent
+	while list and list[1] do
+		local d = table.remove(list, 1)
+		ns.Unqueue(d) -- checked now: not again after the scan
+		if not d.dropped then
+			scan.checked = (scan.checked or 0) + 1
+			Verify(d, "check")
+			return
+		end
+	end
+	ns.ResumeScan()
+end
+
+function ns.ResumeScan()
+	local now = GetTime()
+	scan.paused, scan.urgent, scan.resumeAt, scan.lastAt = false, nil, now, now
+	Send(AH.RequestMoreBrowseResults)
+	SetStatus(L["Scanning … %d items read, %d finds"]:format(scan.seen, #order + #queue))
+	ns.UpdateProgress()
+end
+
+-- A browse event during or after a pause. true: the event is not to be read as a page.
+-- The first answer after resuming shows whether the client kept the browse results across
+-- the item searches; without them the scan ends with what was read so far.
+function ns.BrowseAnswer()
+	if scan.paused then
+		ns.Log("browse event during the item checks: ignored")
+		return true
+	end
+	if not scan.resumeAt then return false end
+	scan.resumeAt = nil
+	local results = AH.GetBrowseResults()
+	if type(results) ~= "table" or not results[1] then
+		ns.Log("scan resume: browse results gone after the item checks, scan ends (%d auctions read)", scan.seen or 0)
+		FinishScan()
+		return true
+	end
+	ns.Log("scan resume: browse results kept after the item checks (%d)", #results)
+	return false
+end
+
+-- Clock of the pause (Tick). true: Tick has nothing else to do.
+function ns.PauseTick(now)
+	if scan.paused then
+		if buy.state then return false end -- a check or the player's purchase runs: Tick handles it
+		ns.UrgentNext()
+		return true
+	end
+	if scan.active and scan.resumeAt and not pendingSend and now - max(scan.resumeAt, sentAt or 0) > ns.RESUME_WAIT then
+		ns.Log("scan resume: no browse answer within %d s, scan ends (%d auctions read)", ns.RESUME_WAIT, scan.seen or 0)
+		scan.resumeAt = nil
+		FinishScan()
+		return true
+	end
+	return false
 end
 
 ---------------------------------------------------------------------------
@@ -943,9 +1049,13 @@ end
 -- purpose "check": the round checks whether the find is real.
 Verify = function(d, purpose)
 	if not ahOpen then return end
-	if scan.active then StopScan() end
+	-- a browse paused for urgent checks goes on afterwards (ns.UrgentNext); any other is stopped
+	if scan.active and not scan.paused then StopScan() end
 	purpose = purpose or "buy"
-	if purpose == "buy" then scan.nextAt = nil end
+	if purpose == "buy" then
+		scan.nextAt, queued[d.k] = nil, nil
+		ns.Unqueue(d, true)
+	end
 	-- gear from full scans: use the key that worked for this item before
 	if d.plainKey and not d.triedPlain and keyStyle[d.id] == "plain" then
 		d.key, d.triedPlain = d.plainKey, true
@@ -1003,6 +1113,10 @@ local function FinishCheck(d, offer)
 			queued[d.k] = nil
 		end
 		wipe(buy)
+		if scan.paused then
+			ns.UrgentNext()
+			return
+		end
 		if not queue[1] and not scan.active then
 			RoundDone()
 			Refresh()
@@ -1033,6 +1147,13 @@ local function FinishCheck(d, offer)
 	end
 	queued[d.k] = nil
 	wipe(buy)
+	if scan.paused then
+		-- urgent check while the browse is paused: a real find is buyable now (the refresh
+		-- enables the button and plays the ready sound), then the next urgent check or resume
+		if changed then Refresh() end
+		ns.UrgentNext()
+		return
+	end
 	if not queue[1] and not scan.active then
 		RoundDone()
 		Refresh()
@@ -1286,6 +1407,9 @@ local function Select(d, click)
 	if state == "quote_ok" then CancelQuote() end
 	if buy.purpose == "check" and buy.deal then
 		-- interrupt the round's check: that find is checked again afterwards
+		if scan.paused and scan.urgent and buy.deal ~= d then
+			table.insert(scan.urgent, 1, buy.deal)
+		end
 		table.insert(queue, 1, buy.deal)
 		pendingSend, sentAt = nil, nil
 	end
@@ -2392,7 +2516,8 @@ local function Tick()
 		CraftTick(now)
 		return
 	end
-	if scan.active and sentAt and now - sentAt > SEND_TIMEOUT then
+	if ns.PauseTick(now) then return end
+	if scan.active and not scan.paused and sentAt and now - sentAt > SEND_TIMEOUT then
 		if tries < 3 and lastSend then
 			tries = tries + 1
 			sentAt = nil
@@ -2406,7 +2531,7 @@ local function Tick()
 		return
 	end
 	-- Browse stall without an in-flight query: finish the scan cleanly so collected candidates are checked.
-	if scan.active and not buy.state and not sentAt and now - (scan.lastAt or now) > 8 then
+	if scan.active and not scan.paused and not buy.state and not sentAt and now - (scan.lastAt or now) > 8 then
 		ns.Log("scan ended: no more pages for %.0f s (%d auctions read)", now - scan.lastAt, scan.seen or 0)
 		FinishScan()
 		return
@@ -2414,8 +2539,8 @@ local function Tick()
 	local state = buy.state
 	-- Watchdog: a find made ready to buy is let go after 20 s without a click, and anything
 	-- else that has not moved for 20 s is reset, so the checks of the round, and in continuous
-	-- mode the next round, go on.
-	if state and (queue[1] or db.loop) and not scan.active then
+	-- mode the next round, go on (a browse paused for urgent checks resumes).
+	if state and (queue[1] or db.loop or scan.paused) and (not scan.active or scan.paused) then
 		local waiting = state == "item_ready" or state == "commodity_ready"
 		if (waiting and now - (buy.t or now) > 20) or (not waiting and state ~= "quote_ok" and state ~= "confirming"
 			and now - (buy.t or now) > 20 and now - (ns.logAt or 0) > 20) then
@@ -2584,6 +2709,8 @@ end
 function ns.UpdateProgress()
 	if not ui then return end
 	local checking = buy.purpose == "check" or (queue[1] ~= nil and not buy.state)
+	-- still reading the item list: finds wait for their check, nothing is being checked
+	local browsing = scan.active and buy.purpose ~= "check"
 	ns.UpdateFullButton()
 
 	-- progress: full scan (auctions read), check phase (candidates checked), browsing (no total known)
@@ -2593,7 +2720,7 @@ function ns.UpdateProgress()
 			or full.phase == "loading" and 1 or 0
 	elseif craft.active then
 		fraction = craft.i / max(#craft.list, 1)
-	elseif checking and ((scan.checked or 0) + #queue) > 0 then
+	elseif checking and not browsing and ((scan.checked or 0) + #queue) > 0 then
 		fraction = (scan.checked or 0) / ((scan.checked or 0) + #queue)
 	elseif scan.active then
 		fraction = 0
@@ -2609,7 +2736,9 @@ function ns.UpdateProgress()
 				or L["Full scan: waiting for the auction house"]
 		elseif craft.active then
 			label = L["Prices %d of %d (%d%%)"]:format(craft.i, #craft.list, floor(fraction * 100))
-		elseif checking and ((scan.checked or 0) + #queue) > 0 then
+		elseif browsing and queue[1] then
+			label = L["Reading auctions: %d · %d finds waiting"]:format(scan.seen or 0, #queue)
+		elseif checking and not browsing and ((scan.checked or 0) + #queue) > 0 then
 			label = L["Checking %d of %d (%d%%)"]:format(scan.checked or 0, (scan.checked or 0) + #queue, floor(fraction * 100))
 		else
 			label = L["Reading auctions: %d"]:format(scan.seen or 0)
@@ -4069,6 +4198,7 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	wipe(buy)
 	pendingSend, sentAt = nil, nil
 	scan.active, scan.nextAt = false, nil
+	scan.paused, scan.urgent, scan.resumeAt = false, nil, nil
 	if ui then ui:Hide() end
 	-- prices change while the auction house is closed: start the next visit empty
 	for _, d in ipairs(order) do d.dropped = true end
@@ -4086,14 +4216,14 @@ function handlers.AUCTION_HOUSE_CLOSED()
 end
 
 function handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
-	if not scan.active then return end
+	if not scan.active or ns.BrowseAnswer() then return end
 	scan.lastAt = GetTime()
 	Process(AH.GetBrowseResults())
 	ContinueScan()
 end
 
 function handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added)
-	if not scan.active then return end
+	if not scan.active or ns.BrowseAnswer() then return end
 	scan.lastAt = GetTime()
 	Process(added)
 	ContinueScan()
@@ -4125,8 +4255,9 @@ function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY()
 		CraftTick(GetTime())
 		return
 	end
-	if not buy.state and not scan.active and queue[1] then
-		ns.PumpCheck()
+	if not buy.state then
+		if scan.paused then ns.UrgentNext()
+		elseif not scan.active and queue[1] then ns.PumpCheck() end
 	end
 end
 
