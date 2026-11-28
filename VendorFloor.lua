@@ -755,7 +755,7 @@ StartScan = function()
 	end
 	if buy.state or full.active then return end
 	scan.active, scan.seen, scan.nextAt, scan.lastAt = true, 0, nil, GetTime()
-	scan.paused, scan.urgent, scan.resumeAt, scan.checked = false, nil, nil, 0
+	scan.paused, scan.urgent, scan.resumeAt, scan.partial, scan.checked = false, nil, nil, false, 0
 	scan.mode = db.tab == "de" and "de" or "vendor"
 	scan.round = scan.round + 1
 	tries = 0
@@ -778,7 +778,7 @@ end
 
 StopScan = function(msg)
 	scan.active, scan.nextAt = false, nil
-	scan.paused, scan.urgent, scan.resumeAt = false, nil, nil
+	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	pendingSend, sentAt = nil, nil
 	if msg then SetStatus(msg) end
 	Refresh()
@@ -886,20 +886,28 @@ local function RoundDone()
 end
 
 local function FinishScan()
+	local partial, urgentChecked = scan.partial, scan.checked or 0
 	scan.active, sentAt = false, nil
-	scan.paused, scan.urgent, scan.resumeAt = false, nil, nil
-	local removed = false
-	for i = #order, 1, -1 do
-		local d = order[i]
-		if d.stale and d ~= buy.deal then
-			RemoveDeal(d, true)
-			removed = true
+	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
+	if partial then
+		local isDe = scan.mode == "de"
+		for _, d in ipairs(order) do
+			if isDe == (d.mode == "de") then d.stale = false end
 		end
+	else
+		local removed = false
+		for i = #order, 1, -1 do
+			local d = order[i]
+			if d.stale and d ~= buy.deal then
+				RemoveDeal(d, true)
+				removed = true
+			end
+		end
+		if removed then SaveFinds() end
 	end
-	if removed then SaveFinds() end
 	table.sort(queue, ns.CmpQueue)
-	-- never more than MAX_CHECKS per round: the most promising first, the rest next round
-	for i = #queue, MAX_CHECKS + 1, -1 do
+	-- never more than MAX_CHECKS per round (urgent checks during the browse count too)
+	for i = #queue, max(MAX_CHECKS - urgentChecked, 0) + 1, -1 do
 		local d = table.remove(queue, i)
 		d.queuedRound = nil
 		if not deals[d.k] then queued[d.k] = nil end
@@ -937,7 +945,8 @@ ns.RESUME_WAIT = 2     -- seconds the resumed browse may take to answer before t
 
 -- true when the browse was paused for urgent checks (the next page is asked for later).
 function ns.UrgentPause()
-	if scan.paused or not db then return false end
+	local left = MAX_CHECKS - (scan.checked or 0)
+	if scan.paused or not db or left <= 0 then return false end
 	local list, minProfit = nil, db.minProfit or 0
 	for _, d in ipairs(queue) do
 		-- each candidate is looked at once per round; flips wait for the end of the scan
@@ -950,7 +959,7 @@ function ns.UrgentPause()
 	end
 	if not list then return false end
 	table.sort(list, ns.CmpQueue)
-	for i = #list, ns.URGENT_MAX + 1, -1 do list[i] = nil end -- the rest is checked after the scan
+	for i = #list, min(ns.URGENT_MAX, left) + 1, -1 do list[i] = nil end -- the rest is checked after the scan
 	scan.paused, scan.urgent, scan.resumeAt = true, list, nil
 	ns.Log("scan paused after %d auctions: checking %d finds at once", scan.seen or 0, #list)
 	ns.UrgentNext()
@@ -1006,6 +1015,7 @@ function ns.BrowseAnswer()
 	local results = AH.GetBrowseResults()
 	if type(results) ~= "table" or not results[1] then
 		ns.Log("scan resume: browse results gone after the item checks, scan ends (%d auctions read)", scan.seen or 0)
+		scan.partial = true
 		FinishScan()
 		return true
 	end
@@ -1022,7 +1032,7 @@ function ns.PauseTick(now)
 	end
 	if scan.active and scan.resumeAt and not pendingSend and now - max(scan.resumeAt, sentAt or 0) > ns.RESUME_WAIT then
 		ns.Log("scan resume: no browse answer within %d s, scan ends (%d auctions read)", ns.RESUME_WAIT, scan.seen or 0)
-		scan.resumeAt = nil
+		scan.resumeAt, scan.partial = nil, true
 		FinishScan()
 		return true
 	end
@@ -4198,7 +4208,7 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	wipe(buy)
 	pendingSend, sentAt = nil, nil
 	scan.active, scan.nextAt = false, nil
-	scan.paused, scan.urgent, scan.resumeAt = false, nil, nil
+	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	if ui then ui:Hide() end
 	-- prices change while the auction house is closed: start the next visit empty
 	for _, d in ipairs(order) do d.dropped = true end

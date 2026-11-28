@@ -241,4 +241,33 @@ describe("checks during the browse", function()
 		assert.is_falsy(T.Scan().paused)
 		assert.equal(2, sent.more)
 	end)
+
+	it("keeps a find from the previous round when the resume-timeout fallback ends a partial browse", function()
+		env.items[7009] = { name = "Previous Relic", quality = 1, classID = 15, sell = 700 }
+		env.items[7010] = { name = "First Page Relic", quality = 1, classID = 15, sell = 800 }
+		local prev = { k = "7009:0:0:0", key = Key(7009), id = 7009, name = "Previous Relic", mode = "vendor",
+			vendor = 700, price = 100, count = 1, profit = 600 }
+		T.AddDeal(prev)
+
+		page = { Result(7010, 50) }               -- 7009 is on a later page not yet read
+		T.StartScan()
+		assert.is_true(prev.stale)
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7010))
+		env.now = env.now + 3                     -- resume gets no answer: partial FinishScan
+		T.Tick()
+
+		assert.is_false(T.Scan().active)
+		assert.is_false(T.Scan().partial)
+		assert.is_false(prev.stale)               -- cleared so another tab's scan will not drop it
+		assert.equal(1, #T.Deals())
+		assert.equal("Previous Relic", T.Deals()[1].name)
+
+		-- a later complete browse where 7009 is genuinely gone still removes it
+		full = true
+		page = {}
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.equal(0, #T.Deals())
+	end)
 end)
