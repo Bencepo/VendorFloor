@@ -1,0 +1,273 @@
+local wow = require("tests.helpers.wow")
+
+-- Strong finds are checked while the item list is read (VendorFloor.lua, ns.UrgentPause).
+describe("checks during the browse", function()
+	local ns, env, T, db, AH
+	local label, played
+	local sent
+
+	-- A window stand-in: every field is another stand-in, every call does nothing; the bar
+	-- text is recorded and the window counts as shown (for the ready sound).
+	local function Fake(t)
+		return setmetatable(t or {}, {
+			__index = function(self, k)
+				local f = Fake()
+				rawset(self, k, f)
+				return f
+			end,
+			__call = function() end,
+		})
+	end
+	local function FakeUI()
+		local tabs = {}
+		for _, mode in ipairs({ "vendor", "de", "flips", "craft", "wish" }) do tabs[mode] = Fake({ label = mode }) end
+		return Fake({
+			IsVisible = function() return true end,
+			IsShown = function() return true end,
+			tabs = tabs,
+			hdrCells = {},
+			bar = Fake({ text = { SetText = function(_, s) label = s end } }),
+		})
+	end
+
+	local function Key(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end
+	local function Result(id, price) return { itemKey = Key(id), minPrice = price, totalQuantity = 1 } end
+
+	local function Logged(text)
+		for _, line in ipairs(ns.log) do
+			if line:find(text, 1, true) then return true end
+		end
+		return false
+	end
+
+	local page, full
+	before_each(function()
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua" }, function(e)
+			e.VendorFloorDB = {}
+		end)
+		T = ns.test
+		T.Init()
+		db = ns.db
+		db.tab, db.minProfit, db.minPercent, db.minSlot = "vendor", 100, 0, 0
+		env.now = 100
+		label, played = nil, 0
+		env.PlaySound = function() played = played + 1 end
+		sent = { browse = 0, more = 0, search = {} }
+		page, full = {}, false
+		AH = env.C_AuctionHouse
+		AH.IsThrottledMessageSystemReady = function() return true end
+		AH.SendBrowseQuery = function() sent.browse = sent.browse + 1 end
+		AH.RequestMoreBrowseResults = function() sent.more = sent.more + 1 end
+		AH.SendSearchQuery = function(key) sent.search[#sent.search + 1] = key.itemID end
+		AH.HasFullBrowseResults = function() return full end
+		AH.GetBrowseResults = function() return page end
+		AH.GetItemKeyInfo = function() return { isCommodity = false } end
+		AH.GetNumItemSearchResults = function() return 0 end
+		AH.HasSearchResults = function() return false end
+		T.SetUI(FakeUI())
+		T.handlers.AUCTION_HOUSE_SHOW()
+	end)
+
+	it("shows the auctions read and the finds waiting while browsing, not 'Checking 0%'", function()
+		-- a watchlist find within the limit but below the minimum profit: queued, not urgent
+		env.items[7000] = { name = "Watched Ore", quality = 1, classID = 7, sell = 0 }
+		db.wishlist = { [7000] = { max = 60 } }
+		page = { Result(7000, 50) }
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.is_true(T.Scan().active)
+		assert.is_falsy(T.Scan().paused)
+		assert.equal(0, #sent.search)           -- nothing checked yet
+		assert.equal(1, sent.more)              -- the browse goes on
+		assert.equal("Reading auctions: 1 · 1 finds waiting", label)
+		ns.UpdateProgress()
+		assert.equal("Reading auctions: 1 · 1 finds waiting", label)
+	end)
+
+	it("pauses the browse for a strong find, checks it, makes it buyable and resumes", function()
+		env.items[7001] = { name = "Cheap Relic", quality = 1, classID = 15, sell = 500 }
+		page = { Result(7001, 50) }               -- 450 copper below the vendor price
+		T.StartScan()
+		assert.equal(1, sent.browse)
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		-- paused: the find is searched at once, no next page is asked for
+		assert.is_true(T.Scan().active)
+		assert.is_true(T.Scan().paused)
+		assert.same({ 7001 }, sent.search)
+		assert.equal(0, sent.more)
+		assert.equal("check", T.Buy().purpose)
+		assert.equal(0, played)
+		assert.is_true(Logged("scan paused after 1 auctions"))
+
+		-- the check finds a real buyout below the vendor price
+		AH.GetNumItemSearchResults = function() return 1 end
+		AH.GetItemSearchResultInfo = function() return { auctionID = 9, buyoutAmount = 50, quantity = 1 } end
+		T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7001))
+		assert.equal(1, #T.Deals())
+		assert.equal("Cheap Relic", T.Deals()[1].name)
+		assert.equal(1, played)                   -- the ready sound: the find can be bought now
+		assert.is_nil(T.Buy().state)
+		-- resumed: the next page is asked for, the scan is still running
+		assert.is_falsy(T.Scan().paused)
+		assert.is_true(T.Scan().active)
+		assert.equal(1, sent.more)
+
+		-- the browse kept its results: the next page is read, the checked find is not searched again
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.is_true(Logged("browse results kept"))
+		assert.equal(2, sent.more)
+		assert.equal(1, #sent.search)
+		full = true
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.is_false(T.Scan().active)
+		assert.equal(1, #T.Deals())               -- not removed as stale by the end of the scan
+	end)
+
+	it("checks at most five finds per pause, the rest after the scan", function()
+		page = {}
+		for i = 1, 6 do
+			env.items[7100 + i] = { name = "Relic " .. i, quality = 1, classID = 15, sell = 1000 + i * 100 }
+			page[i] = Result(7100 + i, 50)
+		end
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.same({ 7106 }, sent.search)        -- the most profitable first
+		for _ = 1, 5 do                           -- no auctions left: silent checks time out
+			env.now = env.now + 2
+			T.Tick()
+		end
+		assert.equal(5, #sent.search)
+		assert.equal(1, sent.more)
+		assert.is_falsy(T.Scan().paused)
+		assert.equal("Reading auctions: 6 · 6 finds waiting", label) -- 5 retries + the sixth
+	end)
+
+	it("waits for the player's purchase before it checks and resumes", function()
+		env.items[7002] = { name = "Shiny Relic", quality = 1, classID = 15, sell = 900 }
+		page = { Result(7002, 50) }
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7002)) -- gone: resumed
+		assert.equal(1, sent.more)
+		-- next page with another strong find while the player is buying something
+		env.items[7003] = { name = "Old Relic", quality = 1, classID = 15, sell = 900 }
+		page = { Result(7003, 50) }
+		local buy = T.Buy()
+		buy.state, buy.purpose, buy.t = "bought", "buy", env.now
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.is_true(T.Scan().paused)
+		assert.same({ 7002 }, sent.search)        -- the check waits for the purchase
+		T.Tick()
+		assert.same({ 7002 }, sent.search)
+		buy.state, buy.purpose = nil, nil         -- bought (or let go)
+		T.Tick()
+		assert.same({ 7002, 7003 }, sent.search)
+		T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7003))
+		assert.equal(2, sent.more)
+		assert.is_falsy(T.Scan().paused)
+	end)
+
+	it("ends the scan with what was read when the resumed browse does not answer", function()
+		env.items[7004] = { name = "Lost Relic", quality = 1, classID = 15, sell = 800 }
+		page = { Result(7004, 50) }
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7004)) -- nothing below the vendor price any more
+		assert.equal(1, sent.more)
+		assert.is_true(T.Scan().active)
+		env.now = env.now + 1
+		T.Tick()
+		assert.is_true(T.Scan().active)           -- still within the 2 seconds
+		env.now = env.now + 1.5
+		T.Tick()
+		assert.is_false(T.Scan().active)
+		assert.is_true(Logged("no browse answer within 2 s"))
+	end)
+
+	it("ends the scan when the item search wiped the browse results", function()
+		env.items[7005] = { name = "Wiped Relic", quality = 1, classID = 15, sell = 800 }
+		page = { Result(7005, 50) }
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7005))
+		assert.equal(1, sent.more)
+		page = {}                                 -- the client threw the browse away
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED({})
+		assert.is_false(T.Scan().active)
+		assert.is_true(Logged("browse results gone"))
+		assert.equal(1, sent.more)
+	end)
+
+	it("does not pause for flips, and skips StopScan when Verify('buy') runs during a pause", function()
+		-- flip candidate: queued for FinishScan, does not pause the browse
+		env.items[7006] = { name = "Flip Cloth", quality = 1, classID = 7, sell = 10 }
+		ns.FlipFast = function(key, price)
+			if key and key.itemID == 7006 then return true, 1000, 1000 - price, 50 end
+			return false
+		end
+		page = { Result(7006, 100) }
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.is_falsy(T.Scan().paused)
+		assert.equal(1, sent.more)
+		assert.equal("Reading auctions: 1 · 1 finds waiting", label)
+
+		-- two strong candidates on the next page: commodity 7007 and item 7008
+		env.items[7007] = { name = "Cheap Herb", quality = 1, classID = 7, sell = 600, stack = 20 }
+		env.items[7008] = { name = "Cheap Gem", quality = 1, classID = 7, sell = 500 }
+		env.GetMoney = function() return 100000 end
+		AH.GetItemKeyInfo = function(k) return { isCommodity = k.itemID == 7007 } end
+		AH.GetNumCommoditySearchResults = function(id) return id == 7007 and 1 or 0 end
+		AH.GetCommoditySearchResultInfo = function() return { unitPrice = 50, quantity = 2, numOwnerItems = 0 } end
+		page = { Result(7007, 50), Result(7008, 50) }
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(page)
+		assert.is_true(T.Scan().paused)
+		-- CmpQueue checks non-commodity 7008 first; meanwhile player clicks commodity 7007
+		assert.same({ 7008 }, sent.search)
+		env.VendorFloor_BuyNext()                 -- calls Verify(7007, "buy"): must NOT StopScan
+		assert.is_true(T.Scan().active)
+		assert.is_true(T.Scan().paused)
+		assert.equal("buy", T.Buy().purpose)
+		T.handlers.COMMODITY_SEARCH_RESULTS_UPDATED(7007)
+		assert.equal("commodity_ready", T.Buy().state)
+		T.Tick()
+		assert.equal(1, sent.more)                -- still waiting on the ready find
+		-- player lets go of the ready find (or buys it): 7008 is checked, then browse resumes
+		env.now = env.now + 25
+		T.Tick()                                  -- watchdog lets go of commodity_ready
+		T.Tick()                                  -- UrgentNext checks interrupted 7008
+		assert.same({ 7008, 7007, 7008 }, sent.search)
+		T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7008))
+		assert.is_falsy(T.Scan().paused)
+		assert.equal(2, sent.more)
+	end)
+
+	it("keeps a find from the previous round when the resume-timeout fallback ends a partial browse", function()
+		env.items[7009] = { name = "Previous Relic", quality = 1, classID = 15, sell = 700 }
+		env.items[7010] = { name = "First Page Relic", quality = 1, classID = 15, sell = 800 }
+		local prev = { k = "7009:0:0:0", key = Key(7009), id = 7009, name = "Previous Relic", mode = "vendor",
+			vendor = 700, price = 100, count = 1, profit = 600 }
+		T.AddDeal(prev)
+
+		page = { Result(7010, 50) }               -- 7009 is on a later page not yet read
+		T.StartScan()
+		assert.is_true(prev.stale)
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7010))
+		env.now = env.now + 3                     -- resume gets no answer: partial FinishScan
+		T.Tick()
+
+		assert.is_false(T.Scan().active)
+		assert.is_false(T.Scan().partial)
+		assert.is_false(prev.stale)               -- cleared so another tab's scan will not drop it
+		assert.equal(1, #T.Deals())
+		assert.equal("Previous Relic", T.Deals()[1].name)
+
+		-- a later complete browse where 7009 is genuinely gone still removes it
+		full = true
+		page = {}
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.equal(0, #T.Deals())
+	end)
+end)
