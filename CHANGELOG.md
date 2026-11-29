@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The export windows have a "Website link" button: it shows the page to paste the export on, ready to copy.
+
 ## 1.3.0
 
 - New: Menu > Share price data. VendorFloor keeps the auction prices it sees on your realm and faction (your own faction's auction house only, plain items, last 14 days) and shows them as text to copy. Paste it at bencepo.github.io/vendorfloor/share to share them with other players, only if you agree there. The addon itself sends nothing. No character names, gold or purchases are in it.

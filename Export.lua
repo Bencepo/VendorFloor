@@ -75,10 +75,10 @@ local EXPORT_BACKDROP = {
 	edgeSize = 16,
 	insets = { left = 4, right = 4, top = 4, bottom = 4 },
 }
-local EXPORT_HINT = L["Press Ctrl+C, then paste it at %s. Esc closes."]:format(SITE)
+local EXPORT_HINT = L["Press Ctrl+C, then paste it at %s (\"Website link\" above). Esc closes."]:format(SITE)
 
 local exportFrame
-local function showExport(text, summary, hint)
+local function showExport(text, summary, hint, url)
 	if not exportFrame then
 		local win = CreateFrame("Frame", "VendorFloorExportFrame", UIParent, "BackdropTemplate")
 		win:SetSize(560, 360)
@@ -102,6 +102,18 @@ local function showExport(text, summary, hint)
 		win.info:SetJustifyH("LEFT")
 		local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
 		close:SetPoint("TOPRIGHT", -2, -2)
+		-- addons cannot open a browser: the button shows the page link selected for Ctrl+C
+		local link = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+		link:SetSize(110, 22)
+		link:SetPoint("RIGHT", close, "LEFT", -4, 0)
+		link:SetText(L["Website link"])
+		link:SetScript("OnClick", function()
+			local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+			if UI and win.url then
+				UI:ShowLink(nil, L["Website link"], win.url, L["Press Ctrl+C, then paste it in your browser."])
+			end
+		end)
+		win.link = link
 		local scroll = CreateFrame("ScrollFrame", "VendorFloorExportScroll", win, "UIPanelScrollFrameTemplate")
 		scroll:SetPoint("TOPLEFT", 14, -64)
 		scroll:SetPoint("BOTTOMRIGHT", -34, 14)
@@ -123,6 +135,7 @@ local function showExport(text, summary, hint)
 		exportFrame = win
 	end
 	exportFrame.text = text
+	exportFrame.url = url or ("https://" .. SITE .. "/")
 	exportFrame.info:SetText((summary or "") .. "\n" .. (hint or EXPORT_HINT))
 	exportFrame.edit:SetText(text)
 	exportFrame:Show()
@@ -405,7 +418,9 @@ function ns.ShowShareExport()
 		return
 	end
 	local summary = L["%s (%s): %d prices, %d top finds, last 14 days"]:format(data.realm, data.faction, #data.items, #data.hot)
-	showExport(ShareJson(data), summary, L["Press Ctrl+C, then paste it at %s. Nothing is sent by the addon. Esc closes."]:format(SHARE_SITE))
+	showExport(ShareJson(data), summary,
+		L["Press Ctrl+C, then paste it at %s (\"Website link\" above). Nothing is sent by the addon."]:format(SHARE_SITE),
+		"https://" .. SHARE_SITE .. "/")
 end
 ns.ShareJson = ShareJson
 
