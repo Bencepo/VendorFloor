@@ -37,8 +37,17 @@ describe("share price data", function()
 
 	it("records nothing at a neutral auction house", function()
 		ns.ShareSide(false)
+		env.AuctionHouseFrame = { IsShown = function() return true end }
+		env.UnitFactionGroup = function(unit) if unit == "npc" then return nil end return "Horde" end
 		ns.RecordListing(2589, list(100, 110, 120))
 		assert.is_nil(db.share)
+	end)
+
+	it("finds the side again after a /reload at the open auction house", function()
+		ns.ShareSide(false)
+		env.AuctionHouseFrame = { IsShown = function() return true end }
+		ns.RecordListing(2589, list(100, 110, 120))
+		assert.is_table(db.share["Test Realm|Horde"].items[2589])
 	end)
 
 	it("leaves out gear and suffix variants", function()
