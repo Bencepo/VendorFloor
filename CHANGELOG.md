@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Faster sniping: a find whose item data was still loading when it was read is now checked as soon as the data arrives, not after the whole item list.
+
 ## 1.2.3
 
 - Faster sniping: a find above your minimum profit is checked the moment it is read, not after the whole item list. The progress bar no longer shows 'Checking 0%' while auctions are still being read.

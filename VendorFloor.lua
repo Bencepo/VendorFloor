@@ -4286,8 +4286,14 @@ function handlers.GET_ITEM_INFO_RECEIVED(id, success)
 	if not results then return end
 	pendingInfo[id] = nil
 	if success and VendorPrice(id) ~= nil then
+		local before = #queue
 		for _, result in ipairs(results) do Evaluate(result) end
 		refreshSoon = true -- hundreds of items can arrive during a scan: one refresh per tick
+		-- new candidates while the browse waits for nothing: check strong ones now. With a
+		-- request in flight, the ContinueScan of its answer picks them up.
+		if #queue > before and scan.active and not scan.paused and not pendingSend and not sentAt then
+			ns.UrgentPause()
+		end
 	end
 end
 
@@ -4600,4 +4606,5 @@ ns.test = {
 	Buy = function() return buy end, StartScan = function() StartScan() end, FinishScan = function() FinishScan() end,
 	StartCraftScan = function() return StartCraftScan() end, Craft = function() return craft end,
 	Tick = Tick, CommodityOffer = CommodityOffer, AddDeal = function(d) Confirm(d, true) end,
+	ClearSent = function() pendingSend, sentAt = nil, nil end,
 }
