@@ -5,6 +5,7 @@
 - New: Settings > Limits > "Max price per purchase" (off by default, 10 silver to 1,000 gold). Finds whose cheapest purchase costs more are hidden and never offered to buy; stackable goods are bought only up to that price. Thanks to laming for the suggestion.
 - New: Settings > Limits > "Units per purchase (stackable goods)" (default: all). Buys at most that many units of stackable goods per click instead of every unit below the price. Single auctions are sold whole by the auction house and stay as they are. Thanks to laming.
 - Faster sniping: a find whose item data was still loading when it was read is now checked as soon as the data arrives, not after the whole item list.
+- Fixed: the website export showed no realm on Forever (the realm is now taken from your character name).
 - New: Menu > Share price data. VendorFloor keeps the auction prices it sees on your realm and faction (your own faction's auction house only, plain items, last 14 days) and shows them as text to copy. Paste it at bencepo.github.io/vendorfloor/share to share them with other players, only if you agree there. The addon itself sends nothing. No character names, gold or purchases are in it.
 
 ## 1.2.3

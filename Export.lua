@@ -130,6 +130,19 @@ local function showExport(text, summary, hint)
 	exportFrame.edit:HighlightText()
 end
 
+-- Realm name: on Forever GetRealmName() and GetNormalizedRealmName() can be empty while
+-- UnitFullName("player") has it.
+local function NonEmpty(v)
+	if type(v) ~= "string" or (issecretvalue and issecretvalue(v)) or v == "" then return nil end
+	return v
+end
+
+function ns.RealmName()
+	return NonEmpty(GetRealmName and GetRealmName())
+		or NonEmpty(GetNormalizedRealmName and GetNormalizedRealmName())
+		or NonEmpty(UnitFullName and select(2, UnitFullName("player")))
+end
+
 local MAX_ITEMS = 150
 
 ---@param a table
@@ -160,7 +173,7 @@ local function buildExport()
 	end
 	local top = A()
 	for i = 1, min(#items, MAX_ITEMS) do top[i] = items[i] end
-	local name, realm = UnitName("player"), GetRealmName and GetRealmName() or ""
+	local name, realm = UnitName("player"), ns.RealmName() or ""
 	return { vendorFloor = 1, version = ns.VERSION, date = date("%Y-%m-%d %H:%M"), ts = time(),
 		char = { name = name, realm = realm }, minProfit = db.minProfit,
 		total = { buys = ledger.buys, spent = ledger.spent, sold = ledger.sold, soldCost = ledger.soldCost,
@@ -210,8 +223,8 @@ local function Faction(unit)
 end
 
 local function ShareKey(side)
-	local realm = GetRealmName and GetRealmName()
-	if type(realm) ~= "string" or realm == "" or (issecretvalue and issecretvalue(realm)) then return nil end
+	local realm = ns.RealmName()
+	if not realm then return nil end
 	return realm .. "|" .. side, realm
 end
 

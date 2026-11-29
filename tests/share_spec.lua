@@ -76,6 +76,16 @@ describe("share price data", function()
 		assert.equal(1, #data.hot)
 	end)
 
+	it("takes the realm from UnitFullName when GetRealmName is empty (Forever)", function()
+		env.GetRealmName = function() return "" end
+		env.GetNormalizedRealmName = function() return "" end
+		env.UnitFullName = function() return "Bencepo", "Balachnie" end
+		ns.RecordListing(2589, list(100, 110, 120))
+		assert.is_table(db.share["Balachnie|Horde"])
+		local data = ns.BuildShare()
+		assert.equal("Balachnie", data.realm)
+	end)
+
 	it("explains an empty export instead of making one", function()
 		local data, why = ns.BuildShare()
 		assert.is_nil(data)
