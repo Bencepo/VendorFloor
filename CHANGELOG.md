@@ -7,6 +7,7 @@
 - Faster sniping: a find whose item data was still loading when it was read is now checked as soon as the data arrives, not after the whole item list.
 - Fixed: the website export showed no realm on Forever (the realm is now taken from your character name).
 - New: Menu > Share price data. VendorFloor keeps the auction prices it sees on your realm and faction (your own faction's auction house only, plain items, last 14 days) and shows them as text to copy. Paste it at bencepo.github.io/vendorfloor/share to share them with other players, only if you agree there. The addon itself sends nothing. No character names, gold or purchases are in it.
+- New: community prices. Quick rounds also check the items other VendorFloor players on your realm and faction find most often, after your own: a new character gets quick rounds from the first visit to the auction house. The data comes with each release, from what players shared on the website.
 
 ## 1.2.3
 
