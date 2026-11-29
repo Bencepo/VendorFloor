@@ -262,6 +262,12 @@ local function IsGear(id)
 	return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
 end
 
+-- "Realm (EU)|Faction" of this character, the key of CommunityData.lua too (nil when unknown).
+function ns.RealmFactionKey()
+	local side = Faction("player")
+	return side and (ShareKey(side)) or nil
+end
+
 -- Called with every price VendorFloor stores (full scans, checks, crafting price lookups).
 function ns.ShareRecord(pk, median, low)
 	if not shareSide and AuctionHouseFrame and AuctionHouseFrame:IsShown() then

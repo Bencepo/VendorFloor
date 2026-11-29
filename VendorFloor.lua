@@ -846,8 +846,12 @@ local function StartQuick()
 		end
 	end
 	for itemID, w in pairs(db.watch or {}) do
-		if not seen[itemID] and not IsIgnored(itemID) then list[#list + 1] = { id = itemID, score = w.hits or 0 } end
+		if not seen[itemID] and not IsIgnored(itemID) then
+			seen[itemID] = true
+			list[#list + 1] = { id = itemID, score = w.hits or 0 }
+		end
 	end
+	if ns.CommunityHot then ns.CommunityHot(list, seen, IsIgnored) end
 	if #list < 5 then return false end
 	table.sort(list, ns.CmpScore)
 	scan.round = scan.round + 1
@@ -4669,6 +4673,7 @@ end
 -- For the automated tests (tests/*_spec.lua, run with busted outside the game); unused in the game.
 ns.test = {
 	Init = function() handlers.ADDON_LOADED(ADDON) end,
+	StartQuick = function() return StartQuick() end,
 	ParseMoney = ParseMoney, ListingMedian = function(a) return ListingQuantile(a, 0.5) end, ListingLow = ListingLow, Worth = Worth,
 	Shown = Shown, ItemID = ItemID, AddLearned = AddLearned, ClearCache = function() wipe(matCache) end,
 	IsDisenchantCast = IsDisenchantCast, StartFull = function() StartFull() end, NextRound = function() NextRound() end,
