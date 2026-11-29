@@ -93,6 +93,24 @@ describe("VendorFloor", function()
 			db.spendLimit = 0
 			assert.equal(100000, ns.Budget(100000))
 		end)
+		it("the max price per purchase hides finds above it and stops such purchases", function()
+			db.maxPrice = 5000 -- 50 silver
+			assert.is_false(ns.OverCap({ commodity = true, price = 4000 }))
+			assert.is_true(ns.OverCap({ commodity = true, price = 6000 }))
+			-- single items cost their whole buyout once it is known
+			assert.is_true(ns.OverCap({ price = 3000, best = { buyout = 6000 } }))
+			assert.is_false(ns.OverCap({ price = 3000 }))
+			assert.is_not_nil(ns.Guard(6000, 1))
+			assert.is_nil(ns.Guard(4000, 1))
+			db.maxPrice = 0
+			assert.is_false(ns.OverCap({ commodity = true, price = 6000 }))
+			assert.is_nil(ns.PriceCap())
+		end)
+		it("the slider steps map back to the closest stored value", function()
+			assert.equal(0, ns.StepIndex(ns.MAX_PRICE_STEPS, 0))
+			assert.equal(3, ns.StepIndex(ns.MAX_PRICE_STEPS, 5000))
+			assert.equal(4, ns.StepIndex(ns.MAX_UNIT_STEPS, 10))
+		end)
 	end)
 
 	describe("buying without enough gold", function()
