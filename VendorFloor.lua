@@ -50,6 +50,8 @@ local defaults = {
 	interval = 20,        -- seconds between two rounds
 	spendLimit = 0,       -- gold that may be spent per session (0: no limit)
 	keepSlots = 0,        -- bag slots to keep free, counting purchases still in the mail (0: off)
+	maxPrice = 0,         -- copper one purchase may cost at most; finds above it are hidden (0: off)
+	maxUnits = 0,         -- units of stackable goods bought per purchase at most (0: all below the price)
 	tooltip = false,      -- VendorFloor's values in item tooltips
 }
 local db
@@ -103,6 +105,7 @@ ns.CmpDeCount = function(a, b) return a.e.n > b.e.n end
 -- A find passes the minimum profit per unit and in percent. Both are a filter on the list,
 -- so a change shows at once in both directions: raised, finds hide; lowered, they come back.
 local function Shown(d)
+	if ns.OverCap(d) then return false end -- above the max price per purchase (settings)
 	if d.mode == "wish" then return true end -- watchlist: your own price limit, no profit filter
 	if d.mode == "de" and ns.CanDisenchant and not ns.CanDisenchant(d.id) then return false end
 	if d.mode == "flips" then -- Market Flips: discount and net profit after the cut (Market settings)
@@ -388,6 +391,37 @@ function ns.Fits(d, target, unit, count)
 	return Worth(target, unit, count)
 end
 
+-- Max price per purchase (settings): nil when off.
+function ns.PriceCap()
+	local cap = db and db.maxPrice or 0
+	return cap > 0 and cap or nil
+end
+
+-- Does the cheapest purchase of this find cost more than the max price? Stackable goods can
+-- be bought unit by unit, so their unit price counts; single items cost their whole buyout
+-- (known after a check, else the unit price as the lowest it can be).
+function ns.OverCap(d)
+	local cap = ns.PriceCap()
+	if not (cap and d and d.price) then return false end
+	local cost = d.price
+	if not d.commodity and d.best and d.best.buyout then cost = d.best.buyout end
+	return cost > cap
+end
+
+-- Steps of the two sliders in the settings (copper; units). 0: off.
+ns.MAX_PRICE_STEPS = { 0, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000 }
+ns.MAX_UNIT_STEPS = { 0, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000 }
+
+-- Index of the step closest to v (for the sliders), 0-based.
+function ns.StepIndex(steps, v)
+	local best, bestDiff = 0, math.huge
+	for i, s in ipairs(steps) do
+		local diff = math.abs(s - (v or 0))
+		if diff < bestDiff then best, bestDiff = i - 1, diff end
+	end
+	return best
+end
+
 -- Spending limit and free bag slots (settings). Purchases arrive by mail: the slots they
 -- will take count from the purchase on until the mailbox has been visited.
 function ns.Budget(money)
@@ -406,6 +440,10 @@ end
 
 -- nil when the purchase may go ahead, else the reason why not.
 function ns.Guard(cost, slots)
+	local cap = ns.PriceCap()
+	if cap and cost > cap then
+		return L["Above your max price per purchase (%s). Change it in the settings."]:format(Money(cap))
+	end
 	if (db.spendLimit or 0) > 0 and cost > ns.Budget(cost) then
 		return L["Spending limit of this session reached (%s). Change it in the settings."]:format(Money(db.spendLimit * 10000))
 	end
@@ -1184,12 +1222,16 @@ local function CommodityOffer(d, limit)
 		if limit then n = min(n, floor((limit - cost) / info.unitPrice)) end
 		local want = d.mode == "wish" and db.wishlist and db.wishlist[d.id]
 		if want and (want.qty or 0) > 0 then n = min(n, want.qty - count) end
+		-- units per purchase (settings): only when buying, the check counts everything there
+		if limit and (db.maxUnits or 0) > 0 then n = min(n, db.maxUnits - count) end
 		if n > 0 then
 			first = first or info.unitPrice
 			count, cost = count + n, cost + n * info.unitPrice
 		end
 	end
-	if count <= 0 or (d.mode ~= "wish" and d.mode ~= "flips" and (db.minSlot or 0) > 0 and count * d.vendor - cost < db.minSlot) then return nil end
+	-- fewer units by your own choice (units per purchase) are not held to the minimum per bag slot
+	local chosen = limit and (db.maxUnits or 0) > 0 and count >= db.maxUnits
+	if count <= 0 or (not chosen and d.mode ~= "wish" and d.mode ~= "flips" and (db.minSlot or 0) > 0 and count * d.vendor - cost < db.minSlot) then return nil end
 	return { unit = first, count = count, cost = cost, profit = count * d.vendor - cost }
 end
 
@@ -1197,6 +1239,7 @@ end
 -- Bid-only auctions (buyoutAmount 0) are left out. best: the cheapest of them per unit.
 local function ItemOffer(d)
 	local best, count, profit = nil, 0, 0
+	local cap = ns.PriceCap()
 	for i = 1, AH.GetNumItemSearchResults(d.key) do
 		local info = AH.GetItemSearchResultInfo(d.key, i)
 		if info and info.auctionID and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem
@@ -1207,7 +1250,10 @@ local function ItemOffer(d)
 			local unit = info.buyoutAmount / quantity
 			if vendor and ns.Fits(d, vendor, unit, quantity) then
 				count, profit = count + quantity, profit + (vendor - unit) * quantity
-				if not best or unit < best.unit then
+				-- with a max price per purchase, an auction within it beats a cheaper one above it
+				local within = not cap or info.buyoutAmount <= cap
+				local bestWithin = best and (not cap or best.buyout <= cap)
+				if not best or (within and not bestWithin) or (within == bestWithin and unit < best.unit) then
 					best = { auctionID = info.auctionID, buyout = info.buyoutAmount, quantity = quantity,
 						unit = unit, vendor = vendor, link = info.itemLink }
 				end
@@ -1251,12 +1297,18 @@ local function ReadCommodity()
 		FinishCheck(d, CommodityOffer(d))
 		return
 	end
-	local offer = CommodityOffer(d, ns.Budget(GetMoney()))
+	local limit, cap = ns.Budget(GetMoney()), ns.PriceCap()
+	if cap then limit = min(limit, cap) end
+	local offer = CommodityOffer(d, limit)
 	if not offer then
 		local any = CommodityOffer(d)
 		if any then
 			-- still there, only not affordable: the find stays, scanning goes on
 			d.price, d.count, d.profit = any.unit, any.count, any.profit
+			if cap and any.unit > cap then
+				ResetBuy(L["%s costs %s per unit, above your max price per purchase. Scanning goes on."]:format(d.link or d.name, Money(any.unit)))
+				return
+			end
 			ResetBuy(L["Not enough gold for %s (%s per unit). Scanning goes on."]:format(d.link or d.name, Money(any.unit)))
 			return
 		end
@@ -1305,6 +1357,11 @@ local function ReadItem()
 	if ns.Budget(GetMoney()) < best.buyout then
 		-- not affordable: the find stays, and nothing waits for a click that cannot buy
 		ResetBuy(L["Not enough gold for %s (%s). Scanning goes on."]:format(best.link or d.link or d.name, Money(best.buyout)))
+		return
+	end
+	if ns.OverCap(d) then
+		-- every auction left costs more than the max price per purchase: hidden, scanning goes on
+		ResetBuy(L["%s costs %s, above your max price per purchase. Scanning goes on."]:format(best.link or d.link or d.name, Money(best.buyout)))
 		return
 	end
 	buy.state = "item_ready"
@@ -3932,7 +3989,7 @@ local function BuildSettings()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	settingsWin = UI:CreateWindow({
 		name = "VendorFloorSettingsFrame", title = L["VendorFloor %s"]:format(L["Settings"]),
-		subtitle = ns.VERSION, width = 520, height = 554, theme = C, accent = C.gold,
+		subtitle = ns.VERSION, width = 520, height = 594, theme = C, accent = C.gold,
 		db = db, posKey = "settingsPoint", hint = L["drag to move, changes apply live"],
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
 	})
@@ -3994,6 +4051,18 @@ local function BuildSettings()
 	w:Slider(X, -320, L["Keep bag slots free"], 0, 40, 1, function() return db.keepSlots or 0 end,
 		function(v) db.keepSlots = v end, L["Stops buying when fewer bag slots would stay free. Purchases still in the mail count until you visit the mailbox. 0 turns it off."], 190,
 		function(v) return v > 0 and tostring(v) or L["off"] end)
+	w:Slider(X, -360, L["Max price per purchase"], 0, #ns.MAX_PRICE_STEPS - 1, 1,
+		function() return ns.StepIndex(ns.MAX_PRICE_STEPS, db.maxPrice) end,
+		function(v)
+			db.maxPrice = ns.MAX_PRICE_STEPS[v + 1] or 0
+			ns.RefreshWindow()
+		end, L["Hides finds whose cheapest purchase costs more, and buys stackable goods only up to it. 0 turns it off."], 190,
+		function(v) local c = ns.MAX_PRICE_STEPS[v + 1] or 0; return c > 0 and Money(c) or L["off"] end)
+	w:Slider(270, -360, L["Units per purchase (stackable goods)"], 0, #ns.MAX_UNIT_STEPS - 1, 1,
+		function() return ns.StepIndex(ns.MAX_UNIT_STEPS, db.maxUnits) end,
+		function(v) db.maxUnits = ns.MAX_UNIT_STEPS[v + 1] or 0 end,
+		L["Buys at most this many units of stackable goods per click. Off buys every unit below the price. Single auctions are sold whole and stay as they are."], 190,
+		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
 
 	w:Check(270, -264, L["Minimap button"], L["Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way."],
 		function() return not (db.minimap and db.minimap.hide) end, function(v)
@@ -4006,28 +4075,28 @@ local function BuildSettings()
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	if mcfg then
-		w:Header(16, -366, L["Market Flips"])
-		w:Check(16, -390, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
+		w:Header(16, -406, L["Market Flips"])
+		w:Check(16, -430, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
-		w:Slider(16, -414, L["Minimum discount below market value"], 10, 90, 5, function() return mcfg.minDiscountPct end,
+		w:Slider(16, -454, L["Minimum discount below market value"], 10, 90, 5, function() return mcfg.minDiscountPct end,
 			function(v)
 				mcfg.minDiscountPct = v
 				ns.RefreshWindow()
 			end, L["How far below its market value (median of up to 14 days) an auction must be to count as a flip."], 190, percent)
-		w:Slider(270, -414, L["Minimum net profit per unit (silver)"], 0, 2000, 10,
+		w:Slider(270, -454, L["Minimum net profit per unit (silver)"], 0, 2000, 10,
 			function() return floor((mcfg.minNetProfit or 0) / 100) end,
 			function(v)
 				mcfg.minNetProfit = v * 100
 				ns.RefreshWindow()
 			end, L["What one unit must bring after the 5% auction house cut, minus its price."], 190, silver)
-		w:Check(16, -464, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
+		w:Check(16, -504, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
 			function() return mcfg.showTooltip end, function(v) mcfg.showTooltip = v and true or false end)
 		local resetFlips = w:Button(L["Reset flip history"], 200, function() StaticPopup_Show("VENDORFLOOR_RESET_FLIPS") end,
 			L["Clears VendorFloor's Market Flips price history. Your other prices and the ledger stay."])
-		resetFlips:SetPoint("TOPLEFT", 270, -464)
+		resetFlips:SetPoint("TOPLEFT", 270, -504)
 	end
 
-	w:Text(16, -504, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
+	w:Text(16, -544, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
 end
 
 function ns.ToggleSettings()
