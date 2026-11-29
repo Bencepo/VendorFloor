@@ -5,9 +5,9 @@
 -- into the web page bencepo.github.io/vendorfloor. Nothing is sent anywhere.
 
 local _, ns = ...
-local getmetatable, pairs, pcall, setmetatable, tostring, type =
-	getmetatable, pairs, pcall, setmetatable, tostring, type
-local floor, huge, min = math.floor, math.huge, math.min
+local getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type =
+	getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type
+local floor, huge, max, min = math.floor, math.huge, math.max, math.min
 local format = string.format
 local tconcat, tsort = table.concat, table.sort
 
@@ -78,7 +78,7 @@ local EXPORT_BACKDROP = {
 local EXPORT_HINT = L["Press Ctrl+C, then paste it at %s. Esc closes."]:format(SITE)
 
 local exportFrame
-local function showExport(text, summary)
+local function showExport(text, summary, hint)
 	if not exportFrame then
 		local win = CreateFrame("Frame", "VendorFloorExportFrame", UIParent, "BackdropTemplate")
 		win:SetSize(560, 360)
@@ -123,7 +123,7 @@ local function showExport(text, summary)
 		exportFrame = win
 	end
 	exportFrame.text = text
-	exportFrame.info:SetText((summary or "") .. "\n" .. EXPORT_HINT)
+	exportFrame.info:SetText((summary or "") .. "\n" .. (hint or EXPORT_HINT))
 	exportFrame.edit:SetText(text)
 	exportFrame:Show()
 	exportFrame.edit:SetFocus()
@@ -179,6 +179,214 @@ function ns.ShowExport()
 		ns.Money(data.total.profit), ns.Money(data.total.unsoldValue))
 	showExport(json, summary)
 end
+
+---------------------------------------------------------------------------
+-- Community prices: Menu > Share price data
+---------------------------------------------------------------------------
+-- Prices are kept per realm and faction for sharing, only from your own faction's auction
+-- house (the auctioneer belongs to your faction; the neutral auction houses are left out).
+-- db.share["Realm|Faction"] = { items = { [itemID] = { d = { [day] = { median, low } }, n = readings } },
+--                               finds = { [itemID] = { [day] = finds } } }
+-- Only plain items (no gear, no level or suffix variants, no pets). 14 days are kept.
+-- The export goes to bencepo.github.io/vendorfloor/share; nothing is sent by the addon.
+
+local SHARE_DAYS = 14
+local SHARE_SITE = "bencepo.github.io/vendorfloor/share"
+local SHARE_MAX_ITEMS, SHARE_MAX_HOT = 20000, 500
+local MAX_PRICE, MAX_COUNT = 10000000000, 100000
+local shareSide -- "Alliance" or "Horde" while your own faction's auction house is open
+
+local function Plain(v)
+	return type(v) == "number" and not (issecretvalue and issecretvalue(v)) and v == v and v > 0 and v < huge
+end
+
+local function ShareDay() return floor(time() / 86400) end
+
+local function Faction(unit)
+	local f = UnitFactionGroup and UnitFactionGroup(unit)
+	if type(f) ~= "string" or (issecretvalue and issecretvalue(f)) then return nil end
+	if f == "Alliance" or f == "Horde" then return f end
+	return nil
+end
+
+local function ShareKey(side)
+	local realm = GetRealmName and GetRealmName()
+	if type(realm) ~= "string" or realm == "" or (issecretvalue and issecretvalue(realm)) then return nil end
+	return realm .. "|" .. side, realm
+end
+
+local function ShareStore(create)
+	local db = ns.db
+	if not (db and shareSide) then return nil end
+	local key = ShareKey(shareSide)
+	if not key then return nil end
+	db.share = db.share or (create and {}) or nil
+	if not db.share then return nil end
+	local st = db.share[key]
+	if not st and create then
+		st = { items = {}, finds = {} }
+		db.share[key] = st
+	end
+	return st
+end
+
+local function IsGear(id)
+	local equipLoc = select(9, GetItemInfo(id))
+	return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
+end
+
+-- Called with every price VendorFloor stores (full scans, checks, crafting price lookups).
+function ns.ShareRecord(pk, median, low)
+	if not shareSide or type(pk) ~= "string" or not Plain(median) or not Plain(low) then return end
+	local id, level, suffix, pet = pk:match("^(%d+):(%-?%d+):(%-?%d+):(%d+)$")
+	id = tonumber(id)
+	if not id or level ~= "0" or suffix ~= "0" or pet ~= "0" or IsGear(id) then return end
+	local st = ShareStore(true)
+	if not st then return end
+	local it = st.items[id]
+	if not it then
+		it = { d = {}, n = 0 }
+		st.items[id] = it
+	end
+	local m, l = floor(median + 0.5), floor(low + 0.5)
+	it.d[ShareDay()] = { m, l < m and l or m }
+	it.n = (it.n or 0) + 1
+end
+
+-- Called for every new find (not watchlist or flips).
+function ns.ShareFind(itemID)
+	if not shareSide or type(itemID) ~= "number" then return end
+	local st = ShareStore(true)
+	if not st then return end
+	local f = st.finds[itemID] or {}
+	local day = ShareDay()
+	f[day] = (f[day] or 0) + 1
+	st.finds[itemID] = f
+end
+
+local function Median(list)
+	tsort(list)
+	local n = #list
+	if n == 0 then return nil end
+	if n % 2 == 1 then return list[(n + 1) / 2] end
+	return floor((list[n / 2] + list[n / 2 + 1]) / 2 + 0.5)
+end
+
+-- Drops days older than 14 days, and items, finds and realms left empty.
+function ns.SharePrune()
+	local db = ns.db
+	if not (db and type(db.share) == "table") then return end
+	local oldest = ShareDay() - SHARE_DAYS + 1
+	for key, st in pairs(db.share) do
+		local any = false
+		for id, it in pairs(st.items or {}) do
+			for day in pairs(it.d or {}) do if day < oldest then it.d[day] = nil end end
+			if next(it.d or {}) then any = true else st.items[id] = nil end
+		end
+		for id, f in pairs(st.finds or {}) do
+			for day in pairs(f) do if day < oldest then f[day] = nil end end
+			if next(f) then any = true else st.finds[id] = nil end
+		end
+		if not any then db.share[key] = nil end
+	end
+end
+
+local function ByCountDesc(a, b)
+	if a[2] ~= b[2] then return a[2] > b[2] end
+	return a[1] < b[1]
+end
+
+local function ByID(a, b) return a[1] < b[1] end
+
+-- The export (format vfp 1) for the realm and faction of this character, or nil and a reason.
+function ns.BuildShare()
+	local side = Faction("player")
+	local key, realm
+	if side then key, realm = ShareKey(side) end
+	if not key then return nil, L["Your realm or faction is not known yet. Try again in a moment."] end
+	ns.SharePrune()
+	local st = ns.db and ns.db.share and ns.db.share[key]
+	if not st then return nil, L["No prices for %s (%s) yet. Scan your faction's auction house with VendorFloor first."]:format(realm, side) end
+	local oldest = ShareDay() - SHARE_DAYS + 1
+	local rows = {}
+	for id, it in pairs(st.items or {}) do
+		local meds, lows = {}, {}
+		for day, v in pairs(it.d or {}) do
+			if day >= oldest and Plain(v[1]) and Plain(v[2]) then meds[#meds + 1], lows[#lows + 1] = v[1], v[2] end
+		end
+		local m, l = Median(meds), Median(lows)
+		if m and l then
+			m, l = min(m, MAX_PRICE), min(l, m)
+			if l >= 1 then rows[#rows + 1] = { id, m, l, min(max(it.n or 1, 1), MAX_COUNT) } end
+		end
+	end
+	if #rows > SHARE_MAX_ITEMS then
+		tsort(rows, function(a, b) return ByCountDesc({ a[1], a[4] }, { b[1], b[4] }) end)
+		for i = #rows, SHARE_MAX_ITEMS + 1, -1 do rows[i] = nil end
+	end
+	tsort(rows, ByID)
+	local hot = {}
+	for id, f in pairs(st.finds or {}) do
+		local n = 0
+		for day, c in pairs(f) do if day >= oldest and Plain(c) then n = n + c end end
+		if n > 0 then hot[#hot + 1] = { id, min(n, MAX_COUNT) } end
+	end
+	tsort(hot, ByCountDesc)
+	for i = #hot, SHARE_MAX_HOT + 1, -1 do hot[i] = nil end
+	if #rows == 0 and #hot == 0 then
+		return nil, L["No prices for %s (%s) yet. Scan your faction's auction house with VendorFloor first."]:format(realm, side)
+	end
+	local items, hots = A(), A()
+	for i = 1, #rows do items[i] = A(rows[i]) end
+	for i = 1, #hot do hots[i] = A(hot[i]) end
+	local version = ns.VERSION
+	if type(version) ~= "string" or not version:match("^[%w%.%-]+$") or #version > 20 then version = "dev" end
+	return { vfp = 1, addon = version, realm = realm, faction = side, date = date("!%Y-%m-%d"), items = items, hot = hots }
+end
+
+-- Fixed key order, as the website shows it.
+local function ShareJson(t)
+	local out = {}
+	local order = { "vfp", "addon", "realm", "faction", "date", "items", "hot" }
+	out[1] = "{"
+	for i, k in ipairs(order) do
+		if i > 1 then out[#out + 1] = "," end
+		out[#out + 1] = '"' .. k .. '":' .. ns.JsonEncode(t[k])
+	end
+	out[#out + 1] = "}"
+	return tconcat(out)
+end
+
+function ns.ShowShareExport()
+	local ok, data, why = pcall(ns.BuildShare)
+	if not ok then
+		ChatPrint(L["Export failed: %s"]:format(tostring(data)))
+		return
+	end
+	if not data then
+		ChatPrint(why)
+		return
+	end
+	local summary = L["%s (%s): %d prices, %d top finds, last 14 days"]:format(data.realm, data.faction, #data.items, #data.hot)
+	showExport(ShareJson(data), summary, L["Press Ctrl+C, then paste it at %s. Nothing is sent by the addon. Esc closes."]:format(SHARE_SITE))
+end
+ns.ShareJson = ShareJson
+
+local shareEvents = CreateFrame("Frame")
+shareEvents:RegisterEvent("PLAYER_LOGIN")
+shareEvents:RegisterEvent("AUCTION_HOUSE_SHOW")
+shareEvents:RegisterEvent("AUCTION_HOUSE_CLOSED")
+shareEvents:SetScript("OnEvent", function(_, event)
+	if event == "AUCTION_HOUSE_SHOW" then
+		local me = Faction("player")
+		shareSide = me and Faction("npc") == me and me or nil
+	elseif event == "AUCTION_HOUSE_CLOSED" then
+		shareSide = nil
+	else
+		pcall(ns.SharePrune)
+	end
+end)
+ns.ShareSide = function(side) if side ~= nil then shareSide = side or nil end return shareSide end
 
 ---------------------------------------------------------------------------
 -- Minimap button and addon menu entry
