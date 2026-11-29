@@ -18,13 +18,15 @@
 - **Continuous mode.** Rescans on its own and announces new finds with an optional sound.
 - **Ready sound.** A short sound the moment the Check or Buy button can be clicked, so you are faster than the others.
 - **Share.** Today's and all-time profit as a short text for Discord or chat; the website makes a share image from the export.
+- **Community prices.** Share the auction prices VendorFloor saw on your realm on the website, only if you agree there. Quick rounds also check the items other players on your realm and faction find most often, so a new character has quick rounds from the first visit.
+- **Purchase limits.** Optional: a maximum price per purchase and the units bought per click for stackable goods.
 
 ## How to use
 
 - Open the auction house and click the VendorFloor tab. The first time, three short callouts show the way: Scan, Check, Buy.
 - Pick a list and press Scan.
 - Click a find to check it against the live auctions, then Buy. At the mailbox: Collect purchases; at a merchant: Sell purchases.
-- Menu (top right): statistics, watchlist, ignore list, export and settings.
+- Menu (top right): statistics, watchlist, ignore list, export, Share price data and settings.
 
 ## Good to know
 
@@ -32,6 +34,7 @@
 - Market Flips are bought to post again on the auction house, so "Sell" never offers them to a merchant.
 - All auction addons share one search channel: stop the scan before searching elsewhere.
 - Export the ledger and paste it on the website for profit per day and per item.
+- VendorFloor itself sends nothing. Shared prices go through the website, with your consent, and come back with the next release as averages.
 
 ## Feedback and bug reports
 
