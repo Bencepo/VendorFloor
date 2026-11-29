@@ -3,8 +3,8 @@ name: Community prices
 # Once a week: fetch community.json from the bencepo-prices worker, build CommunityData.lua
 # and open a pull request when the data changed. Nothing is released by this workflow:
 # merging the pull request puts the file under "Unreleased", the weekly release ships it.
-# The worker URL comes from the repository variable PRICES_URL (Settings > Secrets and
-# variables > Actions > Variables), the test worker until it is set.
+# The worker URL comes from the repository variable or secret PRICES_URL (Settings > Secrets and
+# variables > Actions), the test worker until one is set.
 on:
   schedule:
     - cron: "41 4 * * 1" # Mondays 04:41 UTC
@@ -18,7 +18,7 @@ jobs:
   update:
     runs-on: ubuntu-latest
     env:
-      PRICES_URL: ${{ vars.PRICES_URL || 'https://bencepo-prices-dev.benjaminrieckhoff.workers.dev' }}
+      PRICES_URL: ${{ vars.PRICES_URL || secrets.PRICES_URL || 'https://bencepo-prices-dev.benjaminrieckhoff.workers.dev' }}
     steps:
       - uses: actions/checkout@v5
 
