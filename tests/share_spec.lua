@@ -18,7 +18,8 @@ describe("share price data", function()
 		db = ns.db
 		env.items[2589] = { name = "Linen Cloth", stack = 20 }
 		env.items[2592] = { name = "Wool Cloth", stack = 20 }
-		env.items[1234] = { name = "Old Sword", equipLoc = "INVTYPE_WEAPON" }
+		env.items[1234] = { name = "Old Sword", equipLoc = "INVTYPE_WEAPON", classID = 2 }
+		env.items[2073] = { name = "Dwarven Hatchet", classID = 2 } -- no equip slot known yet
 		ns.ShareSide("Horde")
 	end)
 
@@ -52,6 +53,7 @@ describe("share price data", function()
 
 	it("leaves out gear and suffix variants", function()
 		ns.RecordListing(1234, list(5000))
+		ns.RecordListing("2073:15:0:0", list(700))
 		ns.RecordListing("2592:25:1234:0", list(300))
 		assert.is_nil(db.share and db.share["Test Realm|Horde"] and next(db.share["Test Realm|Horde"].items))
 	end)

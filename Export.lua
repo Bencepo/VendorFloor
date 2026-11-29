@@ -249,8 +249,16 @@ local function ShareStore(create)
 	return st
 end
 
+-- Weapons and armor, also for items not in the client's cache yet (GetItemInfoInstant
+-- needs no item data). Their prices differ by item level and suffix.
 local function IsGear(id)
-	local equipLoc = select(9, C_Item.GetItemInfo(id))
+	local equipLoc, classID
+	if C_Item.GetItemInfoInstant then
+		equipLoc, _, classID = select(4, C_Item.GetItemInfoInstant(id))
+	else
+		equipLoc, _, _, classID = select(9, C_Item.GetItemInfo(id))
+	end
+	if classID == 2 or classID == 4 then return true end
 	return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
 end
 
@@ -338,7 +346,7 @@ function ns.BuildShare()
 			if day >= oldest and Plain(v[1]) and Plain(v[2]) then meds[#meds + 1], lows[#lows + 1] = v[1], v[2] end
 		end
 		local m, l = Median(meds), Median(lows)
-		if m and l then
+		if m and l and not IsGear(id) then
 			m, l = min(m, MAX_PRICE), min(l, m)
 			if l >= 1 then rows[#rows + 1] = { id, m, l, min(max(it.n or 1, 1), MAX_COUNT) } end
 		end

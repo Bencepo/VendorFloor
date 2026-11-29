@@ -32,7 +32,13 @@ function M.Load(addon, files, setup)
 	env.items = items
 	local function info(item) return ItemInfo(items, item) end
 	env.GetItemInfo = info
-	env.C_Item = { GetItemInfo = info, GetItemID = function(loc) return loc and loc.id end }
+	env.C_Item = { GetItemInfo = info, GetItemID = function(loc) return loc and loc.id end,
+		GetItemInfoInstant = function(item)
+			local id = type(item) == "number" and item or tonumber(tostring(item or ""):match("item:(%d+)"))
+			local it = id and items[id]
+			if not it then return nil end
+			return id, "", "", it.equipLoc or "", 0, it.classID or 15, it.subclassID or 0
+		end }
 	env.C_AuctionHouse = setmetatable({
 		MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end,
 	}, { __index = function() return stub end })
