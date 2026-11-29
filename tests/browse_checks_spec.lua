@@ -270,4 +270,40 @@ describe("checks during the browse", function()
 		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 		assert.equal(0, #T.Deals())
 	end)
+
+	describe("a find whose item data loads during the browse", function()
+		local function ReadPageWithoutItemData()
+			page = { Result(7020, 50) }           -- item data not loaded yet: waits in pendingInfo
+			T.StartScan()
+			T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+			assert.equal(0, #sent.search)
+			assert.equal(1, sent.more)
+			env.items[7020] = { name = "Late Relic", quality = 1, classID = 15, sell = 900 }
+		end
+
+		it("is checked at once when no browse request is in flight", function()
+			ReadPageWithoutItemData()
+			T.ClearSent()                         -- the page request has been answered, none sent yet
+			T.handlers.GET_ITEM_INFO_RECEIVED(7020, true)
+			assert.is_true(T.Scan().paused)
+			assert.same({ 7020 }, sent.search)
+			assert.equal("check", T.Buy().purpose)
+			-- the check ends, the browse goes on
+			T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7020))
+			assert.is_falsy(T.Scan().paused)
+			assert.equal(2, sent.more)
+		end)
+
+		it("is checked after the answer to the request in flight", function()
+			ReadPageWithoutItemData()
+			T.handlers.GET_ITEM_INFO_RECEIVED(7020, true) -- the next page is on its way
+			assert.is_falsy(T.Scan().paused)
+			assert.equal(0, #sent.search)
+			page = { Result(7021, 5000) }         -- next page, nothing below the vendor price
+			T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(page)
+			assert.is_true(T.Scan().paused)
+			assert.same({ 7020 }, sent.search)
+			assert.equal(1, sent.more)
+		end)
+	end)
 end)
