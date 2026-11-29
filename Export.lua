@@ -231,7 +231,7 @@ local function ShareStore(create)
 end
 
 local function IsGear(id)
-	local equipLoc = select(9, GetItemInfo(id))
+	local equipLoc = select(9, C_Item.GetItemInfo(id))
 	return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
 end
 

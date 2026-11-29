@@ -1,4 +1,5 @@
 local wow = require("tests.helpers.wow")
+local unpack = table.unpack or unpack
 
 -- Menu > Share price data: prices kept per realm and faction from your own faction's
 -- auction house, and the export (format vfp 1) for bencepo.github.io/vendorfloor/share.
