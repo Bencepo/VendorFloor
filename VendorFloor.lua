@@ -507,6 +507,7 @@ function ns.LearnFind(d, kind)
 	if not (d and d.id) or d.mode == "wish" or d.mode == "flips" then return end
 	local h = HotEntry(d.id, d.key, d.mode or "vendor")
 	if kind == "found" then
+		if ns.ShareFind then ns.ShareFind(d.id) end
 		h.finds = (h.finds or 0) + 1
 		h.findProfit = (h.findProfit or 0) + max(d.profit or ((d.vendor or 0) - (d.price or 0)), 0)
 	elseif kind == "gone" and d.foundAt and GetTime() - d.foundAt < 120 then
@@ -1811,10 +1812,11 @@ local function StorePrice(pk, value)
 	end
 end
 
-local function StoreLow(pk, value)
+local function StoreLow(pk, value, med)
 	if not value then return end
 	db.lows = db.lows or {}
 	db.lows[pk] = { floor(value + 0.5), time() }
+	if med and ns.ShareRecord then ns.ShareRecord(pk, med, value) end
 end
 
 -- Latest low price of a price key (from the last full scan or price check), or nil.
@@ -1836,7 +1838,7 @@ function ns.RecordListing(pk, a)
 	local med, low, rawMed = ns.ListingSummary(a)
 	if not med then return end
 	StorePrice(pk, med)
-	StoreLow(pk, low)
+	StoreLow(pk, low, med)
 	if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
 	wipe(matCache) -- disenchant values follow the new price
 end
@@ -2218,7 +2220,7 @@ local function FinishFull(failed)
 		if med then
 			it.low = low
 			StorePrice(pk, med)
-			StoreLow(pk, low)
+			StoreLow(pk, low, med)
 			if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
 		end
 	end
@@ -2359,7 +2361,7 @@ local function ReadCraftPrice(id)
 	if med then
 		local pk = PlainKey(id)
 		StorePrice(pk, med)
-		StoreLow(pk, low)
+		StoreLow(pk, low, med)
 		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
 		wipe(matCache)
 		craft.found = craft.found + 1
@@ -3584,6 +3586,7 @@ local function BuildUI()
 		{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end },
 		{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end },
 		{ L["Export for the website"], function() ns.ShowExport() end },
+		{ L["Share price data"], function() if ns.ShowShareExport then ns.ShowShareExport() end end },
 		{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end },
 		{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end },
 		{ L["Ignore list"], function() if ns.ToggleIgnoreList then ns.ToggleIgnoreList() end end },
