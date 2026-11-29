@@ -80,10 +80,11 @@ describe("share price data", function()
 		env.GetRealmName = function() return "" end
 		env.GetNormalizedRealmName = function() return "" end
 		env.UnitFullName = function() return "Bencepo", "Balachnie" end
+		env.GetCurrentRegionName = function() return "EU" end
 		ns.RecordListing(2589, list(100, 110, 120))
-		assert.is_table(db.share["Balachnie|Horde"])
+		assert.is_table(db.share["Balachnie (EU)|Horde"])
 		local data = ns.BuildShare()
-		assert.equal("Balachnie", data.realm)
+		assert.equal("Balachnie (EU)", data.realm)
 	end)
 
 	it("explains an empty export instead of making one", function()

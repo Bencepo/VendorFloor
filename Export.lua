@@ -222,9 +222,15 @@ local function Faction(unit)
 	return nil
 end
 
+-- Forever has realms of the same name in different regions: the region goes into the
+-- realm sent ("Balachnie (EU)").
 local function ShareKey(side)
 	local realm = ns.RealmName()
 	if not realm then return nil end
+	local region = GetCurrentRegionName and GetCurrentRegionName()
+	if type(region) == "string" and not (issecretvalue and issecretvalue(region)) and region:match("^%u%u%u?$") then
+		realm = realm .. " (" .. region .. ")"
+	end
 	return realm .. "|" .. side, realm
 end
 
