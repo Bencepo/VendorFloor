@@ -200,7 +200,7 @@ end
 -- house (the auctioneer belongs to your faction; the neutral auction houses are left out).
 -- db.share["Realm|Faction"] = { items = { [itemID] = { d = { [day] = { median, low } }, n = readings } },
 --                               finds = { [itemID] = { [day] = finds } } }
--- Only plain items (no gear, no level or suffix variants, no pets). 14 days are kept.
+-- Only plain items (no gear, no suffix variants, no pets). 14 days are kept.
 -- The export goes to bencepo.github.io/vendorfloor/share; nothing is sent by the addon.
 
 local SHARE_DAYS = 14
@@ -256,10 +256,14 @@ end
 
 -- Called with every price VendorFloor stores (full scans, checks, crafting price lookups).
 function ns.ShareRecord(pk, median, low)
+	if not shareSide and AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+		local me = Faction("player") -- after a /reload at the open auction house
+		shareSide = me and Faction("npc") == me and me or nil
+	end
 	if not shareSide or type(pk) ~= "string" or not Plain(median) or not Plain(low) then return end
-	local id, level, suffix, pet = pk:match("^(%d+):(%-?%d+):(%-?%d+):(%d+)$")
+	local id, suffix, pet = pk:match("^(%d+):%-?%d+:(%-?%d+):(%d+)$")
 	id = tonumber(id)
-	if not id or level ~= "0" or suffix ~= "0" or pet ~= "0" or IsGear(id) then return end
+	if not id or suffix ~= "0" or pet ~= "0" or IsGear(id) then return end
 	local st = ShareStore(true)
 	if not st then return end
 	local it = st.items[id]

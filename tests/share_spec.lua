@@ -41,9 +41,9 @@ describe("share price data", function()
 		assert.is_nil(db.share)
 	end)
 
-	it("leaves out gear and item variants", function()
+	it("leaves out gear and suffix variants", function()
 		ns.RecordListing(1234, list(5000))
-		ns.RecordListing("2592:25:0:0", list(300))
+		ns.RecordListing("2592:25:1234:0", list(300))
 		assert.is_nil(db.share and db.share["Test Realm|Horde"] and next(db.share["Test Realm|Horde"].items))
 	end)
 
