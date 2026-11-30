@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- Fixed: disenchant values could be far off. They now follow the item level, as the game does, instead of the level required to equip the item; dungeon drops, quest rewards and items without a level requirement were often valued with the wrong materials.
+- Fixed: a few lucky shards among your own disenchants could make an item look several times more valuable. Your own results are now blended with the disenchant table, weighted by how many disenchants there are, instead of replacing it after 3.
+- Fixed: low-level blue items (item level 15 and below) now have a disenchant value (Small Glimmering Shard); low-level greens use 80% dust, 20% essence.
+
 ## 1.3.0
 
 - New: Menu > Share price data. VendorFloor keeps the auction prices it sees on your realm and faction (your own faction's auction house only, plain items, last 14 days) and shows them as text to copy. Paste it at bencepo.github.io/vendorfloor/share to share them with other players, only if you agree there. The addon itself sends nothing. No character names, gold or purchases are in it.
