@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The export windows have a "Website link" button: it shows the page to paste the export on, ready to copy.
+
 ## 1.3.1
 
 - Fixed: disenchant values could be far off. They now follow the item level, as the game does, instead of the level required to equip the item; dungeon drops, quest rewards and items without a level requirement were often valued with the wrong materials.
