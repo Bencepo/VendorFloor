@@ -208,8 +208,8 @@ describe("VendorFloor", function()
 			T.ClearCache()
 		end)
 
-		it("values green armor by the table row of its required level", function()
-			-- row up to level 15: 75% x 2.5 dust, 20% x 1.5 essence, 4% shard, after the 5% cut
+		it("values green armor by the table row of its item level", function()
+			-- row up to item level 20: 75% x 2.5 dust, 20% x 1.5 essence, 4% shard, after the 5% cut
 			local expected = (0.75 * 2.5 * 100 + 0.20 * 1.5 * 300 + 0.04 * 600) * 0.95
 			assert.near(expected, ns.DisenchantValue(5000), 0.01)
 		end)
@@ -229,12 +229,40 @@ describe("VendorFloor", function()
 			assert.is_false(T.Shown({ id = 11288, mode = "de", price = 1, vendor = 100 }))
 		end)
 
-		it("uses your own results after 3 disenchants", function()
+		it("blends in your own results after 3 disenchants", function()
+			local tableValue = 0.75 * 2.5 * 100 + 0.20 * 1.5 * 300 + 0.04 * 600
 			for _ = 1, 2 do T.AddLearned("i5000", { [DUST] = 2 }) end
 			assert.is_nil(ns.DeLearnedCount(5000))
 			T.AddLearned("i5000", { [DUST] = 2 })
 			assert.equal(3, ns.DeLearnedCount(5000))
-			assert.near(2 * 100 * 0.95, ns.DisenchantValue(5000), 0.01)
+			assert.near((3 * 200 + 10 * tableValue) / 13 * 0.95, ns.DisenchantValue(5000), 0.01)
+		end)
+
+		it("a lucky shard does not take over the value", function()
+			local tableValue = 0.75 * 2.5 * 100 + 0.20 * 1.5 * 300 + 0.04 * 600
+			T.AddLearned("i5000", { [SGLIM] = 1 })
+			T.AddLearned("i5000", { [SGLIM] = 1 })
+			T.AddLearned("i5000", { [DUST] = 2 })
+			local learnedOnly = (2 * 600 + 2 * 100) / 3 -- 467: two shards in three tries
+			local value = ns.DisenchantValue(5000)
+			assert.near((3 * learnedOnly + 10 * tableValue) / 13 * 0.95, value, 0.01)
+			assert.is_true(value < learnedOnly * 0.95 * 0.75)
+		end)
+
+		it("uses the item level, not the required level", function()
+			-- no level requirement, item level 30: soul dust row, not strange dust
+			env.items[5005] = { name = "Test Boots", quality = 2, ilvl = 30, minLevel = 1, classID = 4 }
+			ns.RecordListing(11083, { { 400, 10 } }) -- Soul Dust
+			ns.RecordListing(11082, { { 900, 10 } }) -- Greater Astral Essence
+			ns.RecordListing(11084, { { 1500, 10 } }) -- Large Glimmering Shard
+			T.ClearCache()
+			local expected = (0.75 * 1.5 * 400 + 0.20 * 1.5 * 900 + 0.04 * 1500) * 0.95
+			assert.near(expected, ns.DisenchantValue(5005), 0.01)
+		end)
+
+		it("values low blue items with a small glimmering shard", function()
+			env.items[5006] = { name = "Test Ring", quality = 3, ilvl = 12, minLevel = 7, classID = 4 }
+			assert.near(600 * 0.95, ns.DisenchantValue(5006), 0.01)
 		end)
 
 		it("follows new material prices without a full scan", function()

@@ -1873,21 +1873,23 @@ local ESS = { lmagic = 10938, gmagic = 10939, lastral = 10998, gastral = 11082, 
 local SHARD = { sglim = 10978, lglim = 11084, sglow = 11138, lglow = 11139, srad = 11177, lrad = 11178,
 	sbril = 14343, lbril = 14344 }
 
--- WoW Forever disenchant table (wow-professions.com, Forever guide): rows by the level
--- required to equip the item (not its item level), the same row for green and blue.
--- up to required level, { dust, avg. count }, { essence, avg. count }, shard
+-- Disenchant table (Classic, as in WoW Forever): what an item gives depends on its item
+-- level, not on the level required to equip it. Guides list the required level because the
+-- item level is rarely shown; for most items it is 5 below the item level, but not for all
+-- (dungeon drops, quest rewards, items without a level requirement), so the item level is used.
+-- up to item level, { dust, avg. count }, { essence, avg. count }, shard
 local DE_ROWS = {
-	{ 10, { DUST.strange, 1.5 }, { ESS.lmagic, 1.5 }, nil },
-	{ 15, { DUST.strange, 2.5 }, { ESS.gmagic, 1.5 }, SHARD.sglim },
-	{ 20, { DUST.strange, 5 }, { ESS.lastral, 1.5 }, SHARD.sglim },
-	{ 25, { DUST.soul, 1.5 }, { ESS.gastral, 1.5 }, SHARD.lglim },
-	{ 30, { DUST.soul, 3.5 }, { ESS.lmystic, 1.5 }, SHARD.sglow },
-	{ 35, { DUST.vision, 1.5 }, { ESS.gmystic, 1.5 }, SHARD.lglow },
-	{ 40, { DUST.vision, 3.5 }, { ESS.lnether, 1.5 }, SHARD.srad },
-	{ 45, { DUST.dream, 1.5 }, { ESS.gnether, 1.5 }, SHARD.lrad },
-	{ 50, { DUST.dream, 3.5 }, { ESS.leternal, 1.5 }, SHARD.sbril },
-	{ 55, { DUST.illusion, 1.5 }, { ESS.geternal, 1.5 }, SHARD.lbril },
-	{ 60, { DUST.illusion, 3.5 }, { ESS.geternal, 2 }, SHARD.lbril },
+	{ 15, { DUST.strange, 1.5 }, { ESS.lmagic, 1.5 }, nil },
+	{ 20, { DUST.strange, 2.5 }, { ESS.gmagic, 1.5 }, SHARD.sglim },
+	{ 25, { DUST.strange, 5 }, { ESS.lastral, 1.5 }, SHARD.sglim },
+	{ 30, { DUST.soul, 1.5 }, { ESS.gastral, 1.5 }, SHARD.lglim },
+	{ 35, { DUST.soul, 3.5 }, { ESS.lmystic, 1.5 }, SHARD.sglow },
+	{ 40, { DUST.vision, 1.5 }, { ESS.gmystic, 1.5 }, SHARD.lglow },
+	{ 45, { DUST.vision, 3.5 }, { ESS.lnether, 1.5 }, SHARD.srad },
+	{ 50, { DUST.dream, 1.5 }, { ESS.gnether, 1.5 }, SHARD.lrad },
+	{ 55, { DUST.dream, 3.5 }, { ESS.leternal, 1.5 }, SHARD.sbril },
+	{ 60, { DUST.illusion, 1.5 }, { ESS.geternal, 1.5 }, SHARD.lbril },
+	{ 65, { DUST.illusion, 3.5 }, { ESS.geternal, 2 }, SHARD.lbril },
 }
 local SHARD_CHANCE = 0.04 -- green items: a shard in about 3-5% of cases
 
@@ -1912,7 +1914,7 @@ end
 
 ---------------------------------------------------------------------------
 -- Learned disenchant results: every disenchant the player does is recorded (item and
--- materials), and once there are enough of them they replace the table above.
+-- materials), and once there are enough of them they are blended into the table above.
 -- db.deLearn[key] = { n = disenchants, m = { [material itemID] = units } }
 -- keys: "i<itemID>" per item, "b<quality>:<classID>:<item level>" per kind of item.
 ---------------------------------------------------------------------------
@@ -2154,18 +2156,15 @@ end
 
 -- What disenchanting one of these items brings (after the auction house cut), or nil.
 -- Green armor: 75% dust, 20% essence; green weapons the other way round; plus a small
--- chance of a shard. Blue items: the shard of their row.
+-- chance of a shard (none below item level 16: 80% dust, 20% essence). Blue items: the
+-- shard of their row. Your own disenchants are blended in, weighted by how many there are:
+-- a few lucky shards must not make an item look several times more valuable.
 local function DisenchantValue(item, live)
-	local _, _, quality, _, minLevel, _, _, _, _, _, _, classID = GetItemInfo(item)
+	local _, _, quality, itemLevel, minLevel, _, _, _, _, _, _, classID = GetItemInfo(item)
 	if not (quality and (classID == 2 or classID == 4)) or (quality ~= 2 and quality ~= 3) then return nil end
 	local id = ItemID(item)
 	if not CanDisenchant(id) then return nil end
-	local learned = id and Learned(id)
-	if learned then
-		local v = LearnedValue(learned, live)
-		if v then return v * AH_CUT end
-	end
-	local level = max(minLevel or 1, 1)
+	local level = itemLevel and itemLevel > 0 and itemLevel or (max(minLevel or 1, 1) + 5)
 	local row
 	for _, r in ipairs(DE_ROWS) do
 		if level <= r[1] then
@@ -2177,14 +2176,22 @@ local function DisenchantValue(item, live)
 	local value
 	if quality == 2 then
 		local dust, ess = MatValue(row[2][1], live), MatValue(row[3][1], live)
-		if not (dust and ess) then return nil end
-		local pDust, pEss = 0.75, 0.20
-		if classID == 2 then pDust, pEss = 0.20, 0.75 end
-		value = pDust * row[2][2] * dust + pEss * row[3][2] * ess
-		local shard = row[4] and MatValue(row[4], live)
-		if shard then value = value + SHARD_CHANCE * shard end
+		if dust and ess then
+			local pDust, pEss = 0.75, 0.20
+			if not row[4] then pDust = 0.80 end
+			if classID == 2 then pDust, pEss = pEss, pDust end
+			value = pDust * row[2][2] * dust + pEss * row[3][2] * ess
+			local shard = row[4] and MatValue(row[4], live)
+			if shard then value = value + SHARD_CHANCE * shard end
+		end
 	else
-		value = row[4] and MatValue(row[4], live)
+		value = MatValue(row[4] or SHARD.sglim, live)
+	end
+	local learned = id and Learned(id)
+	local v = learned and LearnedValue(learned, live)
+	if v then
+		-- the table counts as 10 disenchants: 3 of your own move the value by a quarter, 30 by three quarters
+		value = value and (learned.n * v + 10 * value) / (learned.n + 10) or v
 	end
 	return value and value * AH_CUT or nil
 end
@@ -3731,7 +3738,7 @@ local function BuildUI()
 			if d.mode == "de" then
 				GameTooltip:AddLine(L["Disenchanting brings about %s (estimate)"]:format(Money(d.vendor or 0)), 0.88, 0.66, 0.23)
 				local n = ns.DeLearnedCount(d.link or d.id)
-				GameTooltip:AddLine(n and L["Based on your own %d disenchants of this item."]:format(n)
+				GameTooltip:AddLine(n and L["Disenchant table blended with your own %d disenchants of this item."]:format(n)
 					or L["Based on the general disenchant table (your own results count from 3 disenchants)."], 0.7, 0.7, 0.7, true)
 			elseif d.mode == "flips" then
 				local r = ns.Flip(d.pk or d.key, d.price)
