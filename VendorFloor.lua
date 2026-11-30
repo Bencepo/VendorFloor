@@ -2189,7 +2189,7 @@ local function DisenchantValue(item, live)
 	end
 	local learned = id and Learned(id)
 	local v = learned and LearnedValue(learned, live)
-	if v then
+	if learned and v then
 		-- the table counts as 10 disenchants: 3 of your own move the value by a quarter, 30 by three quarters
 		value = value and (learned.n * v + 10 * value) / (learned.n + 10) or v
 	end
