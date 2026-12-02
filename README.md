@@ -14,8 +14,9 @@
 - **Disenchant basket.** Enchanters disenchant the bought items one click or one key at a time.
 - **Crafting profits.** Which of your recipes make a profit right now, reagents from the cheapest source.
 - **Realistic values.** Materials count at the cheapest listings and at what your auctions really sold for.
-- **Ledger.** Spent, sold and real profit per session, day and item.
+- **Ledger.** Spent, sold and real profit per session, day and item. The window shows today's result right away: "Today: +X from Y buys", what your purchases bring over their price.
 - **Continuous mode.** Rescans on its own and announces new finds with an optional sound.
+- **Watchlist alert.** A sound of its own the moment a watched item turns up within your price limit.
 - **Ready sound.** A short sound the moment the Check or Buy button can be clicked, so you are faster than the others.
 - **Share.** Today's and all-time profit as a short text for Discord or chat; the website makes a share image from the export.
 - **Community prices.** Share the auction prices VendorFloor saw on your realm on the website, only if you agree there. Quick rounds also check the items other players on your realm and faction find most often, so a new character has quick rounds from the first visit.
