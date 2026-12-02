@@ -793,6 +793,8 @@ StartScan = function()
 		return
 	end
 	if buy.state or full.active then return end
+	-- the disenchant tab values gear at the materials' prices: refresh those older than 15 minutes first
+	if db.tab == "de" and not craft.active and ns.StartMatCheck and ns.StartMatCheck() then return end
 	scan.active, scan.seen, scan.nextAt, scan.lastAt = true, 0, nil, GetTime()
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial, scan.checked = false, nil, nil, false, 0
 	scan.mode = db.tab == "de" and "de" or "vendor"
@@ -1934,6 +1936,23 @@ for _, t in ipairs({ DUST, ESS, SHARD }) do
 	for _, id in pairs(t) do DE_MATS[id] = true end
 end
 
+-- Disenchant materials whose price is older than 15 minutes and that were not searched in the
+-- last 15 minutes (a material without auctions is not searched again every round).
+ns.matSearched = {}
+function ns.StaleMats(now)
+	now = now or GetTime()
+	local list, t = {}, time()
+	for _, tbl in ipairs({ DUST, ESS, SHARD }) do
+		for _, id in pairs(tbl) do
+			local l = db.lows and db.lows[PlainKey(id)]
+			local searched = ns.matSearched[id]
+			if not (l and t - l[2] < 900) and not (searched and now - searched < 900) then list[#list + 1] = id end
+		end
+	end
+	table.sort(list)
+	return list
+end
+
 local function BagCounts()
 	local counts = {}
 	local CC = C_Container
@@ -2406,6 +2425,12 @@ local function CraftTick(now)
 		if not id then
 			local found = craft.found
 			local total = #craft.list
+			if craft.purpose == "mats" then
+				StopCraftScan()
+				ns.craftStepping = false
+				StartScan() -- the disenchant scan, now with fresh material prices
+				return
+			end
 			StopCraftScan(L["Price check done: %d of %d items on the auction house."]:format(found, total))
 			ns.craftDirty = true
 			if db.loop then scan.nextAt = GetTime() + db.interval end
@@ -2437,6 +2462,22 @@ StartCraftScan = function()
 	SetStatus(L["Price check: %d reagents and products …"]:format(#list))
 	Refresh()
 	CraftTick(GetTime())
+	return true
+end
+
+-- Price check of the stale disenchant materials before a disenchant scan (true: started).
+function ns.StartMatCheck()
+	if not ahOpen or buy.state or full.active or scan.active or craft.active then return false end
+	local now = GetTime()
+	local list = ns.StaleMats(now)
+	if not list[1] then return false end
+	for _, id in ipairs(list) do ns.matSearched[id] = now end
+	wipe(craft)
+	craft.active, craft.list, craft.i, craft.found, craft.purpose = true, list, 0, 0, "mats"
+	scan.nextAt = nil
+	SetStatus(L["Disenchant materials: checking %d prices …"]:format(#list))
+	Refresh()
+	CraftTick(now)
 	return true
 end
 
@@ -3737,6 +3778,7 @@ local function BuildUI()
 			GameTooltip:AddLine(" ")
 			if d.mode == "de" then
 				GameTooltip:AddLine(L["Disenchanting brings about %s (estimate)"]:format(Money(d.vendor or 0)), 0.88, 0.66, 0.23)
+				GameTooltip:AddLine(L["After the 5% auction house cut, materials at their cheapest listings (refreshed before each disenchant scan)."], 0.7, 0.7, 0.7, true)
 				local n = ns.DeLearnedCount(d.link or d.id)
 				GameTooltip:AddLine(n and L["Disenchant table blended with your own %d disenchants of this item."]:format(n)
 					or L["Based on the general disenchant table (your own results count from 3 disenchants)."], 0.7, 0.7, 0.7, true)
@@ -4691,4 +4733,5 @@ ns.test = {
 	StartCraftScan = function() return StartCraftScan() end, Craft = function() return craft end,
 	Tick = Tick, CommodityOffer = CommodityOffer, AddDeal = function(d) Confirm(d, true) end,
 	ClearSent = function() pendingSend, sentAt = nil, nil end,
+	CraftTick = function(now) CraftTick(now) end,
 }

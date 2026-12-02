@@ -377,6 +377,8 @@ describe("VendorFloor", function()
 			T.AddDeal({ k = "vendor1", id = 5000, mode = "vendor", price = 10, vendor = 100, profit = 90 })
 			T.AddDeal({ k = "de1", id = 5001, mode = "de", price = 10, vendor = 100, profit = 90 })
 			db.tab = "de"
+			-- material prices fresh: the disenchant scan starts at once (no material check first)
+			for _, id in ipairs(ns.StaleMats()) do ns.matSearched[id] = 0 end
 			T.StartScan()
 			T.FinishScan()
 			local foundVendor, foundDe = false, false

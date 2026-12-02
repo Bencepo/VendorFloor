@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Disenchant values are fresher: before each disenchant scan, VendorFloor checks the prices of disenchant materials older than 15 minutes, instead of relying on the last full scan. Thanks to laming for the report.
+- The disenchant tooltip says that values are shown after the 5% auction house cut.
 - The export windows have a "Website link" button: it shows the page to paste the export on, ready to copy.
 
 ## 1.3.1
