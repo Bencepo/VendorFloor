@@ -44,6 +44,7 @@ local defaults = {
 	minProfit = 100,      -- minimum profit per unit in copper (distance to the vendor price): 1 silver
 	minProfitSilver = 1,  -- the same in silver, for the slider in the settings
 	sound = true,         -- sound on a new find
+	wishSound = true,     -- sound of its own (and taskbar flash) when a watched item is found within its price limit
 	introSeen = false,    -- the first-steps panel was closed once
 	readySound = true,    -- short sound each time the action button (Check, Buy, Get quote) becomes clickable
 	loop = false,         -- continuous mode: scan again after each round
@@ -552,11 +553,21 @@ function ns.SeedHot()
 end
 
 -- Sound and taskbar flash for new finds: once per round, at most once a minute.
-local lastAlert = 0
-local function Alert()
-	if GetTime() - lastAlert < 60 then return end
-	lastAlert = GetTime()
-	if db.sound then PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959) end
+-- Watchlist finds ("wish") have a sound, a switch and a minute of their own, so a vendor
+-- alert just before never swallows the item you are waiting for.
+local lastAlert = {}
+local function Alert(kind)
+	kind = kind or "find"
+	local wish = kind == "wish"
+	if wish and not db.wishSound then return end
+	if GetTime() - (lastAlert[kind] or 0) < 60 then return end
+	lastAlert[kind] = GetTime()
+	if wish then
+		-- on the Master channel like the ready sound: heard even with game sounds turned down
+		PlaySound(SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889, "Master")
+	elseif db.sound then
+		PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959)
+	end
 	if db.flash and FlashClientIcon then FlashClientIcon() end
 end
 
@@ -926,6 +937,7 @@ local function RoundDone()
 	end
 	if w > 0 then
 		Print(L["Watchlist: %d items within your price limit."]:format(w))
+		Alert("wish")
 	end
 	if db.loop then scan.nextAt = GetTime() + db.interval end
 end
@@ -2295,7 +2307,7 @@ local function FinishFull(failed)
 		end
 	end
 	-- 3. into the lists
-	local now, new, newAlert = GetTime(), 0, 0
+	local now, new, newAlert, newWish = GetTime(), 0, 0, 0
 	for k, g in pairs(found) do
 		g.commodity = IsCommodity(g.key) == true
 		g.fullAt, g.stale = now, false
@@ -2310,6 +2322,7 @@ local function FinishFull(failed)
 			Confirm(g, true)
 			new = new + 1
 			if g.mode == "vendor" or g.mode == "de" then newAlert = newAlert + 1 end
+			if g.mode == "wish" then newWish = newWish + 1 end
 		end
 	end
 	-- the full list is complete: what it did not show is gone
@@ -2327,6 +2340,7 @@ local function FinishFull(failed)
 	if new > 0 then
 		Print(L["%d new finds (vendor %d, disenchant %d, flips %d)."]:format(new, counts.vendor, counts.de, counts.flips))
 		if newAlert > 0 then Alert() end
+		if newWish > 0 then Alert("wish") end
 	end
 	if db.loop then scan.nextAt = GetTime() + 5 end
 	Refresh()
@@ -3840,6 +3854,20 @@ local function BuildUI()
 	f.ledger:SetJustifyH("LEFT")
 	f.ledger:SetWordWrap(false)
 	f.ledger:SetText(ns.LedgerLine and ns.LedgerLine() or "")
+	-- the session and all-time results on hover
+	local ledgerHit = CreateFrame("Frame", nil, body)
+	ledgerHit:SetAllPoints(f.ledger)
+	ledgerHit:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Today"])
+		GameTooltip:AddLine(L["What today's purchases bring over their price at the vendor, the moment you buy them."], 1, 1, 1, true)
+		if ns.SessionLine then GameTooltip:AddLine(ns.SessionLine(), 1, 1, 1, true) end
+		if ns.TotalLine then GameTooltip:AddLine(ns.TotalLine(), 1, 1, 1, true) end
+		GameTooltip:Show()
+	end)
+	ledgerHit:SetScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
 
 	f.summary = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	f.summary:SetPoint("BOTTOMLEFT", 6, 48)
@@ -3939,6 +3967,7 @@ function ns.StatsLines()
 	local lines = {}
 	if ns.TotalLine then lines[#lines + 1] = ns.TotalLine() end
 	if ns.LedgerLine then lines[#lines + 1] = ns.LedgerLine() end
+	if ns.SessionLine then lines[#lines + 1] = ns.SessionLine() end
 	return lines
 end
 
@@ -4045,7 +4074,7 @@ local function BuildSettings()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	settingsWin = UI:CreateWindow({
 		name = "VendorFloorSettingsFrame", title = L["VendorFloor %s"]:format(L["Settings"]),
-		subtitle = ns.VERSION, width = 520, height = 594, theme = C, accent = C.gold,
+		subtitle = ns.VERSION, width = 520, height = 618, theme = C, accent = C.gold,
 		db = db, posKey = "settingsPoint", hint = L["drag to move, changes apply live"],
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
 	})
@@ -4055,20 +4084,22 @@ local function BuildSettings()
 
 	local X = 16
 	w:Header(X, -48, L["Alerts"])
-	w:Check(X, -72, L["Alert sound"], L["Play a sound when a new find appears."],
+	w:Check(X, -72, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
 		function() return db.sound end, function(v) db.sound = v end)
-	w:Check(X, -96, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
+	w:Check(X, -96, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
+		function() return db.wishSound end, function(v) db.wishSound = v and true or false end)
+	w:Check(X, -120, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
 		function() return db.readySound end, function(v) db.readySound = v end)
-	w:Check(X, -120, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
+	w:Check(X, -144, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
 		function() return db.flash end, function(v) db.flash = v end)
-	w:Header(X, -156, L["Scanning"])
-	w:Check(X, -180, L["Continuous mode"], L["Scan again automatically after each round."],
+	w:Header(X, -180, L["Scanning"])
+	w:Check(X, -204, L["Continuous mode"], L["Scan again automatically after each round."],
 		function() return db.loop end, function(v)
 			db.loop = v
 			if not v then scan.nextAt = nil end
 			if ui then ui.loop:SetChecked(v and true or false) end
 		end)
-	w:Slider(X, -210, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
+	w:Slider(X, -234, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
 
@@ -4100,21 +4131,21 @@ local function BuildSettings()
 		function() return db.tooltip end, function(v) db.tooltip = v and true or false end)
 
 	X = 16
-	w:Header(X, -256, L["Limits"])
-	w:Slider(X, -280, L["Spending limit per session (gold)"], 0, 1000, 10, function() return db.spendLimit or 0 end,
+	w:Header(X, -280, L["Limits"])
+	w:Slider(X, -304, L["Spending limit per session (gold)"], 0, 1000, 10, function() return db.spendLimit or 0 end,
 		function(v) db.spendLimit = v end, L["VendorFloor stops buying once this session's purchases reach it. 0 turns it off."], 190,
 		function(v) return v > 0 and (v .. " g") or L["off"] end)
-	w:Slider(X, -320, L["Keep bag slots free"], 0, 40, 1, function() return db.keepSlots or 0 end,
+	w:Slider(X, -344, L["Keep bag slots free"], 0, 40, 1, function() return db.keepSlots or 0 end,
 		function(v) db.keepSlots = v end, L["Stops buying when fewer bag slots would stay free. Purchases still in the mail count until you visit the mailbox. 0 turns it off."], 190,
 		function(v) return v > 0 and tostring(v) or L["off"] end)
-	w:Slider(X, -360, L["Max price per purchase"], 0, #ns.MAX_PRICE_STEPS - 1, 1,
+	w:Slider(X, -384, L["Max price per purchase"], 0, #ns.MAX_PRICE_STEPS - 1, 1,
 		function() return ns.StepIndex(ns.MAX_PRICE_STEPS, db.maxPrice) end,
 		function(v)
 			db.maxPrice = ns.MAX_PRICE_STEPS[v + 1] or 0
 			ns.RefreshWindow()
 		end, L["Hides finds whose cheapest purchase costs more, and buys stackable goods only up to it. 0 turns it off."], 190,
 		function(v) local c = ns.MAX_PRICE_STEPS[v + 1] or 0; return c > 0 and Money(c) or L["off"] end)
-	w:Slider(270, -360, L["Units per purchase (stackable goods)"], 0, #ns.MAX_UNIT_STEPS - 1, 1,
+	w:Slider(270, -384, L["Units per purchase (stackable goods)"], 0, #ns.MAX_UNIT_STEPS - 1, 1,
 		function() return ns.StepIndex(ns.MAX_UNIT_STEPS, db.maxUnits) end,
 		function(v) db.maxUnits = ns.MAX_UNIT_STEPS[v + 1] or 0 end,
 		L["Buys at most this many units of stackable goods per click. Off buys every unit below the price. Single auctions are sold whole and stay as they are."], 190,
@@ -4131,28 +4162,28 @@ local function BuildSettings()
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	if mcfg then
-		w:Header(16, -406, L["Market Flips"])
-		w:Check(16, -430, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
+		w:Header(16, -430, L["Market Flips"])
+		w:Check(16, -454, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
-		w:Slider(16, -454, L["Minimum discount below market value"], 10, 90, 5, function() return mcfg.minDiscountPct end,
+		w:Slider(16, -478, L["Minimum discount below market value"], 10, 90, 5, function() return mcfg.minDiscountPct end,
 			function(v)
 				mcfg.minDiscountPct = v
 				ns.RefreshWindow()
 			end, L["How far below its market value (median of up to 14 days) an auction must be to count as a flip."], 190, percent)
-		w:Slider(270, -454, L["Minimum net profit per unit (silver)"], 0, 2000, 10,
+		w:Slider(270, -478, L["Minimum net profit per unit (silver)"], 0, 2000, 10,
 			function() return floor((mcfg.minNetProfit or 0) / 100) end,
 			function(v)
 				mcfg.minNetProfit = v * 100
 				ns.RefreshWindow()
 			end, L["What one unit must bring after the 5% auction house cut, minus its price."], 190, silver)
-		w:Check(16, -504, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
+		w:Check(16, -528, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
 			function() return mcfg.showTooltip end, function(v) mcfg.showTooltip = v and true or false end)
 		local resetFlips = w:Button(L["Reset flip history"], 200, function() StaticPopup_Show("VENDORFLOOR_RESET_FLIPS") end,
 			L["Clears VendorFloor's Market Flips price history. Your other prices and the ledger stay."])
-		resetFlips:SetPoint("TOPLEFT", 270, -504)
+		resetFlips:SetPoint("TOPLEFT", 270, -528)
 	end
 
-	w:Text(16, -544, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
+	w:Text(16, -568, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
 end
 
 function ns.ToggleSettings()

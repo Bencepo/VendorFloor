@@ -177,8 +177,27 @@ function ns.Unsold()
 	return units, value
 end
 
--- The ledger line for the window.
+-- Today's purchases: how many and what they bring over their price (vendor value minus
+-- price), visible the moment they are bought, before anything is sold.
+function ns.TodayGain()
+	local db = ns.db
+	local d = db and db.days and db.days[date("%Y-%m-%d")] or {}
+	return d.buys or 0, max((d.value or 0) - (d.spent or 0), 0), d
+end
+
+-- The ledger line for the window: today's result. The session and all-time lines are in
+-- its tooltip (ns.LedgerTooltip).
 function ns.LedgerLine()
+	local buys, gain = ns.TodayGain()
+	local _, unsold = ns.Unsold()
+	if buys == 0 then
+		return unsold > 0 and L["Today: no purchases yet, %s still to sell"]:format(Money(unsold))
+			or L["Today: no purchases yet"]
+	end
+	return L["Today: +%s from %d buys, %s still to sell"]:format(Money(gain), buys, Money(unsold))
+end
+
+function ns.SessionLine()
 	local _, unsold = ns.Unsold()
 	local profit = (session.sold or 0) - (session.soldCost or 0)
 	local hours = max((time() - session.start) / 3600, 0.25)
@@ -217,13 +236,15 @@ ns.PlainGold = PlainGold
 function ns.ShareText()
 	local db = ns.db
 	if not db then return "" end
-	local d = db.days and db.days[date("%Y-%m-%d")] or {}
+	local buys, gain, d = ns.TodayGain()
 	local t = db.total or {}
 	local _, unsold = ns.Unsold()
 	local lines = {}
-	if (d.buys or 0) > 0 or (d.sold or 0) > 0 then
-		lines[#lines + 1] = L["VendorFloor today: %d buys, profit %s from sales, %s still to sell."]:format(d.buys or 0,
-			PlainGold((d.sold or 0) - (d.soldCost or 0)), PlainGold(unsold))
+	if buys > 0 then
+		lines[#lines + 1] = L["VendorFloor today: +%s from %d buys, %s still to sell."]:format(PlainGold(gain), buys,
+			PlainGold(unsold))
+	elseif (d.sold or 0) > 0 then
+		lines[#lines + 1] = L["VendorFloor today: profit %s from sales."]:format(PlainGold((d.sold or 0) - (d.soldCost or 0)))
 	else
 		lines[#lines + 1] = L["VendorFloor: no purchases today yet."]
 	end

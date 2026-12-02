@@ -30,10 +30,10 @@ describe("VendorFloor", function()
 		end)
 		it("shows today's and all-time profit without colour codes, with the addon link", function()
 			ns.Unsold = function() return 0, 152500 end
-			db.days = { [os.date("%Y-%m-%d")] = { buys = 12, spent = 50000, sold = 4123456, soldCost = 1000000 } }
+			db.days = { [os.date("%Y-%m-%d")] = { buys = 12, spent = 50000, value = 500000, sold = 4123456, soldCost = 1000000 } }
 			db.total = { buys = 345, sold = 98765432, soldCost = 12345678 }
 			local text = ns.ShareText()
-			assert.truthy(text:find("12 buys, profit 312g from sales, 15g 25s still to sell", 1, true))
+			assert.truthy(text:find("today: +45g 0s from 12 buys, 15g 25s still to sell", 1, true))
 			assert.truthy(text:find("345 buys, profit 8641g", 1, true))
 			assert.truthy(text:find("curseforge.com/wow/addons/vendorfloor", 1, true))
 			assert.falsy(text:find("|c", 1, true))
@@ -42,6 +42,20 @@ describe("VendorFloor", function()
 			db.days, db.total = {}, nil
 			ns.Unsold = function() return 0, 0 end
 			assert.truthy(ns.ShareText():find("no purchases today", 1, true))
+		end)
+		it("shows sales profit on a day without purchases", function()
+			db.days = { [os.date("%Y-%m-%d")] = { sold = 300, soldCost = 100 } }
+			ns.Unsold = function() return 0, 0 end
+			assert.truthy(ns.ShareText():find("today: profit 2s from sales", 1, true))
+		end)
+		it("the window line shows today's gain over the price, before anything is sold", function()
+			db.days = { [os.date("%Y-%m-%d")] = { buys = 3, spent = 12000, value = 40000 } }
+			ns.Unsold = function() return 3, 40000 end
+			ns.Money = function(c) return tostring(c) end
+			assert.are.equal("Today: +28000 from 3 buys, 40000 still to sell", ns.LedgerLine())
+			db.days = {}
+			ns.Unsold = function() return 0, 0 end
+			assert.are.equal("Today: no purchases yet", ns.LedgerLine())
 		end)
 	end)
 
@@ -554,19 +568,19 @@ describe("VendorFloor", function()
 			assert.equal(120, ns.LowValue(ns.PlainKey(DUST)))
 		end)
 
-		it("only triggers Alert sound/flash for vendor and disenchant finds, not flips or watchlist", function()
+		it("the find alert stays off for watchlist finds when the watchlist alert is off", function()
 			local alerts = 0
 			env.PlaySound = function() alerts = alerts + 1 end
 			env.FlashClientIcon = function() alerts = alerts + 1 end
 			env.now = 100
-			db.sound, db.flash = true, true
+			db.sound, db.flash, db.wishSound = true, true, false
 			env.items[6100] = { name = "Watched Gem", quality = 2, ilvl = 20, minLevel = 1, classID = 7, sell = 10 }
 			local AH = env.C_AuctionHouse
 			AH.IsThrottledMessageSystemReady = function() return true end
 			AH.GetNumItemSearchResults = function() return 1 end
 			AH.GetItemSearchResultInfo = function() return { auctionID = 1, buyoutAmount = 50, quantity = 1 } end
 
-			-- Watchlist-only find should NOT trigger Alert
+			-- watchlist alert off: a watchlist find stays quiet
 			T.handlers.AUCTION_HOUSE_SHOW()
 			db.wishlist = { [6100] = { max = 100 } }
 			assert.is_true(ns.StartWish())
@@ -584,6 +598,29 @@ describe("VendorFloor", function()
 			T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 			T.handlers.ITEM_SEARCH_RESULTS_UPDATED({ itemID = 6101 })
 			assert.equal(2, alerts) -- sound + flash
+		end)
+		it("a watchlist find plays the watchlist alert on the Master channel, with its own minute", function()
+			local sounds, flashes = {}, 0
+			env.PlaySound = function(kit, channel) sounds[#sounds + 1] = { kit, channel } end
+			env.FlashClientIcon = function() flashes = flashes + 1 end
+			env.SOUNDKIT = { ALARM_CLOCK_WARNING_3 = 12889, RAID_WARNING = 8959 }
+			env.now = 100
+			db.sound, db.flash, db.wishSound = false, true, true
+			env.items[6100] = { name = "Watched Gem", quality = 2, ilvl = 20, minLevel = 1, classID = 7, sell = 10 }
+			local AH = env.C_AuctionHouse
+			AH.IsThrottledMessageSystemReady = function() return true end
+			AH.GetNumItemSearchResults = function() return 1 end
+			AH.GetItemSearchResultInfo = function() return { auctionID = 1, buyoutAmount = 50, quantity = 1 } end
+			T.handlers.AUCTION_HOUSE_SHOW()
+			db.wishlist = { [6100] = { max = 100 } }
+			assert.is_true(ns.StartWish())
+			T.handlers.ITEM_SEARCH_RESULTS_UPDATED({ itemID = 6100 })
+			assert.equal(1, #sounds)
+			assert.equal(12889, sounds[1][1])
+			assert.equal("Master", sounds[1][2])
+			assert.equal(1, flashes)
+			ns.test.Init()
+			db = ns.db
 		end)
 	end)
 end)
