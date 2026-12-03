@@ -332,6 +332,8 @@ function ns.CraftProfMenu(anchor)
 			for _, prof in ipairs(names) do
 				root:CreateCheckbox(prof, function() return ns.CraftProfOn(prof) end, function()
 					ns.SetCraftProf(prof, not ns.CraftProfOn(prof))
+					-- keep the menu open for the next tick
+					---@diagnostic disable-next-line: undefined-global
 					return MenuResponse and MenuResponse.Refresh
 				end)
 			end
