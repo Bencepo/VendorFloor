@@ -2363,8 +2363,8 @@ local function CraftItems()
 			list[#list + 1] = id
 		end
 	end
-	for _, p in pairs(mine or {}) do
-		for _, rec in ipairs(p.list or {}) do
+	for prof, p in pairs(mine or {}) do
+		for _, rec in ipairs((not ns.CraftProfOn or ns.CraftProfOn(prof)) and p.list or {}) do
 			add(rec.out)
 			for _, r in ipairs(rec.r) do
 				-- reagents a merchant sells are not looked up on the auction house
@@ -2751,7 +2751,7 @@ local TAB_HINT = {
 	vendor = "Auctions below what a merchant pays. Scan, or a full scan every 15 minutes.",
 	flips = "Auctions far below their usual price, to buy and post again. The usual price (market value) is the median of up to 14 days of VendorFloor's own price history; net profit counts the 5% auction house cut. Minimum discount and net profit: Settings > Market Flips. Full scans build the history fastest.",
 	de = "Green and blue weapons and armor below what disenchanting them brings (WoW Forever disenchant tables and your own results, materials at the cheapest listings). \"Scan\" on this tab reads only green and blue weapons and armor; full scans fill it too. Needs Enchanting (any skill: Forever lets you disenchant everything from skill 1).",
-	craft = "Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it.",
+	craft = "Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it. \"Professions\" picks which professions are shown.",
 }
 
 -- The empty Market Flips tab while the price history is shorter than the 3 days a flip needs.
@@ -2938,13 +2938,16 @@ local function RefreshCraft()
 	ui.empty:SetShown(#list == 0)
 	ui.empty:SetText(L[TAB_HINT.craft])
 	ns.RenderRows()
-	local profs = ns.CraftProfessions and ns.CraftProfessions() or {}
-	local profText = table.concat(profs, ", ")
+	local all = ns.CraftProfessions and ns.CraftProfessions() or {}
+	local on = ns.CraftProfessions and ns.CraftProfessions(true) or all
+	local profText = table.concat(on, ", ")
 	ui.summary:SetText(#list == 0 and "" or profText == "" and L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
 		or L[#list == 1 and "1 craft with profit · %s" or "%d crafts with profit · %s"]:format(#list, profText))
 	if miss > 0 and not craft.active then SetStatus(L["%d recipes have no prices yet (reagent or product never seen in a full scan)."]:format(miss)) end
-	ui.action:SetText(L["Read recipes: open a profession window"])
-	ui.action:SetEnabled(false)
+	-- with recipes read, the button picks the professions to show
+	ui.action:SetText(#all == 0 and L["Read recipes: open a profession window"]
+		or L["Professions (%d of %d)"]:format(#on, #all))
+	ui.action:SetEnabled(#all > 0)
 	ns.cueReady = false
 	ui.loop:SetChecked(db.loop)
 end
@@ -3830,7 +3833,14 @@ local function BuildUI()
 
 	f.action = FlatButton(body, 260, 24, "primary")
 	f.action:SetPoint("BOTTOMRIGHT", -4, 6)
-	f.action:SetScript("OnClick", VendorFloor_BuyNext)
+	f.action:SetScript("OnClick", function(self)
+		-- crafting tab: choose the professions to show; else the next buying step
+		if db.tab == "craft" then
+			if ns.CraftProfMenu then ns.CraftProfMenu(self) end
+			return
+		end
+		VendorFloor_BuyNext()
+	end)
 
 	f.share = FlatButton(body, 70, 24)
 	f.share:SetPoint("RIGHT", f.action, "LEFT", -8, 0)
