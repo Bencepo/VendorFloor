@@ -1918,6 +1918,10 @@ local function MatValue(itemID, live)
 		value = med and med * 0.9
 	end
 	-- your own sales: the price that really sold, and how much of what you post sells at all
+	-- one odd listing (a material nobody undercuts, posted at 100 times its price) must not
+	-- inflate every disenchant value: above three times the usual price, the usual price counts
+	local usual, days = MarketValue(pk)
+	if value and usual and days >= 2 and value > usual * 3 then value = usual end
 	local sold = ns.SoldPrice and ns.SoldPrice(itemID)
 	if sold and (not value or sold < value) then value = sold end
 	local rate = ns.SellRate and ns.SellRate(itemID)
@@ -2145,9 +2149,9 @@ local function Learned(itemID)
 	return e
 end
 
--- Gear that cannot be disenchanted: the wands enchanters make, plus every item the game
--- refused to disenchant for you (learned from the error message).
-local NO_DE = { [11287] = true, [11288] = true, [11289] = true, [11290] = true }
+-- Gear that cannot be disenchanted: the wands enchanters make (Classic and Forever's own),
+-- plus every item the game refused to disenchant for you (learned from the error message).
+local NO_DE = { [11287] = true, [11288] = true, [11289] = true, [11290] = true, [249234] = true }
 local function CanDisenchant(id)
 	return id and not NO_DE[id] and not (db.noDE and db.noDE[id])
 end

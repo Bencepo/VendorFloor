@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: one odd listing of a disenchant material (e.g. Greater Magic Essence posted at 44 gold) no longer inflates the disenchant value of every item. A material price above three times its usual price counts as the usual price. Thanks to berhu for the report.
+- Fixed: the enchanting wand Forever added (item 249234) is no longer listed as a disenchant find: it cannot be disenchanted. Thanks to berhu.
 - Fixed: recipes appeared twice in the crafting tab. Older versions kept recipes read before the profession name was known under a nameless profession as well; those copies are removed, and a recipe read for one profession is taken out of any other.
 - New: choose the professions of the crafting tab. Its button "Professions (2 of 3)" lists the professions of your character with a checkbox each; unticked ones leave the list and the price check ("Prices" no longer looks up their reagents and products). Saved per character.
 - New: watchlist alert. When a watched item turns up within your price limit, VendorFloor plays a sound of its own (on the Master channel, so it is heard with game sounds turned down) and flashes the taskbar if that is on. It has its own minute, so an alert for a vendor find just before never swallows it. On by default, switch: Settings > Alerts > "Watchlist alert".
