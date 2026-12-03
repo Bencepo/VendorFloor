@@ -58,3 +58,60 @@ describe("Crafting tab professions", function()
 		assert.is_nil(ns.db.craftOff["Other-Forever"])
 	end)
 end)
+
+describe("Crafting tab duplicates", function()
+	local ns, env
+
+	before_each(function()
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "Craft.lua" }, function(e)
+			e.UnitName = function() return "Tester" end
+			e.GetRealmName = function() return "Forever" end
+		end)
+		env.items[100] = { name = "Potion", sell = 0 }
+		env.items[1] = { name = "Herb" }
+		ns.PlainKey = function(id) return id end
+		ns.LowValue = function(id) return ({ [100] = 1000, [1] = 10 })[id] end
+		local potion = { id = 7, name = "Potion", out = 100, qty = 1, r = { { 1, 2 } } }
+		ns.db = { minProfit = 1, recipes = { ["Tester-Forever"] = {
+			Alchemy = { list = { potion } },
+			["?"] = { list = { { id = 7, name = "Potion", out = 100, qty = 1, r = { { 1, 2 } } } } },
+			Cooking = { list = { { id = 7, name = "Potion", out = 100, qty = 1, r = { { 1, 2 } } } } },
+		} } }
+		ns.craftDirty = true
+	end)
+
+	it("lists each recipe once, and drops the nameless profession of older versions", function()
+		local list = ns.CraftResults()
+		assert.are.equal(1, #list)
+		assert.is_nil(ns.db.recipes["Tester-Forever"]["?"])
+	end)
+end)
+
+describe("Reading recipes", function()
+	local ns
+	it("moves a recipe out of other professions when its own profession is read", function()
+		ns = wow.Load("VendorFloor", { "Locales.lua", "Craft.lua" }, function(e)
+			e.UnitName = function() return "Tester" end
+			e.GetRealmName = function() return "Forever" end
+			e.time = function() return 1 end
+			e.C_TradeSkillUI = {
+				GetAllRecipeIDs = function() return { 7 } end,
+				GetRecipeInfo = function() return { learned = true, name = "Potion" } end,
+				GetRecipeSchematic = function()
+					return { outputItemID = 100, reagentSlotSchematics = { { reagents = { { itemID = 1 } }, quantityRequired = 2 } } }
+				end,
+				GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end,
+			}
+		end)
+		ns.db = { recipes = { ["Tester-Forever"] = {
+			["?"] = { list = { { id = 7, out = 100, qty = 1, r = { { 1, 2 } } } } },
+			Cooking = { list = { { id = 7, out = 100, qty = 1, r = { { 1, 2 } } }, { id = 8, out = 101, qty = 1, r = { { 1, 1 } } } } },
+		} } }
+		ns.ScanRecipes()
+		local mine = ns.db.recipes["Tester-Forever"]
+		assert.are.equal(1, #mine.Alchemy.list)
+		assert.is_nil(mine["?"])
+		assert.are.equal(1, #mine.Cooking.list)
+		assert.are.equal(8, mine.Cooking.list[1].id)
+	end)
+end)

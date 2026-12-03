@@ -80,10 +80,26 @@ local function ScanRecipes()
 	db.recipes = db.recipes or {}
 	local char = CharKey()
 	db.recipes[char] = db.recipes[char] or {}
-	db.recipes[char][prof] = { at = time(), list = list }
+	local mine = db.recipes[char]
+	mine[prof] = { at = time(), list = list }
+	-- a recipe belongs to one profession: drop it from the others (older versions stored
+	-- recipes under "?" or under the wrong profession when the window was still loading)
+	local ownIDs = {}
+	for _, rec in ipairs(list) do ownIDs[rec.id] = true end
+	for other, p in pairs(mine) do
+		if other ~= prof then
+			local kept = {}
+			for _, rec in ipairs(p.list or {}) do
+				if not ownIDs[rec.id] then kept[#kept + 1] = rec end
+			end
+			if kept[1] and other ~= "?" and other ~= "" then p.list = kept else mine[other] = nil end
+		end
+	end
 	ns.craftDirty = true
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
+
+ns.ScanRecipes = ScanRecipes
 
 ---------------------------------------------------------------------------
 -- Merchant prices of reagents (merchant window open)
@@ -180,13 +196,19 @@ function ns.CraftResults()
 	wipe(srcCache)
 	wipe(valCache)
 	wipe(routeCache)
+	-- "?": recipes an older version kept without a profession name; they are also stored
+	-- under their own profession and only doubled the list
+	mine["?"], mine[""] = nil, nil
+	local seen = {}
 	for prof, p in pairs(mine) do
 		local recList = not (off and off[prof]) and p.list
 		if recList then
 			for _, rec in ipairs(recList) do
-				local cost, ok = 0, true
+				local dup = rec.id and seen[rec.id]
+				if rec.id then seen[rec.id] = true end
+				local cost, ok = 0, not dup
 				local recReagents = rec.r
-				for _, r in ipairs(recReagents) do
+				for _, r in ipairs(ok and recReagents or {}) do
 					local id = r[1]
 					local unit = costCache[id]
 					if unit == nil then
@@ -225,7 +247,7 @@ function ns.CraftResults()
 					else
 						missing = missing + 1
 					end
-				else
+				elseif not dup then
 					missing = missing + 1
 				end
 			end
