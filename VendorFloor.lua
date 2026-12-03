@@ -2364,7 +2364,7 @@ local function CraftItems()
 		end
 	end
 	for prof, p in pairs(mine or {}) do
-		for _, rec in ipairs((not ns.CraftProfOn or ns.CraftProfOn(prof)) and p.list or {}) do
+		for _, rec in ipairs(prof ~= "?" and (not ns.CraftProfOn or ns.CraftProfOn(prof)) and p.list or {}) do
 			add(rec.out)
 			for _, r in ipairs(rec.r) do
 				-- reagents a merchant sells are not looked up on the auction house
