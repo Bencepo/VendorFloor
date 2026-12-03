@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: choose the professions of the crafting tab. Its button "Professions (2 of 3)" lists the professions of your character with a checkbox each; unticked ones leave the list and the price check ("Prices" no longer looks up their reagents and products). Saved per character.
 - New: watchlist alert. When a watched item turns up within your price limit, VendorFloor plays a sound of its own (on the Master channel, so it is heard with game sounds turned down) and flashes the taskbar if that is on. It has its own minute, so an alert for a vendor find just before never swallows it. On by default, switch: Settings > Alerts > "Watchlist alert".
 - The line under the list shows today's result: "Today: +X from Y buys", what today's purchases bring over their price, right after buying instead of only once sold. The session and all-time figures are in its tooltip. The Share text uses the same number.
 - Disenchant values are fresher: before each disenchant scan, VendorFloor checks the prices of disenchant materials older than 15 minutes, instead of relying on the last full scan. Thanks to laming for the report.

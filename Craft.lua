@@ -9,8 +9,8 @@
 -- whichever is more) minus the reagents (auction house or merchant, whichever is cheaper).
 
 local _, ns = ...
-local ipairs, pairs, pcall, select, setmetatable, type, wipe =
-	ipairs, pairs, pcall, select, setmetatable, type, wipe
+local ipairs, next, pairs, pcall, select, setmetatable, type, wipe =
+	ipairs, next, pairs, pcall, select, setmetatable, type, wipe
 local max, min = math.max, math.min
 local format = string.format
 local tsort = table.sort
@@ -175,12 +175,13 @@ function ns.CraftResults()
 	local mine = db and db.recipes and db.recipes[char]
 	if not mine then return results, missing end
 	local minProfit = db.minProfit or 1
+	local off = db.craftOff and db.craftOff[char]
 	wipe(costCache)
 	wipe(srcCache)
 	wipe(valCache)
 	wipe(routeCache)
 	for prof, p in pairs(mine) do
-		local recList = p.list
+		local recList = not (off and off[prof]) and p.list
 		if recList then
 			for _, rec in ipairs(recList) do
 				local cost, ok = 0, true
@@ -246,17 +247,101 @@ local function HasProfession(mine)
 	return false
 end
 
-function ns.CraftProfessions()
+-- Professions of this character with recipes read; onlyShown leaves out the ones switched off.
+function ns.CraftProfessions(onlyShown)
 	local db = ns.db
-	local mine = db and db.recipes and db.recipes[CharKey()]
+	local char = CharKey()
+	local mine = db and db.recipes and db.recipes[char]
+	local off = onlyShown and db.craftOff and db.craftOff[char]
 	local names = {}
 	if mine then
 		for prof in pairs(mine) do
-			if prof ~= "" and prof ~= "?" then names[#names + 1] = prof end
+			if prof ~= "" and prof ~= "?" and not (off and off[prof]) then names[#names + 1] = prof end
 		end
 		tsort(names)
 	end
 	return names
+end
+
+-- Is this profession shown in the crafting tab (and its items price-checked)? Per character.
+function ns.CraftProfOn(prof)
+	local db = ns.db
+	local off = db and db.craftOff and db.craftOff[CharKey()]
+	return not (off and off[prof])
+end
+
+function ns.SetCraftProf(prof, on)
+	local db = ns.db
+	if not db then return end
+	local char = CharKey()
+	db.craftOff = db.craftOff or {}
+	local off = db.craftOff[char] or {}
+	off[prof] = (not on) or nil
+	db.craftOff[char] = next(off) and off or nil
+	ns.craftDirty = true
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- Fallback where the client has no MenuUtil: a small panel with one checkbox per profession.
+local profPanel
+
+local function ProfPanel(anchor)
+	if not profPanel then
+		profPanel = CreateFrame("Frame", nil, anchor, "BackdropTemplate")
+		profPanel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 16,
+			insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+		profPanel:SetBackdropColor(0, 0, 0, 0.92)
+		profPanel:SetFrameStrata("DIALOG")
+		profPanel:SetFixedFrameStrata(true)
+		profPanel:SetFrameLevel(50)
+		profPanel.checks = {}
+		anchor:HookScript("OnHide", function() profPanel:Hide() end)
+	end
+	local names = ns.CraftProfessions()
+	for i, prof in ipairs(names) do
+		local c = profPanel.checks[i]
+		if not c then
+			c = CreateFrame("CheckButton", nil, profPanel, "UICheckButtonTemplate")
+			c:SetSize(24, 24)
+			c:SetPoint("TOPLEFT", 8, -8 - (i - 1) * 24)
+			c.label = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+			c.label:SetPoint("LEFT", c, "RIGHT", 2, 0)
+			c:SetScript("OnClick", function(self) ns.SetCraftProf(self.prof, self:GetChecked()) end)
+			profPanel.checks[i] = c
+		end
+		c.prof = prof
+		c.label:SetText(prof)
+		c:SetChecked(ns.CraftProfOn(prof))
+		c:Show()
+	end
+	for i = #names + 1, #profPanel.checks do profPanel.checks[i]:Hide() end
+	profPanel:ClearAllPoints()
+	profPanel:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 2)
+	profPanel:SetSize(180, 16 + #names * 24)
+	return profPanel
+end
+
+-- The "Professions" button of the crafting tab: tick the professions to show.
+function ns.CraftProfMenu(anchor)
+	local names = ns.CraftProfessions()
+	if not names[1] then return end
+	if MenuUtil and MenuUtil.CreateContextMenu then
+		MenuUtil.CreateContextMenu(anchor, function(_, root)
+			root:CreateTitle(L["Show professions"])
+			for _, prof in ipairs(names) do
+				root:CreateCheckbox(prof, function() return ns.CraftProfOn(prof) end, function()
+					ns.SetCraftProf(prof, not ns.CraftProfOn(prof))
+					-- keep the menu open for the next tick
+					---@diagnostic disable-next-line: undefined-global
+					return MenuResponse and MenuResponse.Refresh
+				end)
+			end
+		end)
+		return
+	end
+	local panel = ProfPanel(anchor)
+	panel:SetShown(not panel:IsShown())
 end
 
 -- Chat output for /vfloor craft.
