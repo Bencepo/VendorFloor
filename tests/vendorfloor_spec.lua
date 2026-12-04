@@ -236,10 +236,21 @@ describe("VendorFloor", function()
 			assert.is_true(type(blue) == "number" and blue > 0)
 		end)
 
+		it("ignores a low price far above the usual price of a material", function()
+			local pk = ns.PlainKey(GMAGIC)
+			local today = math.floor(os.time() / 86400)
+			db.prices[pk] = { [today - 2] = 300, [today - 1] = 300, [today] = 300 }
+			db.lows[pk] = { 442228, os.time() }
+			T.ClearCache()
+			local expected = (0.75 * 2.5 * 100 + 0.20 * 1.5 * 300 + 0.04 * 600) * 0.95
+			assert.near(expected, ns.DisenchantValue(5000), 0.01)
+		end)
+
 		it("does not value items that cannot be disenchanted", function()
 			assert.is_nil(ns.DisenchantValue(11288)) -- enchanter's wand
 			assert.is_nil(ns.DisenchantValue(5002))  -- gray
 			assert.is_false(ns.CanDisenchant(11288))
+			assert.is_false(ns.CanDisenchant(249234)) -- Forever's crafted enchanter's wand
 			assert.is_false(T.Shown({ id = 11288, mode = "de", price = 1, vendor = 100 }))
 		end)
 
