@@ -115,3 +115,58 @@ describe("Reading recipes", function()
 		assert.are.equal(8, mine.Cooking.list[1].id)
 	end)
 end)
+
+describe("Crafting reagent costs", function()
+	local ns, env
+
+	before_each(function()
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "Craft.lua" }, function(e)
+			e.UnitName = function() return "Tester" end
+			e.GetRealmName = function() return "Forever" end
+		end)
+		env.items[200] = { name = "Shirt", sell = 0 }
+		env.items[2] = { name = "Cloth" }
+		env.items[2321] = { name = "Fine Thread", sell = 25 }
+		ns.PlainKey = function(id) return id end
+		ns.prices = { [200] = 5000, [2] = 100 }
+		ns.LowValue = function(id) return ns.prices[id] end
+		ns.db = { minProfit = 1, recipes = { ["Tester-Forever"] = {
+			Tailoring = { list = { { id = 2, name = "Shirt", out = 200, qty = 1, r = { { 2, 3 }, { 2321, 2 } } } } },
+		} } }
+		ns.craftDirty = true
+	end)
+
+	local function thread(list)
+		for _, part in ipairs(list[1].parts) do
+			if part.id == 2321 then return part end
+		end
+	end
+
+	it("counts merchant reagents at the merchant price before a merchant was visited", function()
+		local list = ns.CraftResults()
+		assert.are.equal(1, #list)
+		local p = thread(list)
+		assert.are.equal(100, p.unit)
+		assert.are.equal("vendor", p.src)
+		assert.are.equal(500, list[1].cost)
+	end)
+
+	it("takes the auction house when it is cheaper", function()
+		ns.prices[2321] = 60
+		local p = thread(ns.CraftResults())
+		assert.are.equal(60, p.unit)
+		assert.are.equal("ah", p.src)
+	end)
+
+	it("keeps the merchant price when the auction house is dearer", function()
+		ns.prices[2321] = 150
+		local p = thread(ns.CraftResults())
+		assert.are.equal(100, p.unit)
+		assert.are.equal("vendor", p.src)
+	end)
+
+	it("prefers the price read at a merchant over the estimate", function()
+		ns.db.vendorBuy = { [2321] = 90 }
+		assert.are.equal(90, thread(ns.CraftResults()).unit)
+	end)
+end)
