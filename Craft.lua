@@ -138,12 +138,37 @@ end
 -- Profit
 ---------------------------------------------------------------------------
 
--- Cheapest way to get one unit: auction house (usual price) or merchant.
-local function ReagentCost(db, itemID)
+-- Reagents every trade goods or profession merchant sells for gold, without limit. Until a
+-- merchant window has shown the exact price, it is taken as four times the sell price
+-- (what merchants charge for these goods), so crafts count them from the start.
+local MERCHANT_REAGENTS = {
+	[2320] = true, [2321] = true, [4291] = true, [8343] = true, [14341] = true, -- threads
+	[2324] = true, [2604] = true, [2605] = true, [2325] = true, [4340] = true, [4341] = true,
+	[4342] = true, [6260] = true, [6261] = true, [10290] = true, -- bleach, dyes
+	[3371] = true, [3372] = true, [8925] = true, [18256] = true, -- vials
+	[2880] = true, [3466] = true, -- flux
+	[4289] = true, [2678] = true, [2692] = true, [3713] = true, [159] = true, [1179] = true, -- salt, spices, drinks
+	[4470] = true, [11291] = true, [6217] = true, [4399] = true, [4400] = true, -- wood, copper rod, stocks
+	[2928] = true, [2930] = true, [5173] = true, [8923] = true, [8924] = true, -- poison reagents
+}
+
+-- Merchant price of one unit: read at a merchant, else estimated for known merchant reagents.
+function ns.VendorBuyPrice(itemID)
+	local db = ns.db
+	local known = db and db.vendorBuy and db.vendorBuy[itemID]
+	if known then return known end
+	if not MERCHANT_REAGENTS[itemID] then return nil end
+	local sell = select(11, GetItemInfo(itemID))
+	if sell and sell > 0 then return sell * 4 end
+	return nil
+end
+
+-- Merchant reagents cost the merchant price, unless the auction house is cheaper.
+local function ReagentCost(_, itemID)
 	-- buying: the cheapest listings (low price), else the usual price
 	local pk = ns.PlainKey and ns.PlainKey(itemID)
 	local market = pk and ((ns.LowValue and ns.LowValue(pk)) or (ns.MarketValue and ns.MarketValue(pk)))
-	local vendor = db.vendorBuy and db.vendorBuy[itemID]
+	local vendor = ns.VendorBuyPrice(itemID)
 	if market and vendor then
 		if vendor <= market then return vendor, "vendor" end
 		return market, "ah"
