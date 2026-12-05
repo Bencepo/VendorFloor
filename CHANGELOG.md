@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - Fixed: with "Units per purchase" set, a valid quote for stackable goods could be cancelled with "The price has risen meanwhile" because of the minimum profit per bag slot. The quote now follows the same rule as the check (#49).
 - Fixed: buying part of a stackable find (units per purchase, spending limit) removed the whole find from the list. The rest now stays and is checked again on the next click (#49).
