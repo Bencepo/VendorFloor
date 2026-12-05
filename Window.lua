@@ -232,6 +232,11 @@ local function BuildUI()
 	end)
 	profit:SetScript("OnEditFocusLost", function(self)
 		self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+		-- text left unreadable ("50k"): back to the value from before the input, not the part
+		-- taken while typing ("50")
+		if self.before and not ParseMoney(self:GetText()) and self.before ~= db.minProfit then
+			SetMinProfit(self.before, true)
+		end
 		self.before = nil
 		self:SetText(PlainMoney(db.minProfit))
 	end)
