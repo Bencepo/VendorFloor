@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: checking finds could stop with the Lua error "invalid order function for sorting" when finds restored from the last session were mixed with new ones (#49).
 - Fixed: one overpriced listing of a disenchant material could inflate every disenchant value (for example Greater Magic Essence stored at 44g made low-level greens worth ~50g). A material's low price more than three times its usual price is now replaced by the usual price. Thanks for the report (#44).
 - Fixed: the enchanter's wand Baguette branchonirique (new in Forever) is no longer listed as a disenchant find; it cannot be disenchanted (#44).
 - Crafting costs count reagents that merchants sell (thread, dyes, vials, flux, salt, spices and others) at the merchant price from the start, not only after a visit to that merchant; the auction house is taken only when it is cheaper. Until a merchant window has shown the exact price, it is estimated from the sell price.

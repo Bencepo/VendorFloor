@@ -96,8 +96,13 @@ ns.CmpScore = function(x, y) return x.score > y.score end
 ns.CmpQueue = function(a, b)
 	local fa, fb = a.mode == "flips", b.mode == "flips"
 	if fa ~= fb then return fb end
-	if a.commodity ~= b.commodity then return not a.commodity end
-	return (a.vendor - a.price) > (b.vendor - b.price)
+	-- nil and false both mean "not a commodity": compared raw, nil ~= false made both orders
+	-- true, and table.sort stops with "invalid order function for sorting"
+	local ca, cb = a.commodity and true or false, b.commodity and true or false
+	if ca ~= cb then return not ca end
+	local ga, gb = (a.vendor or 0) - (a.price or 0), (b.vendor or 0) - (b.price or 0)
+	if ga ~= gb then return ga > gb end
+	return (a.k or "") < (b.k or "")
 end
 ns.CmpListingPrice = function(p, q) return p[1] < q[1] end
 ns.CmpDeCount = function(a, b) return a.e.n > b.e.n end

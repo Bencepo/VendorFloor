@@ -18,6 +18,29 @@ describe("VendorFloor", function()
 		env.items[11288] = { name = "Greater Magic Wand", quality = 2, ilvl = 23, minLevel = 18, classID = 2 }
 	end)
 
+	describe("check queue order", function()
+		it("treats nil and false commodity alike and stays a strict order", function()
+			local a = { k = "1:0:0:0", vendor = 100, price = 50, commodity = nil }
+			local b = { k = "2:0:0:0", vendor = 100, price = 50, commodity = false }
+			assert.is_false(ns.CmpQueue(a, b) and ns.CmpQueue(b, a))
+			assert.is_true(ns.CmpQueue(a, b) ~= ns.CmpQueue(b, a))
+			assert.is_false(ns.CmpQueue(a, a))
+		end)
+		it("sorts finds without a vendor price instead of failing", function()
+			local list = {
+				{ k = "a", mode = "flips", price = 10 },
+				{ k = "b", vendor = 90, price = 10, commodity = true },
+				{ k = "c", vendor = 90, price = 10 },
+				{ k = "d", vendor = 50, price = 10, commodity = false },
+			}
+			table.sort(list, ns.CmpQueue)
+			assert.are.equal("c", list[1].k)
+			assert.are.equal("d", list[2].k)
+			assert.are.equal("b", list[3].k)
+			assert.are.equal("a", list[4].k)
+		end)
+	end)
+
 	describe("share text", function()
 		before_each(function()
 			ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua" }, function(e)
