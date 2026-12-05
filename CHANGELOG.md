@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
+- Fixed: with "Units per purchase" set, a valid quote for stackable goods could be cancelled with "The price has risen meanwhile" because of the minimum profit per bag slot. The quote now follows the same rule as the check (#49).
+- Fixed: buying part of a stackable find (units per purchase, spending limit) removed the whole find from the list. The rest now stays and is checked again on the next click (#49).
+- Fixed: amounts like "1.5g" were read as 5 gold and "-5g" as 5 gold. Decimals are read correctly now; negative amounts and text left over (for example "1g 20" or "50k") are refused instead of half-read; the minimum profit field then goes back to its value from before the input (#49).
+- Fixed: a cheaper auction of a disenchant item already in the list did not move to the front, so the more expensive one was checked first (#49).
+- Fixed: a query dropped by the auction house is sent again at most three times (#49).
+- Starting a full scan ends a running price check of the crafting tab, so the two no longer compete for the auction house (#49).
+- Watch list entries without a find for 60 days are removed from the saved variables (#49).
 - Fixed: checking finds could stop with the Lua error "invalid order function for sorting" when finds restored from the last session were mixed with new ones (#49).
 - Fixed: one overpriced listing of a disenchant material could inflate every disenchant value (for example Greater Magic Essence stored at 44g made low-level greens worth ~50g). A material's low price more than three times its usual price is now replaced by the usual price. Thanks for the report (#44).
 - Fixed: the enchanter's wand Baguette branchonirique (new in Forever) is no longer listed as a disenchant find; it cannot be disenchanted (#44).

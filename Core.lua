@@ -160,18 +160,22 @@ local function PlainMoney(copper)
 	return table.concat(parts, " ")
 end
 
--- Reads "5s", "1g 20s", "50c", "50k" or a bare number (copper). nil when nothing is readable.
+-- Reads "5s", "1g 20s", "1.5g", "50c" or a bare number (copper). nil when not readable:
+-- negative amounts and text left over ("1g 20", "50k") are refused instead of half-read.
 local function ParseMoney(text)
 	text = (text or ""):lower()
+	if text:find("-", 1, true) then return nil end
 	local plain = tonumber(text)
 	if plain then return floor(plain) end
 	local total, found = 0, false
-	for number, unit in text:gmatch("(%d+)%s*([gskc])") do
-		local value = tonumber(number)
+	local rest = text:gsub("(%d+%.?%d*)%s*([gsc])", function(number, unit)
+		local value = tonumber(number) or 0
 		if unit == "g" then value = value * 10000 elseif unit == "s" then value = value * 100 end
 		total, found = total + value, true
-	end
-	return found and total or nil
+		return ""
+	end)
+	if not found or rest:find("%S") then return nil end
+	return floor(total + 0.5)
 end
 ns.ParseMoney, ns.PlainMoney = ParseMoney, PlainMoney
 
@@ -236,7 +240,7 @@ function ns.FlushSend()
 end
 
 local function Send(fn, deferSend)
-	ns.pendingSend, ns.lastSend, ns.pendingAt = fn, fn, GetTime()
+	ns.pendingSend, ns.lastSend, ns.pendingAt, ns.dropResends = fn, fn, GetTime(), 0
 	if not deferSend then ns.FlushSend() end
 end
 
