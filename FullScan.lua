@@ -52,7 +52,7 @@ local function BeginFull(phase)
 	ns.pendingSend, ns.sentAt = nil, nil
 	wipe(full)
 	full.active, full.phase, full.t0 = true, phase, GetTime()
-	full.items, full.player = {}, UnitName("player")
+	full.items, full.player, full.keys = {}, UnitName("player"), {}
 	full.pend, full.pendIds, full.pendN, full.ready = {}, {}, 0, {}
 	full.prevLast = db.lastFull
 	db.lastFull = time()
@@ -122,8 +122,17 @@ local function FullRecord(index, lenient)
 	if stack and stack > 0 and count > stack then count = stack end
 	local unit = buyout / count
 	if unit < 1 then return true end
-	local key, plain = KeyFor(itemID, link, equipLoc)
-	local pk = DealKey(key)
+	-- the item key of plain items depends on the item only: made once per scan, not per auction
+	local gear = link and equipLoc and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
+	local cached = not gear and full.keys and full.keys[itemID]
+	local key, plain, pk
+	if cached then
+		key, plain, pk = cached[1], cached[2], cached[3]
+	else
+		key, plain = KeyFor(itemID, link, equipLoc)
+		pk = DealKey(key)
+		if not gear and full.keys then full.keys[itemID] = { key, plain, pk } end
+	end
 	local it = full.items[pk]
 	if not it then
 		it = { key = key, plainKey = plain, id = itemID, vendor = vendor, name = name, link = link or itemLink,
@@ -153,29 +162,32 @@ function ns.FullRetry(itemID)
 end
 
 
-local function FinishFull(failed)
-	full.active = false
-	if failed then
-		-- an unanswered request did not use up the auction house's 15 minutes: allow a retry
-		db.lastFull = full.prevLast
-		SetStatus(L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."])
-		ns.Refresh()
-		return
-	end
-	-- 1. today's usual price of every item (for disenchant materials and crafting)
+-- Evaluating the list runs over several frames (phase "finishing", FullTick): 1. the prices of
+-- every item, 2. the finds per tab, each within a frame budget; then the finds go into the lists
+-- (FinishLists). A large auction house no longer freezes the game for seconds at the end.
+local function BeginFinish()
+	full.phase, full.fin = "finishing", { stage = 1, found = {}, counts = { vendor = 0, de = 0, wish = 0, flips = 0 } }
+	full.keys = nil
 	wipe(matCache)
-	for pk, it in pairs(full.items) do
-		local med, low, rawMed = ns.ListingSummary(it.a)
-		if med then
-			it.low = low
-			StorePrice(pk, med)
-			StoreLow(pk, low, med)
-			if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
-		end
+	SetStatus(L["Full scan: evaluating %d auctions …"]:format(full.count or 0))
+	ns.UpdateProgress()
+end
+
+-- 1. today's usual price of one item (for disenchant materials and crafting)
+local function PriceItem(pk, it)
+	local med, low, rawMed = ns.ListingSummary(it.a)
+	if med then
+		it.low = low
+		StorePrice(pk, med)
+		StoreLow(pk, low, med)
+		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
 	end
-	-- 2. finds per tab
-	local found, counts = {}, { vendor = 0, de = 0, wish = 0, flips = 0 }
-	local function add(mode, pk, it, target, unit, count)
+end
+
+-- 2. the finds of one item, per tab
+local function JudgeItem(fin, pk, it)
+	local found, counts = fin.found, fin.counts
+	local function add(mode, target, unit, count)
 		local k = GroupKey(it.key, mode)
 		local g = found[k]
 		if not g then
@@ -186,34 +198,61 @@ local function FinishFull(failed)
 		end
 		g.count, g.profit, g.listed = g.count + count, g.profit + (target - unit) * count, g.listed + 1
 		if unit < g.price then g.price = unit end
-		if mode == "de" then
-			AddVariant(g, it.key, unit)
+		if mode == "de" and not g.base then
 			-- the group shows the base item, not one of its variants
 			local baseName, baseLink = GetItemInfo(it.id)
-			g.name, g.link = baseName or g.name, baseLink or g.link
+			g.name, g.link, g.base = baseName or g.name, baseLink or g.link, true
 		end
+		if mode == "de" then AddVariant(g, it.key, unit) end
 	end
-	for pk, it in pairs(full.items) do
-		local de = DisenchantValue(it.link or it.id, full.items)
-		-- Market Flips: the item's history is looked up once, each auction checked against it
-		local stats = nil ---@type table|nil
-		if ns.FlipsOn() and ns.Market then stats = ns.Market:GetStats(db, pk) end
-		if not (stats and stats.ready) then stats = nil end
-		local want = db.wishlist and db.wishlist[it.id]
-		for _, x in ipairs(it.a) do
-			local unit, count, own = x[1], x[2], x[3]
-			if not own then
-				if it.vendor > 0 and Worth(it.vendor, unit, count) then add("vendor", pk, it, it.vendor, unit, count) end
-				if de and Worth(de, unit, count) then add("de", pk, it, de, unit, count) end
-				if want and unit <= want.max then add("wish", pk, it, want.max, unit, count) end
-				if stats then
-					local qualifying, netValue = ns.Market:JudgeFlipFast(db, stats, unit)
-					if qualifying then add("flips", pk, it, netValue, unit, count) end
-				end
+	local de = DisenchantValue(it.link or it.id, full.items)
+	-- Market Flips: the item's history is looked up once, each auction checked against it
+	local stats = nil ---@type table|nil
+	if ns.FlipsOn() and ns.Market then stats = ns.Market:GetStats(db, pk) end
+	if not (stats and stats.ready) then stats = nil end
+	local want = db.wishlist and db.wishlist[it.id]
+	for _, x in ipairs(it.a) do
+		local unit, count, own = x[1], x[2], x[3]
+		if not own then
+			if it.vendor > 0 and Worth(it.vendor, unit, count) then add("vendor", it.vendor, unit, count) end
+			if de and Worth(de, unit, count) then add("de", de, unit, count) end
+			if want and unit <= want.max then add("wish", want.max, unit, count) end
+			if stats then
+				local qualifying, netValue = ns.Market:JudgeFlipFast(db, stats, unit)
+				if qualifying then add("flips", netValue, unit, count) end
 			end
 		end
 	end
-	-- 3. into the lists
+end
+
+-- Steps 1 and 2 over every item, until stop (debugprofilestop time; nil: no limit). true: done.
+local function FinishSteps(stop)
+	local fin, items = full.fin, full.items
+	if not (fin and items) then return false end
+	local step = fin.stage == 1 and PriceItem or nil
+	while fin.stage <= 2 do
+		local pk, n = fin.cursor, 0
+		while true do
+			local it
+			pk, it = next(items, pk)
+			if pk == nil then break end
+			if step then step(pk, it) else JudgeItem(fin, pk, it) end
+			n = n + 1
+			if stop and n % 20 == 0 and debugprofilestop() >= stop then
+				fin.cursor = pk
+				return false
+			end
+		end
+		fin.stage, fin.cursor, step = fin.stage + 1, nil, nil
+	end
+	return true
+end
+
+-- 3. into the lists
+local function FinishLists()
+	full.active = false
+	local found, counts = full.fin.found, full.fin.counts
+	full.fin = nil
 	local now, new, newAlert, newWish = GetTime(), 0, 0, 0
 	for k, g in pairs(found) do
 		g.commodity = IsCommodity(g.key) == true
@@ -251,6 +290,21 @@ local function FinishFull(failed)
 	end
 	if db.loop then scan.nextAt = GetTime() + 5 end
 	ns.Refresh()
+end
+
+local function FinishFull(failed)
+	if failed then
+		full.active = false
+		-- an unanswered request did not use up the auction house's 15 minutes: allow a retry
+		db.lastFull = full.prevLast
+		SetStatus(L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."])
+		ns.Refresh()
+		return
+	end
+	-- all at once (tests; FullTick evaluates over several frames instead)
+	BeginFinish()
+	FinishSteps(nil)
+	FinishLists()
 end
 
 ---------------------------------------------------------------------------
@@ -465,11 +519,11 @@ local function FullTick(now)
 		-- first time: the cache is per language) has to load almost every item: keep waiting as
 		-- long as items keep arriving, up to 3 minutes.
 		if full.pendN <= 0 then
-			FinishFull()
+			BeginFinish()
 			return
 		end
 		local before = full.pendN
-		local stop = debugprofilestop and (debugprofilestop() + 16)
+		local stop = debugprofilestop and (debugprofilestop() + 8)
 		-- 1. items the client just reported
 		for id in pairs(full.ready) do
 			full.ready[id] = nil
@@ -516,9 +570,12 @@ local function FullTick(now)
 				ns.UpdateProgress()
 			end
 		else
-			FinishFull()
+			BeginFinish()
 			return
 		end
+		return
+	elseif full.phase == "finishing" then
+		if FinishSteps(debugprofilestop and (debugprofilestop() + 8)) then FinishLists() end
 		return
 	end
 	ns.UpdateProgress()

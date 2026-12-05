@@ -122,7 +122,7 @@ function ns.UpdateProgress()
 	local fraction
 	if full.active then
 		fraction = full.phase == "reading" and full.count and full.count > 0 and full.index / full.count
-			or full.phase == "loading" and 1 or 0
+			or (full.phase == "loading" or full.phase == "finishing") and 1 or 0
 	elseif craft.active then
 		fraction = craft.i / max(#craft.list, 1)
 	elseif checking and not browsing and ((scan.checked or 0) + #queue) > 0 then
@@ -138,6 +138,7 @@ function ns.UpdateProgress()
 		if full.active then
 			label = full.phase == "reading" and L["Full scan %d%%"]:format(floor(fraction * 100))
 				or full.phase == "loading" and L["Full scan: loading item data"]
+				or full.phase == "finishing" and L["Full scan: evaluating"]
 				or L["Full scan: waiting for the auction house"]
 		elseif craft.active then
 			label = L["Prices %d of %d (%d%%)"]:format(craft.i, #craft.list, floor(fraction * 100))

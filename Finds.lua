@@ -81,7 +81,15 @@ end
 
 -- The current finds are kept in the saved variables after every change (full scan, quick
 -- scan, check, purchase), so the next visit starts with what is really still there.
+-- Many changes come in quick succession (every confirmed check): they are only marked here and
+-- written by ns.FlushFinds (Tick, at most every 2 seconds; closing the auction house; logout).
 local function SaveFinds()
+	ns.findsDirty = true
+end
+
+function ns.FlushFinds()
+	if not ns.findsDirty then return end
+	ns.findsDirty, ns.findsAt = false, GetTime()
 	if not (db and ns.ahOpen) then return end
 	local keep = {}
 	for _, g in ipairs(order) do

@@ -637,7 +637,7 @@ local function BuildUI()
 		if elapsed >= 0.1 then
 			elapsed = 0
 			ns.Tick()
-		elseif full.active and (full.phase == "reading" or full.phase == "loading") then
+		elseif full.active and (full.phase == "reading" or full.phase == "loading" or full.phase == "finishing") then
 			FullTick(GetTime())
 		end
 	end)
