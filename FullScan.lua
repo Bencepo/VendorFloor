@@ -78,6 +78,7 @@ ns.StartFull = function()
 		SetStatus(L["Full scan: finish the purchase first."])
 		return
 	end
+	if craft.active then ns.StopCraftScan() end
 	-- the click wins over a running scan (continuous mode picks up again afterwards)
 	if scan.active then ns.StopScan() end
 	wipe(queue)

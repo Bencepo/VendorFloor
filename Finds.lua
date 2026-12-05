@@ -58,7 +58,11 @@ local function AddVariant(d, key, price)
 	local dk = DealKey(key)
 	for _, v in ipairs(d.variants) do
 		if v.dk == dk then
-			if price < v.price then v.price = price end
+			if price >= v.price then return end
+			v.price = price
+			if v == d.variants[1] or price >= d.variants[1].price then return end
+			table.sort(d.variants, ns.CmpVariantPrice)
+			d.key, d.vi, d.triedPlain = d.variants[1].key, 1, nil
 			return
 		end
 	end

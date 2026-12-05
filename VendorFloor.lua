@@ -192,6 +192,12 @@ function ns.PruneDB()
 			end
 		end
 	end
+	local watchCutoff = now - 60 * 86400
+	if type(db.watch) == "table" then
+		for id, w in pairs(db.watch) do
+			if type(w) ~= "table" or (type(w.last) == "number" and w.last < watchCutoff) then db.watch[id] = nil end
+		end
+	end
 	local hotCutoff = now - 30 * 86400
 	if type(db.hot) == "table" then
 		for id, h in pairs(db.hot) do
@@ -386,7 +392,12 @@ function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 		full.phase, full.t0 = "sending", GetTime()
 		return
 	end
-	if ns.lastSend and (scan.active or buy.state == "verifying" or craft.active) then Send(ns.lastSend, true) end
+	-- our last query again: at most three times (the drop may also be another addon's message)
+	local tries = (ns.dropResends or 0) + 1
+	if ns.lastSend and tries <= 3 and (scan.active or buy.state == "verifying" or craft.active) then
+		Send(ns.lastSend, true)
+		ns.dropResends = tries
+	end
 end
 
 function handlers.GET_ITEM_INFO_RECEIVED(id, success)
@@ -475,10 +486,8 @@ function handlers.COMMODITY_PRICE_UPDATED(_, total)
 		return
 	end
 	local qty = buy.qty or 0
-	local ok = total and qty > 0 and ns.Fits(d, d.vendor, total / qty, qty)
-	if ok and d.mode ~= "wish" and d.mode ~= "flips" and (db.minSlot or 0) > 0 and qty * d.vendor - total < db.minSlot then
-		ok = false
-	end
+	-- per unit as in the check; the minimum per bag slot follows the same rule as the offer
+	local ok = total and qty > 0 and ns.Fits(d, d.vendor, total / qty) and ns.SlotOK(d, qty, total, true)
 	if ok then
 		buy.state, buy.total, buy.t = "quote_ok", total, GetTime()
 		SetStatus(L[DeText(d, "Quote: %d× for %s, vendor pays %s.")]:format(qty, Money(total), Money(qty * d.vendor)))
@@ -505,7 +514,12 @@ function handlers.COMMODITY_PURCHASE_SUCCEEDED()
 	ns.RecordBuy(d.id, buy.qty, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor")
 	ns.WishBought(d.id, buy.qty, d.mode)
 	ns.LearnBuy(d.id, d.key, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor")
-	RemoveDeal(d)
+	if buy.left then
+		-- only part of it bought: the rest stays in the list, the next click checks it again
+		d.count, d.profit = buy.left.count, buy.left.profit
+	else
+		RemoveDeal(d)
+	end
 	buy.chain = true
 	ns.Gone(L["Bought."])
 end

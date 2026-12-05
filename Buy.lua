@@ -169,10 +169,16 @@ local function CommodityOffer(d, limit)
 			count, cost = count + n, cost + n * info.unitPrice
 		end
 	end
-	-- fewer units by your own choice (units per purchase) are not held to the minimum per bag slot
-	local chosen = limit and (db.maxUnits or 0) > 0 and count >= db.maxUnits
-	if count <= 0 or (not chosen and d.mode ~= "wish" and d.mode ~= "flips" and (db.minSlot or 0) > 0 and count * d.vendor - cost < db.minSlot) then return nil end
+	if count <= 0 or not ns.SlotOK(d, count, cost, limit ~= nil) then return nil end
 	return { unit = first, count = count, cost = cost, profit = count * d.vendor - cost }
+end
+
+-- Minimum profit per bag slot (settings) for a purchase of count units at cost. Fewer units by
+-- your own choice (units per purchase) are not held to it; the quote uses the same rule.
+function ns.SlotOK(d, count, cost, buying)
+	if d.mode == "wish" or d.mode == "flips" or (db.minSlot or 0) <= 0 then return true end
+	if buying and (db.maxUnits or 0) > 0 and count >= db.maxUnits then return true end
+	return count * d.vendor - cost >= db.minSlot
 end
 
 -- Single items: all auctions with a buyout below the vendor price.
@@ -258,6 +264,9 @@ local function ReadCommodity()
 		return
 	end
 	d.askedAgain = nil
+	-- units below the price that this purchase leaves (units per purchase, spending limit)
+	local all = CommodityOffer(d)
+	buy.left = all and all.count > offer.count and { count = all.count - offer.count, profit = all.profit - offer.profit } or nil
 	buy.state, buy.qty, buy.cost = "commodity_ready", offer.count, offer.cost
 	SetStatus(L["%d× %s below vendor price, profit about %s."]:format(offer.count, d.link or d.name, Money(offer.profit)))
 	ns.Refresh()

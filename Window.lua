@@ -584,7 +584,7 @@ local function BuildUI()
 		GameTooltip:AddLine(L["Today's and all-time profit as a short text to copy, e.g. for Discord. For a share image: Menu > Export for the website."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
-	f.share:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	f.share:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 
 	f.ledger = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.ledger:SetPoint("BOTTOMLEFT", 6, 30)
