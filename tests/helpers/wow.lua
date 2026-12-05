@@ -25,6 +25,28 @@ local function ItemInfo(items, item)
 		it.expansion or 0, it.setID, it.reagent or false
 end
 
+-- VendorFloor.lua is the last of the core modules (Core.lua ... VendorFloor.lua in the .toc):
+-- a test that names it loads all of them, in .toc order.
+function M.Expand(files)
+	local core = {}
+	local inCore = false
+	for line in io.lines("VendorFloor.toc") do
+		line = line:gsub("%s+$", "")
+		if line == "Core.lua" then inCore = true end
+		if inCore then core[#core + 1] = line end
+		if line == "VendorFloor.lua" then break end
+	end
+	local out = {}
+	for _, file in ipairs(files) do
+		if file == "VendorFloor.lua" then
+			for _, c in ipairs(core) do out[#out + 1] = c end
+		else
+			out[#out + 1] = file
+		end
+	end
+	return out
+end
+
 -- Loads the addon files (in order) into a fresh environment. Returns ns and the environment.
 function M.Load(addon, files, setup)
 	local env, items = {}, {}
@@ -84,7 +106,7 @@ function M.Load(addon, files, setup)
 		return stub
 	end })
 	local ns = {}
-	for _, file in ipairs(files) do
+	for _, file in ipairs(M.Expand(files)) do
 		local chunk
 		if setfenv then -- Lua 5.1, like the game
 			chunk = assert(loadfile(file))

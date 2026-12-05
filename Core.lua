@@ -1,0 +1,310 @@
+-- VendorFloor
+-- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
+--
+-- Finds auction house listings priced below what a vendor pays and buys them on
+-- click or key press. It sends only its own auction house queries and shows itself as
+-- a tab of the auction house window; other auction addons keep working. Every purchase
+-- needs a click or key press of its own.
+
+local ADDON, ns = ...
+-- Texts come from Locales.lua. Should it not have loaded (an outdated .toc), English is used.
+local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
+ns.COPPER = ns.COPPER or "c"
+local AH = C_AuctionHouse
+local GetMetadata = C_AddOns and C_AddOns.GetAddOnMetadata
+local floor = math.floor
+
+ns.VERSION = GetMetadata and GetMetadata(ADDON, "Version") or ""
+if ns.VERSION == "" or ns.VERSION:find("^@") then ns.VERSION = "dev" end
+
+local PREFIX = "|cff33ff99VendorFloor:|r "
+ns.ROWS = 12 -- rows shown (as many as fit the window, see AHT.Layout)
+local ROW_HEIGHT = 22
+local SEND_TIMEOUT = 15
+local BUY_SILENT = 5       -- seconds a purchase check waits before it tries the other item key or gives up
+local keyStyle = {}        -- itemID -> "plain" when gear is only found with the plain item key
+local CHECK_TIMEOUT = 1.2  -- seconds a check waits after send before it tries again later
+local CACHE_WAIT = 0.35    -- results the auction house already holds come without an event: read them after this
+local FULL_COOLDOWN = 15 * 60  -- the auction house allows one full scan every 15 minutes
+local FULL_WAIT = 90           -- seconds a full scan waits for the auction house to answer
+local FULL_REUSE = 15          -- after this many seconds without an answer, read a list already there
+local FULL_PER_TICK = 400      -- fallback auctions per tick when debugprofilestop is unavailable
+
+local MARKET_DAYS = 14         -- days of price history kept per item (one value per day)
+local AH_CUT = 0.95            -- what a sale on the auction house brings after the 5% cut
+local MAX_CHECKS = 150         -- checks per round at most
+local TABS = { "vendor", "de", "flips", "craft", "wish" }
+
+local defaults = {
+	minPercent = 0,       -- minimum profit in percent of the price (0: off)
+	minSlot = 0,          -- minimum profit per auction, i.e. per bag slot, in copper (0: off)
+	flash = true,         -- flash the taskbar icon on new finds while the game is in the background
+	tab = "vendor",       -- the tab shown: vendor, de (disenchant), flips (Market Flips), craft or wish
+	minProfit = 100,      -- minimum profit per unit in copper (distance to the vendor price): 1 silver
+	minProfitSilver = 1,  -- the same in silver, for the slider in the settings
+	sound = true,         -- sound on a new find
+	wishSound = true,     -- sound of its own (and taskbar flash) when a watched item is found within its price limit
+	introSeen = false,    -- the first-steps panel was closed once
+	readySound = true,    -- short sound each time the action button (Check, Buy, Get quote) becomes clickable
+	loop = false,         -- continuous mode: scan again after each round
+	interval = 20,        -- seconds between two rounds
+	spendLimit = 0,       -- gold that may be spent per session (0: no limit)
+	keepSlots = 0,        -- bag slots to keep free, counting purchases still in the mail (0: off)
+	maxPrice = 0,         -- copper one purchase may cost at most; finds above it are hidden (0: off)
+	maxUnits = 0,         -- units of stackable goods bought per purchase at most (0: all below the price)
+	tooltip = false,      -- VendorFloor's values in item tooltips
+}
+local db
+-- Every file keeps db as an upvalue of its own; ns.SetDB updates them all at once.
+ns.dbSetters = {}
+function ns.ShareDB(setter) ns.dbSetters[#ns.dbSetters + 1] = setter end
+function ns.SetDB(value)
+	db = value
+	for _, set in ipairs(ns.dbSetters) do set(value) end
+end
+
+local deals, order = {}, {}   -- confirmed finds: by key and as a sorted list
+local queue, queued = {}, {}  -- finds still to be checked (list and by key)
+local pendingInfo = {}        -- itemID -> browse results whose item data is still loading
+local noOffer = {}            -- deal key -> { price, at }: checked, no buyout below vendor price (e.g. bid-only)
+local NO_OFFER_KEEP = 30 * 60  -- seconds such a key is skipped while its browse price stays the same
+local pendingBuys = {}        -- auctionID -> item purchase waiting for confirmation
+local triedBids = {}          -- auctionID -> true: bought already, or the auction house refused it
+local scan = { active = false, seen = 0, round = 0 }
+local full = { active = false } -- the full scan (every auction at once)
+local craft = {} -- price check of the crafting tab
+local buy = {}                -- state of the find being checked or bought
+ns.pendingSend, ns.lastSend, ns.sentAt, ns.tries = nil, nil, nil, 0
+ns.ahOpen = false
+ns.offset = 0
+ns.statusText = ""
+ns.refreshSoon = false -- the window is refreshed on the next tick
+
+-- Scratch tables and hoisted comparators (kept in ns to stay under Lua 5.1's 200-local limit).
+ns.viewList = {}
+ns.craftView = {}
+ns.tabCounts = { vendor = 0, de = 0, flips = 0, wish = 0 }
+ns.qScratch = {}
+ns.pScratch = {}
+ns.CmpVariantPrice = function(a, b) return a.price < b.price end
+ns.CmpDealProfit = function(a, b)
+	local pa, pb = a.profit or 0, b.profit or 0
+	if pa ~= pb then return pa > pb end
+	return a.k < b.k
+end
+ns.CmpScore = function(x, y) return x.score > y.score end
+-- Vendor, disenchant and watchlist finds are checked before Market Flips: flips have the
+-- larger gap to their target and would otherwise use up the round's checks first.
+ns.CmpQueue = function(a, b)
+	local fa, fb = a.mode == "flips", b.mode == "flips"
+	if fa ~= fb then return fb end
+	-- nil and false both mean "not a commodity": compared raw, nil ~= false made both orders
+	-- true, and table.sort stops with "invalid order function for sorting"
+	local ca, cb = a.commodity and true or false, b.commodity and true or false
+	if ca ~= cb then return not ca end
+	local ga, gb = (a.vendor or 0) - (a.price or 0), (b.vendor or 0) - (b.price or 0)
+	if ga ~= gb then return ga > gb end
+	return (a.k or "") < (b.k or "")
+end
+ns.CmpListingPrice = function(p, q) return p[1] < q[1] end
+ns.CmpDeCount = function(a, b) return a.e.n > b.e.n end
+
+-- The finds of the tab shown, in list order.
+-- A find passes the minimum profit per unit and in percent. Both are a filter on the list,
+-- so a change shows at once in both directions: raised, finds hide; lowered, they come back.
+local function Shown(d)
+	if ns.OverCap(d) then return false end -- above the max price per purchase (settings)
+	if d.mode == "wish" then return true end -- watchlist: your own price limit, no profit filter
+	if d.mode == "de" and ns.CanDisenchant and not ns.CanDisenchant(d.id) then return false end
+	if d.mode == "flips" then -- Market Flips: discount and net profit after the cut (Market settings)
+		return ns.FlipFast and ns.FlipFast(d.pk or d.key, d.price) and true or false
+	end
+	if not (db and ns.Worth and d.price and d.vendor) or d.price <= 0 then return true end
+	return ns.Worth(d.vendor, d.price)
+end
+
+local function View()
+	local tab, list = db and db.tab or "vendor", {}
+	for _, d in ipairs(order) do
+		if (d.mode or "vendor") == tab and Shown(d) then list[#list + 1] = d end
+	end
+	if ns.SortList then ns.SortList(list) end
+	return list
+end
+
+local function Print(msg)
+	DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. msg)
+end
+ns.Print = Print
+
+local function Money(copper)
+	copper = floor(copper or 0)
+	local sign = ""
+	if copper < 0 then sign, copper = "-", -copper end
+	local g, s, c = floor(copper / 10000), floor(copper % 10000 / 100), copper % 100
+	local text = sign
+	if g > 0 then text = text .. ("|cffffd700%dg|r "):format(g) end
+	if g > 0 or s > 0 then text = text .. ("|cffc7c7cf%ds|r "):format(s) end
+	return text .. ("|cffeda55f%d%s|r"):format(c, ns.COPPER)
+end
+ns.Money = Money
+
+-- Amount without colours, for the input field: "1g 20s 5c"
+local function PlainMoney(copper)
+	copper = floor(copper or 0)
+	local g, s, c = floor(copper / 10000), floor(copper % 10000 / 100), copper % 100
+	local parts = {}
+	if g > 0 then parts[#parts + 1] = g .. "g" end
+	if s > 0 then parts[#parts + 1] = s .. "s" end
+	if c > 0 or #parts == 0 then parts[#parts + 1] = c .. ns.COPPER end
+	return table.concat(parts, " ")
+end
+
+-- Reads "5s", "1g 20s", "50c", "50k" or a bare number (copper). nil when nothing is readable.
+local function ParseMoney(text)
+	text = (text or ""):lower()
+	local plain = tonumber(text)
+	if plain then return floor(plain) end
+	local total, found = 0, false
+	for number, unit in text:gmatch("(%d+)%s*([gskc])") do
+		local value = tonumber(number)
+		if unit == "g" then value = value * 10000 elseif unit == "s" then value = value * 100 end
+		total, found = total + value, true
+	end
+	return found and total or nil
+end
+ns.ParseMoney, ns.PlainMoney = ParseMoney, PlainMoney
+
+-- What happened during the last purchases: Menu > Purchase log, for bug reports.
+ns.log = {}
+function ns.Log(fmt, ...)
+	local ok, text = pcall(string.format, fmt, ...)
+	ns.log[#ns.log + 1] = ("%s  %s"):format(date("%H:%M:%S"), ok and text or fmt)
+	ns.logAt = GetTime()
+	if #ns.log > 80 then table.remove(ns.log, 1) end
+end
+
+-- Forever's auction house shows "Internal auction error" with purchases that go through.
+-- Right after our own bid that red line is taken off the screen; should the purchase really
+-- fail, it is shown after all (Tick).
+ns.hideDbErrorUntil = 0
+function ns.ShowError(msg)
+	if UIErrorsFrame and msg then UIErrorsFrame:AddMessage(msg, 1, 0.1, 0.1, 1) end
+end
+function ns.ExpectDbError() ns.hideDbErrorUntil = GetTime() + 1.5 end
+if UIErrorsFrame and hooksecurefunc then
+	local function OnErrorShown(_, msg)
+		if ns.hideDbErrorUntil == 0 then return end
+		if GetTime() >= ns.hideDbErrorUntil then
+			ns.hideDbErrorUntil = 0
+			return
+		end
+		if issecretvalue and issecretvalue(msg) then return end
+		if msg == ERR_AUCTION_DATABASE_ERROR then
+			ns.hideDbErrorUntil = 0
+			UIErrorsFrame:Clear()
+		end
+	end
+	if UIErrorsFrame.AddExternalErrorMessage then hooksecurefunc(UIErrorsFrame, "AddExternalErrorMessage", OnErrorShown) end
+	hooksecurefunc(UIErrorsFrame, "AddMessage", OnErrorShown)
+end
+
+local function SetStatus(msg)
+	ns.statusText = msg or ""
+	if ns.ui then ns.ui.status:SetText(ns.statusText) end
+end
+
+---------------------------------------------------------------------------
+-- Queries: only one at a time, and only once the auction house is ready
+---------------------------------------------------------------------------
+
+ns.pendingAt = 0
+local SEND_FORCE = 10 -- seconds a query waits for the throttle before it is sent anyway
+
+function ns.FlushSend()
+	if not ns.pendingSend then return false end
+	local now = GetTime()
+	if AH.IsThrottledMessageSystemReady() or now - ns.pendingAt > SEND_FORCE then
+		local fn = ns.pendingSend
+		ns.pendingSend, ns.sentAt = nil, now
+		if buy.state == "verifying" then buy.t = now end
+		if craft.active and craft.cur then craft.t = now end
+		fn()
+		return true
+	end
+	return false
+end
+
+local function Send(fn, deferSend)
+	ns.pendingSend, ns.lastSend, ns.pendingAt = fn, fn, GetTime()
+	if not deferSend then ns.FlushSend() end
+end
+
+local PRICE_SORT = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0
+-- Have the commodity results of this item arrived? (APIs missing on a client: no)
+local function CommodityReady(id)
+	if AH.HasFullCommoditySearchResults and AH.HasFullCommoditySearchResults(id) then return true end
+	return AH.GetCommoditySearchResultsQuantity and (AH.GetCommoditySearchResultsQuantity(id) or 0) > 0 or false
+end
+
+local SORTS = { { sortOrder = PRICE_SORT, reverseSort = false } }
+
+-- The item list to read. The disenchant tab reads only green and blue weapons and armor.
+local function BrowseQuery(mode)
+	local qualities = { "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality",
+		"EpicQuality", "LegendaryQuality", "ArtifactQuality" }
+	local classes = {}
+	if mode == "de" then
+		qualities = { "UncommonQuality", "RareQuality" }
+		classes = { { classID = 2 }, { classID = 4 } } -- weapons, armor
+	end
+	local filters = {}
+	for _, name in ipairs(qualities) do
+		local value = Enum.AuctionHouseFilter and Enum.AuctionHouseFilter[name]
+		if value ~= nil then filters[#filters + 1] = value end
+	end
+	return { searchString = "", minLevel = 0, maxLevel = 0, filters = filters, itemClassFilters = classes, sorts = SORTS }
+end
+
+
+-- Shared with the files loaded after this one.
+ns.AH_CUT = AH_CUT
+ns.BUY_SILENT = BUY_SILENT
+ns.BrowseQuery = BrowseQuery
+ns.CACHE_WAIT = CACHE_WAIT
+ns.CHECK_TIMEOUT = CHECK_TIMEOUT
+ns.CommodityReady = CommodityReady
+ns.FULL_COOLDOWN = FULL_COOLDOWN
+ns.FULL_PER_TICK = FULL_PER_TICK
+ns.FULL_REUSE = FULL_REUSE
+ns.FULL_WAIT = FULL_WAIT
+ns.L = L
+ns.MARKET_DAYS = MARKET_DAYS
+ns.MAX_CHECKS = MAX_CHECKS
+ns.Money = Money
+ns.NO_OFFER_KEEP = NO_OFFER_KEEP
+ns.ParseMoney = ParseMoney
+ns.PlainMoney = PlainMoney
+ns.Print = Print
+ns.ROW_HEIGHT = ROW_HEIGHT
+ns.SEND_TIMEOUT = SEND_TIMEOUT
+ns.SORTS = SORTS
+ns.Send = Send
+ns.SetStatus = SetStatus
+ns.Shown = Shown
+ns.TABS = TABS
+ns.View = View
+ns.buy = buy
+ns.craft = craft
+ns.deals = deals
+ns.defaults = defaults
+ns.full = full
+ns.keyStyle = keyStyle
+ns.noOffer = noOffer
+ns.order = order
+ns.pendingBuys = pendingBuys
+ns.pendingInfo = pendingInfo
+ns.queue = queue
+ns.queued = queued
+ns.scan = scan
+ns.triedBids = triedBids

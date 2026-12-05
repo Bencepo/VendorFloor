@@ -20,6 +20,16 @@ Libs\BencepoUI\BencepoUI.lua
 Locales.lua
 CommunityData.lua
 MarketHistory.lua
+Core.lua
+Finds.lua
+Scan.lua
+Buy.lua
+Prices.lua
+Disenchant.lua
+FullScan.lua
+UI.lua
+Window.lua
+Settings.lua
 VendorFloor.lua
 Trade.lua
 Basket.lua

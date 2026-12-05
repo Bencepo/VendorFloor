@@ -1,0 +1,530 @@
+-- VendorFloor: Checking and buying a find: real auctions, offers, quotes, purchases.
+-- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
+
+local _, ns = ...
+local AH = C_AuctionHouse
+local floor, min, max = math.floor, math.min, math.max
+local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
+ns.ShareDB(function(value) db = value end)
+-- from Core.lua
+local CommodityReady, L, Money, Print, SORTS, Send = ns.CommodityReady, ns.L, ns.Money, ns.Print, ns.SORTS, ns.Send
+local SetStatus, Shown, View, buy, craft, deals = ns.SetStatus, ns.Shown, ns.View, ns.buy, ns.craft, ns.deals
+local full, keyStyle, noOffer, pendingBuys, queue, queued = ns.full, ns.keyStyle, ns.noOffer, ns.pendingBuys, ns.queue, ns.queued
+local scan, triedBids = ns.scan, ns.triedBids
+-- from Finds.lua
+local Confirm, DeText, DealKey, NextVariant, RemoveDeal, SaveFinds = ns.Confirm, ns.DeText, ns.DealKey, ns.NextVariant, ns.RemoveDeal, ns.SaveFinds
+local SortDeals, Units, VendorPrice = ns.SortDeals, ns.Units, ns.VendorPrice
+-- from Scan.lua
+local RoundDone = ns.RoundDone
+
+---------------------------------------------------------------------------
+-- Checking and buying: read the item's real auctions first
+---------------------------------------------------------------------------
+
+local function CancelQuote()
+	if AH.CancelCommoditiesPurchase then pcall(AH.CancelCommoditiesPurchase) end
+end
+
+ns.ResetBuy = function(msg)
+	wipe(buy)
+	if msg then SetStatus(msg) end
+	-- after buying, scanning goes on almost at once
+	if db.loop and ns.ahOpen and ns.ui and ns.ui:IsShown() and not queue[1] then scan.nextAt = GetTime() + 1 end
+	ns.Refresh()
+end
+
+-- purpose "buy": the find was clicked and is to be bought.
+-- purpose "check": the round checks whether the find is real.
+ns.Verify = function(d, purpose)
+	if not ns.ahOpen then return end
+	-- a browse paused for urgent checks goes on afterwards (ns.UrgentNext); any other is stopped
+	if scan.active and not scan.paused then ns.StopScan() end
+	purpose = purpose or "buy"
+	if purpose == "buy" then
+		scan.nextAt, queued[d.k] = nil, nil
+		ns.Unqueue(d, true)
+	end
+	-- gear from full scans: use the key that worked for this item before
+	if d.plainKey and not d.triedPlain and keyStyle[d.id] == "plain" then
+		d.key, d.triedPlain = d.plainKey, true
+	end
+	local chain = buy.chain
+	wipe(buy)
+	buy.state, buy.deal, buy.t, buy.purpose, buy.chain = "verifying", d, GetTime(), purpose, purpose == "buy" and chain or nil
+	ns.tries = 0
+	ns.Log("search %s (%s, key %s:%s:%s)", tostring(d.name), purpose, tostring(d.key and d.key.itemID), tostring(d.key and d.key.itemLevel), tostring(d.key and d.key.itemSuffix))
+	Send(function() AH.SendSearchQuery(d.key, SORTS, true) end)
+	if purpose == "check" then
+		SetStatus(L["Checking: %s (%d left)"]:format(d.link or d.name or "?", #queue))
+		ns.UpdateProgress()
+	else
+		SetStatus(L["Checking %s …"]:format(d.link or d.name or "?"))
+		ns.Refresh()
+	end
+end
+
+function ns.PumpCheck()
+	if ns.pumpingCheck or not ns.ahOpen or buy.state or scan.active or full.active or craft.active then return false end
+	ns.pumpingCheck = true
+	local started, popped = false, false
+	while queue[1] do
+		local d = table.remove(queue, 1)
+		popped = true
+		if not d.dropped then
+			scan.checked = (scan.checked or 0) + 1
+			ns.Verify(d, "check")
+			started = true
+			break
+		end
+	end
+	ns.pumpingCheck = false
+	if popped and not started and not queue[1] and not scan.active then
+		RoundDone()
+		ns.Refresh()
+	end
+	return started
+end
+
+-- Result of a check: with real offers into the list, without them out of it.
+-- offer: { unit = cheapest unit price, count = units below vendor price, profit = total profit }
+local function FinishCheck(d, offer)
+	if offer == false then
+		-- no answer: try once more at the end of the queue, keep what is already listed
+		-- An item search without any auctions left sends no answer at all; after the second
+		-- silent check the find counts as gone and is skipped like one without a buyout.
+		d.retries = (d.retries or 0) + 1
+		if d.retries <= 1 then
+			queue[#queue + 1] = d
+		else
+			d.retries = nil
+			if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
+			queued[d.k] = nil
+		end
+		wipe(buy)
+		if scan.paused then
+			ns.UrgentNext()
+			return
+		end
+		if not queue[1] and not scan.active then
+			RoundDone()
+			ns.Refresh()
+		else
+			ns.UpdateProgress()
+			ns.PumpCheck()
+		end
+		return
+	end
+	d.retries = nil
+	local changed = false
+	if offer then
+		noOffer[d.k] = nil
+		d.checkedAt = GetTime()
+		if scan.quick == 1 then scan.quickHits = (scan.quickHits or 0) + 1 end
+		d.price, d.count, d.profit = offer.unit, offer.count, offer.profit
+		Confirm(d)
+		SortDeals()
+		SaveFinds()
+		changed = true
+	else
+		if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
+		if deals[d.k] then
+			ns.LearnFind(d, "gone")
+			RemoveDeal(d)
+			changed = true
+		end
+	end
+	queued[d.k] = nil
+	wipe(buy)
+	if scan.paused then
+		-- urgent check while the browse is paused: a real find is buyable now (the refresh
+		-- enables the button and plays the ready sound), then the next urgent check or resume
+		if changed then ns.Refresh() end
+		ns.UrgentNext()
+		return
+	end
+	if not queue[1] and not scan.active then
+		RoundDone()
+		ns.Refresh()
+	else
+		if changed then ns.Refresh() else ns.UpdateProgress() end
+		ns.PumpCheck()
+	end
+end
+
+-- Stackable goods (one price per unit): how many units lie below the vendor price?
+-- limit: the gold that may be spent (nil: no limit, for the check).
+local function CommodityOffer(d, limit)
+	local count, cost, first = 0, 0, nil
+	for i = 1, (AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(d.id) or 0) do
+		local info = AH.GetCommoditySearchResultInfo(d.id, i)
+		if not info or not info.unitPrice or not ns.Fits(d, d.vendor, info.unitPrice) then break end
+		local n = (info.quantity or 0) - (info.numOwnerItems or 0)
+		if limit then n = min(n, floor((limit - cost) / info.unitPrice)) end
+		local want = d.mode == "wish" and db.wishlist and db.wishlist[d.id]
+		if want and (want.qty or 0) > 0 then n = min(n, want.qty - count) end
+		-- units per purchase (settings): only when buying, the check counts everything there
+		if limit and (db.maxUnits or 0) > 0 then n = min(n, db.maxUnits - count) end
+		if n > 0 then
+			first = first or info.unitPrice
+			count, cost = count + n, cost + n * info.unitPrice
+		end
+	end
+	-- fewer units by your own choice (units per purchase) are not held to the minimum per bag slot
+	local chosen = limit and (db.maxUnits or 0) > 0 and count >= db.maxUnits
+	if count <= 0 or (not chosen and d.mode ~= "wish" and d.mode ~= "flips" and (db.minSlot or 0) > 0 and count * d.vendor - cost < db.minSlot) then return nil end
+	return { unit = first, count = count, cost = cost, profit = count * d.vendor - cost }
+end
+
+-- Single items: all auctions with a buyout below the vendor price.
+-- Bid-only auctions (buyoutAmount 0) are left out. best: the cheapest of them per unit.
+local function ItemOffer(d)
+	local best, count, profit = nil, 0, 0
+	local cap = ns.PriceCap()
+	for i = 1, AH.GetNumItemSearchResults(d.key) do
+		local info = AH.GetItemSearchResultInfo(d.key, i)
+		if info and info.auctionID and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem
+			and not triedBids[info.auctionID] then
+			local quantity = Units(info.itemLink or d.id, info.quantity)
+			-- vendor finds compare each auction with its own vendor price, the other tabs with the find's value
+			local vendor = (d.mode or "vendor") == "vendor" and info.itemLink and VendorPrice(info.itemLink) or d.vendor
+			local unit = info.buyoutAmount / quantity
+			if vendor and ns.Fits(d, vendor, unit, quantity) then
+				count, profit = count + quantity, profit + (vendor - unit) * quantity
+				-- with a max price per purchase, an auction within it beats a cheaper one above it
+				local within = not cap or info.buyoutAmount <= cap
+				local bestWithin = best and (not cap or best.buyout <= cap)
+				if not best or (within and not bestWithin) or (within == bestWithin and unit < best.unit) then
+					best = { auctionID = info.auctionID, buyout = info.buyoutAmount, quantity = quantity,
+						unit = unit, vendor = vendor, link = info.itemLink }
+				end
+			end
+		end
+	end
+	if not best then return nil end
+	return { unit = best.unit, count = count, profit = profit, best = best }
+end
+
+-- The complete list of a checked item is a fresh price for it, like in a full scan.
+local function RecordCommodityPrices(d)
+	if not ns.RecordListing then return end
+	local a = {}
+	for i = 1, (AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(d.id) or 0) do
+		local info = AH.GetCommoditySearchResultInfo(d.id, i)
+		if info and info.unitPrice and info.quantity then
+			a[#a + 1] = { info.unitPrice, info.quantity, (info.numOwnerItems or 0) >= info.quantity or nil }
+		end
+	end
+	ns.RecordListing(d.pk or (d.key and DealKey(d.key)) or d.id, a)
+end
+
+local function RecordItemPrices(d)
+	if not ns.RecordListing then return end
+	local a = {}
+	for i = 1, AH.GetNumItemSearchResults(d.key) do
+		local info = AH.GetItemSearchResultInfo(d.key, i)
+		if info and info.buyoutAmount and info.buyoutAmount > 0 then
+			local q = max(info.quantity or 1, 1)
+			a[#a + 1] = { info.buyoutAmount / q, q, info.containsOwnerItem or nil }
+		end
+	end
+	ns.RecordListing(d.pk or (d.key and DealKey(d.key)) or d.id, a)
+end
+
+local function ReadCommodity()
+	local d = buy.deal
+	pcall(RecordCommodityPrices, d)
+	if buy.purpose == "check" then
+		FinishCheck(d, CommodityOffer(d))
+		return
+	end
+	local limit, cap = ns.Budget(GetMoney()), ns.PriceCap()
+	if cap then limit = min(limit, cap) end
+	local offer = CommodityOffer(d, limit)
+	if not offer then
+		local any = CommodityOffer(d)
+		if any then
+			-- still there, only not affordable: the find stays, scanning goes on
+			d.price, d.count, d.profit = any.unit, any.count, any.profit
+			if cap and any.unit > cap then
+				ns.ResetBuy(L["%s costs %s per unit, above your max price per purchase. Scanning goes on."]:format(d.link or d.name, Money(any.unit)))
+				return
+			end
+			ns.ResetBuy(L["Not enough gold for %s (%s per unit). Scanning goes on."]:format(d.link or d.name, Money(any.unit)))
+			return
+		end
+		if not buy.chain then ns.LearnFind(d, "gone") end
+		RemoveDeal(d)
+		ns.Gone(L["Nothing below vendor price any more."])
+		return
+	end
+	d.askedAgain = nil
+	buy.state, buy.qty, buy.cost = "commodity_ready", offer.count, offer.cost
+	SetStatus(L["%d× %s below vendor price, profit about %s."]:format(offer.count, d.link or d.name, Money(offer.profit)))
+	ns.Refresh()
+end
+
+local function ReadItem()
+	local d = buy.deal
+	pcall(RecordItemPrices, d)
+	local offer = ItemOffer(d)
+	-- the cheapest auction of a check is kept: a click within a few seconds buys it at once
+	if offer then d.best, d.bestAt = offer.best, GetTime() else d.best = nil end
+	if buy.purpose == "check" then
+		FinishCheck(d, offer)
+		return
+	end
+	if not offer then
+		if NextVariant(d) then
+			ns.Verify(d, "buy")
+			return
+		end
+		if d.plainKey and not d.triedPlain then
+			-- the full scan built this key from the item link; the plain item key may be the one in use
+			d.key, d.triedPlain = d.plainKey, true
+			ns.Verify(d, "buy")
+			return
+		end
+		if not buy.chain then ns.LearnFind(d, "gone") end
+		RemoveDeal(d)
+		ns.Gone(L["Nothing below vendor price any more."])
+		return
+	end
+	d.askedAgain = nil
+	local best = offer.best
+	ns.Log("offer %s: auction %s, %s for %d", tostring(d.name), tostring(best.auctionID), tostring(best.buyout), best.quantity)
+	if d.triedPlain and d.plainKey then keyStyle[d.id] = "plain" end
+	d.price, d.count, d.profit = offer.unit, offer.count, offer.profit
+	if ns.Budget(GetMoney()) < best.buyout then
+		-- not affordable: the find stays, and nothing waits for a click that cannot buy
+		ns.ResetBuy(L["Not enough gold for %s (%s). Scanning goes on."]:format(best.link or d.link or d.name, Money(best.buyout)))
+		return
+	end
+	if ns.OverCap(d) then
+		-- every auction left costs more than the max price per purchase: hidden, scanning goes on
+		ns.ResetBuy(L["%s costs %s, above your max price per purchase. Scanning goes on."]:format(best.link or d.link or d.name, Money(best.buyout)))
+		return
+	end
+	buy.state = "item_ready"
+	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = best.auctionID, best.buyout, best.quantity, best.vendor, best.link
+	SetStatus(L[DeText(d, "%s ×%d for %s, vendor pays %s.")]:format(best.link or d.link or d.name, best.quantity,
+		Money(best.buyout), Money(best.vendor * best.quantity)))
+	ns.Refresh()
+end
+
+-- Does the auction house already hold the results of the last query for this find?
+-- It sends no event for results it had before, so they are read without one.
+ns.ResultsReady = function(d)
+	if not d then return false end
+	if d.commodity then
+		return CommodityReady(d.id)
+	end
+	return AH.HasSearchResults(d.key) and (AH.HasFullItemSearchResults(d.key) or (AH.GetItemSearchResultsQuantity(d.key) or 0) > 0)
+end
+
+ns.ReadResults = function()
+	if buy.deal and buy.deal.commodity then ReadCommodity() else ReadItem() end
+end
+
+-- The buy button and the key binding. Runs only on a click or key press.
+local function Action()
+	local state = buy.state
+	if not state then
+		if ns.selected then ns.Verify(ns.selected) end
+		return
+	end
+	local d = buy.deal
+	if state == "item_ready" then
+		if GetMoney() < buy.buyout then
+			ns.ResetBuy(L["Not enough gold."])
+			return
+		end
+		local stop = ns.Guard(buy.buyout, 1)
+		if stop then
+			ns.ResetBuy(stop)
+			return
+		end
+		ns.Log("PlaceBid %s @ %s (%s)", tostring(buy.auctionID), tostring(buy.buyout), tostring(d.name))
+		ns.ExpectDbError()
+		AH.PlaceBid(buy.auctionID, buy.buyout)
+		-- an auction is bid on once: if it is still listed afterwards, the purchase failed
+		-- ("Internal auction error") and the next check moves on instead of offering it again
+		triedBids[buy.auctionID] = true
+		-- bids never confirmed (refused or failed) are let go after two minutes
+		for id, p in pairs(pendingBuys) do
+			if GetTime() - p.at > 120 then pendingBuys[id] = nil end
+		end
+		pendingBuys[buy.auctionID] = { id = d.id, qty = buy.qty, cost = buy.buyout, value = buy.vendor * buy.qty,
+			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key }
+		Print(L[DeText(d, "Purchase sent: %s ×%d for %s (vendor pays %s).")]:format(buy.link or d.link or d.name, buy.qty,
+			Money(buy.buyout), Money(buy.vendor * buy.qty)))
+		buy.state, buy.t, buy.chain, buy.confirmed, buy.dbErrorAt = "bought", GetTime(), true, nil, nil
+	elseif state == "commodity_ready" then
+		local stop = ns.Guard(buy.cost or 0, ns.SlotsFor(d.id, buy.qty))
+		if stop then
+			ns.ResetBuy(stop)
+			return
+		end
+		if AH.StartCommoditiesPurchase then AH.StartCommoditiesPurchase(d.id, buy.qty) end
+		buy.state, buy.t = "quoting", GetTime()
+	elseif state == "quote_ok" then
+		if GetMoney() < (buy.total or 0) then
+			CancelQuote()
+			ns.ResetBuy(L["Not enough gold."])
+			return
+		end
+		local stop = ns.Guard(buy.total or 0, ns.SlotsFor(d.id, buy.qty))
+		if stop then
+			CancelQuote()
+			ns.ResetBuy(stop)
+			return
+		end
+		if AH.ConfirmCommoditiesPurchase then AH.ConfirmCommoditiesPurchase(d.id, buy.qty) end
+		buy.state, buy.t = "confirming", GetTime()
+	end
+	ns.Refresh()
+end
+
+local BUSY = { quoting = true, confirming = true, bought = true, failed = true }
+
+-- Hot deals: a find checked a few seconds ago is bought on the first click, without a new
+-- search. The auction keeps its buyout, so the price cannot have risen; should it be sold
+-- by now, the next auction of the item is tried (PurchaseFailed).
+local function BuyNow(d, prepareOnly)
+	local b = d.best
+	if d.commodity or not b or not d.bestAt or GetTime() - d.bestAt > 15 or triedBids[b.auctionID] then return false end
+	wipe(buy)
+	buy.state, buy.deal, buy.t, buy.purpose = "item_ready", d, GetTime(), "buy"
+	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = b.auctionID, b.buyout, b.quantity, b.vendor, b.link
+	if prepareOnly then
+		-- ready to buy: the next click places the bid without another search
+		ns.Log("ready at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
+		SetStatus(L[DeText(d, "%s ×%d for %s, vendor pays %s.")]:format(b.link or d.link or d.name, b.quantity,
+			Money(b.buyout), Money(b.vendor * b.quantity)))
+		ns.Refresh()
+		return true
+	end
+	ns.Log("buy at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
+	Action()
+	return buy.state == "bought"
+end
+
+local function Select(d, click)
+	local state = buy.state
+	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
+	if state == "quote_ok" then CancelQuote() end
+	if buy.purpose == "check" and buy.deal then
+		-- interrupt the round's check: that find is checked again afterwards
+		if scan.paused and scan.urgent and buy.deal ~= d then
+			table.insert(scan.urgent, 1, buy.deal)
+		end
+		table.insert(queue, 1, buy.deal)
+		ns.pendingSend, ns.sentAt = nil, nil
+	end
+	if state ~= "quote_ok" and BuyNow(d, not click) then
+		ns.selected = d
+		return
+	end
+	ns.selected = d
+	ns.Verify(d, "buy")
+end
+
+-- Key binding "Buy next find" and /vfloor buy: each press does the next step.
+-- First press checks the selected (or best) find, the next one buys it.
+-- Stackable goods need one press more: quote, then confirm.
+function VendorFloor_BuyNext()
+	if not ns.ahOpen or full.active then return end
+	ns.cueClick = GetTime()
+	local state = buy.state
+	if state == "item_ready" or state == "commodity_ready" or state == "quote_ok" then
+		Action()
+		return
+	end
+	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
+	local d = (ns.selected and deals[ns.selected.k] and Shown(ns.selected) and ns.selected) or View()[1]
+	if d then Select(d, true) end
+end
+
+-- A confirmed purchase: more of this find below the vendor price? Else on to the next find.
+-- Runs on the confirmation itself, no fixed wait.
+function ns.AfterBuy()
+	local d = buy.deal
+	if not d then return end
+	local left = (d.count or 0) - (buy.qty or 1)
+	if not d.commodity and left <= 0 then
+		RemoveDeal(d)
+		ns.Gone(L["Bought."])
+	else
+		ns.Verify(d, "buy")
+	end
+end
+
+-- A find has nothing left to buy. Right after a purchase the next find of the list is
+-- checked at once, so the next click buys it (as in TransmogSweep).
+function ns.Gone(msg)
+	local chain = buy.chain
+	ns.ResetBuy(msg)
+	if not (chain and ns.ahOpen and ns.ui and ns.ui:IsShown()) then return end
+	local d = View()[1]
+	if d then
+		ns.selected = d
+		buy.chain = true -- a find that turns out gone moves on to the next one too
+		Select(d)
+	end
+end
+
+-- Text for a bug report: the find, the state of the purchase and the purchase log.
+function ns.Diagnose(d)
+	d = d or {}
+	local t = {
+		("VendorFloor %s, client %s"):format(ns.VERSION or "?", (GetBuildInfo())),
+		("find: %s id=%s mode=%s commodity=%s"):format(tostring(d.name), tostring(d.id), tostring(d.mode), tostring(d.commodity)),
+		("key: %s:%s:%s plainKey=%s triedPlain=%s"):format(tostring(d.key and d.key.itemID), tostring(d.key and d.key.itemLevel),
+			tostring(d.key and d.key.itemSuffix), tostring(d.plainKey ~= nil), tostring(d.triedPlain)),
+		("price=%s value=%s count=%s profit=%s"):format(tostring(d.price), tostring(d.vendor), tostring(d.count), tostring(d.profit)),
+		("best auction: %s @ %s, checked %s s ago"):format(tostring(d.best and d.best.auctionID), tostring(d.best and d.best.buyout),
+			d.bestAt and ("%.1f"):format(GetTime() - d.bestAt) or "-"),
+		("purchase: state=%s purpose=%s since %s s, auction=%s confirmed=%s dbError=%s"):format(tostring(buy.state),
+			tostring(buy.purpose), buy.t and ("%.0f"):format(GetTime() - buy.t) or "-", tostring(buy.auctionID),
+			tostring(buy.confirmed), tostring(buy.dbErrorAt ~= nil)),
+		("scan: active=%s queue=%d checked=%s/%s pendingSend=%s full=%s craft=%s loop=%s nextAt=%s"):format(tostring(scan.active),
+			#queue, tostring(scan.checked), tostring(scan.checkTotal), tostring(ns.pendingSend ~= nil), tostring(full.active),
+			tostring(craft.active), tostring(db.loop), scan.nextAt and ("%.0f"):format(scan.nextAt - GetTime()) or "-"),
+		"", "purchase log:",
+	}
+	for _, line in ipairs(ns.log) do t[#t + 1] = line end
+	return table.concat(t, "\n")
+end
+
+-- A purchase the auction house refused: the next auction of the same item is tried.
+function ns.PurchaseFailed(msg)
+	local d = buy.deal
+	ns.Log("purchase failed: %s (auction %s)", tostring(msg), tostring(buy.auctionID))
+	if d then
+		-- the auction house keeps listing auctions that are gone: three refusals and the find is dropped
+		d.fails = (d.fails or 0) + 1
+		if d.fails >= 3 then
+			ns.Log("%s dropped after %d refused auctions", tostring(d.name), d.fails)
+			RemoveDeal(d)
+			ns.Gone(L["Nothing below vendor price any more."])
+			return
+		end
+	end
+	wipe(buy)
+	buy.state, buy.deal, buy.t, buy.chain = "failed", d, GetTime(), true
+	SetStatus(L["Purchase failed (%s). Trying the next auction …"]:format(msg or "?"))
+	ns.Refresh()
+	C_Timer.After(0.5, function()
+		if buy.state == "failed" and buy.deal == d then
+			if deals[d.k] then ns.Verify(d, "buy") else ns.Gone() end
+		end
+	end)
+end
+
+
+-- Shared with the files loaded after this one.
+ns.CancelQuote = CancelQuote
+ns.CommodityOffer = CommodityOffer
+ns.FinishCheck = FinishCheck
+ns.ReadCommodity = ReadCommodity
+ns.ReadItem = ReadItem
+ns.Select = Select
