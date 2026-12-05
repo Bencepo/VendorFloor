@@ -104,4 +104,21 @@ describe("review fixes (#49)", function()
 		assert.truthy(db.watch[2])
 		assert.truthy(db.watch[3])
 	end)
+
+	it("saves the finds once after a burst of changes, and when the auction house closes", function()
+		T.handlers.AUCTION_HOUSE_SHOW()
+		db.lastFinds = nil
+		for i = 1, 3 do
+			T.AddDeal({ k = "600" .. i .. ":0:0:0", id = 6000 + i, vendor = 1000, price = 500, count = 1, profit = 500,
+				mode = "vendor", key = { itemID = 6000 + i } })
+		end
+		ns.SaveFinds()
+		assert.is_nil(db.lastFinds) -- only marked
+		env.now = env.now + 3
+		T.Tick()
+		assert.equal(3, #db.lastFinds.list)
+		ns.RemoveDeal(T.Deals()[1])
+		T.handlers.AUCTION_HOUSE_CLOSED()
+		assert.equal(2, #db.lastFinds.list)
+	end)
 end)
