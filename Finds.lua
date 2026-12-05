@@ -1,0 +1,536 @@
+-- VendorFloor: Finds: candidates from the browse, the list of confirmed finds, watch list and hot items.
+-- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
+
+local _, ns = ...
+local AH = C_AuctionHouse
+local GetItemInfo = ns.GetItemInfo
+local floor, min, max = math.floor, math.min, math.max
+local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
+ns.ShareDB(function(value) db = value end)
+-- from Core.lua
+local FULL_COOLDOWN, L, Money, NO_OFFER_KEEP, PlainMoney, Print = ns.FULL_COOLDOWN, ns.L, ns.Money, ns.NO_OFFER_KEEP, ns.PlainMoney, ns.Print
+local SetStatus, deals, noOffer, order, pendingInfo, queue = ns.SetStatus, ns.deals, ns.noOffer, ns.order, ns.pendingInfo, ns.queue
+local queued, scan = ns.queued, ns.scan
+
+---------------------------------------------------------------------------
+-- Finds
+---------------------------------------------------------------------------
+
+-- Finds of the disenchant tab get their own keys, so one item can be in two tabs.
+local function DealKey(key, mode)
+	local k = (key.itemID or 0) .. ":" .. (key.itemLevel or 0) .. ":" .. (key.itemSuffix or 0) .. ":" .. (key.battlePetSpeciesID or 0)
+	if mode and mode ~= "vendor" then k = mode .. "|" .. k end
+	return k
+end
+
+-- Disenchant finds are grouped by item: every level and suffix of an item disenchants
+-- the same. The variants (their auction keys, cheapest first) are tried one by one.
+local function GroupKey(key, mode)
+	if mode == "de" then return "de|" .. (key.itemID or 0) end
+	return DealKey(key, mode)
+end
+
+-- Market Flips (MarketHistory.lua): the flip check of a price key (or auction key) at a unit
+-- price, or nil without history. Its fields: qualifying, marketValue, netValue, netProfit, ...
+function ns.Flip(key, unit)
+	if not (ns.Market and db and key and type(unit) == "number") or not ns.FlipsOn() then return nil end
+	if type(key) == "table" then key = DealKey(key) end
+	return ns.Market:EvaluateFlip(db, key, unit)
+end
+
+-- Market Flips switched on (Settings > Market Flips). Off, VendorFloor is the plain vendor
+-- sniper: no flip checks while scanning, no price history, no Market Flips tab.
+function ns.FlipsOn()
+	return not (db and type(db.marketSettings) == "table" and db.marketSettings.enabled == false)
+end
+
+-- Zero-allocation flip check: returns qualifying, netValue, netProfit, discountPct.
+function ns.FlipFast(key, unit)
+	if not (ns.Market and db and key and type(unit) == "number") or not ns.FlipsOn() then return false end
+	if type(key) == "table" then key = DealKey(key) end
+	local stats = ns.Market:GetStats(db, key)
+	if not (stats and stats.ready) then return false end
+	return ns.Market:JudgeFlipFast(db, stats, unit)
+end
+
+local function AddVariant(d, key, price)
+	d.variants = d.variants or {}
+	local dk = DealKey(key)
+	for _, v in ipairs(d.variants) do
+		if v.dk == dk then
+			if price < v.price then v.price = price end
+			return
+		end
+	end
+	d.variants[#d.variants + 1] = { dk = dk, key = key, price = price }
+	table.sort(d.variants, ns.CmpVariantPrice)
+	d.key, d.vi, d.triedPlain = d.variants[1].key, 1, nil
+end
+
+-- The next variant of a grouped find to search, after the current one had nothing.
+local function NextVariant(d)
+	if not (d.variants and (d.vi or 1) < #d.variants) then return false end
+	d.vi = (d.vi or 1) + 1
+	d.key, d.triedPlain = d.variants[d.vi].key, nil
+	return true
+end
+
+-- The current finds are kept in the saved variables after every change (full scan, quick
+-- scan, check, purchase), so the next visit starts with what is really still there.
+local function SaveFinds()
+	if not (db and ns.ahOpen) then return end
+	local keep = {}
+	for _, g in ipairs(order) do
+		keep[#keep + 1] = { k = g.k, pk = g.pk, key = g.key, plainKey = g.plainKey, id = g.id, vendor = g.vendor, price = g.price,
+			count = g.count, profit = g.profit, listed = g.listed, name = g.name, link = g.link, icon = g.icon,
+			mode = g.mode, commodity = g.commodity, variants = g.variants, vi = 1 }
+	end
+	db.lastFinds = { at = time(), list = keep }
+end
+
+local function RemoveDeal(d, noSave)
+	d.dropped = true
+	deals[d.k] = nil
+	for i = #order, 1, -1 do
+		if order[i] == d then table.remove(order, i) end
+	end
+	if ns.selected == d then ns.selected = nil end
+	if not noSave then SaveFinds() end
+end
+
+-- Best total profit first.
+local function SortDeals()
+	table.sort(order, ns.CmpDealProfit)
+end
+
+-- Vendor price per unit; nil while the item data is still loading.
+local function VendorPrice(item)
+	local name, link, _, _, _, _, _, _, _, icon, sell = GetItemInfo(item)
+	if not name then return nil end
+	return sell or 0, name, link, icon
+end
+
+-- Units per auction, capped at the item's stack size. Some auction house versions report
+-- grouped or listed counts for single items (a bag "830×" for one buyout), which turned
+-- one auction above the vendor price into hundreds of fake units below it.
+local function Units(item, quantity)
+	quantity = max(floor(quantity or 1), 1)
+	local stack = select(8, GetItemInfo(item))
+	if stack and stack > 0 and quantity > stack then quantity = stack end
+	return quantity
+end
+
+local function IsIgnored(itemID)
+	return db.ignore and db.ignore[itemID] and true or false
+end
+
+-- Is buying at unit worth it against target (what one unit brings)? The minimum per unit,
+-- the minimum in percent of the price and, with count, the minimum for the whole auction
+-- (one auction takes one bag slot).
+local function Worth(target, unit, count)
+	local gain = target - unit
+	if unit < 1 or gain < db.minProfit then return false end
+	if (db.minPercent or 0) > 0 and gain / unit * 100 < db.minPercent then return false end
+	if count and (db.minSlot or 0) > 0 and gain * count < db.minSlot then return false end
+	return true
+end
+ns.Worth = Worth
+
+-- Worth it for this find: watchlist finds only need to stay within your price limit.
+function ns.Fits(d, target, unit, count)
+	if d and d.mode == "wish" then return unit >= 1 and unit <= target end
+	if d and d.mode == "flips" then
+		return ns.FlipFast(d.pk or d.key, unit) and true or false
+	end
+	return Worth(target, unit, count)
+end
+
+-- Max price per purchase (settings): nil when off.
+function ns.PriceCap()
+	local cap = db and db.maxPrice or 0
+	return cap > 0 and cap or nil
+end
+
+-- Does the cheapest purchase of this find cost more than the max price? Stackable goods can
+-- be bought unit by unit, so their unit price counts; single items cost their whole buyout
+-- (known after a check, else the unit price as the lowest it can be).
+function ns.OverCap(d)
+	local cap = ns.PriceCap()
+	if not (cap and d and d.price) then return false end
+	local cost = d.price
+	if not d.commodity and d.best and d.best.buyout then cost = d.best.buyout end
+	return cost > cap
+end
+
+-- Steps of the two sliders in the settings (copper; units). 0: off.
+ns.MAX_PRICE_STEPS = { 0, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000 }
+ns.MAX_UNIT_STEPS = { 0, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000 }
+
+-- Index of the step closest to v (for the sliders), 0-based.
+function ns.StepIndex(steps, v)
+	local best, bestDiff = 0, math.huge
+	for i, s in ipairs(steps) do
+		local diff = math.abs(s - (v or 0))
+		if diff < bestDiff then best, bestDiff = i - 1, diff end
+	end
+	return best
+end
+
+-- Spending limit and free bag slots (settings). Purchases arrive by mail: the slots they
+-- will take count from the purchase on until the mailbox has been visited.
+function ns.Budget(money)
+	local limit = (db.spendLimit or 0) * 10000
+	if limit <= 0 then return money end
+	return max(0, min(money, limit - (ns.session and ns.session.allSpent or 0)))
+end
+
+function ns.FreeSlots()
+	local free = 0
+	local get = C_Container and C_Container.GetContainerNumFreeSlots
+	if not get then return nil end
+	for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do free = free + (get(bag) or 0) end
+	return free - (ns.mailSlots or 0)
+end
+
+-- nil when the purchase may go ahead, else the reason why not.
+function ns.Guard(cost, slots)
+	local cap = ns.PriceCap()
+	if cap and cost > cap then
+		return L["Above your max price per purchase (%s). Change it in the settings."]:format(Money(cap))
+	end
+	if (db.spendLimit or 0) > 0 and cost > ns.Budget(cost) then
+		return L["Spending limit of this session reached (%s). Change it in the settings."]:format(Money(db.spendLimit * 10000))
+	end
+	local free = (db.keepSlots or 0) > 0 and ns.FreeSlots()
+	if free and free - (slots or 1) < db.keepSlots then
+		return L["Bags almost full: %d slots free (purchases in the mail counted), %d to keep free."]:format(max(free, 0), db.keepSlots)
+	end
+end
+
+-- Bag slots an amount of an item takes.
+function ns.SlotsFor(item, qty)
+	local stack = select(8, GetItemInfo(item)) or 1
+	return math.ceil(max(qty or 1, 1) / max(stack, 1))
+end
+
+local function IsGear(item)
+	local equipLoc = select(9, GetItemInfo(item))
+	return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
+end
+
+-- Watch list: items that were found below the vendor price, with how often. Quick rounds
+-- check the most frequent of them one by one instead of reading the whole item list.
+local function Watch(itemID)
+	if not itemID or IsGear(itemID) then return end
+	db.watch = db.watch or {}
+	local w = db.watch[itemID] or { hits = 0 }
+	w.hits, w.last = w.hits + 1, time()
+	db.watch[itemID] = w
+end
+
+-- Hot items: what your purchases really earned, per item, with the auction keys bought
+-- (gear differs by item level and suffix). Quick rounds check these first.
+-- db.hot[itemID] = { profit = copper, buys, last = time, keys = { "level:suffix", ... } }
+local function HotEntry(itemID, key, mode)
+	db.hot = db.hot or {}
+	local h = db.hot[itemID] or { profit = 0, buys = 0, keys = {} }
+	h.last, h.mode = time(), mode or h.mode
+	if key then
+		local ks = (key.itemLevel or 0) .. ":" .. (key.itemSuffix or 0)
+		local known = false
+		for _, k in ipairs(h.keys) do known = known or k == ks end
+		if not known then
+			table.insert(h.keys, 1, ks)
+			h.keys[4] = nil -- the three variants seen last
+		end
+	end
+	db.hot[itemID] = h
+	return h
+end
+
+function ns.LearnBuy(itemID, key, cost, value, mode)
+	if not itemID or mode == "wish" or mode == "flips" then return end -- quick rounds cannot check flips
+	local h = HotEntry(itemID, key, mode)
+	h.profit, h.buys = h.profit + max((value or 0) - (cost or 0), 0), h.buys + 1
+end
+
+-- Finds teach more than purchases: an item found often, and above all one whose find is
+-- gone again within two minutes (someone else bought it), is where the big profits are.
+-- kind "found": a new find; "gone": a find vanished without your purchase.
+function ns.LearnFind(d, kind)
+	if not (d and d.id) or d.mode == "wish" or d.mode == "flips" then return end
+	local h = HotEntry(d.id, d.key, d.mode or "vendor")
+	if kind == "found" then
+		if ns.ShareFind then ns.ShareFind(d.id) end
+		h.finds = (h.finds or 0) + 1
+		h.findProfit = (h.findProfit or 0) + max(d.profit or ((d.vendor or 0) - (d.price or 0)), 0)
+	elseif kind == "gone" and d.foundAt and GetTime() - d.foundAt < 120 then
+		h.fast = (h.fast or 0) + 1
+	end
+end
+
+-- Weight of a hot item: what you earned (gold, purchases), how often it was found and what
+-- the finds were worth, and most of all how often a find was gone within two minutes.
+-- It fades over 30 days without news.
+function ns.HotScore(h)
+	local age = (time() - (h.last or 0)) / 86400
+	if age > 30 then return 0 end
+	local gold = (h.profit or 0) / 10000 * 2 + (h.findProfit or 0) / 10000
+	return (gold + (h.buys or 0) + (h.finds or 0) * 0.5 + (h.fast or 0) * 3) * (1 - age / 30)
+end
+
+-- Once: the hot items are seeded from the ledger kept for the website (db.items: buys,
+-- spent and vendor value per item), so the purchases made before this version count too.
+-- Gear variants come from the auction prices VendorFloor saw for that item (db.lows).
+function ns.SeedHot()
+	if db.hotSeeded then return end
+	db.hotSeeded = true
+	db.hot = db.hot or {}
+	local variants = {}
+	for pk in pairs(db.lows or {}) do
+		local id, level, suffix = tostring(pk):match("^(%d+):(%-?%d+):(%-?%d+)")
+		id = tonumber(id)
+		if id then
+			variants[id] = variants[id] or {}
+			if #variants[id] < 3 and (tonumber(level) or 0) > 0 then variants[id][#variants[id] + 1] = level .. ":" .. suffix end
+		end
+	end
+	local now = time()
+	for id, it in pairs(db.items or {}) do
+		local id2 = tonumber(id)
+		if id2 and (it.buys or 0) > 0 and not db.hot[id2] then
+			db.hot[id2] = { profit = max((it.value or 0) - (it.spent or 0), 0), buys = it.buys, last = now,
+				keys = variants[id2] or {}, mode = "vendor" }
+		end
+	end
+end
+
+-- Sound and taskbar flash for new finds: once per round, at most once a minute.
+-- Watchlist finds ("wish") have a sound, a switch and a minute of their own, so a vendor
+-- alert just before never swallows the item you are waiting for.
+local lastAlert = {}
+local function Alert(kind)
+	kind = kind or "find"
+	local wish = kind == "wish"
+	if wish and not db.wishSound then return end
+	if GetTime() - (lastAlert[kind] or 0) < 60 then return end
+	lastAlert[kind] = GetTime()
+	if wish then
+		-- on the Master channel like the ready sound: heard even with game sounds turned down
+		PlaySound(SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889, "Master")
+	elseif db.sound then
+		PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959)
+	end
+	if db.flash and FlashClientIcon then FlashClientIcon() end
+end
+
+-- Short sound the moment the action button becomes clickable (Check, Buy, Get quote).
+-- Quiet right after the player's own click or a tab change (they are looking at the
+-- button already) and when the window has just opened.
+function ns.ReadyCue(enabled)
+	local vis = ns.ui and ns.ui:IsVisible() and true or false
+	local was, wasVis = ns.cueReady, ns.cueVisible
+	ns.cueReady, ns.cueVisible = enabled and true or false, vis
+	if not enabled or was or not vis or not wasVis or not db.readySound then return end
+	if GetTime() - (ns.cueClick or 0) < 2 then return end
+	-- the ready-check tone on the Master channel: heard even with game sounds turned down
+	PlaySound(SOUNDKIT and SOUNDKIT.READY_CHECK or 8960, "Master")
+end
+
+-- Stackable goods sell at a fixed price per unit; single items can be bid-only.
+-- nil when the item data is not there yet.
+local function IsCommodity(key)
+	local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+	if info == nil then return nil end
+	return info.isCommodity and true or false
+end
+
+-- Messages about a disenchant find name its disenchant value instead of the vendor price.
+local function DeText(d, text)
+	if d and d.mode == "de" then return (text:gsub("vendor pays %%s", "disenchanting brings about %%s")) end
+	if d and d.mode == "wish" then return (text:gsub("vendor pays %%s", "your limit %%s")) end
+	if d and d.mode == "flips" then return (text:gsub("vendor pays %%s", "sells for about %%s after the cut")) end
+	return text
+end
+
+-- Take the find into the list and announce it.
+local newFinds = {} -- new finds per tab since the last round summary
+
+local function Confirm(d, quiet)
+	if d.dropped or deals[d.k] then return end
+	deals[d.k] = d
+	order[#order + 1] = d
+	if quiet then return end
+	-- No chat line per find: the round ends with one line of counts (and the window lists them).
+	local mode = d.mode or "vendor"
+	if mode == "vendor" then Watch(d.id) end
+	newFinds[mode] = (newFinds[mode] or 0) + 1
+	d.foundAt = GetTime()
+	if ns.LearnFind then ns.LearnFind(d, "found") end
+end
+
+-- Every candidate is checked against its real auctions before it is listed: an item
+-- may have bid-only auctions, and for stackable goods the check counts how many units
+-- lie below the vendor price. Once per round.
+local function Enqueue(d)
+	if d.queuedRound == scan.round then return end
+	d.queuedRound = scan.round
+	queue[#queue + 1] = d
+end
+
+-- A browse result as a candidate of one tab (target: what one unit brings in that tab).
+local function AddCandidate(result, mode, target, id, name, link, icon)
+	local key, price = result.itemKey, result.minPrice
+	local k = GroupKey(key, mode)
+	local d = deals[k] or queued[k]
+	if not d then
+		d = { k = k }
+		queued[k] = d
+	end
+	if d.fullAt and GetTime() - d.fullAt < FULL_COOLDOWN then
+		d.stale = false -- seen and counted by the last full scan: no check needed
+		return
+	end
+	-- Checked before without a buyout below the target (bid-only auctions show their bid
+	-- as the browse price): skip it until a cheaper listing appears or the entry expires.
+	local skip = noOffer[k]
+	if skip and price >= skip.price and GetTime() - skip.at < NO_OFFER_KEEP and not deals[k] then
+		queued[k] = nil
+		return
+	end
+	-- Listed and checked within the last 90 seconds, same cheapest price and amount listed:
+	-- nothing has changed, so continuous mode does not search it again every round.
+	if deals[k] and mode ~= "de" and d.checkedAt and GetTime() - d.checkedAt < 90
+		and price == d.browsePrice and (result.totalQuantity or 0) == (d.listed or 0) then
+		d.stale = false
+		return
+	end
+	if mode == "de" and d.queuedRound == scan.round then
+		-- another level or suffix of an item already in this round's group
+		AddVariant(d, key, price)
+		d.listed = (d.listed or 0) + (result.totalQuantity or 0)
+		if price < (d.browsePrice or price) then d.browsePrice = price end
+		return
+	end
+	d.browsePrice, d.mode = price, mode
+	d.key, d.id, d.vendor, d.listed = key, id, target, result.totalQuantity or 0
+	d.pk = DealKey(key)
+	if mode == "de" then
+		d.variants = nil
+		AddVariant(d, key, price)
+	end
+	d.name, d.link, d.icon, d.stale, d.dropped = name, link, icon, false, nil
+	d.commodity = IsCommodity(key) == true
+	if d.commodity then
+		-- Stackable goods always sell at a fixed price: listed at once with the browse price,
+		-- the check later only counts the units below the target.
+		d.price = price
+		if not d.count then d.profit = target - price end
+		Confirm(d)
+	else
+		-- Single items can be bid-only auctions: listed only once the check finds a buyout.
+		d.price = d.price or price
+	end
+	Enqueue(d)
+end
+
+-- One browse result, for both auction tabs: below the vendor price and below its
+-- disenchant value.
+local function Evaluate(result)
+	local key = result.itemKey
+	local id, price = key.itemID, result.minPrice
+	if IsIgnored(id) then return end
+	local vendor, name, link, icon = VendorPrice(id)
+	if vendor == nil then
+		pendingInfo[id] = pendingInfo[id] or {}
+		table.insert(pendingInfo[id], result)
+		if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+		return
+	end
+	-- each tab scans for itself: the vendor tab only for vendor finds, the disenchant tab only for gear
+	if scan.mode ~= "de" then
+		local want = db.wishlist and db.wishlist[id]
+		if want and price <= want.max then AddCandidate(result, "wish", want.max, id, name, link, icon) end
+		if vendor > 0 and Worth(vendor, price) then AddCandidate(result, "vendor", vendor, id, name, link, icon) end
+		if ns.FlipsOn() then
+			local flipOk, netValue = ns.FlipFast(key, price)
+			if flipOk then AddCandidate(result, "flips", netValue, id, name, link, icon) end
+		end
+		return
+	end
+	if ns.DisenchantValue then
+		local de = ns.DisenchantValue(link or id)
+		if de and Worth(de, price) then AddCandidate(result, "de", de, id, name, link, icon) end
+	end
+end
+
+local function Process(results)
+	if type(results) ~= "table" then return end
+	for _, result in ipairs(results) do
+		local key = result.itemKey
+		if key and key.itemID and result.minPrice and result.minPrice > 0 then
+			scan.seen = scan.seen + 1
+			Evaluate(result)
+		end
+	end
+end
+
+-- Set the minimum distance to the vendor price (copper per unit). The list follows at once
+-- (Shown filters it); finds below the minimum stay known and come back when it is lowered.
+-- typing: true while the value comes from the input field, whose text is left alone.
+local function SetMinProfit(copper, typing)
+	db.minProfit = max(floor(copper), 1)
+	db.minProfitSilver = floor(db.minProfit / 100)
+	ns.craftDirty = true -- the crafting tab filters by the same minimum
+	if ns.ui and not typing then ns.ui.profit:SetText(PlainMoney(db.minProfit)) end
+	SetStatus(L["Minimum profit per unit: %s"]:format(Money(db.minProfit)))
+	ns.Refresh()
+end
+
+-- Hide an item for good (right-click on a row).
+local function Ignore(d)
+	db.ignore = db.ignore or {}
+	db.ignore[d.id] = d.name or true
+	RemoveDeal(d, true)
+	for i = #order, 1, -1 do
+		local other = order[i]
+		if other.id == d.id then RemoveDeal(other, true) end
+	end
+	SaveFinds()
+	Print(L["Hidden: %s. Menu > Ignore list shows it again."]:format(d.link or d.name or d.id))
+	ns.Refresh()
+end
+
+---------------------------------------------------------------------------
+-- Ledger (Trade.lua keeps it): the window's line follows every change
+---------------------------------------------------------------------------
+
+ns.OnLedgerChanged = function()
+	if ns.ui and ns.LedgerLine then ns.ui.ledger:SetText(ns.LedgerLine()) end
+end
+
+
+-- Shared with the files loaded after this one.
+ns.AddVariant = AddVariant
+ns.Alert = Alert
+ns.Confirm = Confirm
+ns.DeText = DeText
+ns.DealKey = DealKey
+ns.Enqueue = Enqueue
+ns.Evaluate = Evaluate
+ns.GroupKey = GroupKey
+ns.Ignore = Ignore
+ns.IsCommodity = IsCommodity
+ns.IsGear = IsGear
+ns.IsIgnored = IsIgnored
+ns.NextVariant = NextVariant
+ns.Process = Process
+ns.RemoveDeal = RemoveDeal
+ns.SaveFinds = SaveFinds
+ns.SetMinProfit = SetMinProfit
+ns.SortDeals = SortDeals
+ns.Units = Units
+ns.VendorPrice = VendorPrice
+ns.Watch = Watch
+ns.Worth = Worth
+ns.newFinds = newFinds

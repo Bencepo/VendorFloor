@@ -1,0 +1,169 @@
+-- VendorFloor: Price history: daily medians, low prices, usual (market) value per price key.
+-- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
+
+local _, ns = ...
+local AH = C_AuctionHouse
+local floor = math.floor
+local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
+ns.ShareDB(function(value) db = value end)
+-- from Core.lua
+local MARKET_DAYS = ns.MARKET_DAYS
+-- from Finds.lua
+local DealKey = ns.DealKey
+
+---------------------------------------------------------------------------
+-- Prices: the usual price of an item is the median of its daily median prices
+-- (last 14 days), each daily value the median unit price of all its auctions.
+---------------------------------------------------------------------------
+
+local function MedianOf(list)
+	if not list[1] then return nil end
+	table.sort(list)
+	local n = #list
+	if n % 2 == 1 then return list[(n + 1) / 2] end
+	return (list[n / 2] + list[n / 2 + 1]) / 2
+end
+
+-- Single-sort summary of an auction list (own auctions left out):
+-- returns weighted median (0.5), weighted low (0.1), and unweighted median (for MarketHistory).
+function ns.ListingSummary(a)
+	local list = ns.qScratch
+	local n, total = 0, 0
+	for _, x in ipairs(a) do
+		if not x[3] and type(x[1]) == "number" and x[1] > 0 then
+			n = n + 1
+			list[n] = x
+			total = total + (x[2] or 1)
+		end
+	end
+	for i = n + 1, #list do list[i] = nil end
+	if n == 0 or total == 0 then return nil, nil, nil end
+	table.sort(list, ns.CmpListingPrice)
+	local lowCut, medCut = total * 0.1, total * 0.5
+	local run, low, med = 0, nil, nil
+	for i = 1, n do
+		local x = list[i]
+		run = run + (x[2] or 1)
+		if not low and run >= lowCut then low = x[1] end
+		if run >= medCut then
+			med = x[1]
+			break
+		end
+	end
+	low = low or list[n][1]
+	med = med or list[n][1]
+	local rawMed = (n % 2 == 1) and list[(n + 1) / 2][1] or ((list[n / 2][1] + list[n / 2 + 1][1]) / 2)
+	return med, low, rawMed
+end
+
+-- The unit price at which share (0..1) of the listed units is reached, weighted by count,
+-- own auctions left out. a: auctions { unit, count, own }. Also returns how many auctions count.
+local function ListingQuantile(a, share)
+	local list = ns.qScratch
+	local n, total = 0, 0
+	for _, x in ipairs(a) do
+		if not x[3] then
+			n = n + 1
+			list[n] = x
+			total = total + x[2]
+		end
+	end
+	for i = n + 1, #list do list[i] = nil end
+	if total == 0 then return nil, 0 end
+	table.sort(list, ns.CmpListingPrice)
+	local run, cut = 0, total * share
+	for i = 1, n do
+		local x = list[i]
+		run = run + x[2]
+		if run >= cut then return x[1], n end
+	end
+	return list[n][1], n
+end
+
+-- ListingQuantile(a, 0.5) is the median. ListingLow: what the cheapest tenth of the listed
+-- units costs, the price to buy at and about the price a sale has to beat.
+local function ListingLow(a) return (ListingQuantile(a, 0.1)) end
+
+-- Day number (days since 1970) as the key of the price history: short in the saved file.
+local function Today() return floor(time() / 86400) end
+
+local matCache = {} -- itemID -> value of a disenchant material (false: none); cleared on new prices
+
+local function StorePrice(pk, value)
+	db.prices = db.prices or {}
+	local h = db.prices[pk]
+	if not h then
+		h = {}
+		db.prices[pk] = h
+	end
+	local today = Today()
+	local isNew = h[today] == nil
+	h[today] = floor(value + 0.5)
+	if isNew then
+		local keys = ns.pScratch
+		wipe(keys)
+		for d in pairs(h) do keys[#keys + 1] = d end
+		if #keys > MARKET_DAYS then
+			table.sort(keys)
+			for i = 1, #keys - MARKET_DAYS do h[keys[i]] = nil end
+		end
+	end
+end
+
+local function StoreLow(pk, value, med)
+	if not value then return end
+	db.lows = db.lows or {}
+	db.lows[pk] = { floor(value + 0.5), time() }
+	if med and ns.ShareRecord then ns.ShareRecord(pk, med, value) end
+end
+
+-- Latest low price of a price key (from the last full scan or price check), or nil.
+local function LowValue(pk)
+	local l = db.lows and db.lows[pk]
+	if l and time() - l[2] < 3 * 86400 then return l[1] end
+	return nil
+end
+ns.LowValue = LowValue
+
+-- Prices from a checked item's complete list of auctions (pk: price key, itemKey table, or item ID).
+function ns.RecordListing(pk, a)
+	if type(pk) == "number" then
+		pk = ns.PlainKey(pk)
+	elseif type(pk) == "table" then
+		pk = DealKey(pk)
+	end
+	if type(pk) ~= "string" or type(a) ~= "table" or #a == 0 then return end
+	local med, low, rawMed = ns.ListingSummary(a)
+	if not med then return end
+	StorePrice(pk, med)
+	StoreLow(pk, low, med)
+	if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
+	wipe(matCache) -- disenchant values follow the new price
+end
+
+-- Usual price of a price key and on how many days it rests (nil without data).
+local function MarketValue(pk)
+	local h = db.prices and db.prices[pk]
+	if not h then return nil, 0 end
+	local list = {}
+	for _, v in pairs(h) do list[#list + 1] = v end
+	return MedianOf(list), #list
+end
+ns.MarketValue = MarketValue
+
+local function PlainKey(itemID)
+	return DealKey(AH.MakeItemKey and AH.MakeItemKey(itemID) or { itemID = itemID })
+end
+ns.PlainKey = PlainKey
+
+
+-- Shared with the files loaded after this one.
+ns.ListingLow = ListingLow
+ns.ListingQuantile = ListingQuantile
+ns.LowValue = LowValue
+ns.MarketValue = MarketValue
+ns.PlainKey = PlainKey
+ns.StoreLow = StoreLow
+ns.StorePrice = StorePrice
+ns.Today = Today
+ns.matCache = matCache

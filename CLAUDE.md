@@ -4,14 +4,21 @@ VendorFloor: auction house sniper for WoW Forever (modern C_AuctionHouse API, Lu
 
 ## Layout
 
-- `VendorFloor.lua`: scanning, full scan, finds, buying, disenchant values, settings window, events, slash commands. `ns.test` exposes internals for the tests.
+- Core modules, loaded in this order (`.toc`); each file only needs the ones it works on:
+  - `Core.lua`: constants, defaults, shared state tables, money formatting, log, query sending (`Send`).
+  - `Finds.lua`: candidates, the find list, watch list, hot items. `Scan.lua`: browse, quick and watchlist rounds. `Buy.lua`: checking and buying.
+  - `Prices.lua`: price history and usual prices. `Disenchant.lua`: disenchant table, learned results, values.
+  - `FullScan.lua`: full scan, price check of the crafting tab and of disenchant materials.
+  - `UI.lua`: result list, refresh, AH tab, flat widgets. `Window.lua`: `BuildUI`, text windows. `Settings.lua`: settings window.
+  - `VendorFloor.lua`: entry point: `Tick`, events (`handlers`), slash commands, `ns.test` (internals for the tests).
 - `Trade.lua` (purchases, mail collection, merchant sales), `Basket.lua` (disenchant basket), `Craft.lua` (crafting tab), `Sales.lua` (own auctions), `Export.lua` (ledger export, minimap button), `Locales.lua` (item info shims and `L`, which returns its key: no translations).
 - `Libs/BencepoUI`: shared settings-window toolkit of all Bencepo addons; must be the same file in each (canonical: minor 6, Nov 2026). Change it in one repo, bump the LibStub minor, copy it to the others: two different copies with the same minor make the result depend on load order.
 - `web/index.html`: the ledger page on bencepo.github.io/vendorfloor.
 
 ## Rules
 
-- `VendorFloor.lua`'s main chunk is at Lua's limit of 200 locals (`luac5.1 -p VendorFloor.lua` fails above it). New helpers go into `ns` or an existing table such as `AHT`, not into new file-level locals (not into `handlers`: every key there is registered as an event).
+- Sharing between the core modules goes through `ns`. A file-level local another module needs is exported at the end of its file (`ns.X = X`, block "Shared with the files loaded after this one") and aliased at the top of the later file (`local X = ns.X`). State that is reassigned (`ns.selected`, `ns.offset`, `ns.ahOpen`, ...) and functions called from files loaded earlier (`ns.Refresh`, `ns.StartScan`, `ns.Tick`, ...) live on `ns` only. `db` is an upvalue in every file, set through `ns.SetDB` at ADDON_LOADED (`ns.ShareDB` registers a file). Every file stays below Lua 5.1's 200 locals per chunk (`luac5.1 -p`). Never add a key to `handlers` that is not an event: every key there is registered as one.
+- Tests that load `VendorFloor.lua` get all core modules (tests/helpers/wow.lua expands it from the `.toc`). The mock answers unknown globals with a stub, so a reference broken by moving code does not fail a test: check with `luacheck --no-config --std lua51` that a moved file reads no former local as a global.
 - English only: UI texts, commands and descriptions. No translations (Ben's wish, Nov 2026), no `Notes-xxXX` in the .toc. Buttons in the UI instead of chat commands.
 - `C_AuctionHouse.ReplicateItems` (full scan) is a throttled message: sent while a search is still under way it is dropped without an answer. Only send it when `IsThrottledMessageSystemReady()` is true, and resend on `AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED`. Since 0.9.2 continuous mode leaves the full scan to the button. Tested by Ben (Nov 2026): the full scan only comes when the player clicks; one started without a click is not answered. Keep it on the button.
 - Test before release: `busted` (tests/*_spec.lua, WoW mock in tests/helpers/wow.lua). CI also runs luacheck and LuaLS with the WoW API annotations.

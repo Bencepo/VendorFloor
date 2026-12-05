@@ -1,0 +1,534 @@
+-- VendorFloor: Full scan (every auction at once), price check of the crafting tab and of disenchant materials.
+-- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
+
+local _, ns = ...
+local AH = C_AuctionHouse
+local GetItemInfo = ns.GetItemInfo
+local floor, min, max = math.floor, math.min, math.max
+local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
+ns.ShareDB(function(value) db = value end)
+-- from Core.lua
+local CommodityReady, FULL_COOLDOWN, FULL_PER_TICK, FULL_REUSE, FULL_WAIT, L = ns.CommodityReady, ns.FULL_COOLDOWN, ns.FULL_PER_TICK, ns.FULL_REUSE, ns.FULL_WAIT, ns.L
+local Print, SORTS, Send, SetStatus, buy, craft = ns.Print, ns.SORTS, ns.Send, ns.SetStatus, ns.buy, ns.craft
+local deals, full, order, queue, queued, scan = ns.deals, ns.full, ns.order, ns.queue, ns.queued, ns.scan
+-- from Finds.lua
+local AddVariant, Alert, Confirm, DealKey, GroupKey, IsCommodity = ns.AddVariant, ns.Alert, ns.Confirm, ns.DealKey, ns.GroupKey, ns.IsCommodity
+local IsIgnored, RemoveDeal, SaveFinds, SortDeals, Watch, Worth = ns.IsIgnored, ns.RemoveDeal, ns.SaveFinds, ns.SortDeals, ns.Watch, ns.Worth
+-- from Prices.lua
+local PlainKey, StoreLow, StorePrice, matCache = ns.PlainKey, ns.StoreLow, ns.StorePrice, ns.matCache
+-- from Disenchant.lua
+local DisenchantValue = ns.DisenchantValue
+
+---------------------------------------------------------------------------
+-- Full scan: every auction of the auction house at once (allowed every 15 minutes).
+-- Each auction comes with its buyout, so the finds need no check: bid-only auctions,
+-- own auctions and auctions above the vendor price are simply left out.
+---------------------------------------------------------------------------
+
+ns.FullReady = function()
+	return time() - (db.lastFull or 0) >= FULL_COOLDOWN
+end
+
+local function FullWait()
+	return max(FULL_COOLDOWN - (time() - (db.lastFull or 0)), 0)
+end
+
+-- The item key the auction house uses for this item: gear by item level and suffix,
+-- everything else by item ID alone.
+local function KeyFor(itemID, link, equipLoc)
+	local make = AH.MakeItemKey
+	local plain = make and make(itemID) or { itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+	if equipLoc == nil then equipLoc = select(9, GetItemInfo(link or itemID)) end
+	if not (link and equipLoc and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE" and make) then
+		return plain, nil
+	end
+	local level = ns.GetDetailedItemLevelInfo and ns.GetDetailedItemLevelInfo(link)
+	local suffix = tonumber(link:match("item:%d+:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%-?%d+)")) or 0
+	return make(itemID, level or 0, suffix), plain
+end
+
+local function BeginFull(phase)
+	if buy.purpose == "check" then wipe(buy) end
+	ns.pendingSend, ns.sentAt = nil, nil
+	wipe(full)
+	full.active, full.phase, full.t0 = true, phase, GetTime()
+	full.items, full.player = {}, UnitName("player")
+	full.pend, full.pendIds, full.pendN, full.ready = {}, {}, 0, {}
+	full.prevLast = db.lastFull
+	db.lastFull = time()
+end
+
+-- Ask the auction house for every auction (counts the tries: a dropped one is sent again).
+local function SendFull(now)
+	full.phase, full.t0, full.sends = "waiting", now, (full.sends or 0) + 1
+	AH.ReplicateItems()
+end
+
+ns.StartFull = function()
+	if not ns.ahOpen then
+		Print(L["The auction house must be open."])
+		return
+	end
+	if full.active then return end
+	if not ns.FullReady() then
+		SetStatus(L["The full scan is available every 15 minutes."])
+		return
+	end
+	if buy.state and buy.purpose ~= "check" then
+		SetStatus(L["Full scan: finish the purchase first."])
+		return
+	end
+	-- the click wins over a running scan (continuous mode picks up again afterwards)
+	if scan.active then ns.StopScan() end
+	wipe(queue)
+	wipe(queued)
+	-- The request is one of the auction house's throttled messages: sent while a search is
+	-- still under way it is dropped without an answer. Send it now if the line is free,
+	-- otherwise as soon as it is (FullTick).
+	BeginFull("sending")
+	if AH.IsThrottledMessageSystemReady() then SendFull(GetTime()) end
+	SetStatus(L["Full scan: waiting for the auction house …"])
+	ns.Refresh()
+end
+
+-- A full scan started by another addon (its full scan or autoscan) uses up the
+-- auction house's 15 minutes: the auction house then ignores ours. Its list is read instead.
+function ns.ReadForeignFull()
+	if not ns.ahOpen or full.active or scan.active or (buy.state and buy.purpose ~= "check") then return end
+	if not ns.FullReady() then return end -- the list of our own scan, arriving late
+	BeginFull("arriving")
+	full.count, full.stableAt = AH.GetNumReplicateItems(), GetTime()
+	SetStatus(L["Full scan: waiting for the auction house …"])
+	ns.Refresh()
+end
+
+-- One auction of the list, collected by item. Returns false, itemID when its item data has not
+-- loaded yet. Every auction with a buyout is kept: the vendor tab needs the cheap ones, the
+-- disenchant and crafting tabs the usual price of all of them.
+-- lenient: also read an auction without "all info". For part of a full scan the client never
+-- sets it, although buyout, count and item are there (only details such as the seller are
+-- missing); those auctions are read once waiting stops paying off.
+local function FullRecord(index, lenient)
+	local _, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, itemID, hasAll = AH.GetReplicateItemInfo(index)
+	if not itemID then return true end
+	if not hasAll and not lenient then return false, itemID end
+	if not buyout or buyout <= 0 or IsIgnored(itemID) then return true end
+	local link = AH.GetReplicateItemLink and AH.GetReplicateItemLink(index)
+	local name, itemLink, _, _, _, _, _, stack, equipLoc, icon, sell = GetItemInfo(link or itemID)
+	if not name then return false, itemID end
+	local vendor = sell or 0
+	count = max(floor(count or 1), 1)
+	if stack and stack > 0 and count > stack then count = stack end
+	local unit = buyout / count
+	if unit < 1 then return true end
+	local key, plain = KeyFor(itemID, link, equipLoc)
+	local pk = DealKey(key)
+	local it = full.items[pk]
+	if not it then
+		it = { key = key, plainKey = plain, id = itemID, vendor = vendor, name = name, link = link or itemLink,
+			icon = icon, a = {} }
+		full.items[pk] = it
+	end
+	it.a[#it.a + 1] = { unit, count, owner and owner == full.player or nil }
+	return true
+end
+
+-- Read the waiting auctions of one item again. Every auction is tried: gear variants of one
+-- item load one by one, so one auction still waiting says nothing about the others.
+function ns.FullRetry(itemID)
+	local list = full.pend and full.pend[itemID]
+	if not list then return end
+	local write, n, lenient = 0, #list, full.lenient
+	for j = 1, n do
+		local idx = list[j]
+		if not FullRecord(idx, lenient) then
+			write = write + 1
+			list[write] = idx
+		end
+	end
+	for j = write + 1, n do list[j] = nil end
+	full.pendN = full.pendN - (n - write)
+	if write == 0 then full.pend[itemID] = nil end
+end
+
+
+local function FinishFull(failed)
+	full.active = false
+	if failed then
+		-- an unanswered request did not use up the auction house's 15 minutes: allow a retry
+		db.lastFull = full.prevLast
+		SetStatus(L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."])
+		ns.Refresh()
+		return
+	end
+	-- 1. today's usual price of every item (for disenchant materials and crafting)
+	wipe(matCache)
+	for pk, it in pairs(full.items) do
+		local med, low, rawMed = ns.ListingSummary(it.a)
+		if med then
+			it.low = low
+			StorePrice(pk, med)
+			StoreLow(pk, low, med)
+			if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
+		end
+	end
+	-- 2. finds per tab
+	local found, counts = {}, { vendor = 0, de = 0, wish = 0, flips = 0 }
+	local function add(mode, pk, it, target, unit, count)
+		local k = GroupKey(it.key, mode)
+		local g = found[k]
+		if not g then
+			g = { k = k, key = it.key, plainKey = it.plainKey, id = it.id, vendor = target, price = unit, count = 0,
+				profit = 0, listed = 0, name = it.name, link = it.link, icon = it.icon, mode = mode, pk = pk }
+			found[k] = g
+			counts[mode] = counts[mode] + 1
+		end
+		g.count, g.profit, g.listed = g.count + count, g.profit + (target - unit) * count, g.listed + 1
+		if unit < g.price then g.price = unit end
+		if mode == "de" then
+			AddVariant(g, it.key, unit)
+			-- the group shows the base item, not one of its variants
+			local baseName, baseLink = GetItemInfo(it.id)
+			g.name, g.link = baseName or g.name, baseLink or g.link
+		end
+	end
+	for pk, it in pairs(full.items) do
+		local de = DisenchantValue(it.link or it.id, full.items)
+		-- Market Flips: the item's history is looked up once, each auction checked against it
+		local stats = nil ---@type table|nil
+		if ns.FlipsOn() and ns.Market then stats = ns.Market:GetStats(db, pk) end
+		if not (stats and stats.ready) then stats = nil end
+		local want = db.wishlist and db.wishlist[it.id]
+		for _, x in ipairs(it.a) do
+			local unit, count, own = x[1], x[2], x[3]
+			if not own then
+				if it.vendor > 0 and Worth(it.vendor, unit, count) then add("vendor", pk, it, it.vendor, unit, count) end
+				if de and Worth(de, unit, count) then add("de", pk, it, de, unit, count) end
+				if want and unit <= want.max then add("wish", pk, it, want.max, unit, count) end
+				if stats then
+					local qualifying, netValue = ns.Market:JudgeFlipFast(db, stats, unit)
+					if qualifying then add("flips", pk, it, netValue, unit, count) end
+				end
+			end
+		end
+	end
+	-- 3. into the lists
+	local now, new, newAlert, newWish = GetTime(), 0, 0, 0
+	for k, g in pairs(found) do
+		g.commodity = IsCommodity(g.key) == true
+		g.fullAt, g.stale = now, false
+		if g.mode == "vendor" then Watch(g.id) end
+		local d = deals[k]
+		if d then
+			d.price, d.count, d.profit, d.listed, d.fullAt, d.stale = g.price, g.count, g.profit, g.listed, now, false
+			d.vendor, d.mode, d.pk = g.vendor, g.mode, g.pk
+			if g.variants then d.variants, d.key, d.vi, d.triedPlain = g.variants, g.key, 1, nil end
+			d.plainKey = d.plainKey or g.plainKey
+		else
+			Confirm(g, true)
+			new = new + 1
+			if g.mode == "vendor" or g.mode == "de" then newAlert = newAlert + 1 end
+			if g.mode == "wish" then newWish = newWish + 1 end
+		end
+	end
+	-- the full list is complete: what it did not show is gone
+	for i = #order, 1, -1 do
+		local d = order[i]
+		if not found[d.k] and d ~= buy.deal then RemoveDeal(d, true) end
+	end
+	full.items = nil
+	ns.craftDirty = true
+	-- kept for the next visit: until the next full scan is allowed the finds come from here
+	SortDeals()
+	SaveFinds()
+	SetStatus(L["Full scan done: %d auctions. Vendor %d, disenchant %d, flips %d finds."]:format(full.count or 0,
+		counts.vendor, counts.de, counts.flips))
+	if new > 0 then
+		Print(L["%d new finds (vendor %d, disenchant %d, flips %d)."]:format(new, counts.vendor, counts.de, counts.flips))
+		if newAlert > 0 then Alert() end
+		if newWish > 0 then Alert("wish") end
+	end
+	if db.loop then scan.nextAt = GetTime() + 5 end
+	ns.Refresh()
+end
+
+---------------------------------------------------------------------------
+-- Price check for the crafting tab: one search per reagent and product of your
+-- recipes, their current median price goes into the price history.
+---------------------------------------------------------------------------
+
+local CRAFT_WAIT, CRAFT_TIMEOUT = 0.35, 2.5
+
+local function CraftItems()
+	local char = (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "")
+	local mine = db.recipes and db.recipes[char]
+	local seen, list = {}, {}
+	local function add(id)
+		if id and not seen[id] then
+			seen[id] = true
+			list[#list + 1] = id
+		end
+	end
+	for prof, p in pairs(mine or {}) do
+		for _, rec in ipairs(prof ~= "?" and (not ns.CraftProfOn or ns.CraftProfOn(prof)) and p.list or {}) do
+			add(rec.out)
+			for _, r in ipairs(rec.r) do
+				-- reagents a merchant sells are not looked up on the auction house
+				if not (db.vendorBuy and db.vendorBuy[r[1]]) then add(r[1]) end
+			end
+		end
+	end
+	return list
+end
+
+local function StopCraftScan(msg)
+	wipe(craft)
+	if msg then SetStatus(msg) end
+end
+
+local function ReadCraftPrice(id)
+	local key = AH.MakeItemKey and AH.MakeItemKey(id)
+	local a = {}
+	local n = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(id) or 0
+	for i = 1, n do
+		local info = AH.GetCommoditySearchResultInfo(id, i)
+		-- commodity results count your own units (numOwnerItems) instead of flagging them
+		if info and info.unitPrice then
+			local q = (info.quantity or 0) - (info.numOwnerItems or 0)
+			if q > 0 then a[#a + 1] = { info.unitPrice, q } end
+		end
+	end
+	if not a[1] and key then
+		for i = 1, (AH.GetNumItemSearchResults(key) or 0) do
+			local info = AH.GetItemSearchResultInfo(key, i)
+			if info and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem then
+				local q = max(info.quantity or 1, 1)
+				a[#a + 1] = { info.buyoutAmount / q, q }
+			end
+		end
+	end
+	local med, low, rawMed = ns.ListingSummary(a)
+	if med then
+		local pk = PlainKey(id)
+		StorePrice(pk, med)
+		StoreLow(pk, low, med)
+		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
+		wipe(matCache)
+		craft.found = craft.found + 1
+	end
+end
+
+local function CraftTick(now)
+	if ns.craftStepping or not craft.active then return end
+	ns.craftStepping = true
+	if craft.cur then
+		if ns.pendingSend then
+			ns.craftStepping = false
+			return
+		end
+		local id, key = craft.cur, craft.key
+		local ready = CommodityReady(id)
+			or (key and AH.HasSearchResults(key) and (AH.HasFullItemSearchResults(key) or (AH.GetItemSearchResultsQuantity(key) or 0) > 0))
+		if ready and now - craft.t > CRAFT_WAIT then
+			ReadCraftPrice(id)
+			craft.cur = nil
+		elseif now - craft.t > CRAFT_TIMEOUT then
+			craft.cur = nil -- no auctions of it right now
+		else
+			ns.craftStepping = false
+			return
+		end
+	end
+	while true do
+		craft.i = craft.i + 1
+		local id = craft.list[craft.i]
+		if not id then
+			local found = craft.found
+			local total = #craft.list
+			if craft.purpose == "mats" then
+				StopCraftScan()
+				ns.craftStepping = false
+				ns.StartScan() -- the disenchant scan, now with fresh material prices
+				return
+			end
+			StopCraftScan(L["Price check done: %d of %d items on the auction house."]:format(found, total))
+			ns.craftDirty = true
+			if db.loop then scan.nextAt = GetTime() + db.interval end
+			ns.craftStepping = false
+			ns.Refresh()
+			return
+		end
+		local key = AH.MakeItemKey and AH.MakeItemKey(id)
+		if key then
+			craft.cur, craft.key, craft.t = id, key, now
+			Send(function() AH.SendSearchQuery(key, SORTS, true) end)
+			ns.UpdateProgress()
+			break
+		end
+	end
+	ns.craftStepping = false
+end
+
+ns.StartCraftScan = function()
+	if not ns.ahOpen or buy.state or full.active or scan.active then return false end
+	local list = CraftItems()
+	if not list[1] then
+		SetStatus(L["Open each profession window once so VendorFloor can read your recipes."])
+		return false
+	end
+	wipe(craft)
+	craft.active, craft.list, craft.i, craft.found = true, list, 0, 0
+	scan.nextAt = nil
+	SetStatus(L["Price check: %d reagents and products …"]:format(#list))
+	ns.Refresh()
+	CraftTick(GetTime())
+	return true
+end
+
+-- Price check of the stale disenchant materials before a disenchant scan (true: started).
+function ns.StartMatCheck()
+	if not ns.ahOpen or buy.state or full.active or scan.active or craft.active then return false end
+	local now = GetTime()
+	local list = ns.StaleMats(now)
+	if not list[1] then return false end
+	for _, id in ipairs(list) do ns.matSearched[id] = now end
+	wipe(craft)
+	craft.active, craft.list, craft.i, craft.found, craft.purpose = true, list, 0, 0, "mats"
+	scan.nextAt = nil
+	SetStatus(L["Disenchant materials: checking %d prices …"]:format(#list))
+	ns.Refresh()
+	CraftTick(now)
+	return true
+end
+
+local function FullTick(now)
+	if full.phase == "sending" then
+		-- a search was still under way: wait for the line, at most 10 seconds
+		if AH.IsThrottledMessageSystemReady() or now - full.t0 > 10 then SendFull(now) end
+	elseif full.phase == "waiting" then
+		-- no answer: the auction house may have ignored the request because another addon ran a
+		-- full scan within the last 15 minutes. Its list is still there: read that one.
+		local n = AH.GetNumReplicateItems()
+		if now - full.t0 > FULL_REUSE and n and n > 0 then
+			full.phase, full.count, full.stableAt = "arriving", n, now
+		elseif now - full.t0 > FULL_WAIT then
+			FinishFull(true)
+			return
+		end
+	elseif full.phase == "arriving" then
+		-- the list can arrive in parts: read it once it has stopped growing for two seconds
+		local n = AH.GetNumReplicateItems()
+		if n ~= full.count then
+			full.count, full.stableAt = n, now
+		elseif now - full.stableAt > 2 then
+			full.phase, full.index, full.uiAt = "reading", 0, 0
+		end
+	elseif full.phase == "reading" then
+		local stop = debugprofilestop and (debugprofilestop() + 10)
+		local limit = stop and full.count or min(full.index + FULL_PER_TICK, full.count)
+		local i = full.index
+		while i < limit do
+			local ok, itemID = FullRecord(i)
+			local pend = full.pend
+			if not ok and itemID and pend then
+				-- waiting auctions are kept by item: the client reports items, not auctions
+				local list = pend[itemID]
+				if not list then
+					list = {}
+					pend[itemID] = list
+					full.pendIds[#full.pendIds + 1] = itemID
+					if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+				end
+				list[#list + 1] = i
+				full.pendN = full.pendN + 1
+			end
+			i = i + 1
+			if stop and i % 50 == 0 and debugprofilestop() >= stop then break end
+		end
+		full.index = i
+		if full.index >= full.count then
+			full.phase, full.loadT, full.progressT, full.cursor, full.sweepAt = "loading", now, now, 1, 0
+			SetStatus(L["Full scan: reading %d of %d auctions …"]:format(full.index, full.count))
+			full.uiAt = now
+			ns.UpdateProgress()
+		elseif now - (full.uiAt or 0) >= 0.1 then
+			SetStatus(L["Full scan: reading %d of %d auctions …"]:format(full.index, full.count))
+			full.uiAt = now
+			ns.UpdateProgress()
+		end
+		return
+	elseif full.phase == "loading" then
+		-- Items the client had not loaded yet. Items it reports as loaded are read at once,
+		-- the rest is swept in turns (some auctions get their data without an event).
+		-- A client with an empty item cache (fresh install, or a client language played for the
+		-- first time: the cache is per language) has to load almost every item: keep waiting as
+		-- long as items keep arriving, up to 3 minutes.
+		if full.pendN <= 0 then
+			FinishFull()
+			return
+		end
+		local before = full.pendN
+		local stop = debugprofilestop and (debugprofilestop() + 16)
+		-- 1. items the client just reported
+		for id in pairs(full.ready) do
+			full.ready[id] = nil
+			ns.FullRetry(id)
+			if stop and debugprofilestop() >= stop then break end
+		end
+		-- 2. a sweep over the rest, item by item within the frame budget, then a short pause
+		if now - full.sweepAt >= 0.2 and not (stop and debugprofilestop() >= stop) then
+			local ids, pend = full.pendIds, full.pend
+			local c, checked = full.cursor, 0
+			local limit = stop and #ids + 1 or 200
+			while checked < limit do
+				if c > #ids then
+					local w = 0 -- one pass done: drop the items read meanwhile
+					for j = 1, #ids do
+						local id = ids[j]
+						if pend[id] then w = w + 1; ids[w] = id end
+					end
+					for j = w + 1, #ids do ids[j] = nil end
+					c, full.sweepAt = 1, now
+					break
+				end
+				if pend[ids[c]] then ns.FullRetry(ids[c]) end
+				c, checked = c + 1, checked + 1
+				if stop and debugprofilestop() >= stop then break end
+			end
+			full.cursor = c
+		end
+		if full.pendN < before then full.progressT = now end
+		local left = full.pendN
+		local idle = now - full.progressT
+		if (idle >= 2 or now - full.loadT >= 6) and not full.lenient then
+			-- two seconds without progress (or six seconds of loading): the rest has its item data but not "all info", which
+			-- for these auctions never comes. Read them with what is there (next sweeps).
+			full.lenient, full.cursor, full.sweepAt, full.progressT = true, 1, 0, now
+			idle = 0
+		end
+		-- the last few auctions whose item never loads do not hold up the whole scan
+		local stuck = idle >= 20 or (idle >= 4 and left <= max(20, (full.count or 0) * 0.005))
+		if left > 0 and now - full.loadT < 180 and not stuck then
+			if now - (full.uiAt or 0) >= 0.1 then
+				SetStatus(L["Full scan: loading item data (%d left) …"]:format(left))
+				full.uiAt = now
+				ns.UpdateProgress()
+			end
+		else
+			FinishFull()
+			return
+		end
+		return
+	end
+	ns.UpdateProgress()
+end
+
+
+-- Shared with the files loaded after this one.
+ns.CraftTick = CraftTick
+ns.FinishFull = FinishFull
+ns.FullTick = FullTick
+ns.FullWait = FullWait
+ns.ReadCraftPrice = ReadCraftPrice
+ns.SendFull = SendFull
+ns.StopCraftScan = StopCraftScan

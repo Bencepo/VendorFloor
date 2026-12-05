@@ -1,0 +1,572 @@
+-- VendorFloor: Window: result list, refresh, scan buttons, the auction house tab, flat widgets.
+-- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
+
+local _, ns = ...
+local floor, min, max = math.floor, math.min, math.max
+local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
+ns.ShareDB(function(value) db = value end)
+-- from Core.lua
+local L, Money, ROW_HEIGHT, SetStatus, Shown, TABS = ns.L, ns.Money, ns.ROW_HEIGHT, ns.SetStatus, ns.Shown, ns.TABS
+local buy, craft, deals, full, order, queue = ns.buy, ns.craft, ns.deals, ns.full, ns.order, ns.queue
+local queued, scan = ns.queued, ns.scan
+-- from FullScan.lua
+local FullWait = ns.FullWait
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
+
+local TAB_HINT = {
+	wish = "Items you want, at or below your price limit. Add them with \"Edit watchlist\" (shift-click an item into the field). \"Scan\" searches each watched item; normal and full scans fill this list too.",
+	vendor = "Auctions below what a merchant pays. Scan, or a full scan every 15 minutes.",
+	flips = "Auctions far below their usual price, to buy and post again. The usual price (market value) is the median of up to 14 days of VendorFloor's own price history; net profit counts the 5% auction house cut. Minimum discount and net profit: Settings > Market Flips. Full scans build the history fastest.",
+	de = "Green and blue weapons and armor below what disenchanting them brings (WoW Forever disenchant tables and your own results, materials at the cheapest listings). \"Scan\" on this tab reads only green and blue weapons and armor; full scans fill it too. Needs Enchanting (any skill: Forever lets you disenchant everything from skill 1).",
+	craft = "Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it. \"Professions\" picks which professions are shown.",
+}
+
+-- The empty Market Flips tab while the price history is shorter than the 3 days a flip needs.
+function ns.FlipHint()
+	if not (db and db.tab == "flips" and ns.Market) then return nil end
+	local days, need = ns.Market:HistoryDays(db), ns.Market.MIN_DAYS
+	if days >= need then return nil end
+	return L["Market Flips need at least %d days of price history; VendorFloor has %d so far. Each item needs %d price readings too. Run a full scan once a day (or scan): flips appear from day %d on."]:format(
+		need, days, ns.Market.MIN_SCANS, need)
+end
+
+-- Result list columns (built in BuildUI): price, value, profit and quantity per row.
+function ns.RowColumns(row, price, value, profit, qty)
+	row.price:SetText(price)
+	row.value:SetText(value)
+	row.profit:SetText(profit)
+	row.qty:SetText(qty)
+end
+
+ns.HEADERS = {
+	vendor = { L["Price"], L["Vendor price"], L["Profit"], L["Qty"] },
+	de = { L["Price"], L["Disenchant value"], L["Profit"], L["Qty"] },
+	flips = { L["Price"], L["After cut"], L["Net profit"], L["Qty"] },
+	craft = { L["Reagents"], L["Sells for"], L["Profit"], L["Via"] },
+	wish = { L["Price"], L["Your limit"], L["Below limit"], L["Qty"] },
+}
+-- Scroll bar of the result list follows the offset.
+function ns.UpdateScroll(total)
+	local sb = ns.ui and ns.ui.scrollBar
+	if not sb then return end
+	local maxOffset = max(total - ns.ROWS, 0)
+	sb.updating = true
+	sb:SetMinMaxValues(0, maxOffset)
+	sb:SetValue(ns.offset)
+	sb.updating = false
+	if sb.ScrollUpButton then sb.ScrollUpButton:SetEnabled(ns.offset > 0) end
+	if sb.ScrollDownButton then sb.ScrollDownButton:SetEnabled(ns.offset < maxOffset) end
+	if ns.ui.editWish then ns.ui.editWish:SetShown(db.tab == "wish") end
+end
+
+-- Sorting by a column header (click: sort, again: reverse). Unsorted: best profit first.
+ns.SORT_FIELDS = {
+	name = function(x) return (x.name or ""):lower() end,
+	price = function(x) return x.price or x.cost or 0 end,
+	value = function(x) return x.vendor or x.revenue or 0 end,
+	profit = function(x) return x.profit or 0 end,
+	qty = function(x) return x.count or (x.route == "ah" and 1 or 0) end,
+}
+function ns.SortCmp(a, b)
+	local x, y = ns.sortGet(a), ns.sortGet(b)
+	if x == y then return (a.profit or 0) > (b.profit or 0) end
+	if ns.sortDesc then return x > y end
+	return x < y
+end
+function ns.SortList(list)
+	local s = db and db.sort
+	local get = s and ns.SORT_FIELDS[s.key]
+	if not get then return end
+	ns.sortGet, ns.sortDesc = get, s.desc
+	table.sort(list, ns.SortCmp)
+end
+
+function ns.SortBy(key)
+	local s = db.sort
+	if s and s.key == key then
+		s.desc = not s.desc
+	else
+		db.sort = { key = key, desc = key ~= "name" and key ~= "price" }
+	end
+	ns.offset = 0
+	ns.Refresh()
+end
+
+function ns.ListHeader(tab)
+	local h, t = ns.ui and ns.ui.hdr, ns.HEADERS[tab] or ns.HEADERS.vendor
+	if not h then return end
+	for key, cell in pairs(ns.ui.hdrCells) do
+		local on = db.sort and db.sort.key == key
+		cell.arrow:SetShown(on and true or false)
+		if on then cell.arrow:SetTexCoord(0, 0.5625, db.sort.desc and 0 or 1, db.sort.desc and 1 or 0) end
+	end
+	h.price:SetText(t[1])
+	h.value:SetText(t[2])
+	h.profit:SetText(t[3])
+	h.qty:SetText(t[4])
+	h.name:SetText(tab == "craft" and L["Recipe"] or L["Name"])
+end
+
+-- Progress bar and scan/full buttons: lightweight update for FullTick / CraftTick.
+function ns.UpdateProgress()
+	if not ns.ui then return end
+	local checking = buy.purpose == "check" or (queue[1] ~= nil and not buy.state)
+	-- still reading the item list: finds wait for their check, nothing is being checked
+	local browsing = scan.active and buy.purpose ~= "check"
+	ns.UpdateFullButton()
+
+	-- progress: full scan (auctions read), check phase (candidates checked), browsing (no total known)
+	local fraction
+	if full.active then
+		fraction = full.phase == "reading" and full.count and full.count > 0 and full.index / full.count
+			or full.phase == "loading" and 1 or 0
+	elseif craft.active then
+		fraction = craft.i / max(#craft.list, 1)
+	elseif checking and not browsing and ((scan.checked or 0) + #queue) > 0 then
+		fraction = (scan.checked or 0) / ((scan.checked or 0) + #queue)
+	elseif scan.active then
+		fraction = 0
+	end
+	ns.ui.bar:SetShown(fraction ~= nil)
+	if fraction then
+		fraction = max(0, min(1, fraction))
+		ns.ui.bar:SetValue(fraction)
+		local label
+		if full.active then
+			label = full.phase == "reading" and L["Full scan %d%%"]:format(floor(fraction * 100))
+				or full.phase == "loading" and L["Full scan: loading item data"]
+				or L["Full scan: waiting for the auction house"]
+		elseif craft.active then
+			label = L["Prices %d of %d (%d%%)"]:format(craft.i, #craft.list, floor(fraction * 100))
+		elseif browsing and queue[1] then
+			label = L["Reading auctions: %d · %d finds waiting"]:format(scan.seen or 0, #queue)
+		elseif checking and not browsing and ((scan.checked or 0) + #queue) > 0 then
+			label = L["Checking %d of %d (%d%%)"]:format(scan.checked or 0, (scan.checked or 0) + #queue, floor(fraction * 100))
+		else
+			label = L["Reading auctions: %d"]:format(scan.seen or 0)
+		end
+		ns.ui.bar.text:SetText(label)
+	end
+end
+
+-- Render only the visible rows from the cached view (for mousewheel and scrollbar drag).
+function ns.RenderRows()
+	if not ns.ui then return end
+	local list = ns.cachedView or ns.viewList
+	local maxOffset = max(#list - ns.ROWS, 0)
+	ns.offset = max(min(ns.offset, maxOffset), 0)
+	if ns.cachedCraft then
+		for i = 1, ns.ROWS do
+			local row, c = ns.ui.rows[i], list[i + ns.offset]
+			row.deal, row.craft = nil, c
+			if c then
+				row.icon:SetTexture(c.icon)
+				row.name:SetText((c.link or c.name) .. (c.qty ~= 1 and (" ×" .. c.qty) or ""))
+				ns.RowColumns(row, Money(c.cost), Money(c.revenue), "|cff6cc58c+" .. Money(c.profit) .. "|r",
+					c.route == "ah" and L["AH"] or L["merchant"])
+				row.mark:Hide()
+				row:Show()
+			else
+				row:Hide()
+			end
+		end
+	else
+		for i = 1, ns.ROWS do
+			local row, d = ns.ui.rows[i], list[i + ns.offset]
+			row.deal, row.craft = d, nil
+			if d then
+				row.icon:SetTexture(d.icon)
+				row.name:SetText(d.link or d.name or ("item:" .. d.id))
+				ns.RowColumns(row, Money(d.price), ((d.mode == "de" or d.mode == "flips") and "~" or "") .. Money(d.vendor),
+					"|cff6cc58c+" .. Money(d.profit or 0) .. "|r", d.count and (d.count .. "×") or "?")
+				row.mark:SetShown(d == ns.selected)
+				row:Show()
+			else
+				row:Hide()
+			end
+		end
+	end
+	ns.ui.count:SetText(#list > ns.ROWS and L["%d–%d of %d"]:format(ns.offset + 1, min(ns.offset + ns.ROWS, #list), #list) or "")
+	ns.UpdateScroll(#list)
+end
+
+-- Crafting tab: rows show recipes instead of auctions.
+local function RefreshCraft()
+	local src, miss = {}, 0
+	if ns.CraftResults then src, miss = ns.CraftResults() end
+	local list = src
+	if db and db.sort and ns.SORT_FIELDS[db.sort.key] then
+		list = ns.craftView
+		wipe(list)
+		for i = 1, #src do list[i] = src[i] end
+		ns.SortList(list)
+	end
+	ns.cachedView, ns.cachedCraft = list, true
+	ns.ui.empty:SetShown(#list == 0)
+	ns.ui.empty:SetText(L[TAB_HINT.craft])
+	ns.RenderRows()
+	local all = ns.CraftProfessions and ns.CraftProfessions() or {}
+	local on = ns.CraftProfessions and ns.CraftProfessions(true) or all
+	local profText = table.concat(on, ", ")
+	ns.ui.summary:SetText(#list == 0 and "" or profText == "" and L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
+		or L[#list == 1 and "1 craft with profit · %s" or "%d crafts with profit · %s"]:format(#list, profText))
+	if miss > 0 and not craft.active then SetStatus(L["%d recipes have no prices yet (reagent or product never seen in a full scan)."]:format(miss)) end
+	-- with recipes read, the button picks the professions to show
+	ns.ui.action:SetText(#all == 0 and L["Read recipes: open a profession window"]
+		or L["Professions (%d of %d)"]:format(#on, #all))
+	ns.ui.action:SetEnabled(#all > 0)
+	ns.cueReady = false
+	ns.ui.loop:SetChecked(db.loop)
+end
+
+ns.Refresh = function()
+	if not ns.ui then return end
+	local curTab = db.tab or "vendor"
+	ns.ListHeader(curTab)
+	-- Build current tab's view and count all 4 deal tabs in a single pass.
+	local counts = ns.tabCounts
+	counts.vendor, counts.de, counts.flips, counts.wish = 0, 0, 0, 0
+	local view = ns.viewList
+	wipe(view)
+	for _, d in ipairs(order) do
+		if Shown(d) then
+			local m = d.mode or "vendor"
+			if counts[m] ~= nil then counts[m] = counts[m] + 1 end
+			if m == curTab then view[#view + 1] = d end
+		end
+	end
+	for _, mode in ipairs(TABS) do
+		local n = mode == "craft" and (ns.CraftResults and #(ns.CraftResults()) or 0) or (counts[mode] or 0)
+		local tab = ns.ui.tabs[mode]
+		tab:SetText(n > 0 and ("%s (%d)"):format(tab.label, n) or tab.label)
+		tab:SetOn(curTab == mode)
+	end
+	ns.UpdateProgress()
+
+	if curTab == "craft" then
+		RefreshCraft()
+		return
+	end
+
+	if ns.SortList then ns.SortList(view) end
+	ns.cachedView, ns.cachedCraft = view, false
+	ns.ui.empty:SetShown(#view == 0)
+	ns.ui.empty:SetText(full.active and L["Full scan running: every auction is read at once. The first finds appear in about a minute."]
+		or ns.FlipHint and ns.FlipHint() or L[TAB_HINT[curTab] or TAB_HINT.vendor])
+	ns.RenderRows()
+
+	-- summary: what the whole list of this tab would cost and bring
+	local cost, profit = 0, 0
+	for _, d in ipairs(view) do
+		local n = d.count or 1
+		cost, profit = cost + (d.price or 0) * n, profit + (d.profit or 0)
+	end
+	ns.ui.summary:SetText(#view > 0 and (#view == 1 and L["1 find · cost %s · profit %s"]:format(Money(cost), Money(profit))
+		or L["%d finds · cost %s · profit %s"]:format(#view, Money(cost), Money(profit))) or "")
+	ns.ui.loop:SetChecked(db.loop)
+
+	local state, text, enabled = buy.state, L["Click a find"], false
+	if not state or buy.purpose == "check" then
+		if ns.selected and deals[ns.selected.k] and Shown(ns.selected) then text, enabled = L["Check"], true
+		elseif view[1] then text, enabled = L["Check"], true end
+	elseif state == "verifying" then
+		text = L["Checking …"]
+	elseif state == "item_ready" then
+		text, enabled = L["Buy: %d× for %s"]:format(buy.qty, Money(buy.buyout)), true
+	elseif state == "commodity_ready" then
+		text, enabled = L["Get quote: %d× (about %s)"]:format(buy.qty, Money(buy.cost)), true
+	elseif state == "quoting" then
+		text = L["Getting quote …"]
+	elseif state == "quote_ok" then
+		text, enabled = L["Buy: %d× for %s"]:format(buy.qty, Money(buy.total)), true
+	else
+		text = L["Buying …"]
+	end
+	ns.ui.action:SetText(text)
+	ns.ui.action:SetEnabled(enabled)
+	ns.ReadyCue(enabled)
+end
+
+-- Scan button: "Stop" while a round runs, while finds are checked and while continuous
+-- mode waits for the next round (with the seconds left), otherwise "Scan".
+local function UpdateScanButton()
+	local checking = buy.purpose == "check" or (queue[1] ~= nil and not buy.state)
+	local waiting = scan.nextAt and not scan.active and not checking and not craft.active
+	local running = scan.active or checking or waiting or craft.active
+	if waiting then
+		ns.ui.scan:SetText(L["Stop (%d)"]:format(max(0, math.ceil(scan.nextAt - GetTime()))))
+	elseif running then
+		ns.ui.scan:SetText(L["Stop"])
+	else
+		ns.ui.scan:SetText(db.tab == "craft" and L["Prices"] or L["Scan"])
+	end
+	ns.ui.scan:SetEnabled(not full.active and (running or not buy.state))
+	-- while something runs the button is shown switched on
+	ns.ui.scan:SetOn(running)
+end
+
+-- The full scan button: its countdown runs once a second (the scan button's as well).
+function ns.UpdateFullButton()
+	if not ns.ui then return end
+	UpdateScanButton()
+	if full.active then
+		ns.ui.full:SetText(L["Full scan"])
+		ns.ui.full:SetEnabled(false)
+		if ns.ui.full.SetOn then ns.ui.full:SetOn(false) end
+	elseif ns.FullReady() then
+		ns.ui.full:SetText(L["Full scan"])
+		ns.ui.full:SetEnabled(not (buy.state and buy.purpose ~= "check"))
+		-- ready: shown switched on, it has to be clicked (the auction house wants a click)
+		if ns.ui.full.SetOn then ns.ui.full:SetOn(true) end
+	else
+		if ns.ui.full.SetOn then ns.ui.full:SetOn(false) end
+		local wait = FullWait()
+		ns.ui.full:SetText(L["Full scan (%s)"]:format(("%d:%02d"):format(floor(wait / 60), wait % 60)))
+		ns.ui.full:SetEnabled(false)
+	end
+end
+
+local function StopAll(msg)
+	if buy.purpose == "check" then wipe(buy) end
+	wipe(queue)
+	wipe(queued)
+	ns.StopScan(msg)
+end
+
+-- Inside the auction house window VendorFloor is a tab of its own, added with LibAHTab
+-- (the library Auctionator uses as well): tabs of all addons share one row and Blizzard's
+-- tab list stays untouched, which would otherwise taint the bags. Selecting the tab
+-- hides Blizzard's content; VendorFloor's panel fills the window.
+-- (one table: the main chunk of this file is close to Lua's limit of 200 locals)
+local AHT = {
+	ID = "VendorFloor",
+	inset = { 4, -24, -4, 27 },  -- left, top, right, bottom inside the auction house window
+	tab = nil,                   -- our tab button (LibAHTab)
+	hooked = {},                 -- other tab buttons whose clicks are hooked
+	maxRows = 24,                -- rows built; a tall auction house window shows more of them
+	top = 73,                    -- body: first list row below its top
+	bottom = 74,                 -- body: room below the list (lines and the buy button)
+	dialog = { bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+		tile = true, tileSize = 32, edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 } },
+}
+
+function AHT.Layout(f)
+	f = f or ns.ui
+	if not f or not f.rows then return end
+	ns.ROWS = max(3, min(AHT.maxRows, floor((f.body:GetHeight() - AHT.top - AHT.bottom) / ROW_HEIGHT)))
+	for i = ns.ROWS + 1, AHT.maxRows do f.rows[i]:Hide() end
+end
+
+function AHT.Lib()
+	return _G.LibStub and _G.LibStub("LibAHTab-1-0", true)
+end
+
+function AHT.Embedded()
+	return AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() and AHT.Lib() ~= nil
+end
+
+local function PlaceWindow()
+	ns.ui:ClearAllPoints()
+	local standalone = { ns.ui.title, ns.ui.version, ns.ui.head, ns.ui.close }
+	if AHT.Embedded() then
+		-- the auction house window draws frame, title and background: only the content here
+		ns.ui.embedded = true
+		ns.ui:SetParent(AuctionHouseFrame)
+		ns.ui:SetFrameStrata(AuctionHouseFrame:GetFrameStrata())
+		ns.ui:SetFrameLevel(AuctionHouseFrame:GetFrameLevel() + 5)
+		ns.ui:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPLEFT", AHT.inset[1], AHT.inset[2])
+		ns.ui:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", AHT.inset[3], AHT.inset[4])
+		ns.ui:SetBackdrop(nil)
+		ns.ui.body:ClearAllPoints()
+		ns.ui.body:SetAllPoints(ns.ui)
+		for _, r in ipairs(standalone) do r:Hide() end
+	else
+		-- away from the auction house (the crafting button of a profession window): a window of its own
+		ns.ui.embedded = false
+		ns.ui:SetParent(UIParent)
+		ns.ui:SetFrameStrata("HIGH")
+		ns.ui:SetSize(800, 42 + AHT.top + AHT.bottom + 12 * ROW_HEIGHT)
+		ns.ui.body:ClearAllPoints()
+		ns.ui.body:SetPoint("TOPLEFT", 12, -30)
+		ns.ui.body:SetPoint("BOTTOMRIGHT", -12, 12)
+		if db.point then
+			ns.ui:SetPoint(db.point[1], UIParent, db.point[2], db.point[3], db.point[4])
+		else
+			ns.ui:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
+		end
+		ns.ui:SetBackdrop(AHT.dialog)
+		for _, r in ipairs(standalone) do r:Show() end
+	end
+	AHT.Layout()
+end
+
+-- Clicks on any other tab (Blizzard's or another addon's) leave VendorFloor: the next
+-- visit opens there again.
+function AHT.HookOthers()
+	local lib = AHT.Lib()
+	local own = lib and lib.internalState and lib.internalState.Tabs or {}
+	for _, list in ipairs({ AuctionHouseFrame.Tabs or {}, own }) do
+		for _, tab in ipairs(list) do
+			if tab ~= AHT.tab and not AHT.hooked[tab] then
+				AHT.hooked[tab] = true
+				tab:HookScript("OnClick", function() db.hidden = true end)
+			end
+		end
+	end
+end
+
+-- Our tab, once per session (the auction house window lives on after closing).
+function AHT.CreateTab()
+	local lib = AHT.Lib()
+	if not lib or not AuctionHouseFrame or not ns.ui then return end
+	if not AHT.tab then
+		ns.ui:SetParent(AuctionHouseFrame)
+		if not lib:DoesIDExist(AHT.ID) then lib:CreateTab(AHT.ID, ns.ui, "VendorFloor", "VendorFloor") end
+		AHT.tab = lib:GetButton(AHT.ID)
+		---@diagnostic disable-next-line: undefined-field, param-type-mismatch
+		AHT.tab:HookScript("OnClick", function()
+			db.hidden = false
+			ns.ShowWindow()
+		end)
+		---@diagnostic disable-next-line: undefined-field, param-type-mismatch
+		AHT.tab:HookScript("OnShow", AHT.SizeTab)
+	end
+	AHT.SizeTab()
+	AHT.HookOthers()
+end
+
+-- "Small tab" (settings): as narrow as the text allows, like Auctionator's small tabs.
+-- Unset, it follows Auctionator's setting when Auctionator is installed.
+function AHT.SmallTab()
+	if db.smallTab ~= nil then return db.smallTab end
+	local A = _G["Auctionator"]
+	local ok, small = pcall(function() return A.Config.Get(A.Config.Options.SMALL_TABS) end)
+	return ok and small and true or false
+end
+
+function AHT.SizeTab()
+	if not AHT.tab or not PanelTemplates_TabResize then return end
+	if AHT.SmallTab() then
+		PanelTemplates_TabResize(AHT.tab, 0, nil, 36)
+	else
+		PanelTemplates_TabResize(AHT.tab, 20, nil, 70)
+	end
+end
+ns.SizeTab = AHT.SizeTab
+
+---------------------------------------------------------------------------
+-- Look: flat dark panels in the colours of bencepo.github.io
+---------------------------------------------------------------------------
+
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local C = {
+	bg = { 0.059, 0.075, 0.094, 0.97 },    -- #0f1318
+	panel = { 0.110, 0.137, 0.173, 1 },    -- #1c232c
+	line = { 0.157, 0.192, 0.235, 1 },     -- #28313c
+	well = { 0.043, 0.055, 0.071, 1 },     -- #0b0e12
+	gold = { 0.878, 0.659, 0.227, 1 },     -- #e0a83a
+	goldDim = { 0.165, 0.141, 0.086, 1 },  -- #2a2416
+	text = { 0.902, 0.914, 0.933, 1 },     -- #e6e9ee
+	muted = { 0.553, 0.592, 0.647, 1 },    -- #8d97a5
+	dark = { 0.102, 0.071, 0.020, 1 },     -- #1a1205
+}
+ns.C = C
+
+local FLAT_BACKDROP = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
+local function Flat(frame, bg, border)
+	if not frame.SetBackdrop then Mixin(frame, BackdropTemplateMixin) end
+	-- buttons restyle on every hover and state change: build the backdrop once, then only recolour
+	if not frame.vfFlat then
+		frame:SetBackdrop(FLAT_BACKDROP)
+		frame.vfFlat = true
+	end
+	frame:SetBackdropColor(unpack(bg or C.panel))
+	frame:SetBackdropBorderColor(unpack(border or C.line))
+end
+ns.Flat = Flat
+
+-- A flat button. kind "primary": gold with dark text (the main action).
+-- :SetOn(true) shows it switched on (gold border and text), e.g. while a scan runs.
+local function FlatButton(parent, width, height, kind, name, template)
+	if ns.blizzardSkin then
+		-- Blizzard's red button; "on" (scan running, tab shown) keeps its highlight lit
+		local b = CreateFrame("Button", name, parent, template and (template .. ", UIPanelButtonTemplate") or "UIPanelButtonTemplate")
+		b:SetSize(width or 80, height or 22)
+		b.kind, b.on = kind, false
+		function b:Restyle() end
+		function b:SetOn(on)
+			self.on = on and true or false
+			if self.on then self:LockHighlight() else self:UnlockHighlight() end
+		end
+		return b
+	end
+	local b = CreateFrame("Button", name, parent, template and (template .. ", BackdropTemplate") or "BackdropTemplate")
+	b:SetSize(width or 80, height or 22)
+	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	fs:SetPoint("CENTER", 0, 0)
+	b:SetFontString(fs)
+	b.kind, b.on, b.hover = kind, false, false
+	if kind == "primary" then
+		fs:SetShadowOffset(0, 0)
+		local font, size = fs:GetFont()
+		if font then fs:SetFont(font, (size or 12) + 1, "") end
+		-- dark text on gold: drop the colour codes of money amounts, they would vanish on gold
+		local setText = b.SetText
+		function b:SetText(text)
+			if text then
+				-- drop the money colours and force dark text: colour codes win over font colours
+				text = "|cff1a1205" .. tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r"
+			end
+			setText(self, text)
+		end
+	end
+	function b:Restyle()
+		local enabled = self:IsEnabled()
+		local bg, border, text
+		if self.kind == "primary" then
+			bg, border, text = C.gold, C.gold, C.dark
+		elseif self.on then
+			bg, border, text = C.goldDim, C.gold, C.gold
+		else
+			bg, border, text = C.panel, self.hover and C.gold or C.line, C.text
+		end
+		Flat(self, bg, border)
+		fs:SetTextColor(unpack(text))
+		self:SetAlpha(enabled and 1 or 0.45)
+		if self.kind == "primary" and self.hover and enabled then self:SetBackdropColor(0.95, 0.75, 0.32, 1) end
+	end
+	function b:SetOn(on) self.on = on and true or false self:Restyle() end
+	b:HookScript("OnEnter", function(self) self.hover = true self:Restyle() end)
+	b:HookScript("OnLeave", function(self) self.hover = false self:Restyle() end)
+	b:HookScript("OnEnable", function(self) self:Restyle() end)
+	b:HookScript("OnDisable", function(self) self:Restyle() end)
+	b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", 0, -1) end end)
+	b:SetScript("OnMouseUp", function() fs:SetPoint("CENTER", 0, 0) end)
+	b:Restyle()
+	return b
+end
+ns.FlatButton = FlatButton
+
+-- A switch with a label (checked = on), with SetChecked/GetChecked like a check button.
+local function FlatToggle(parent, label, width)
+	local b = FlatButton(parent, width or 96, 24)
+	b.checked = false
+	function b:SetChecked(v) self.checked = v and true or false self:SetText((self.checked and "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t " or "") .. label) self:SetOn(self.checked) end
+	function b:GetChecked() return self.checked end
+	b:SetScript("PreClick", function(self) self:SetChecked(not self.checked) end)
+	b:SetChecked(false)
+	return b
+end
+
+
+-- Shared with the files loaded after this one.
+ns.AHT = AHT
+ns.C = C
+ns.Flat = Flat
+ns.FlatButton = FlatButton
+ns.FlatToggle = FlatToggle
+ns.PlaceWindow = PlaceWindow
+ns.StopAll = StopAll
