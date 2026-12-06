@@ -4,6 +4,8 @@ local _, ns = ...
 if not ns or type(ns.L) ~= "table" or GetLocale() ~= "ruRU" then return end
 
 local ru = {
+    ["Full scan: evaluating %d auctions …"] = "Полный скан: проверка аукционов (%d)…",
+    ["Full scan: evaluating"] = "Полный скан: проверка",
     ["%d buys, profit %s, still to sell %s"] = "Покупок %d, прибыль %s, осталось продать на %s",
     ["%d crafts with profit"] = "Прибыльных рецептов: %d",
     ["%d crafts with profit (%d recipes without prices yet):"] = "Прибыльных рецептов: %d (пока без цен: %d):",
