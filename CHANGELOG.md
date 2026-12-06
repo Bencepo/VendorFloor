@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 - VendorFloor now speaks your language: German (Deutsch) and Russian (Русский), following your game client's language. Russian translation by Nafancheg, thank you! Texts not yet translated stay English.
 - Amounts in your client's coin letters: VendorFloor shows and reads them, for example "1g 20s 50k" in German and "1з 20с 50м" in Russian; "g", "s" and "c" always work too.
