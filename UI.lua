@@ -511,9 +511,8 @@ local function FlatButton(parent, width, height, kind, name, template)
 	b:SetFontString(fs)
 	b.kind, b.on, b.hover = kind, false, false
 	if kind == "primary" then
+		-- no SetFont: it would replace the font family (with its Cyrillic and Asian glyphs) by one file
 		fs:SetShadowOffset(0, 0)
-		local font, size = fs:GetFont()
-		if font then fs:SetFont(font, (size or 12) + 1, "") end
 		-- dark text on gold: drop the colour codes of money amounts, they would vanish on gold
 		local setText = b.SetText
 		function b:SetText(text)

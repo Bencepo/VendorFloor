@@ -5,6 +5,7 @@
 - VendorFloor now speaks your language: German (Deutsch) and Russian (Русский), following your game client's language. Russian translation by Nafancheg, thank you! Texts not yet translated stay English.
 - Amounts in your client's coin letters: VendorFloor shows and reads them, for example "1g 20s 50k" in German and "1з 20с 50м" in Russian; "g", "s" and "c" always work too.
 - The addon list shows VendorFloor's description in German and Russian.
+- Buttons and the progress bar keep the game's font family, so they show every alphabet the client supports.
 - Watchlist and ignore list: buttons grow with their text and long input labels are cut off, so longer translations no longer run over the window edge or into the next field.
 - More languages welcome, no coding needed: see "Languages" on the addon page or CONTRIBUTING.md on GitHub.
 - Smoother full scan: the end of a full scan (prices and finds of every item) is now spread over several frames instead of freezing the game for a moment on a large auction house. Item data loading uses less of each frame as well (#49).
