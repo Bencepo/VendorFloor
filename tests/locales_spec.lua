@@ -108,3 +108,50 @@ describe("German amounts", function()
 		assert.equal(50, T.ParseMoney("50c"))
 	end)
 end)
+
+describe("translation template", function()
+	-- the string literals that follow `prefix` in text, as written (escapes kept)
+	local function Literals(text, prefix)
+		local found, pos = {}, 1
+		while true do
+			local s, e = text:find(prefix, pos, true)
+			if not s then break end
+			local i, buf = e + 1, {}
+			while i <= #text do
+				local c = text:sub(i, i)
+				if c == "\\" then
+					buf[#buf + 1] = text:sub(i, i + 1)
+					i = i + 2
+				elseif c == '"' then
+					break
+				else
+					buf[#buf + 1] = c
+					i = i + 1
+				end
+			end
+			found[table.concat(buf)] = true
+			pos = i + 1
+		end
+		return found
+	end
+
+	local function Read(file)
+		local f = assert(io.open(file, "r"))
+		local text = f:read("*a")
+		f:close()
+		return text
+	end
+
+	it("has every text of the code (run python3 tools/locales.py)", function()
+		local template = Literals(Read("tools/Locales.template.lua"), '\t["')
+		local p = io.popen("ls *.lua")
+		for file in p:lines() do
+			if not file:match("^Locales%.") then
+				for key in pairs(Literals(Read(file), 'L["')) do
+					assert.is_true(template[key] ~= nil, file .. ": " .. key)
+				end
+			end
+		end
+		p:close()
+	end)
+end)
