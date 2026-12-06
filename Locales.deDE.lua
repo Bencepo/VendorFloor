@@ -4,6 +4,9 @@
 local _, ns = ...
 if not ns or type(ns.L) ~= "table" or GetLocale() ~= "deDE" then return end
 
+-- copper is "k" (Kupfer) in German amounts: shown as "50k" and accepted when typed ("c" works too)
+ns.COPPER = "k"
+
 local de = {
 	["%d buys, profit %s, still to sell %s"] = "%d Käufe, Gewinn %s, noch zu verkaufen %s",
 	["%d crafts with profit (%d recipes without prices yet):"] = "%d Rezepte mit Gewinn (%d Rezepte noch ohne Preise):",

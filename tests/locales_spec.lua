@@ -71,3 +71,32 @@ describe("translations", function()
 		end)
 	end
 end)
+
+describe("German amounts", function()
+	local wow = require("tests.helpers.wow")
+	local T
+
+	local function Load(locale)
+		local ns = wow.Load("VendorFloor", { "Locales.lua", "Locales.deDE.lua", "MarketHistory.lua", "VendorFloor.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.GetLocale = function() return locale end
+		end)
+		T = ns.test
+		return ns
+	end
+
+	it("reads k as copper on German clients, c still works", function()
+		local ns = Load("deDE")
+		assert.equal("k", ns.COPPER)
+		assert.equal(50, T.ParseMoney("50k"))
+		assert.equal(50, T.ParseMoney("50c"))
+		assert.equal(12050, T.ParseMoney("1g 20s 50k"))
+	end)
+
+	it("still refuses k on other clients", function()
+		local ns = Load("enUS")
+		assert.equal("c", ns.COPPER)
+		assert.is_nil(T.ParseMoney("50k"))
+		assert.equal(50, T.ParseMoney("50c"))
+	end)
+end)
