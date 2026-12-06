@@ -257,6 +257,15 @@ local function DialogWindow(name, width, height)
 	return w
 end
 
+-- A button as wide as its text needs (translations are often longer), at least minWidth.
+local function FitButton(button, minWidth)
+	local fs = button.GetFontString and button:GetFontString()
+	local textWidth = fs and fs.GetStringWidth and fs:GetStringWidth()
+	if type(textWidth) ~= "number" then textWidth = 0 end
+	button:SetWidth(max(minWidth, floor(textWidth + 20)))
+	return button:GetWidth()
+end
+
 local function ListWindow(name, title, topHeight)
 	local w = DialogWindow(name, 420, 70 + topHeight + ROWS * ROW_H)
 	w:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
@@ -278,6 +287,7 @@ local function ListWindow(name, title, topHeight)
 		row.remove:SetSize(70, 20)
 		row.remove:SetPoint("RIGHT", 0, 0)
 		row.remove:SetText(L["Remove"])
+		FitButton(row.remove, 70)
 		row.remove:SetScript("OnClick", function()
 			if row.removeFn then
 				row.removeFn()
@@ -369,6 +379,10 @@ local function InputBox(parent, width, label)
 	box:SetFontObject("GameFontHighlight")
 	local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	fs:SetPoint("BOTTOMLEFT", box, "TOPLEFT", -4, 2)
+	-- a long label (translations) is cut off instead of running into the next field
+	fs:SetWidth(width + 4)
+	fs:SetJustifyH("LEFT")
+	fs:SetWordWrap(false)
 	fs:SetText(label)
 	box:SetScript("OnEscapePressed", box.ClearFocus)
 	return box
@@ -404,6 +418,7 @@ function ns.ToggleIgnoreList()
 		hide:SetSize(90, 22)
 		hide:SetPoint("LEFT", box, "RIGHT", 8, 0)
 		hide:SetText(L["Hide"])
+		FitButton(hide, 90)
 		local function Hide()
 			local db, id = ns.db, ItemID(box:GetText())
 			if not db then return end
@@ -508,6 +523,9 @@ function ns.ToggleWishlist()
 		add:SetSize(64, 22)
 		add:SetPoint("LEFT", qtyBox, "RIGHT", 8, 0)
 		add:SetText(L["Add"])
+		-- a longer button text (translations) widens the window instead of running over its edge
+		local addWidth = FitButton(add, 64)
+		if type(addWidth) == "number" then wishWin:SetWidth(max(420, 356 + addWidth)) end
 		add:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:AddLine(L["Add to watchlist"])

@@ -168,7 +168,9 @@ local function ParseMoney(text)
 	local plain = tonumber(text)
 	if plain then return floor(plain) end
 	local total, found = 0, false
-	local rest = text:gsub("(%d+%.?%d*)%s*([gsc])", function(number, unit)
+	-- "c" for copper always works; a translation may add its own letter (German: "k" for Kupfer)
+	local units = "gsc" .. ((ns.COPPER and ns.COPPER ~= "c" and #ns.COPPER == 1) and ns.COPPER:lower() or "")
+	local rest = text:gsub("(%d+%.?%d*)%s*([" .. units .. "])", function(number, unit)
 		local value = tonumber(number) or 0
 		if unit == "g" then value = value * 10000 elseif unit == "s" then value = value * 100 end
 		total, found = total + value, true

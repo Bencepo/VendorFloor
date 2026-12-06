@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- German translation (deDE). Texts not yet translated stay English.
 - Smoother full scan: the end of a full scan (prices and finds of every item) is now spread over several frames instead of freezing the game for a moment on a large auction house. Item data loading uses less of each frame as well (#49).
 - Faster full scan reading: the item key of plain items is made once per item instead of once per auction (#49).
 - Finds are saved at most every 2 seconds (and when the auction house closes or you log out) instead of after every single check (#49).
