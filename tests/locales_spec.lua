@@ -21,8 +21,16 @@ local function Run(file, locale)
 	local L = setmetatable({}, { __index = function(_, key) return key end })
 	local ns = { L = L }
 	local env = setmetatable({ GetLocale = function() return locale end }, { __index = _G })
-	local chunk = assert(loadfile(file))
-	setfenv(chunk, env)
+	local f = assert(io.open(file, "r"))
+	local code = f:read("*a")
+	f:close()
+	local chunk
+	if setfenv then -- Lua 5.1
+		chunk = assert(loadstring(code, file))
+		setfenv(chunk, env)
+	else -- Lua 5.2+ (CI)
+		chunk = assert(load(code, file, "t", env))
+	end
 	chunk("VendorFloor", ns)
 	return rawget(ns, "L") and ns.L
 end
