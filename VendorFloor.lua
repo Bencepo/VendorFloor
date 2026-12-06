@@ -38,6 +38,7 @@ local RegisterSettings = ns.RegisterSettings
 
 function ns.Tick()
 	local now = GetTime()
+	if ns.findsDirty and now - (ns.findsAt or 0) >= 2 then ns.FlushFinds() end
 	if ns.refreshSoon then
 		ns.refreshSoon = false
 		ns.Refresh()
@@ -314,11 +315,13 @@ function handlers.AUCTION_HOUSE_SHOW()
 end
 
 function handlers.AUCTION_HOUSE_CLOSED()
+	ns.FlushFinds()
 	ns.ahOpen = false
 	if ns.SetAHEvents then ns.SetAHEvents(false) end
 	StopCraftScan()
 	-- the full scan's auction list can be large: let it go
 	full.active, full.items, full.pend, full.pendIds, full.ready = false, nil, nil, nil, nil
+	full.keys, full.fin = nil, nil
 	if buy.state == "quote_ok" or buy.state == "quoting" then CancelQuote() end
 	wipe(buy)
 	ns.pendingSend, ns.sentAt = nil, nil
@@ -569,6 +572,11 @@ end
 function handlers.COMMODITY_PURCHASE_FAILED()
 	ns.Log("commodity purchase failed")
 	if buy.state == "confirming" or buy.state == "quoting" then ns.ResetBuy(L["Purchase failed."]) end
+end
+
+-- Finds changed in the last two seconds are saved before the game writes the saved variables.
+function handlers.PLAYER_LOGOUT()
+	ns.FlushFinds()
 end
 
 -- the mailbox was visited: purchases in the mail no longer count as taken bag slots
