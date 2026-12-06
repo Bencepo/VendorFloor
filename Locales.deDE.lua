@@ -4,8 +4,8 @@
 local _, ns = ...
 if not ns or type(ns.L) ~= "table" or GetLocale() ~= "deDE" then return end
 
--- copper is "k" (Kupfer) in German amounts: shown as "50k" and accepted when typed ("c" works too)
-ns.COPPER = "k"
+-- German coin letters (the client says the same): "k" for Kupfer, shown as "50k" and read when typed
+ns.GOLD, ns.SILVER, ns.COPPER = "g", "s", "k"
 
 local de = {
 	["%d buys, profit %s, still to sell %s"] = "%d Käufe, Gewinn %s, noch zu verkaufen %s",

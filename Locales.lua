@@ -16,4 +16,14 @@ ns.GetDetailedItemLevelInfo = (C_Item and C_Item.GetDetailedItemLevelInfo) or Ge
 
 local L = setmetatable({}, { __index = function(_, key) return key end })
 ns.L = L
-ns.COPPER = "c" -- abbreviation for copper in amounts ("50c")
+-- Coin letters in amounts, as the game client writes them (English g/s/c, German g/s/k,
+-- Russian з/с/м, ...). A translation may set its own after this file. The English letters
+-- are always read as well (ParseMoney).
+local function CoinSymbol(name, default)
+	local value = _G[name]
+	if type(value) == "string" and value:match("%S") then return value end
+	return default
+end
+ns.GOLD = CoinSymbol("GOLD_AMOUNT_SYMBOL", "g")
+ns.SILVER = CoinSymbol("SILVER_AMOUNT_SYMBOL", "s")
+ns.COPPER = CoinSymbol("COPPER_AMOUNT_SYMBOL", "c")

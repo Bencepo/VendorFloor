@@ -24,13 +24,13 @@ VendorFloor speaks English, German (Deutsch) and Russian (Русский) so far
 3. Translate the right side of each line, between the quotes. Leave the left side as it is.
 4. Attach the file to your issue (rename it to `.txt` if GitHub refuses `.lua`) and tick the box that you agree to this document.
 
-Bencepo adds it to the addon and credits you in the changelog and on the addon page.
+Bencepo adds it to the addon and credits you in the changelog and on the addon page. If you like, translate the one-line addon description for the addon list as well (the `## Notes:` line in `VendorFloor.toc`) and put it in the issue.
 
 ### With a pull request
 
 1. Copy `tools/Locales.template.lua` to `Locales.xxXX.lua` in the main folder, with your client language for `xxXX` (`frFR`, `esES`, `esMX`, `itIT`, `ptBR`, `koKR`, `zhCN`, `zhTW`). Set the same code in its `GetLocale()` line.
 2. Translate the right side of each line.
-3. Add the file to `VendorFloor.toc`, below the other `Locales.xxXX.lua` lines.
+3. Add the file to `VendorFloor.toc`, below the other `Locales.xxXX.lua` lines, and a line `## Notes-xxXX: ...` with the addon description in your language below the other `Notes-` lines (it shows in the game's addon list).
 4. Optional: run `busted`. `tests/locales_spec.lua` checks the placeholders and the `.toc`.
 5. Test in the game (see below), then open the pull request with the line **"I agree to CONTRIBUTING.md"** and say whether you checked the layout.
 
@@ -39,7 +39,7 @@ Bencepo adds it to the addon and credits you in the changelog and on the addon p
 - Keep every placeholder (`%s`, `%d`, `%%`, ...) in the same order. `%s` is often an amount of money or an item link, `%d` a number.
 - Keep texts short where space is tight (buttons, tabs, column headers, input labels). Buttons grow with their text, labels above input fields are cut off.
 - Slash commands (`/vfloor ...`) stay English.
-- Amounts: VendorFloor shows and reads `g`, `s` and `c`. If your client writes copper with another single Latin letter (German: `k` for Kupfer), the translation can set it with `ns.COPPER = "k"`, as `Locales.deDE.lua` does. `c` keeps working.
+- Amounts: VendorFloor shows and reads the coin letters of the game client (German `g s k`, Russian `з с м`, French `po pa pc`, ...); `g`, `s` and `c` always work too. Nothing to do for you. Only if your client gets them wrong, set them in your file: `ns.GOLD, ns.SILVER, ns.COPPER = "g", "s", "k"`.
 - English is the source. New or changed texts appear in English until the translation is updated: translations may lag behind. `python3 tools/locales.py` lists what is missing per language.
 
 ### Testing in the game
