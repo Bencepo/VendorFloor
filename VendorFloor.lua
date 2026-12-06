@@ -574,12 +574,12 @@ function handlers.COMMODITY_PURCHASE_FAILED()
 	if buy.state == "confirming" or buy.state == "quoting" then ns.ResetBuy(L["Purchase failed."]) end
 end
 
--- the mailbox was visited: purchases in the mail no longer count as taken bag slots
 -- Finds changed in the last two seconds are saved before the game writes the saved variables.
 function handlers.PLAYER_LOGOUT()
 	ns.FlushFinds()
 end
 
+-- the mailbox was visited: purchases in the mail no longer count as taken bag slots
 function handlers.MAIL_CLOSED()
 	ns.mailSlots = 0
 end
