@@ -226,9 +226,9 @@ local function PlainGold(copper)
 	local sign = copper < 0 and "-" or ""
 	copper = math.abs(copper)
 	local g, s = floor(copper / 10000), floor(copper % 10000 / 100)
-	if g >= 100 then return ("%s%dg"):format(sign, g) end
-	if g > 0 then return ("%s%dg %ds"):format(sign, g, s) end
-	return ("%s%ds"):format(sign, s)
+	if g >= 100 then return ("%s%d%s"):format(sign, g, ns.GOLD) end
+	if g > 0 then return ("%s%d%s %d%s"):format(sign, g, ns.GOLD, s, ns.SILVER) end
+	return ("%s%d%s"):format(sign, s, ns.SILVER)
 end
 ns.PlainGold = PlainGold
 

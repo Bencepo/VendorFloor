@@ -101,10 +101,84 @@ describe("German amounts", function()
 		assert.equal(12050, T.ParseMoney("1g 20s 50k"))
 	end)
 
+	it("reads and shows the client's coin letters (Russian з/с/м)", function()
+		local ns = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.GetLocale = function() return "ruRU" end
+			e.Enum = e.Enum or {}
+			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+			e.GOLD_AMOUNT_SYMBOL, e.SILVER_AMOUNT_SYMBOL, e.COPPER_AMOUNT_SYMBOL = "з", "с", "м"
+		end)
+		T = ns.test
+		assert.equal(12050, T.ParseMoney("1з 20с 50м"))
+		assert.equal(12050, T.ParseMoney("1g 20s 50c"))
+		assert.equal(150, T.ParseMoney("1.5с"))
+		assert.is_nil(T.ParseMoney("50k"))
+		assert.equal("1з 20с 50м", ns.PlainMoney(12050))
+		assert.is_truthy(ns.Money(12050):find("1з", 1, true))
+		assert.equal("1з 20с", ns.PlainGold(12050))
+	end)
+
+	it("reads French two-letter coins (po, pa, pc)", function()
+		local ns = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.GOLD_AMOUNT_SYMBOL, e.SILVER_AMOUNT_SYMBOL, e.COPPER_AMOUNT_SYMBOL = "po", "pa", "pc"
+		end)
+		assert.equal(12050, ns.test.ParseMoney("1po 20pa 50pc"))
+		assert.equal(12050, ns.test.ParseMoney("1g 20s 50c"))
+	end)
+
 	it("still refuses k on other clients", function()
 		local ns = Load("enUS")
 		assert.equal("c", ns.COPPER)
 		assert.is_nil(T.ParseMoney("50k"))
 		assert.equal(50, T.ParseMoney("50c"))
+	end)
+end)
+
+describe("translation template", function()
+	-- the string literals that follow `prefix` in text, as written (escapes kept)
+	local function Literals(text, prefix)
+		local found, pos = {}, 1
+		while true do
+			local s, e = text:find(prefix, pos, true)
+			if not s then break end
+			local i, buf = e + 1, {}
+			while i <= #text do
+				local c = text:sub(i, i)
+				if c == "\\" then
+					buf[#buf + 1] = text:sub(i, i + 1)
+					i = i + 2
+				elseif c == '"' then
+					break
+				else
+					buf[#buf + 1] = c
+					i = i + 1
+				end
+			end
+			found[table.concat(buf)] = true
+			pos = i + 1
+		end
+		return found
+	end
+
+	local function Read(file)
+		local f = assert(io.open(file, "r"))
+		local text = f:read("*a")
+		f:close()
+		return text
+	end
+
+	it("has every text of the code (run python3 tools/locales.py)", function()
+		local template = Literals(Read("tools/Locales.template.lua"), '\t["')
+		local p = io.popen("ls *.lua")
+		for file in p:lines() do
+			if not file:match("^Locales%.") then
+				for key in pairs(Literals(Read(file), 'L["')) do
+					assert.is_true(template[key] ~= nil, file .. ": " .. key)
+				end
+			end
+		end
+		p:close()
 	end)
 end)

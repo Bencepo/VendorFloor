@@ -1,6 +1,8 @@
 ## Interface: 16001
 ## Title: VendorFloor
 ## Notes: Auction house sniper: finds auctions below vendor price, below disenchant value and profitable crafts. One-click buy, collect and sell, as a tab in the auction house window.
+## Notes-deDE: Auktionshaus-Sniper: findet Auktionen unter Händlerpreis, unter Entzauberungswert und lohnende Rezepte. Kaufen, Abholen und Verkaufen mit einem Klick, als Tab im Auktionshausfenster.
+## Notes-ruRU: Снайпер аукциона: находит лоты дешевле цены у торговца, дешевле стоимости распыления и выгодные рецепты. Покупка, получение с почты и продажа в один клик, отдельной вкладкой в окне аукциона.
 ## Author: Bencepo
 ## Version: @project-version@
 ## X-Website: https://bencepo.github.io/vendorfloor/

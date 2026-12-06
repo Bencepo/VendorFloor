@@ -1,0 +1,50 @@
+name: Translation
+description: Translate VendorFloor into your language, or update a translation
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping! How it works: [CONTRIBUTING.md](https://github.com/Bencepo/VendorFloor/blob/main/CONTRIBUTING.md#translations). Download [the template](https://github.com/Bencepo/VendorFloor/blob/main/tools/Locales.template.lua), translate the right side of each line and attach the file here (as `.txt` if `.lua` is refused). You can also open this issue first to claim your language and attach the file later.
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - French (frFR)
+        - Spanish, Spain (esES)
+        - Spanish, Latin America (esMX)
+        - Italian (itIT)
+        - Portuguese, Brazil (ptBR)
+        - Korean (koKR)
+        - Chinese, simplified (zhCN)
+        - Chinese, traditional (zhTW)
+        - German (deDE), update
+        - Russian (ruRU), update
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: Your translation
+      description: Attach the translated file, or write that you will attach it later.
+  - type: dropdown
+    id: tested
+    attributes:
+      label: Checked in the game?
+      options:
+        - "Yes, the layout looks fine"
+        - "Yes, some texts are too long (see below)"
+        - "No"
+  - type: input
+    id: credit
+    attributes:
+      label: Name for the credits
+      description: How you want to be credited in the changelog and on the addon page. Leave empty for no credit.
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: Rights
+      options:
+        - label: I agree to [CONTRIBUTING.md](https://github.com/Bencepo/VendorFloor/blob/main/CONTRIBUTING.md) (the translation is my own work, and Bencepo may use, change, publish and sell it as part of VendorFloor).
+          required: true

@@ -37,6 +37,12 @@
 - Export the ledger and paste it on the website for profit per day and per item.
 - VendorFloor itself sends nothing. Shared prices go through the website, with your consent, and come back with the next release as averages.
 
+## Languages
+
+English, German (Deutsch) and Russian (Русский), following your game client's language. Texts not yet translated stay English. Thanks to the translators: Russian by Nafancheg.
+
+Your language is missing? Translations are welcome, and you do not need to code: [how to translate VendorFloor](https://github.com/Bencepo/VendorFloor/blob/main/CONTRIBUTING.md#translations).
+
 ## Feedback and bug reports
 
 Found a bug or have an idea? [Open an issue](https://github.com/Bencepo/VendorFloor/issues/new/choose), it takes a minute. No GitHub account? Comment on [CurseForge](https://www.curseforge.com/wow/addons/vendorfloor#comments). Every report gets read.

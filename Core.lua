@@ -9,7 +9,7 @@
 local ADDON, ns = ...
 -- Texts come from Locales.lua. Should it not have loaded (an outdated .toc), English is used.
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
-ns.COPPER = ns.COPPER or "c"
+ns.GOLD, ns.SILVER, ns.COPPER = ns.GOLD or "g", ns.SILVER or "s", ns.COPPER or "c"
 local AH = C_AuctionHouse
 local GetMetadata = C_AddOns and C_AddOns.GetAddOnMetadata
 local floor = math.floor
@@ -143,8 +143,8 @@ local function Money(copper)
 	if copper < 0 then sign, copper = "-", -copper end
 	local g, s, c = floor(copper / 10000), floor(copper % 10000 / 100), copper % 100
 	local text = sign
-	if g > 0 then text = text .. ("|cffffd700%dg|r "):format(g) end
-	if g > 0 or s > 0 then text = text .. ("|cffc7c7cf%ds|r "):format(s) end
+	if g > 0 then text = text .. ("|cffffd700%d%s|r "):format(g, ns.GOLD) end
+	if g > 0 or s > 0 then text = text .. ("|cffc7c7cf%d%s|r "):format(s, ns.SILVER) end
 	return text .. ("|cffeda55f%d%s|r"):format(c, ns.COPPER)
 end
 ns.Money = Money
@@ -154,13 +154,14 @@ local function PlainMoney(copper)
 	copper = floor(copper or 0)
 	local g, s, c = floor(copper / 10000), floor(copper % 10000 / 100), copper % 100
 	local parts = {}
-	if g > 0 then parts[#parts + 1] = g .. "g" end
-	if s > 0 then parts[#parts + 1] = s .. "s" end
+	if g > 0 then parts[#parts + 1] = g .. ns.GOLD end
+	if s > 0 then parts[#parts + 1] = s .. ns.SILVER end
 	if c > 0 or #parts == 0 then parts[#parts + 1] = c .. ns.COPPER end
 	return table.concat(parts, " ")
 end
 
--- Reads "5s", "1g 20s", "1.5g", "50c" or a bare number (copper). nil when not readable:
+-- Reads "5s", "1g 20s", "1.5g", "50c" or a bare number (copper), with the client's coin letters
+-- as well (German "50k", Russian "1з 20с 50м"). nil when not readable:
 -- negative amounts and text left over ("1g 20", "50k") are refused instead of half-read.
 local function ParseMoney(text)
 	text = (text or ""):lower()
@@ -168,9 +169,17 @@ local function ParseMoney(text)
 	local plain = tonumber(text)
 	if plain then return floor(plain) end
 	local total, found = 0, false
-	-- "c" for copper always works; a translation may add its own letter (German: "k" for Kupfer)
-	local units = "gsc" .. ((ns.COPPER and ns.COPPER ~= "c" and #ns.COPPER == 1) and ns.COPPER:lower() or "")
-	local rest = text:gsub("(%d+%.?%d*)%s*([" .. units .. "])", function(number, unit)
+	-- the client's coin letters become g, s and c (longest first: French "po", "pa", "pc")
+	local coins = {}
+	for unit, symbol in pairs({ g = ns.GOLD, s = ns.SILVER, c = ns.COPPER }) do
+		symbol = type(symbol) == "string" and symbol:lower() or unit
+		if symbol ~= unit and symbol ~= "" then coins[#coins + 1] = { symbol, unit } end
+	end
+	table.sort(coins, function(a, b) return #a[1] > #b[1] end)
+	for _, coin in ipairs(coins) do
+		text = text:gsub((coin[1]:gsub("%p", "%%%0")), coin[2])
+	end
+	local rest = text:gsub("(%d+%.?%d*)%s*([gsc])", function(number, unit)
 		local value = tonumber(number) or 0
 		if unit == "g" then value = value * 10000 elseif unit == "s" then value = value * 100 end
 		total, found = total + value, true
