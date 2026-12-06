@@ -1,8 +1,9 @@
 -- VendorFloor
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
--- Texts: English only. L["..."] returns its key, so every text is written in English
--- where it is used. VendorFloor is not translated.
+-- Texts: English is the source. L["..."] returns its key, so every text is written in English
+-- where it is used. Translations (Locales.xxXX.lua, loaded right after this file) replace
+-- entries on their client language; missing ones stay English.
 
 local _, ns = ...
 
