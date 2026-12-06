@@ -431,9 +431,8 @@ local function BuildUI()
 	f.bar.bg:SetColorTexture(0, 0, 0, 0.6)
 	f.bar.text = f.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	f.bar.text:SetPoint("CENTER", 0, 0)
-	-- a shadow instead of SetFont(..., "OUTLINE"): SetFont would drop the font family's other alphabets
-	f.bar.text:SetShadowColor(0, 0, 0, 1)
-	f.bar.text:SetShadowOffset(1, -1)
+	local font = f.bar.text:GetFont()
+	if font then f.bar.text:SetFont(font, 11, "OUTLINE") end
 	f.bar:Hide()
 
 	f.rows = {}
