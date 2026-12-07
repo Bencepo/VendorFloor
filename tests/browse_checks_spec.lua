@@ -79,9 +79,9 @@ describe("checks during the browse", function()
 		assert.is_falsy(T.Scan().paused)
 		assert.equal(0, #sent.search)           -- nothing checked yet
 		assert.equal(1, sent.more)              -- the browse goes on
-		assert.equal("Reading auctions: 1 · 1 finds waiting", label)
+		assert.equal("Reading auctions: 1; 1 finds waiting", label)
 		ns.UpdateProgress()
-		assert.equal("Reading auctions: 1 · 1 finds waiting", label)
+		assert.equal("Reading auctions: 1; 1 finds waiting", label)
 	end)
 
 	it("pauses the browse for a strong find, checks it, makes it buyable and resumes", function()
@@ -139,7 +139,7 @@ describe("checks during the browse", function()
 		assert.equal(5, #sent.search)
 		assert.equal(1, sent.more)
 		assert.is_falsy(T.Scan().paused)
-		assert.equal("Reading auctions: 6 · 6 finds waiting", label) -- 5 retries + the sixth
+		assert.equal("Reading auctions: 6; 6 finds waiting", label) -- 5 retries + the sixth
 	end)
 
 	it("waits for the player's purchase before it checks and resumes", function()
@@ -210,7 +210,7 @@ describe("checks during the browse", function()
 		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 		assert.is_falsy(T.Scan().paused)
 		assert.equal(1, sent.more)
-		assert.equal("Reading auctions: 1 · 1 finds waiting", label)
+		assert.equal("Reading auctions: 1; 1 finds waiting", label)
 
 		-- two strong candidates on the next page: commodity 7007 and item 7008
 		env.items[7007] = { name = "Cheap Herb", quality = 1, classID = 7, sell = 600, stack = 20 }

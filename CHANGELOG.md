@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Fixed: items that merchants refuse although the game reports a sell price could be listed as vendor finds. VendorFloor now skips items whose tooltip says "No sell price", and when a merchant refuses a bought item ("The merchant doesn't want that item.") it remembers the item and never lists it as a vendor find again. The sell button no longer counts such items either. Thanks for the report.
+- Fixed: the amount examples in tooltips and messages mixed coin letters ("50м, 5s, 1g 20s" on a Russian client). All of them now use your client's coin letters. Thanks, Nafancheg (#54).
+- Fixed: the separator dot in the summary line, the scan progress, the crafting tab and the watchlist showed as a square in fonts without it (for example the Russian client). It is now a semicolon. Thanks, Nafancheg (#54).
+- Disenchant tab: the minimum profit tooltip explains that it is the estimated profit per item from disenchanting, not the distance to the vendor price, and the summary line says "estimated profit", so the forecast is not taken for money already made. The same on the Market Flips tab. Thanks, Nafancheg (#54).
 
 ## 1.5.0
 

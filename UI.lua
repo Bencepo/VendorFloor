@@ -143,7 +143,7 @@ function ns.UpdateProgress()
 		elseif craft.active then
 			label = L["Prices %d of %d (%d%%)"]:format(craft.i, #craft.list, floor(fraction * 100))
 		elseif browsing and queue[1] then
-			label = L["Reading auctions: %d · %d finds waiting"]:format(scan.seen or 0, #queue)
+			label = L["Reading auctions: %d; %d finds waiting"]:format(scan.seen or 0, #queue)
 		elseif checking and not browsing and ((scan.checked or 0) + #queue) > 0 then
 			label = L["Checking %d of %d (%d%%)"]:format(scan.checked or 0, (scan.checked or 0) + #queue, floor(fraction * 100))
 		else
@@ -213,7 +213,7 @@ local function RefreshCraft()
 	local on = ns.CraftProfessions and ns.CraftProfessions(true) or all
 	local profText = table.concat(on, ", ")
 	ns.ui.summary:SetText(#list == 0 and "" or profText == "" and L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
-		or L[#list == 1 and "1 craft with profit · %s" or "%d crafts with profit · %s"]:format(#list, profText))
+		or L[#list == 1 and "1 craft with profit; %s" or "%d crafts with profit; %s"]:format(#list, profText))
 	if miss > 0 and not craft.active then SetStatus(L["%d recipes have no prices yet (reagent or product never seen in a full scan)."]:format(miss)) end
 	-- with recipes read, the button picks the professions to show
 	ns.ui.action:SetText(#all == 0 and L["Read recipes: open a profession window"]
@@ -265,8 +265,12 @@ ns.Refresh = function()
 		local n = d.count or 1
 		cost, profit = cost + (d.price or 0) * n, profit + (d.profit or 0)
 	end
-	ns.ui.summary:SetText(#view > 0 and (#view == 1 and L["1 find · cost %s · profit %s"]:format(Money(cost), Money(profit))
-		or L["%d finds · cost %s · profit %s"]:format(#view, Money(cost), Money(profit))) or "")
+	-- disenchanting and flips are forecasts: "estimated", so they are not taken for money already made
+	local estimate = curTab == "de" or curTab == "flips"
+	ns.ui.summary:SetText(#view == 0 and "" or estimate and (#view == 1 and L["1 find; cost %s; estimated profit %s"]:format(Money(cost), Money(profit))
+		or L["%d finds; cost %s; estimated profit %s"]:format(#view, Money(cost), Money(profit)))
+		or #view == 1 and L["1 find; cost %s; profit %s"]:format(Money(cost), Money(profit))
+		or L["%d finds; cost %s; profit %s"]:format(#view, Money(cost), Money(profit)))
 	ns.ui.loop:SetChecked(db.loop)
 
 	local state, text, enabled = buy.state, L["Click a find"], false

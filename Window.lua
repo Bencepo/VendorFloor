@@ -221,7 +221,7 @@ local function BuildUI()
 	end)
 	profit:SetScript("OnEnterPressed", function(self)
 		if not ParseMoney(self:GetText()) then
-			SetStatus(L["Amount not recognised. Examples: 50%s, 5s, 1g 20s"]:format(ns.COPPER))
+			SetStatus(L["Amount not recognised. Examples: 50%s, 5%s, 1%s 20%s"]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER))
 		end
 		self:ClearFocus()
 	end)
@@ -243,8 +243,10 @@ local function BuildUI()
 	profit:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Minimum profit per unit"])
-		GameTooltip:AddLine(L["How far below the vendor price an auction must be."], 1, 1, 1, true)
-		GameTooltip:AddLine(L["Examples: 50%s, 5s, 1g 20s. The list follows as you type."]:format(ns.COPPER), 0.7, 0.7, 0.7, true)
+		GameTooltip:AddLine(db.tab == "de" and L["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."]
+			or db.tab == "flips" and L["Estimated profit per unit when posted again at the usual price, after the auction house cut."]
+			or L["How far below the vendor price an auction must be."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Examples: 50%s, 5%s, 1%s 20%s. The list follows as you type."]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER), 0.7, 0.7, 0.7, true)
 		GameTooltip:Show()
 	end)
 	profit:SetScript("OnLeave", function(self)
