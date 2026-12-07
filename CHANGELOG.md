@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: items that merchants refuse although the game reports a sell price could be listed as vendor finds. VendorFloor now skips items whose tooltip says "No sell price", and when a merchant refuses a bought item ("The merchant doesn't want that item.") it remembers the item and never lists it as a vendor find again. The sell button no longer counts such items either. Thanks for the report.
+
 ## 1.5.0
 
 - VendorFloor now speaks your language: German (Deutsch) and Russian (Русский), following your game client's language. Russian translation by Nafancheg, thank you! Texts not yet translated stay English.

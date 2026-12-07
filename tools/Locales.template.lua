@@ -20,6 +20,7 @@ local tr = {
 	["%d× wanted"] = "%d× wanted",
 	["%d–%d of %d"] = "%d–%d of %d",
 	["%s (%s): %d prices, %d top finds, last 14 days"] = "%s (%s): %d prices, %d top finds, last 14 days",
+	["%s cannot be sold to merchants. VendorFloor no longer lists it as a vendor find."] = "%s cannot be sold to merchants. VendorFloor no longer lists it as a vendor find.",
 	["%s costs %s per unit, above your max price per purchase. Scanning goes on."] = "%s costs %s per unit, above your max price per purchase. Scanning goes on.",
 	["%s costs %s, above your max price per purchase. Scanning goes on."] = "%s costs %s, above your max price per purchase. Scanning goes on.",
 	["%s ×%d for %s, disenchanting brings about %s."] = "%s ×%d for %s, disenchanting brings about %s.",

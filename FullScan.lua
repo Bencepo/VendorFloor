@@ -122,6 +122,7 @@ local function FullRecord(index, lenient)
 	if stack and stack > 0 and count > stack then count = stack end
 	local unit = buyout / count
 	if unit < 1 then return true end
+	if vendor > unit and ns.NoVendor(itemID) then vendor = 0 end
 	-- the item key of plain items depends on the item only: made once per scan, not per auction
 	local gear = link and equipLoc and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
 	local cached = not gear and full.keys and full.keys[itemID]

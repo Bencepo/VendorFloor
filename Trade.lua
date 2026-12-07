@@ -34,7 +34,9 @@ end
 local function SellPrice(itemID)
 	local name, _, _, _, _, _, _, _, _, _, sell = GetItemInfo(itemID)
 	if not name then return nil end
-	return sell or 0
+	sell = sell or 0
+	if sell > 0 and ns.NoVendor and ns.NoVendor(itemID) then sell = 0 end
+	return sell
 end
 
 ---------------------------------------------------------------------------
@@ -539,6 +541,27 @@ if hooksecurefunc and PickupMerchantItem then
 	end)
 end
 
+-- The merchant refused an item handed to it: remember it, so it is never a vendor find again (#56).
+local function MerchantRefused()
+	local db = ns.db
+	if not db then return end
+	local t, id, latest = GetTime(), nil, 0
+	for itemID, exp in pairs(handed) do
+		if exp >= t and exp > latest then id, latest = itemID, exp end
+	end
+	if not id or (db.noVendor and db.noVendor[id]) then return end
+	db.noVendor = db.noVendor or {}
+	db.noVendor[id] = true
+	handed[id] = nil
+	for _, d in pairs(ns.deals) do
+		if d.id == id and (d.mode or "vendor") == "vendor" then ns.RemoveDeal(d, true) end
+	end
+	if ns.SaveFinds then ns.SaveFinds() end
+	local link = select(2, GetItemInfo(id)) or ("item:" .. id)
+	Print(L["%s cannot be sold to merchants. VendorFloor no longer lists it as a vendor find."]:format(link))
+	if ns.Refresh then ns.Refresh() end
+end
+
 local function CountBought()
 	local db = ns.db
 	local c = {}
@@ -651,12 +674,18 @@ end
 
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED",
-	"BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD" }) do
+	"BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UI_ERROR_MESSAGE" }) do
 	pcall(events.RegisterEvent, events, event)
 end
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, _, msg)
 	if not ns.db then return end
-	if event == "MAIL_SHOW" then
+	if event == "UI_ERROR_MESSAGE" then
+		if merchantOpen and msg ~= nil and not (issecretvalue and issecretvalue(msg))
+			and ERR_VENDOR_NOT_INTERESTED and msg == ERR_VENDOR_NOT_INTERESTED then
+			MerchantRefused()
+		end
+		return
+	elseif event == "MAIL_SHOW" then
 		if not mailButton and MailFrame then
 			mailButton = MakeButton(MailFrame, StartCollecting,
 				L["VendorFloor takes the items it bought out of the auction house mail."], L["Collect purchases (%d)"]:format(0))

@@ -116,10 +116,38 @@ local function SortDeals()
 end
 
 -- Vendor price per unit; nil while the item data is still loading.
+-- Items a merchant refuses although the game reports a sell price (#56). Learned at the
+-- merchant ("The merchant doesn't want that item.", saved in db.noVendor) and read from the
+-- item tooltip where it says "No sell price". Checked only for items with a sell price.
+local tooltipNoSell = {} -- item ID -> true/false, once per session
+local function NoVendor(id)
+	id = tonumber(id) or (type(id) == "string" and tonumber(id:match("item:(%d+)")))
+	if not id then return false end
+	if db and db.noVendor and db.noVendor[id] then return true end
+	local known = tooltipNoSell[id]
+	if known ~= nil then return known end
+	local TI = C_TooltipInfo
+	if not (TI and TI.GetItemByID and type(ITEM_UNSELLABLE) == "string") then return false end
+	local ok, data = pcall(TI.GetItemByID, id)
+	if not (ok and type(data) == "table" and type(data.lines) == "table" and #data.lines > 0) then return false end
+	local found = false
+	for _, line in ipairs(data.lines) do
+		local text = line.leftText
+		if text ~= nil and not (issecretvalue and issecretvalue(text)) and text == ITEM_UNSELLABLE then
+			found = true
+			break
+		end
+	end
+	tooltipNoSell[id] = found
+	return found
+end
+
 local function VendorPrice(item)
 	local name, link, _, _, _, _, _, _, _, icon, sell = GetItemInfo(item)
 	if not name then return nil end
-	return sell or 0, name, link, icon
+	sell = sell or 0
+	if sell > 0 and NoVendor(item) then sell = 0 end
+	return sell, name, link, icon
 end
 
 -- Units per auction, capped at the item's stack size. Some auction house versions report
@@ -535,6 +563,7 @@ ns.Ignore = Ignore
 ns.IsCommodity = IsCommodity
 ns.IsGear = IsGear
 ns.IsIgnored = IsIgnored
+ns.NoVendor = NoVendor
 ns.NextVariant = NextVariant
 ns.Process = Process
 ns.RemoveDeal = RemoveDeal

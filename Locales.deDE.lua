@@ -199,6 +199,7 @@ local de = {
 	["Nothing below vendor price any more."] = "Nichts mehr unter Händlerpreis.",
 	["Nothing logged yet. Buy something first."] = "Noch nichts aufgezeichnet. Kauf zuerst etwas.",
 	["Nothing to sell."] = "Nichts zu verkaufen.",
+	["%s cannot be sold to merchants. VendorFloor no longer lists it as a vendor find."] = "%s kann nicht an Händler verkauft werden. VendorFloor zeigt es nicht mehr als Händler-Fund.",
 	["Nothing watched yet. Shift-click an item into the field above, set your price limit and click \"Add\"."] = "Noch nichts auf der Merkliste. Gegenstand per Shift-Klick ins Feld oben, Preislimit setzen und auf \"Hinzufügen\" klicken.",
 	["Open each profession window once so VendorFloor can read your recipes."] = "Öffne jedes Berufsfenster einmal, damit VendorFloor deine Rezepte lesen kann.",
 	["Open"] = "Öffnen",

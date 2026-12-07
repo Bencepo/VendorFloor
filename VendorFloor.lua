@@ -248,6 +248,7 @@ function handlers.ADDON_LOADED(name)
 		if db[key] == nil then db[key] = value end
 	end
 	db.ignore = db.ignore or {}
+	db.noVendor = db.noVendor or {}
 	db.total = db.total or { buys = 0, spent = 0, value = 0 }
 	db.total.sold, db.total.soldCost = db.total.sold or 0, db.total.soldCost or 0
 	db.bought = db.bought or {}  -- itemID -> { units, cost }: bought and not sold yet
