@@ -458,7 +458,7 @@ local wishWin
 
 local function WishDetail(want)
 	local text = L["up to %s"]:format(Money(want.max))
-	if (want.qty or 0) > 0 then text = text .. "  ·  " .. L["%d× wanted"]:format(want.qty) end
+	if (want.qty or 0) > 0 then text = text .. "; " .. L["%d× wanted"]:format(want.qty) end
 	return text
 end
 
@@ -529,7 +529,7 @@ function ns.ToggleWishlist()
 		add:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:AddLine(L["Add to watchlist"])
-			GameTooltip:AddLine(L["Price per unit, e.g. 50s or 1g 20s. Units: how many you want in total, empty for any number."], 1, 1, 1, true)
+			GameTooltip:AddLine(L["Price per unit, e.g. 50%s or 1%s 20%s. Units: how many you want in total, empty for any number."]:format(ns.SILVER or "s", ns.GOLD or "g", ns.SILVER or "s"), 1, 1, 1, true)
 			GameTooltip:Show()
 		end)
 		add:SetScript("OnLeave", function(self)
@@ -545,7 +545,7 @@ function ns.ToggleWishlist()
 				return
 			end
 			if not price or price < 1 then
-				Print(L["Amount not recognised. Examples: 50%s, 5s, 1g 20s"]:format(ns.COPPER or "c"))
+				Print(L["Amount not recognised. Examples: 50%s, 5%s, 1%s 20%s"]:format(ns.COPPER or "c", ns.SILVER or "s", ns.GOLD or "g", ns.SILVER or "s"))
 				return
 			end
 			db.wishlist = db.wishlist or {}
