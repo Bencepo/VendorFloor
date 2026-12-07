@@ -45,6 +45,8 @@
     "TradeSkillFrame",
     "UIErrorsFrame",
     "UISpecialFrames",
-    "YES"
+    "YES",
+    "ERR_VENDOR_NOT_INTERESTED",
+    "ITEM_UNSELLABLE"
   ]
 }
