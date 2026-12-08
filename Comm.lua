@@ -248,7 +248,7 @@ function ns.PeerPrice(id)
 	end
 	local st = Store(false)
 	local list = st and st.p[id]
-	local result = false
+	local result = false ---@type table|false
 	if list then
 		local oldest = Today() - PRICE_DAYS + 1
 		local meds = {}
@@ -267,7 +267,7 @@ function ns.PeerPrice(id)
 			end
 			if #keepM >= MIN_SENDERS then
 				local m, n = Median(keepM), #keepM
-				result = { m, min(Median(keepL), m), n }
+				result = { m, min(Median(keepL) or m, m), n }
 			end
 		end
 	end
@@ -496,11 +496,12 @@ end
 ---------------------------------------------------------------------------
 
 local function HideChannel(name)
-	for i = 1, tonumber(NUM_CHAT_WINDOWS) or 10 do
+	local remove = _G.ChatFrame_RemoveChannel
+	for i = 1, tonumber(_G.NUM_CHAT_WINDOWS) or 10 do
 		local frame = _G["ChatFrame" .. i]
 		if frame then
-			if ChatFrame_RemoveChannel then
-				pcall(ChatFrame_RemoveChannel, frame, name)
+			if remove then
+				pcall(remove, frame, name)
 			elseif frame.RemoveChannel then
 				pcall(frame.RemoveChannel, frame, name)
 			end
