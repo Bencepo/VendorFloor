@@ -22,7 +22,6 @@ Libs\BencepoUI\BencepoUI.lua
 Locales.lua
 Locales.deDE.lua
 Locales.ruRU.lua
-CommunityData.lua
 MarketHistory.lua
 Core.lua
 Finds.lua

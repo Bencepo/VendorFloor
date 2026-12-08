@@ -2,8 +2,9 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
 -- Finds auction house listings priced below what a vendor pays and buys them on
--- click or key press. It sends only its own auction house queries and shows itself as
--- a tab of the auction house window; other auction addons keep working. Every purchase
+-- click or key press. It sends its own auction house queries (and, only if the player
+-- agreed, prices over a hidden addon channel: Comm.lua) and shows itself as a tab of the
+-- auction house window; other auction addons keep working. Every purchase
 -- needs a click or key press of its own.
 
 local ADDON, ns = ...

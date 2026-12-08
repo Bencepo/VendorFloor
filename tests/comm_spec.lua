@@ -8,7 +8,7 @@ describe("price sharing in game", function()
 
 	before_each(function()
 		sent = {}
-		ns, env = wow.Load("VendorFloor", { "Locales.lua", "CommunityData.lua", "VendorFloor.lua", "Export.lua", "Community.lua", "Comm.lua" }, function(e)
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "Export.lua", "Community.lua", "Comm.lua" }, function(e)
 			e.VendorFloorDB = {}
 			e.GetRealmName = function() return "" end
 			e.UnitFullName = function() return "Bencepo", "Balachnie" end
@@ -26,8 +26,6 @@ describe("price sharing in game", function()
 		ns.test.Init()
 		Comm = ns.Comm
 		Comm.Reset()
-		ns.CommunityData = { vfp = 1, realms = {} }
-		ns.CommunityReset()
 		ns.db.peerShare = true
 		today = math.floor(os.time() / 86400)
 		for id, name in pairs({ [2589] = "Linen Cloth", [2592] = "Wool Cloth", [4338] = "Mageweave Cloth", [2770] = "Copper Ore" }) do
@@ -117,17 +115,27 @@ describe("price sharing in game", function()
 		assert.is_string(ns.db.peerSalt)
 	end)
 
-	it("lists items other players find, from 2 players, before the shipped list", function()
+	it("lists items other players find, from 2 players, for quick rounds", function()
 		Comm.OnMessage("1F " .. B(2770) .. ",5 " .. B(2592) .. ",9", "Ann-Balachnie")
-		Comm.OnMessage("1F " .. B(2770) .. ",3", "Bob-Balachnie")
-		assert.same({ 2770 }, ns.PeerHot())
-		ns.CommunityData = { vfp = 1, realms = { ["Balachnie (EU)|Horde"] = { items = "", hot = "4338,2770" } } }
-		ns.CommunityReset()
+		Comm.OnMessage("1F " .. B(2770) .. ",3 " .. B(1234) .. ",9", "Bob-Balachnie")
+		Comm.OnMessage("1F " .. B(1234) .. ",3", "Cid-Balachnie")
+		assert.same({ 2770 }, ns.PeerHot()) -- gear is never taken
 		local list = {}
-		ns.CommunityHot(list, {})
+		assert.equal(1, ns.CommunityHot(list, {}))
 		assert.equal(2770, list[1].id)
-		assert.equal(4338, list[2].id)
-		assert.equal(2, #list)
+		assert.is_true(list[1].community)
+	end)
+
+	it("gives a new character quick rounds from shared finds", function()
+		local ids = { 2589, 2592, 4338, 2770, 2771 }
+		env.items[2771] = { name = "Tin Ore", sell = 10, stack = 20 }
+		local msg = {}
+		for i, id in ipairs(ids) do msg[i] = B(id) .. ",4" end
+		Comm.OnMessage("1F " .. table.concat(msg, " "), "Ann-Balachnie")
+		Comm.OnMessage("1F " .. table.concat(msg, " "), "Bob-Balachnie")
+		ns.test.handlers.AUCTION_HOUSE_SHOW()
+		assert.is_true(ns.test.StartQuick())
+		assert.equal(1, ns.test.Scan().quick)
 	end)
 
 	it("receives nothing while sharing is off", function()

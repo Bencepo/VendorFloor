@@ -208,7 +208,7 @@ local function BuildSettings()
 	w:Header(16, -568, L["Community prices"])
 	w:Check(16, -592, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
 		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
-	w:Text(270, -596, L["No website needed: prices come from players online now."], 230)
+	w:Text(270, -596, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)
 
 	w:Text(16, -636, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
 end

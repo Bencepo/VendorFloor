@@ -1,9 +1,9 @@
 -- VendorFloor
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
--- Price sharing in game (opt-in, Settings > Community prices): VendorFloor players of one
--- faction exchange the auction prices they saw over a hidden addon channel. No website,
--- no server. Only what a player saw on their own faction's auction house is sent (item,
+-- Price sharing in game (opt-in: first steps, a question at the auction house, Settings >
+-- Community prices): VendorFloor players of one faction exchange the auction prices they saw
+-- over a hidden addon channel. No website, no server. Only what a player saw on their own faction's auction house is sent (item,
 -- median, low, day) plus their most frequent finds; others' data is never passed on.
 --
 --   ns.PeerPrice(itemID) -> median, low, players (nil below MIN_SENDERS players)
@@ -534,7 +534,6 @@ function ns.SetPeerShare(on)
 	if on then Join() else Leave() end
 	wipe(priceCache)
 	hotCache = nil
-	if ns.CommunityReset then ns.CommunityReset() end
 end
 
 StaticPopupDialogs["VENDORFLOOR_PEERS"] = {

@@ -5,9 +5,9 @@
 -- into the web page bencepo.github.io/vendorfloor. The export itself is not sent anywhere.
 
 local _, ns = ...
-local getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type =
-	getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type
-local floor, huge, max, min = math.floor, math.huge, math.max, math.min
+local getmetatable, next, pairs, pcall, select, setmetatable, tonumber, tostring, type =
+	getmetatable, next, pairs, pcall, select, setmetatable, tonumber, tostring, type
+local floor, huge, min = math.floor, math.huge, math.min
 local format = string.format
 local tconcat, tsort = table.concat, table.sort
 
@@ -207,19 +207,16 @@ function ns.ShowExport()
 end
 
 ---------------------------------------------------------------------------
--- Community prices: Menu > Share price data
+-- Own prices for sharing in game (Comm.lua)
 ---------------------------------------------------------------------------
 -- Prices are kept per realm and faction for sharing, only from your own faction's auction
 -- house (the auctioneer belongs to your faction; the neutral auction houses are left out).
 -- db.share["Realm|Faction"] = { items = { [itemID] = { d = { [day] = { median, low } }, n = readings } },
 --                               finds = { [itemID] = { [day] = finds } } }
--- Only plain items (no gear, no suffix variants, no pets). 14 days are kept.
--- The export goes to bencepo.github.io/vendorfloor/share; the addon does not send it.
+-- Only plain items (no gear, no suffix variants, no pets). 14 days are kept. Comm.lua sends
+-- them to other players when price sharing is on; nothing else reads them.
 
 local SHARE_DAYS = 14
-local SHARE_SITE = "bencepo.github.io/vendorfloor/share"
-local SHARE_MAX_ITEMS, SHARE_MAX_HOT = 20000, 500
-local MAX_PRICE, MAX_COUNT = 10000000000, 100000
 local shareSide -- "Alliance" or "Horde" while your own faction's auction house is open
 
 local function Plain(v)
@@ -275,7 +272,7 @@ local function IsGear(id)
 	return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
 end
 
--- "Realm (EU)|Faction" of this character, the key of CommunityData.lua too (nil when unknown).
+-- "Realm (EU)|Faction" of this character, the key of shared prices too (nil when unknown).
 function ns.RealmFactionKey()
 	local side = Faction("player")
 	return side and (ShareKey(side)) or nil
@@ -315,14 +312,6 @@ function ns.ShareFind(itemID)
 	st.finds[itemID] = f
 end
 
-local function Median(list)
-	tsort(list)
-	local n = #list
-	if n == 0 then return nil end
-	if n % 2 == 1 then return list[(n + 1) / 2] end
-	return floor((list[n / 2] + list[n / 2 + 1]) / 2 + 0.5)
-end
-
 -- Drops days older than 14 days, and items, finds and realms left empty.
 function ns.SharePrune()
 	local db = ns.db
@@ -341,89 +330,6 @@ function ns.SharePrune()
 		if not any then db.share[key] = nil end
 	end
 end
-
-local function ByCountDesc(a, b)
-	if a[2] ~= b[2] then return a[2] > b[2] end
-	return a[1] < b[1]
-end
-
-local function ByID(a, b) return a[1] < b[1] end
-
--- The export (format vfp 1) for the realm and faction of this character, or nil and a reason.
-function ns.BuildShare()
-	local side = Faction("player")
-	local key, realm
-	if side then key, realm = ShareKey(side) end
-	if not key then return nil, L["Your realm or faction is not known yet. Try again in a moment."] end
-	ns.SharePrune()
-	local st = ns.db and ns.db.share and ns.db.share[key]
-	if not st then return nil, L["No prices for %s (%s) yet. Scan your faction's auction house with VendorFloor first."]:format(realm, side) end
-	local oldest = ShareDay() - SHARE_DAYS + 1
-	local rows = {}
-	for id, it in pairs(st.items or {}) do
-		local meds, lows = {}, {}
-		for day, v in pairs(it.d or {}) do
-			if day >= oldest and Plain(v[1]) and Plain(v[2]) then meds[#meds + 1], lows[#lows + 1] = v[1], v[2] end
-		end
-		local m, l = Median(meds), Median(lows)
-		if m and l and not IsGear(id) then
-			m, l = min(m, MAX_PRICE), min(l, m)
-			if l >= 1 then rows[#rows + 1] = { id, m, l, min(max(it.n or 1, 1), MAX_COUNT) } end
-		end
-	end
-	if #rows > SHARE_MAX_ITEMS then
-		tsort(rows, function(a, b) return ByCountDesc({ a[1], a[4] }, { b[1], b[4] }) end)
-		for i = #rows, SHARE_MAX_ITEMS + 1, -1 do rows[i] = nil end
-	end
-	tsort(rows, ByID)
-	local hot = {}
-	for id, f in pairs(st.finds or {}) do
-		local n = 0
-		for day, c in pairs(f) do if day >= oldest and Plain(c) then n = n + c end end
-		if n > 0 then hot[#hot + 1] = { id, min(n, MAX_COUNT) } end
-	end
-	tsort(hot, ByCountDesc)
-	for i = #hot, SHARE_MAX_HOT + 1, -1 do hot[i] = nil end
-	if #rows == 0 and #hot == 0 then
-		return nil, L["No prices for %s (%s) yet. Scan your faction's auction house with VendorFloor first."]:format(realm, side)
-	end
-	local items, hots = A(), A()
-	for i = 1, #rows do items[i] = A(rows[i]) end
-	for i = 1, #hot do hots[i] = A(hot[i]) end
-	local version = ns.VERSION
-	if type(version) ~= "string" or not version:match("^[%w%.%-]+$") or #version > 20 then version = "dev" end
-	return { vfp = 1, addon = version, realm = realm, faction = side, date = date("!%Y-%m-%d"), items = items, hot = hots }
-end
-
--- Fixed key order, as the website shows it.
-local function ShareJson(t)
-	local out = {}
-	local order = { "vfp", "addon", "realm", "faction", "date", "items", "hot" }
-	out[1] = "{"
-	for i, k in ipairs(order) do
-		if i > 1 then out[#out + 1] = "," end
-		out[#out + 1] = '"' .. k .. '":' .. ns.JsonEncode(t[k])
-	end
-	out[#out + 1] = "}"
-	return tconcat(out)
-end
-
-function ns.ShowShareExport()
-	local ok, data, why = pcall(ns.BuildShare)
-	if not ok then
-		ChatPrint(L["Export failed: %s"]:format(tostring(data)))
-		return
-	end
-	if not data then
-		ChatPrint(why)
-		return
-	end
-	local summary = L["%s (%s): %d prices, %d top finds, last 14 days"]:format(data.realm, data.faction, #data.items, #data.hot)
-	showExport(ShareJson(data), summary,
-		L["Press Ctrl+C, then paste it at %s (\"Website link\" above). The addon does not send this text anywhere."]:format(SHARE_SITE),
-		"https://" .. SHARE_SITE .. "/")
-end
-ns.ShareJson = ShareJson
 
 local shareEvents = CreateFrame("Frame")
 shareEvents:RegisterEvent("PLAYER_LOGIN")
