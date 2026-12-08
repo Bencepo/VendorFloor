@@ -266,7 +266,7 @@ function ns.PeerPrice(id)
 				end
 			end
 			if #keepM >= MIN_SENDERS then
-				local m, n = Median(keepM), #keepM
+				local m, n = Median(keepM) or 0, #keepM
 				result = { m, min(Median(keepL) or m, m), n }
 			end
 		end
@@ -496,8 +496,8 @@ end
 ---------------------------------------------------------------------------
 
 local function HideChannel(name)
-	local remove = _G.ChatFrame_RemoveChannel
-	for i = 1, tonumber(_G.NUM_CHAT_WINDOWS) or 10 do
+	local remove = _G["ChatFrame_RemoveChannel"]
+	for i = 1, tonumber(_G["NUM_CHAT_WINDOWS"]) or 10 do
 		local frame = _G["ChatFrame" .. i]
 		if frame then
 			if remove then
