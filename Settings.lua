@@ -96,7 +96,7 @@ local function BuildSettings()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	settingsWin = UI:CreateWindow({
 		name = "VendorFloorSettingsFrame", title = L["VendorFloor %s"]:format(L["Settings"]),
-		subtitle = ns.VERSION, width = 520, height = 618, theme = C, accent = C.gold,
+		subtitle = ns.VERSION, width = 520, height = 686, theme = C, accent = C.gold,
 		db = db, posKey = "settingsPoint", hint = L["drag to move, changes apply live"],
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
 	})
@@ -205,7 +205,12 @@ local function BuildSettings()
 		resetFlips:SetPoint("TOPLEFT", 270, -528)
 	end
 
-	w:Text(16, -568, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
+	w:Header(16, -568, L["Community prices"])
+	w:Check(16, -592, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
+		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
+	w:Text(270, -596, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)
+
+	w:Text(16, -636, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
 end
 
 function ns.ToggleSettings()

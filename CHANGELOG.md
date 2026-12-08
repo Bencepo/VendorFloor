@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
 
+- New: share prices in game. VendorFloor players of one faction exchange the auction prices they see over a hidden addon channel, live, without the website: quick rounds start with the items other players find right now, and a new character has prices from the first visit. Only with your consent: VendorFloor asks once at the auction house, and Settings > Community prices > "Share prices in game" switches it on or off. Sent are item prices (item, price, day) and your most frequent finds, never a live find, gold, purchases or the ledger; others see your character name as the sender, as with any addon message. A shared price counts from 3 players, prices far from the others are left out, and each player only sends what they saw themselves. Pauses in combat and instances.
+- First steps: a fourth step asks to turn on price sharing ("Turn on" or "Not now"); players who already know the first steps are asked once at the auction house.
+- Removed: Menu > Share price data and the community prices shipped with each release. Hardly anyone used the website upload; sharing in game replaces it.
 - Fixed: items that merchants refuse although the game reports a sell price could be listed as vendor finds. VendorFloor now skips items whose tooltip says "No sell price", and when a merchant refuses a bought item ("The merchant doesn't want that item.") it remembers the item and never lists it as a vendor find again. The sell button no longer counts such items either. Thanks for the report.
 - Fixed: the amount examples in tooltips and messages mixed coin letters ("50м, 5s, 1g 20s" on a Russian client). All of them now use your client's coin letters. Thanks, Nafancheg (#54).
 - Fixed: the separator dot in the summary line, the scan progress, the crafting tab and the watchlist showed as a square in fonts without it (for example the Russian client). It is now a semicolon. Thanks, Nafancheg (#54).

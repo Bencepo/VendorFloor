@@ -27,7 +27,7 @@
 - Open the auction house and click the VendorFloor tab. The first time, three short callouts show the way: Scan, Check, Buy.
 - Pick a list and press Scan.
 - Click a find to check it against the live auctions, then Buy. At the mailbox: Collect purchases; at a merchant: Sell purchases.
-- Menu (top right): statistics, watchlist, ignore list, export, Share price data and settings.
+- Menu (top right): statistics, watchlist, ignore list, export and settings.
 
 ## Good to know
 
@@ -35,7 +35,7 @@
 - Market Flips are bought to post again on the auction house, so "Sell" never offers them to a merchant.
 - All auction addons share one search channel: stop the scan before searching elsewhere.
 - Export the ledger and paste it on the website for profit per day and per item.
-- VendorFloor itself sends nothing. Shared prices go through the website, with your consent, and come back with the next release as averages.
+- Share prices in game (only with your consent; Settings > Community prices): VendorFloor players of your faction swap the auction prices they see over a hidden addon channel, so quick rounds start with the items that bring gold right now. Item prices only, no gold, purchases or ledger.
 
 ## Languages
 

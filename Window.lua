@@ -376,6 +376,7 @@ local function BuildUI()
 	local menuBtn = FlatButton(body, 80, 22)
 	menuBtn:SetPoint("TOPRIGHT", -4, -12)
 	menuBtn:SetText(L["Menu"])
+	f.menuBtn = menuBtn
 	local menu = CreateFrame("Frame", nil, f, "BackdropTemplate")
 	menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
 		tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
@@ -390,7 +391,6 @@ local function BuildUI()
 		{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end },
 		{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end },
 		{ L["Export for the website"], function() ns.ShowExport() end },
-		{ L["Share price data"], function() if ns.ShowShareExport then ns.ShowShareExport() end end },
 		{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end },
 		{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end },
 		{ L["Ignore list"], function() if ns.ToggleIgnoreList then ns.ToggleIgnoreList() end end },
