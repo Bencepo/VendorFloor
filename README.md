@@ -35,7 +35,7 @@
 - Market Flips are bought to post again on the auction house, so "Sell" never offers them to a merchant.
 - All auction addons share one search channel: stop the scan before searching elsewhere.
 - Export the ledger and paste it on the website for profit per day and per item.
-- VendorFloor itself sends nothing. Shared prices go through the website, with your consent, and come back with the next release as averages.
+- Community prices, two ways, both only with your consent: Settings > "Share prices in game" exchanges prices live with other VendorFloor players of your faction over a hidden addon channel (item prices only, no gold, purchases or ledger). Or paste the Menu > Share price data export on the website; averages come back with the next release.
 
 ## Languages
 

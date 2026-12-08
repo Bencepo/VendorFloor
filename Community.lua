@@ -1,9 +1,9 @@
 -- VendorFloor
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
--- Community prices from CommunityData.lua (what VendorFloor players shared on
--- bencepo.github.io/vendorfloor/share). Only the realm and faction of the character are
--- read, once, on first use.
+-- Community prices: live from other players in game (Comm.lua, when sharing is on) and
+-- from CommunityData.lua (what VendorFloor players shared on bencepo.github.io/vendorfloor/share,
+-- shipped with each release). Only the realm and faction of the character are read.
 --   ns.CommunityPrice(itemID) -> median, low, submissions (nil without data)
 --   ns.CommunityHot(list, seen, isIgnored): quick round candidates from the items other
 --   players find most often, after your own hot items. A new character gets quick rounds
@@ -47,7 +47,12 @@ local function Load()
 end
 
 function ns.CommunityPrice(itemID)
-	if type(itemID) ~= "number" or not Load() then return nil end
+	if type(itemID) ~= "number" then return nil end
+	if ns.PeerPrice then
+		local m, l, n = ns.PeerPrice(itemID)
+		if m then return m, l, n end
+	end
+	if not Load() then return nil end
 	local p = prices[itemID]
 	if not p then return nil end
 	return p[1], p[2], p[3]
@@ -55,10 +60,22 @@ end
 
 function ns.CommunityHot(list, seen, isIgnored)
 	if not Load() then return 0 end
+	-- live finds of other players first, then the shipped list
+	local merged, dup = {}, {}
+	local peer = ns.PeerHot and ns.PeerHot() or {}
+	for _, src in ipairs({ peer, hot }) do
+		for i = 1, #src do
+			local id = src[i]
+			if not dup[id] then
+				dup[id] = true
+				merged[#merged + 1] = id
+			end
+		end
+	end
 	local added = 0
-	for i = 1, #hot do
+	for i = 1, #merged do
 		if added >= COMMUNITY_HOT then break end
-		local id = hot[i]
+		local id = merged[i]
 		if not seen[id] and not (isIgnored and isIgnored(id)) and not IsGear(id) then
 			seen[id] = true
 			list[#list + 1] = { id = id, score = SCORE - min(i, SCORE - 1), community = true }

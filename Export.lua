@@ -2,7 +2,7 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
 -- /vfloor export: the ledger as JSON in a window, ready to copy (Ctrl+C) and paste
--- into the web page bencepo.github.io/vendorfloor. Nothing is sent anywhere.
+-- into the web page bencepo.github.io/vendorfloor. The export itself is not sent anywhere.
 
 local _, ns = ...
 local getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type =
@@ -214,7 +214,7 @@ end
 -- db.share["Realm|Faction"] = { items = { [itemID] = { d = { [day] = { median, low } }, n = readings } },
 --                               finds = { [itemID] = { [day] = finds } } }
 -- Only plain items (no gear, no suffix variants, no pets). 14 days are kept.
--- The export goes to bencepo.github.io/vendorfloor/share; nothing is sent by the addon.
+-- The export goes to bencepo.github.io/vendorfloor/share; the addon does not send it.
 
 local SHARE_DAYS = 14
 local SHARE_SITE = "bencepo.github.io/vendorfloor/share"
@@ -301,6 +301,7 @@ function ns.ShareRecord(pk, median, low)
 	local m, l = floor(median + 0.5), floor(low + 0.5)
 	it.d[ShareDay()] = { m, l < m and l or m }
 	it.n = (it.n or 0) + 1
+	if ns.CommOwnPrice then ns.CommOwnPrice(id, m, l < m and l or m) end
 end
 
 -- Called for every new find (not watchlist or flips).
@@ -419,7 +420,7 @@ function ns.ShowShareExport()
 	end
 	local summary = L["%s (%s): %d prices, %d top finds, last 14 days"]:format(data.realm, data.faction, #data.items, #data.hot)
 	showExport(ShareJson(data), summary,
-		L["Press Ctrl+C, then paste it at %s (\"Website link\" above). Nothing is sent by the addon."]:format(SHARE_SITE),
+		L["Press Ctrl+C, then paste it at %s (\"Website link\" above). The addon does not send this text anywhere."]:format(SHARE_SITE),
 		"https://" .. SHARE_SITE .. "/")
 end
 ns.ShareJson = ShareJson

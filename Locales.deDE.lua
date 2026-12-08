@@ -8,6 +8,11 @@ if not ns or type(ns.L) ~= "table" or GetLocale() ~= "deDE" then return end
 ns.GOLD, ns.SILVER, ns.COPPER = "g", "s", "k"
 
 local de = {
+	["Community prices"] = "Community-Preise",
+	["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."] = "Tauscht Auktionspreise mit anderen VendorFloor-Spielern deiner Fraktion über einen versteckten Addon-Kanal: Du sendest, was du in deinem Auktionshaus siehst (Gegenstand, Preis, Tag), und deine häufigsten Funde, und bekommst ihre. Kein Gold, keine Käufe, kein Ledger. Andere sehen deinen Charakternamen als Absender, wie bei jeder Addon-Nachricht. Pausiert im Kampf und in Instanzen. Ein geteilter Preis zählt ab 3 Spielern.",
+	["No website needed: prices come from players online now."] = "Keine Website nötig: Die Preise kommen von Spielern, die gerade online sind.",
+	["Share prices in game"] = "Preise im Spiel teilen",
+	["VendorFloor: share auction prices with other VendorFloor players of your faction?\n\nYou send the prices you see on your auction house and get theirs, so quick rounds start with the items that bring gold. Only item prices: no gold, purchases or ledger. Others see your character name as the sender, as with any addon message.\n\nYou can change this at any time in the settings."] = "VendorFloor: Auktionspreise mit anderen VendorFloor-Spielern deiner Fraktion teilen?\n\nDu sendest die Preise aus deinem Auktionshaus und bekommst ihre, damit schnelle Runden mit den Gegenständen beginnen, die Gold bringen. Nur Preise: kein Gold, keine Käufe, kein Ledger. Andere sehen deinen Charakternamen als Absender, wie bei jeder Addon-Nachricht.\n\nDu kannst das jederzeit in den Einstellungen ändern.",
 	["%d buys, profit %s, still to sell %s"] = "%d Käufe, Gewinn %s, noch zu verkaufen %s",
 	["%d crafts with profit (%d recipes without prices yet):"] = "%d Rezepte mit Gewinn (%d Rezepte noch ohne Preise):",
 	["%d crafts with profit; %s"] = "%d Rezepte mit Gewinn; %s",
@@ -209,7 +214,7 @@ local de = {
 	["Pick a list on the left (vendor, disenchant or crafting), then press Scan."] = "Wähle links eine Liste (Händler, Entzaubern oder Herstellung) und drücke dann Scan.",
 	["Play a sound when a new vendor or disenchant find appears."] = "Spielt einen Ton bei einem neuen Händler- oder Entzauberungsfund.",
 	["Press Ctrl+C, then paste it at %s (\"Website link\" above). Esc closes."] = "Drücke Strg+C und füge es auf %s ein (\"Website-Link\" oben). Esc schließt.",
-	["Press Ctrl+C, then paste it at %s (\"Website link\" above). Nothing is sent by the addon."] = "Drücke Strg+C und füge es auf %s ein (\"Website-Link\" oben). Das Addon sendet nichts.",
+	["Press Ctrl+C, then paste it at %s (\"Website link\" above). The addon does not send this text anywhere."] = "Drücke Strg+C und füge es auf %s ein (\"Website-Link\" oben). Das Addon sendet diesen Text nirgendwohin.",
 	["Press Ctrl+C, then paste it in your browser."] = "Drücke Strg+C und füge es in deinen Browser ein.",
 	["Price check done: %d of %d items on the auction house."] = "Preisprüfung fertig: %d von %d Gegenständen im Auktionshaus.",
 	["Price check: %d reagents and products …"] = "Preisprüfung: %d Reagenzien und Produkte …",
