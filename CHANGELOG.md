@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
 
 - New: share prices in game. VendorFloor players of one faction exchange the auction prices they see over a hidden addon channel, live, without the website: quick rounds start with the items other players find right now, and a new character has prices from the first visit. Only with your consent: VendorFloor asks once at the auction house, and Settings > Community prices > "Share prices in game" switches it on or off. Sent are item prices (item, price, day) and your most frequent finds, never a live find, gold, purchases or the ledger; others see your character name as the sender, as with any addon message. A shared price counts from 3 players, prices far from the others are left out, and each player only sends what they saw themselves. Pauses in combat and instances.
 - First steps: a fourth step asks to turn on price sharing ("Turn on" or "Not now"); players who already know the first steps are asked once at the auction house.
