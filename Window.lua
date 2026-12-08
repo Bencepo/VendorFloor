@@ -376,7 +376,7 @@ local function BuildUI()
 	local menuBtn = FlatButton(body, 80, 22)
 	menuBtn:SetPoint("TOPRIGHT", -4, -12)
 	menuBtn:SetText(L["Menu"])
-	ui.menuBtn = menuBtn
+	f.menuBtn = menuBtn
 	local menu = CreateFrame("Frame", nil, f, "BackdropTemplate")
 	menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
 		tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
