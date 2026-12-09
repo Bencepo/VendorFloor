@@ -20,6 +20,7 @@
 - **Ready sound.** A short sound the moment the Check or Buy button can be clicked, so you are faster than the others.
 - **Share.** Today's and all-time profit as a short text for Discord or chat; the website makes a share image from the export.
 - **Community prices in game.** VendorFloor players of your faction swap the auction prices they see over a hidden addon channel, live and without a website. Quick rounds start with the items other players find right now, so a new character has quick rounds from the first visit. Only if you agree: the first steps and Settings > Community prices.
+- **Prices from Auctionator.** With Auctionator installed, VendorFloor uses its latest prices for items it has no prices of its own for yet: Market Flips from the first day, values for disenchant materials and the crafting tab without a scan. Gear is left out; Settings > Community prices switches it off.
 - **Purchase limits.** Optional: a maximum price per purchase and the units bought per click for stackable goods.
 
 ## How to use
