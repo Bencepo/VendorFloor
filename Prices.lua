@@ -162,7 +162,7 @@ local ATR_MAX_AGE = 3
 local ATR_CALLER = "VendorFloor"
 
 local function AuctionatorAPI()
-	local A = _G.Auctionator
+	local A = _G["Auctionator"]
 	local api = type(A) == "table" and type(A.API) == "table" and A.API.v1
 	if type(api) == "table" and type(api.GetAuctionPriceByItemID) == "function" then return api end
 	return nil
