@@ -209,7 +209,7 @@ local function JudgeItem(fin, pk, it)
 	local de = DisenchantValue(it.link or it.id, full.items)
 	-- Market Flips: the item's history is looked up once, each auction checked against it
 	local stats = nil ---@type table|nil
-	if ns.FlipsOn() and ns.Market then stats = ns.Market:GetStats(db, pk) end
+	if ns.FlipsOn() and ns.Market then stats = ns.FlipStats(pk) end
 	if not (stats and stats.ready) then stats = nil end
 	local want = db.wishlist and db.wishlist[it.id]
 	for _, x in ipairs(it.a) do

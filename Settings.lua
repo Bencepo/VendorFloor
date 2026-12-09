@@ -96,7 +96,7 @@ local function BuildSettings()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	settingsWin = UI:CreateWindow({
 		name = "VendorFloorSettingsFrame", title = L["VendorFloor %s"]:format(L["Settings"]),
-		subtitle = ns.VERSION, width = 520, height = 686, theme = C, accent = C.gold,
+		subtitle = ns.VERSION, width = 520, height = 714, theme = C, accent = C.gold,
 		db = db, posKey = "settingsPoint", hint = L["drag to move, changes apply live"],
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
 	})
@@ -210,7 +210,15 @@ local function BuildSettings()
 		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
 	w:Text(270, -596, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)
 
-	w:Text(16, -636, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
+	w:Check(16, -620, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its latest auction prices (at most 3 days old) for items it has no prices of its own for yet: Market Flips, disenchant materials and the crafting tab. VendorFloor's own prices always come first. Not used for gear."],
+		function() return db.useAuctionator ~= false end, function(v)
+			db.useAuctionator = v and true or false
+			wipe(ns.matCache)
+			ns.RefreshWindow()
+		end)
+	w:Text(270, -624, ns.AuctionatorAPI() and L["Auctionator found."] or L["Auctionator is not installed."], 230)
+
+	w:Text(16, -664, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
 end
 
 function ns.ToggleSettings()

@@ -151,6 +151,62 @@ local function MarketValue(pk)
 end
 ns.MarketValue = MarketValue
 
+---------------------------------------------------------------------------
+-- Auctionator (optional, Settings > Prices from Auctionator): its latest auction price of
+-- an item, read through Auctionator's public API, as a fallback where VendorFloor has no
+-- price of its own. Never for gear and pets (Auctionator's item ID price does not tell item
+-- levels apart) and never older than ATR_MAX_AGE days. Auctionator's price is the lowest
+-- buyout of its last scan, so a flip judged against it is the stricter check.
+---------------------------------------------------------------------------
+local ATR_MAX_AGE = 3
+local ATR_CALLER = "VendorFloor"
+
+local function AuctionatorAPI()
+	local A = _G.Auctionator
+	local api = type(A) == "table" and type(A.API) == "table" and A.API.v1
+	if type(api) == "table" and type(api.GetAuctionPriceByItemID) == "function" then return api end
+	return nil
+end
+ns.AuctionatorAPI = AuctionatorAPI
+
+local function AuctionatorValue(pk)
+	if not db or db.useAuctionator == false or type(pk) ~= "string" then return nil end
+	local api = AuctionatorAPI()
+	if not api then return nil end
+	local id, suffix, pet = pk:match("^(%d+):%-?%d+:(%-?%d+):(%-?%d+)$")
+	id = tonumber(id)
+	if not id or suffix ~= "0" or pet ~= "0" then return nil end
+	if C_Item and C_Item.GetItemInfoInstant then
+		local classID = select(6, C_Item.GetItemInfoInstant(id))
+		if classID == 2 or classID == 4 then return nil end
+	end
+	if type(api.GetAuctionAgeByItemID) == "function" then
+		local ok, age = pcall(api.GetAuctionAgeByItemID, ATR_CALLER, id)
+		if not ok or type(age) ~= "number" or age > ATR_MAX_AGE then return nil end
+	end
+	local ok, price = pcall(api.GetAuctionPriceByItemID, ATR_CALLER, id)
+	if ok and type(price) == "number" and price > 0 then return price end
+	return nil
+end
+ns.AuctionatorValue = AuctionatorValue
+
+-- Low price for valuing (disenchant materials, crafting): VendorFloor's own, else Auctionator's.
+local function PriceLow(pk)
+	return LowValue(pk) or AuctionatorValue(pk)
+end
+
+-- Market Flips stats of a price key: VendorFloor's history once it is ready, else
+-- Auctionator's price as the market value (scratch table: use it before the next call).
+local atrStats = { ready = true, days = 0, scans = 0, confidence = "Auctionator", auctionator = true }
+function ns.FlipStats(pk)
+	local st = ns.Market and ns.Market:GetStats(db, pk)
+	if st and st.ready then return st end
+	local v = AuctionatorValue(pk)
+	if not v then return st end
+	atrStats.marketValue = v
+	return atrStats
+end
+
 local function PlainKey(itemID)
 	return DealKey(AH.MakeItemKey and AH.MakeItemKey(itemID) or { itemID = itemID })
 end
@@ -163,6 +219,7 @@ ns.ListingQuantile = ListingQuantile
 ns.LowValue = LowValue
 ns.MarketValue = MarketValue
 ns.PlainKey = PlainKey
+ns.PriceLow = PriceLow
 ns.StoreLow = StoreLow
 ns.StorePrice = StorePrice
 ns.Today = Today

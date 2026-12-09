@@ -9,7 +9,7 @@ ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local AH_CUT, L, Money = ns.AH_CUT, ns.L, ns.Money
 -- from Prices.lua
-local ListingLow, LowValue, MarketValue, PlainKey, matCache = ns.ListingLow, ns.LowValue, ns.MarketValue, ns.PlainKey, ns.matCache
+local ListingLow, PriceLow, MarketValue, PlainKey, matCache = ns.ListingLow, ns.PriceLow, ns.MarketValue, ns.PlainKey, ns.matCache
 
 ---------------------------------------------------------------------------
 -- Disenchanting: expected materials of green and blue weapons and armor by item level,
@@ -47,7 +47,7 @@ local function MatValue(itemID, live)
 	-- materials are sold again: value them at what a sale has to beat (the low price), not the median
 	local pk = PlainKey(itemID)
 	local liveItem = live and live[pk]
-	local value = (liveItem and (liveItem.low or ListingLow(liveItem.a))) or LowValue(pk)
+	local value = (liveItem and (liveItem.low or ListingLow(liveItem.a))) or PriceLow(pk)
 	if not value then
 		local med = MarketValue(pk)
 		value = med and med * 0.9

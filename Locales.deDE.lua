@@ -349,6 +349,11 @@ local de = {
 	["%d finds; cost %s; estimated profit %s"] = "%d Funde; Kosten %s; geschätzter Gewinn %s",
 	["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."] = "Geschätzter Gewinn pro Gegenstand durch Entzaubern: was seine Materialien zu Auktionshauspreisen bringen, abzüglich des Preises.",
 	["Estimated profit per unit when posted again at the usual price, after the auction house cut."] = "Geschätzter Gewinn pro Stück beim Wiedereinstellen zum üblichen Preis, nach Abzug der Auktionshausgebühr.",
+	["Prices from Auctionator"] = "Preise von Auctionator",
+	["When Auctionator is installed, VendorFloor uses its latest auction prices (at most 3 days old) for items it has no prices of its own for yet: Market Flips, disenchant materials and the crafting tab. VendorFloor's own prices always come first. Not used for gear."] = "Ist Auctionator installiert, nutzt VendorFloor dessen letzte Auktionspreise (höchstens 3 Tage alt) für Gegenstände, zu denen es noch keine eigenen Preise hat: Market Flips, Entzauberungsmaterialien und der Handwerks-Tab. VendorFloors eigene Preise gehen immer vor. Nicht für Ausrüstung.",
+	["Auctionator found."] = "Auctionator gefunden.",
+	["Auctionator is not installed."] = "Auctionator ist nicht installiert.",
+	["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."] = "Marktwert von Auctionator (dessen niedrigster Preis beim letzten Scan): VendorFloor hat zu diesem Gegenstand noch keine Preishistorie.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

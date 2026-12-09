@@ -539,8 +539,12 @@ local function BuildUI()
 				if r and r.ready then
 					GameTooltip:AddLine(L["Market value %s, %d%% below it. Sells for about %s after the 5%% cut."]:format(
 						Money(r.marketValue), floor(r.discountPct + 0.5), Money(r.netValue)), 0.88, 0.66, 0.23, true)
-					GameTooltip:AddLine(L["Price history: %d days, %d readings (confidence: %s)."]:format(r.days, r.scans,
-						L[r.confidence or "Low"]), 0.7, 0.7, 0.7, true)
+					if r.confidence == "Auctionator" then
+						GameTooltip:AddLine(L["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."], 0.7, 0.7, 0.7, true)
+					else
+						GameTooltip:AddLine(L["Price history: %d days, %d readings (confidence: %s)."]:format(r.days, r.scans,
+							L[r.confidence or "Low"]), 0.7, 0.7, 0.7, true)
+					end
 				end
 			end
 			if d.count and (d.mode or "vendor") ~= "vendor" then

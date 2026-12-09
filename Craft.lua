@@ -163,11 +163,16 @@ function ns.VendorBuyPrice(itemID)
 	return nil
 end
 
+-- Low price of a price key: VendorFloor's own, else Auctionator's (Prices.lua).
+local function Low(pk)
+	return (ns.LowValue and ns.LowValue(pk)) or (ns.AuctionatorValue and ns.AuctionatorValue(pk)) or nil
+end
+
 -- Merchant reagents cost the merchant price, unless the auction house is cheaper.
 local function ReagentCost(_, itemID)
 	-- buying: the cheapest listings (low price), else the usual price
 	local pk = ns.PlainKey and ns.PlainKey(itemID)
-	local market = pk and ((ns.LowValue and ns.LowValue(pk)) or (ns.MarketValue and ns.MarketValue(pk)))
+	local market = pk and (Low(pk) or (ns.MarketValue and ns.MarketValue(pk)))
 	local vendor = ns.VendorBuyPrice(itemID)
 	if market and vendor then
 		if vendor <= market then return vendor, "vendor" end
@@ -182,7 +187,7 @@ end
 local function ProductValue(itemID)
 	-- selling: what a sale has to beat (low price), else 90% of the usual price
 	local pk = ns.PlainKey and ns.PlainKey(itemID)
-	local market = pk and ns.LowValue and ns.LowValue(pk)
+	local market = pk and Low(pk)
 	if not market and pk and ns.MarketValue then
 		local med = ns.MarketValue(pk)
 		market = med and med * 0.9

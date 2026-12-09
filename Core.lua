@@ -54,6 +54,7 @@ local defaults = {
 	maxPrice = 0,         -- copper one purchase may cost at most; finds above it are hidden (0: off)
 	maxUnits = 0,         -- units of stackable goods bought per purchase at most (0: all below the price)
 	tooltip = false,      -- VendorFloor's values in item tooltips
+	useAuctionator = true, -- Auctionator's latest prices where VendorFloor has none of its own (Prices.lua)
 }
 local db
 -- Every file keeps db as an upvalue of its own; ns.SetDB updates them all at once.
