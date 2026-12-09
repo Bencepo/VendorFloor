@@ -19,12 +19,12 @@
 - **Watchlist alert.** A sound of its own the moment a watched item turns up within your price limit.
 - **Ready sound.** A short sound the moment the Check or Buy button can be clicked, so you are faster than the others.
 - **Share.** Today's and all-time profit as a short text for Discord or chat; the website makes a share image from the export.
-- **Community prices.** Share the auction prices VendorFloor saw on your realm on the website, only if you agree there. Quick rounds also check the items other players on your realm and faction find most often, so a new character has quick rounds from the first visit.
+- **Community prices in game.** VendorFloor players of your faction swap the auction prices they see over a hidden addon channel, live and without a website. Quick rounds start with the items other players find right now, so a new character has quick rounds from the first visit. Only if you agree: the first steps and Settings > Community prices.
 - **Purchase limits.** Optional: a maximum price per purchase and the units bought per click for stackable goods.
 
 ## How to use
 
-- Open the auction house and click the VendorFloor tab. The first time, three short callouts show the way: Scan, Check, Buy.
+- Open the auction house and click the VendorFloor tab. The first time, four short callouts show the way: Scan, Check, Buy, and turning on price sharing.
 - Pick a list and press Scan.
 - Click a find to check it against the live auctions, then Buy. At the mailbox: Collect purchases; at a merchant: Sell purchases.
 - Menu (top right): statistics, watchlist, ignore list, export and settings.
@@ -35,7 +35,7 @@
 - Market Flips are bought to post again on the auction house, so "Sell" never offers them to a merchant.
 - All auction addons share one search channel: stop the scan before searching elsewhere.
 - Export the ledger and paste it on the website for profit per day and per item.
-- Share prices in game (only with your consent; Settings > Community prices): VendorFloor players of your faction swap the auction prices they see over a hidden addon channel, so quick rounds start with the items that bring gold right now. Item prices only, no gold, purchases or ledger.
+- Price sharing sends item prices only (item, price, day) and your most frequent finds: no gold, purchases or ledger. A shared price counts from 3 players. It pauses in combat and instances.
 
 ## Languages
 
