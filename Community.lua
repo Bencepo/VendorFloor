@@ -23,12 +23,16 @@ local function IsGear(id)
 	return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
 end
 
+-- Shared prices come from your faction's auction house: not used at the neutral one (#63).
+local function Neutral() return ns.AtNeutralHouse and ns.AtNeutralHouse() end
+
 function ns.CommunityPrice(itemID)
-	if type(itemID) ~= "number" or not ns.PeerPrice then return nil end
+	if type(itemID) ~= "number" or not ns.PeerPrice or Neutral() then return nil end
 	return ns.PeerPrice(itemID)
 end
 
 function ns.CommunityHot(list, seen, isIgnored)
+	if Neutral() then return 0 end
 	local hot = ns.PeerHot and ns.PeerHot() or {}
 	local added = 0
 	for i = 1, #hot do

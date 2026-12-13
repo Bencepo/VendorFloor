@@ -215,6 +215,54 @@ function ns.FlipStats(pk)
 	return atrStats
 end
 
+---------------------------------------------------------------------------
+-- Auction houses: your faction's and the neutral one (Booty Bay, Gadgetzan, Everlook) have
+-- their own auctions and prices, so each keeps its own price history, latest finds and full
+-- scan time (#63). db.house names the house whose data is in the usual fields; the data of
+-- the other one waits in db.houses[house]. Data from before the split counts as your faction's.
+---------------------------------------------------------------------------
+local HOUSE_FIELDS = { "prices", "lows", "marketHistory", "marketDays", "lastFull", "lastFinds" }
+
+local function Readable(v)
+	return type(v) == "string" and not (issecretvalue and issecretvalue(v))
+end
+
+-- "faction" or "neutral" for the auction house just opened (nil when it cannot be told).
+function ns.HouseOfNpc()
+	local me = UnitFactionGroup and UnitFactionGroup("player")
+	if not Readable(me) or (me ~= "Alliance" and me ~= "Horde") then return nil end
+	if UnitExists and UnitExists("npc") == false then return nil end
+	local npc = UnitFactionGroup("npc")
+	if npc ~= nil and not Readable(npc) then return nil end
+	return npc == me and "faction" or "neutral"
+end
+
+-- Loads the data of house into the usual fields; true when it changed.
+function ns.SwitchHouse(house)
+	if not db or (house ~= "faction" and house ~= "neutral") then return false end
+	db.house = db.house or "faction"
+	if db.house == house then return false end
+	db.houses = type(db.houses) == "table" and db.houses or {}
+	local stash, load = {}, type(db.houses[house]) == "table" and db.houses[house] or {}
+	for _, f in ipairs(HOUSE_FIELDS) do
+		stash[f] = db[f]
+		db[f] = load[f]
+	end
+	db.houses[db.house] = stash
+	db.houses[house] = nil
+	db.house = house
+	wipe(matCache)
+	wipe(ns.noOffer)
+	if ns.Market then
+		ns.Market:EnsureDB(db)
+		ns.Market:Prune(db)
+	end
+	if ns.PruneDB then pcall(ns.PruneDB) end
+	return true
+end
+
+function ns.AtNeutralHouse() return db ~= nil and db.house == "neutral" end
+
 local function PlainKey(itemID)
 	return DealKey(AH.MakeItemKey and AH.MakeItemKey(itemID) or { itemID = itemID })
 end

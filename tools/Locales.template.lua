@@ -194,6 +194,7 @@ local tr = {
 	["Minimum profit per unit: %s"] = "Minimum profit per unit: %s",
 	["Name"] = "Name",
 	["Net profit"] = "Net profit",
+	["Neutral auction house: prices and finds of its own."] = "Neutral auction house: prices and finds of its own.",
 	["New finds: vendor %d, disenchant %d, flips %d."] = "New finds: vendor %d, disenchant %d, flips %d.",
 	["Next"] = "Next",
 	["No answer from the auction house."] = "No answer from the auction house.",
@@ -351,6 +352,7 @@ local tr = {
 	["Window position reset."] = "Window position reset.",
 	["Your auctions"] = "Your auctions",
 	["Your disenchants"] = "Your disenchants",
+	["Your faction's auction house: prices and finds of its own."] = "Your faction's auction house: prices and finds of its own.",
 	["Your limit"] = "Your limit",
 }
 

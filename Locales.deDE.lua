@@ -354,6 +354,8 @@ local de = {
 	["Auctionator found."] = "Auctionator gefunden.",
 	["Auctionator is not installed."] = "Auctionator ist nicht installiert.",
 	["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."] = "Marktwert von Auctionator (dessen niedrigster Preis beim letzten Scan): VendorFloor hat zu diesem Gegenstand noch keine Preishistorie.",
+	["Neutral auction house: prices and finds of its own."] = "Neutrales Auktionshaus: eigene Preise und Funde.",
+	["Your faction's auction house: prices and finds of its own."] = "Auktionshaus deiner Fraktion: eigene Preise und Funde.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

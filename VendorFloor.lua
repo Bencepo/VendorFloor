@@ -303,7 +303,13 @@ end
 function handlers.AUCTION_HOUSE_SHOW()
 	ns.ahOpen = true
 	if ns.SetAHEvents then ns.SetAHEvents(true) end
+	-- your faction's and the neutral auction house keep their own prices and finds (#63)
+	local switched = ns.SwitchHouse and ns.SwitchHouse(ns.HouseOfNpc())
 	pcall(RestoreFinds)
+	if switched then
+		Print(ns.AtNeutralHouse() and L["Neutral auction house: prices and finds of its own."]
+			or L["Your faction's auction house: prices and finds of its own."])
+	end
 	-- the auction house opens on the tab used last; wait for Blizzard to set up its own tab first
 	local function Open()
 		if not ns.ahOpen or not AHT.Embedded() then return end
