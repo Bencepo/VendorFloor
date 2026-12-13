@@ -269,17 +269,19 @@ function Market:JudgeFlip(db, stats, buyoutUnitPrice)
 		netProfit = netProfit,
 		discountPct = discountPct,
 		confidence = stats.confidence,
+		source = stats.source,
 		days = stats.days,
 		scans = stats.scans,
 	}
 end
 
-function Market:EvaluateFlip(db, itemKey, buyoutUnitPrice, nowTs)
+-- stats: optional, looked up already (ns.FlipStats adds Auctionator's price); else GetStats.
+function Market:EvaluateFlip(db, itemKey, buyoutUnitPrice, nowTs, stats)
 	local okDB = self:EnsureDB(db)
 	if not okDB or not IsFiniteNumber(buyoutUnitPrice) or buyoutUnitPrice <= 0 then
 		return nil
 	end
-	local stats = self:GetStats(okDB, itemKey, nowTs)
+	stats = stats or self:GetStats(okDB, itemKey, nowTs)
 	if not stats then return nil end
 	if not stats.ready then return stats end
 	return self:JudgeFlip(okDB, stats, buyoutUnitPrice)

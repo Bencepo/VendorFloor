@@ -160,6 +160,8 @@ ns.MarketValue = MarketValue
 ---------------------------------------------------------------------------
 local ATR_MAX_AGE = 3
 local ATR_CALLER = "VendorFloor"
+local ATR_TTL = 60 -- seconds an answer is kept: refreshes and browse rounds ask for the same items again
+local atrCache, atrCacheAt = {}, 0 -- itemID -> price (false: none)
 
 local function AuctionatorAPI()
 	local A = _G["Auctionator"]
@@ -176,17 +178,23 @@ local function AuctionatorValue(pk)
 	local id, suffix, pet = pk:match("^(%d+):%-?%d+:(%-?%d+):(%-?%d+)$")
 	id = tonumber(id)
 	if not id or suffix ~= "0" or pet ~= "0" then return nil end
-	if C_Item and C_Item.GetItemInfoInstant then
-		local classID = select(6, C_Item.GetItemInfoInstant(id))
+	local now = GetTime()
+	if now - atrCacheAt > ATR_TTL then wipe(atrCache); atrCacheAt = now end
+	local cached = atrCache[id]
+	if cached == nil then
+		atrCache[id] = false
+		local classID = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(id))
 		if classID == 2 or classID == 4 then return nil end
+		if type(api.GetAuctionAgeByItemID) == "function" then
+			local ok, age = pcall(api.GetAuctionAgeByItemID, ATR_CALLER, id)
+			if not ok or type(age) ~= "number" or age > ATR_MAX_AGE then return nil end
+		end
+		local ok, price = pcall(api.GetAuctionPriceByItemID, ATR_CALLER, id)
+		if not (ok and type(price) == "number" and price > 0) then return nil end
+		cached = price
+		atrCache[id] = price
 	end
-	if type(api.GetAuctionAgeByItemID) == "function" then
-		local ok, age = pcall(api.GetAuctionAgeByItemID, ATR_CALLER, id)
-		if not ok or type(age) ~= "number" or age > ATR_MAX_AGE then return nil end
-	end
-	local ok, price = pcall(api.GetAuctionPriceByItemID, ATR_CALLER, id)
-	if ok and type(price) == "number" and price > 0 then return price end
-	return nil
+	return cached or nil
 end
 ns.AuctionatorValue = AuctionatorValue
 
@@ -197,7 +205,7 @@ end
 
 -- Market Flips stats of a price key: VendorFloor's history once it is ready, else
 -- Auctionator's price as the market value (scratch table: use it before the next call).
-local atrStats = { ready = true, days = 0, scans = 0, confidence = "Auctionator", auctionator = true }
+local atrStats = { ready = true, days = 0, scans = 0, source = "Auctionator" }
 function ns.FlipStats(pk)
 	local st = ns.Market and ns.Market:GetStats(db, pk)
 	if st and st.ready then return st end

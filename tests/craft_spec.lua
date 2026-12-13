@@ -15,7 +15,7 @@ describe("Crafting tab professions", function()
 		env.items[2] = { name = "Cloth" }
 		local prices = { [100] = 1000, [200] = 2000, [1] = 10, [2] = 20 }
 		ns.PlainKey = function(id) return id end
-		ns.LowValue = function(id) return prices[id] end
+		ns.PriceLow = function(id) return prices[id] end
 		ns.db = { minProfit = 1, recipes = { ["Tester-Forever"] = {
 			Alchemy = { list = { { id = 1, name = "Potion", out = 100, qty = 1, r = { { 1, 2 } } } } },
 			Tailoring = { list = { { id = 2, name = "Shirt", out = 200, qty = 1, r = { { 2, 3 } } } } },
@@ -70,7 +70,7 @@ describe("Crafting tab duplicates", function()
 		env.items[100] = { name = "Potion", sell = 0 }
 		env.items[1] = { name = "Herb" }
 		ns.PlainKey = function(id) return id end
-		ns.LowValue = function(id) return ({ [100] = 1000, [1] = 10 })[id] end
+		ns.PriceLow = function(id) return ({ [100] = 1000, [1] = 10 })[id] end
 		local potion = { id = 7, name = "Potion", out = 100, qty = 1, r = { { 1, 2 } } }
 		ns.db = { minProfit = 1, recipes = { ["Tester-Forever"] = {
 			Alchemy = { list = { potion } },
@@ -129,7 +129,7 @@ describe("Crafting reagent costs", function()
 		env.items[2321] = { name = "Fine Thread", sell = 25 }
 		ns.PlainKey = function(id) return id end
 		ns.prices = { [200] = 5000, [2] = 100 }
-		ns.LowValue = function(id) return ns.prices[id] end
+		ns.PriceLow = function(id) return ns.prices[id] end
 		ns.db = { minProfit = 1, recipes = { ["Tester-Forever"] = {
 			Tailoring = { list = { { id = 2, name = "Shirt", out = 200, qty = 1, r = { { 2, 3 }, { 2321, 2 } } } } },
 		} } }

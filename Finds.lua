@@ -35,10 +35,7 @@ end
 function ns.Flip(key, unit)
 	if not (ns.Market and db and key and type(unit) == "number") or not ns.FlipsOn() then return nil end
 	if type(key) == "table" then key = DealKey(key) end
-	local stats = ns.FlipStats(key) -- own history, else Auctionator's price (Prices.lua)
-	if not stats then return nil end
-	if not stats.ready then return stats end
-	return ns.Market:JudgeFlip(db, stats, unit)
+	return ns.Market:EvaluateFlip(db, key, unit, nil, ns.FlipStats(key)) -- own history, else Auctionator's price (Prices.lua)
 end
 
 -- Market Flips switched on (Settings > Market Flips). Off, VendorFloor is the plain vendor
