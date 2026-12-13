@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New: prices from Auctionator. With Auctionator installed, VendorFloor uses its latest auction prices (at most 3 days old) for items it has no prices of its own for yet: Market Flips show from the first day instead of after 3 days of history, and disenchant materials and the crafting tab get values without a VendorFloor scan. VendorFloor's own prices always come first; gear is left out, because Auctionator's item price does not tell item levels apart. Settings > Community prices > "Prices from Auctionator" switches it off. Thanks, Knightlife66 (#62).
+- Russian: the texts for price sharing in game and for prices from Auctionator are translated. Thanks, Nafancheg (#60).
 
 ## 1.6.0
 
