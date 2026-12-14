@@ -42,3 +42,90 @@ describe("items merchants refuse", function()
 		assert.equal(0, (ns.VendorPrice("|cff1eff00|Hitem:7001::::::::|h[Odd Trinket]|h|r")))
 	end)
 end)
+
+-- #65: refused items known in advance and shared between players.
+describe("refused items known in advance and shared", function()
+	local ns, env, db
+
+	before_each(function()
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "Trade.lua", "Export.lua", "Community.lua", "Comm.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.Enum = e.Enum or {}
+			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+			e.GetRealmName = function() return "" end
+			e.UnitFullName = function() return "Bencepo", "Balachnie" end
+			e.UnitName = function() return "Bencepo" end
+			e.GetCurrentRegionName = function() return "EU" end
+			e.UnitFactionGroup = function() return "Horde" end
+			e.Ambiguate = function(name) return (name:gsub("%-.*$", "")) end
+			e.InCombatLockdown = function() return false end
+			e.IsInInstance = function() return false end
+			e.GetChannelName = function(name) return name == "VendorFloorHorde" and 5 or 0 end
+			e.JoinTemporaryChannel = function() end
+			e.C_ChatInfo = { RegisterAddonMessagePrefix = function() end, SendAddonMessage = function() return 0 end }
+		end)
+		ns.test.Init()
+		db = ns.db
+		ns.Comm.Reset()
+		db.peerShare = true
+		env.items[5530] = { name = "Blinding Powder", sell = 125, stack = 20 }
+		env.items[7001] = { name = "Odd Trinket", sell = 900 }
+	end)
+
+	it("never lists Blinding Powder as a vendor find", function()
+		assert.equal(0, (ns.VendorPrice(5530)))
+	end)
+
+	it("treats an item as refused once two other players report it", function()
+		local B = ns.Comm.B36
+		ns.Comm.OnMessage("1N " .. B(7001), "Ann-Balachnie")
+		assert.equal(900, (ns.VendorPrice(7001)))
+		ns.Comm.OnMessage("1N " .. B(7001), "Ann-Balachnie") -- the same player twice still counts once
+		assert.equal(900, (ns.VendorPrice(7001)))
+		ns.Comm.OnMessage("1N " .. B(7001), "Bob-Balachnie")
+		assert.equal(0, (ns.VendorPrice(7001)))
+	end)
+
+	it("ignores shared refusals while price sharing is off", function()
+		local B = ns.Comm.B36
+		ns.Comm.OnMessage("1N " .. B(7001), "Ann-Balachnie")
+		ns.Comm.OnMessage("1N " .. B(7001), "Bob-Balachnie")
+		db.peerShare = false
+		assert.equal(900, (ns.VendorPrice(7001)))
+	end)
+
+	it("sends an item a merchant refused and the own list with the finds", function()
+		ns.CommNoVendor(7001)
+		local q = ns.Comm.Queue()
+		assert.equal("1N " .. ns.Comm.B36(7001), q[#q])
+		db.noVendor[7001] = true
+		db.noVendor[5530] = true
+		ns.Comm.Reset()
+		ns.Comm.QueueNoVendor()
+		local found = false
+		for _, m in ipairs(ns.Comm.Queue()) do
+			if m == "1N " .. ns.Comm.B36(5530) .. " " .. ns.Comm.B36(7001) then found = true end
+		end
+		assert.is_true(found)
+	end)
+end)
+
+-- #64: watchlist purchases and Market Flips count in the statistics.
+describe("statistics of watchlist and Market Flips purchases", function()
+	it("counts them apart in the total line", function()
+		local ns = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "Trade.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.Enum = e.Enum or {}
+			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+		end)
+		ns.test.Init()
+		ns.RecordBuy(7000, 5, 12000, 0, "wish")
+		ns.RecordBuy(7000, 2, 3000, 0, "wish")
+		ns.RecordBuy(7002, 1, 5000, 9000, "flips")
+		assert.same({ buys = 2, spent = 15000 }, ns.db.wishtotal)
+		local line = ns.TotalLine()
+		assert.truthy(line:find("Watchlist: 2 buys", 1, true))
+		assert.truthy(line:find("Market Flips: 1 buys", 1, true))
+		assert.is_nil(ns.db.bought[7000]) -- still never offered to a merchant
+	end)
+end)

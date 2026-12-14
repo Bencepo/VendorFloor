@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Blinding Powder was listed as a vendor find, although merchants refuse it. VendorFloor now knows it in advance. Thanks, Warclak (#65).
+- New: items a merchant refused are shared with price sharing in game. When two VendorFloor players of your faction had an item refused, it is no longer listed as a vendor find for anyone, before you buy it. Only the item is sent, as with prices. Thanks, Warclak (#65).
+- Statistics: watchlist purchases and Market Flips now count. Menu > Statistics and the ledger tooltip show their buys and spending next to the disenchant purchases, apart from the vendor profit (watchlist items are yours to keep and are never sold to a merchant). Counting starts with this update; earlier watchlist purchases were not recorded. Thanks, Norajs-code (#64).
+
 ## 1.7.0
 
 - New: prices from Auctionator. With Auctionator installed, VendorFloor uses its latest auction prices (at most 3 days old) for items it has no prices of its own for yet: Market Flips show from the first day instead of after 3 days of history, and disenchant materials and the crafting tab get values without a VendorFloor scan. VendorFloor's own prices always come first; gear is left out, because Auctionator's item price does not tell item levels apart. Settings > Community prices > "Prices from Auctionator" switches it off. Thanks, Knightlife66 (#62).

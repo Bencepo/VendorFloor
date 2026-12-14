@@ -124,9 +124,13 @@ function ns.RecordBuy(itemID, qty, cost, value, mode)
 		return
 	end
 	if mode == "wish" then
-		-- watchlist purchases are yours to keep: collected with the others, never sold
+		-- watchlist purchases are yours to keep: collected with the others, never sold;
+		-- counted apart in the statistics (#64)
 		db.debought = db.debought or {}
 		db.debought[itemID] = (db.debought[itemID] or 0) + qty
+		db.wishtotal = db.wishtotal or { buys = 0, spent = 0 }
+		Add(db.wishtotal, "buys", 1)
+		Add(db.wishtotal, "spent", cost or 0)
 		Changed()
 		return
 	end
@@ -217,6 +221,14 @@ function ns.TotalLine()
 	local de = db.detotal
 	if de then
 		line = line .. " | " .. L["Disenchant: %d buys, spent %s"]:format(de.buys or 0, Money(de.spent or 0))
+	end
+	local fl = db.fliptotal
+	if fl then
+		line = line .. " | " .. L["Market Flips: %d buys, spent %s"]:format(fl.buys or 0, Money(fl.spent or 0))
+	end
+	local wl = db.wishtotal
+	if wl then
+		line = line .. " | " .. L["Watchlist: %d buys, spent %s"]:format(wl.buys or 0, Money(wl.spent or 0))
 	end
 	return line
 end
@@ -553,6 +565,7 @@ local function MerchantRefused()
 	db.noVendor = db.noVendor or {}
 	db.noVendor[id] = true
 	handed[id] = nil
+	if ns.CommNoVendor then ns.CommNoVendor(id) end
 	for _, d in pairs(ns.deals) do
 		if d.id == id and (d.mode or "vendor") == "vendor" then ns.RemoveDeal(d, true) end
 	end

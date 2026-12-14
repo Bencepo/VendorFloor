@@ -9,11 +9,14 @@
 --   ns.PeerPrice(itemID) -> median, low, players (nil below MIN_SENDERS players)
 --   ns.PeerHot() -> item IDs other players find most often (2 or more players each)
 --   ns.CommOwnPrice(itemID, median, low): called for every price of your own scans
+--   ns.PeerNoVendor(itemID) -> true when NO_VENDOR_SENDERS players saw a merchant refuse it
+--   ns.CommNoVendor(itemID): a merchant just refused the item (sent at once)
 --
 -- Messages (prefix "VendorFloor", channel "VendorFloorHorde" / "VendorFloorAlliance"),
 -- numbers in base 36, never longer than 250 characters:
 --   1P<day> id,median,low id,median,low ...   prices seen on that day (days since 1970)
 --   1F id,count id,count ...                   finds of the last 14 days
+--   1N id id ...                               items a merchant refused this player (#65)
 --   1Q                                        a player who just joined asks for prices
 --   1S                                        "I answer that request" (two answers are enough)
 
@@ -39,6 +42,9 @@ local FIND_DAYS = 14
 local PER_ITEM = 8             -- players kept per item
 local MIN_SENDERS = 3          -- a shared price counts from this many players
 local HOT_SENDERS = 2          -- a shared find counts from this many players
+local NO_VENDOR_SENDERS = 2    -- a shared merchant refusal counts from this many players
+local NO_VENDOR_DAYS = 90      -- shared refusals are kept this many days (resent every 30 minutes)
+local NO_VENDOR_TOP = 100      -- own refused items sent at most
 local IN_WINDOW, IN_PER_SENDER = 600, 400 -- entries taken from one player per 10 minutes
 local JOIN_DELAY = 15          -- seconds after entering the world before joining (General & Co. first)
 local MAX_PRICE, MAX_ID, MAX_COUNT = 10000000000, 2147483647, 100000
@@ -133,9 +139,10 @@ local function Store(create)
 	end
 	local st = db.peers[key]
 	if not st and create then
-		st = { p = {}, f = {} }
+		st = { p = {}, f = {}, n = {} }
 		db.peers[key] = st
 	end
+	if st and not st.n and create then st.n = {} end -- stores from 1.6 and 1.7
 	return st
 end
 
@@ -234,7 +241,33 @@ function Comm.OnMessage(text, sender)
 			end
 		end
 		hotCache = nil
+	elseif kind == "N" then
+		local body = text:match("^1N (.+)$")
+		if not body then return end
+		local n = 0
+		for _ in body:gmatch("%S+") do n = n + 1 end
+		if n > 60 or not Allow(tok, n) then return end
+		for id in body:gmatch("%w+") do
+			id = Num(id, MAX_ID)
+			if id then
+				st.n[id] = st.n[id] or {}
+				Put(st.n[id], tok, 1, 0, today)
+			end
+		end
 	end
+end
+
+-- Refused at a merchant by NO_VENDOR_SENDERS or more players (last 90 days).
+function ns.PeerNoVendor(id)
+	if not Enabled() or type(id) ~= "number" then return false end
+	local st = Store(false)
+	local list = st and st.n and st.n[id]
+	if not list then return false end
+	local oldest, players = Today() - NO_VENDOR_DAYS + 1, 0
+	for i = 1, #list, 4 do
+		if list[i + 3] >= oldest then players = players + 1 end
+	end
+	return players >= NO_VENDOR_SENDERS
 end
 
 -- Median of the newest price of each player (last 7 days), outliers outside 0.25x to 4x of
@@ -309,7 +342,7 @@ function Comm.Prune()
 	if not (db and type(db.peers) == "table") then return end
 	local today = Today()
 	for key, st in pairs(db.peers) do
-		for kind, days in pairs({ p = PRICE_DAYS, f = FIND_DAYS }) do
+		for kind, days in pairs({ p = PRICE_DAYS, f = FIND_DAYS, n = NO_VENDOR_DAYS }) do
 			for id, list in pairs(st[kind] or {}) do
 				local keep = {}
 				for i = 1, #list, 4 do
@@ -320,7 +353,7 @@ function Comm.Prune()
 				st[kind][id] = keep[1] and keep or nil
 			end
 		end
-		if not (next(st.p or {}) or next(st.f or {})) then db.peers[key] = nil end
+		if not (next(st.p or {}) or next(st.f or {}) or next(st.n or {})) then db.peers[key] = nil end
 	end
 	wipe(priceCache)
 	hotCache = nil
@@ -359,6 +392,25 @@ local function QueueFinds(own)
 	local rows, entries = FindCounts(own), {}
 	for i = 1, min(#rows, FIND_TOP) do entries[i] = B36(rows[i][1]) .. "," .. B36(rows[i][2]) end
 	Pack("1F ", entries, sendQueue)
+end
+
+-- Own refused items (learned at a merchant, db.noVendor), lowest item IDs first.
+local function QueueNoVendor()
+	local ids = {}
+	for id in pairs(db.noVendor or {}) do
+		if type(id) == "number" and id >= 1 and id <= MAX_ID then ids[#ids + 1] = id end
+	end
+	if not ids[1] then return end
+	tsort(ids)
+	local entries = {}
+	for i = 1, min(#ids, NO_VENDOR_TOP) do entries[i] = B36(ids[i]) end
+	Pack("1N ", entries, sendQueue)
+end
+
+-- A merchant refused an item: tell the others right away.
+function ns.CommNoVendor(id)
+	if not Enabled() or type(id) ~= "number" or id < 1 or id > MAX_ID then return end
+	sendQueue[#sendQueue + 1] = "1N " .. B36(id)
 end
 
 local function PriceEntry(id, v)
@@ -432,6 +484,7 @@ local function QueueAnswerData()
 		Pack("1P" .. B36(day) .. " ", entries, sendQueue)
 	end
 	QueueFinds(own)
+	QueueNoVendor()
 end
 
 local function ChannelName()
@@ -477,6 +530,7 @@ function Comm.Pump()
 		if now >= nextFinds then
 			nextFinds = now + FIND_EVERY
 			QueueFinds(OwnStore())
+			QueueNoVendor()
 		end
 		if not sendQueue[1] then QueueOutbox(now) end
 	end
@@ -582,3 +636,4 @@ function Comm.Reset()
 end
 Comm.Join = Join
 Comm.Queue = function() return sendQueue end
+Comm.QueueNoVendor = QueueNoVendor

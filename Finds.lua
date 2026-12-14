@@ -119,11 +119,19 @@ end
 -- Items a merchant refuses although the game reports a sell price (#56). Learned at the
 -- merchant ("The merchant doesn't want that item.", saved in db.noVendor) and read from the
 -- item tooltip where it says "No sell price". Checked only for items with a sell price.
+-- Items known to be refused although they have a sell price and no "No sell price" line:
+-- caught before anyone buys them (#65).
+local KNOWN_NO_VENDOR = {
+	[5530] = true, -- Blinding Powder
+}
 local tooltipNoSell = {} -- item ID -> true/false, once per session
 local function NoVendor(id)
 	id = tonumber(id) or (type(id) == "string" and tonumber(id:match("item:(%d+)")))
 	if not id then return false end
+	if KNOWN_NO_VENDOR[id] then return true end
 	if db and db.noVendor and db.noVendor[id] then return true end
+	-- refused at a merchant by other VendorFloor players (price sharing in game, #65)
+	if ns.PeerNoVendor and ns.PeerNoVendor(id) then return true end
 	local known = tooltipNoSell[id]
 	if known ~= nil then return known end
 	local TI = C_TooltipInfo
