@@ -11,6 +11,8 @@
 --   ns.CommOwnPrice(itemID, median, low): called for every price of your own scans
 --   ns.PeerNoVendor(itemID) -> true when NO_VENDOR_SENDERS players saw a merchant refuse it
 --   ns.CommNoVendor(itemID): a merchant just refused the item (sent at once)
+--   ns.PeerCounts() -> players heard in the last ONLINE_WINDOW seconds, players with prices
+--     or finds in the last PRICE_DAYS days (both 0 while sharing is off)
 --
 -- Messages (prefix "VendorFloor", channel "VendorFloorHorde" / "VendorFloorAlliance"),
 -- numbers in base 36, never longer than 250 characters:
@@ -22,7 +24,7 @@
 
 local _, ns = ...
 local L = ns.L
-local floor, min, random = math.floor, math.min, math.random
+local floor, min, max, random = math.floor, math.min, math.max, math.random
 local tconcat, tsort = table.concat, table.sort
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
@@ -47,6 +49,7 @@ local NO_VENDOR_DAYS = 90      -- shared refusals are kept this many days (resen
 local NO_VENDOR_TOP = 100      -- own refused items sent at most
 local IN_WINDOW, IN_PER_SENDER = 600, 400 -- entries taken from one player per 10 minutes
 local JOIN_DELAY = 15          -- seconds after entering the world before joining (General & Co. first)
+local ONLINE_WINDOW = 35 * 60  -- a player counts as sharing now when heard in this time (finds go every 30 min)
 local MAX_PRICE, MAX_ID, MAX_COUNT = 10000000000, 2147483647, 100000
 
 local Comm = {}
@@ -62,6 +65,8 @@ local inCount = {}     -- token -> { windowStart, entries }
 local answerAt, answersHeard, lastAnswer = nil, 0, -ANSWER_GAP
 local asked = false
 local priceCache, hotCache, hotAt = {}, nil, -1
+local heard = {}       -- token -> time of the player's last message (this session only)
+local weekCount, weekAt = 0, -1
 
 local function Now() return time() end
 local function Today() return floor(time() / 86400) end
@@ -204,6 +209,7 @@ function Comm.OnMessage(text, sender)
 	if (issecretvalue and (issecretvalue(text) or issecretvalue(sender))) or Me(sender) then return end
 	if text:sub(1, 1) ~= "1" then return end -- another protocol version
 	local kind = text:sub(2, 2)
+	heard[Token(sender)] = Now()
 	if kind == "Q" then return QueueAnswer() end
 	if kind == "S" then
 		if answerAt then answersHeard = answersHeard + 1 end
@@ -307,6 +313,33 @@ function ns.PeerPrice(id)
 	priceCache[id] = result
 	if result then return result[1], result[2], result[3] end
 	return nil
+end
+
+-- Players sharing now (heard in the last ONLINE_WINDOW seconds) and players with prices or
+-- finds of the last PRICE_DAYS days on this realm and faction (counted once a minute).
+function ns.PeerCounts()
+	if not Enabled() then return 0, 0 end
+	local now, online = Now(), 0
+	for tok, at in pairs(heard) do
+		if now - at <= ONLINE_WINDOW then online = online + 1 else heard[tok] = nil end
+	end
+	if now - weekAt >= 60 then
+		weekAt = now
+		local st, seen, n = Store(false), {}, 0
+		if st then
+			local oldest = Today() - PRICE_DAYS + 1
+			for _, part in ipairs({ st.p, st.f }) do
+				for _, list in pairs(part) do
+					for i = 1, #list, 4 do
+						local tok = list[i]
+						if list[i + 3] >= oldest and not seen[tok] then seen[tok], n = true, n + 1 end
+					end
+				end
+			end
+		end
+		weekCount = n
+	end
+	return online, max(weekCount, online)
 end
 
 local function ByHot(a, b)
@@ -632,6 +665,8 @@ function Comm.Reset()
 	wipe(sentAt)
 	wipe(inCount)
 	wipe(priceCache)
+	wipe(heard)
+	weekCount, weekAt = 0, -1
 	hotCache = nil
 end
 Comm.Join = Join

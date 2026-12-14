@@ -624,9 +624,31 @@ local function BuildUI()
 	f.summary:SetJustifyH("LEFT")
 	f.summary:SetWordWrap(false)
 
+	-- price sharing: how many VendorFloor players of the faction share right now
+	f.peers = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	f.peers:SetPoint("BOTTOMRIGHT", f.share, "BOTTOMLEFT", -12, 6) -- same row as the status line
+	f.peers:SetJustifyH("RIGHT")
+	f.peers:SetWordWrap(false)
+	local peersHit = CreateFrame("Button", nil, body)
+	peersHit:SetAllPoints(f.peers)
+	peersHit:SetScript("OnEnter", function(self)
+		local online, week = 0, 0
+		if ns.PeerCounts then online, week = ns.PeerCounts() end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Share prices in game"])
+		if db.peerShare then
+			GameTooltip:AddLine(L["VendorFloor players of your faction who sent prices or finds: %d in the last 35 minutes, %d in the last 7 days. A shared price counts from 3 players: the more share, the better it works."]:format(online, week), 1, 1, 1, true)
+		else
+			GameTooltip:AddLine(L["Off. Click to open the settings: Community prices > \"Share prices in game\"."], 1, 1, 1, true)
+		end
+		GameTooltip:Show()
+	end)
+	peersHit:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	peersHit:SetScript("OnClick", function() if ns.ToggleSettings then ns.ToggleSettings() end end)
+
 	f.status = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	f.status:SetPoint("BOTTOMLEFT", 6, 12)
-	f.status:SetPoint("RIGHT", f.share, "LEFT", -12, 0)
+	f.status:SetPoint("RIGHT", f.peers, "LEFT", -12, 0)
 	f.status:SetJustifyH("LEFT")
 	f.status:SetWordWrap(false)
 	f.status:SetText(ns.statusText)
@@ -639,6 +661,7 @@ local function BuildUI()
 		if second >= 1 then
 			second = 0
 			ns.UpdateFullButton()
+			if ns.UpdatePeers then ns.UpdatePeers() end
 		end
 		if elapsed >= 0.1 then
 			elapsed = 0
@@ -651,7 +674,24 @@ local function BuildUI()
 	ns.blizzardSkin = false
 	f:Hide()
 	ns.ui = f
+	if ns.UpdatePeers then ns.UpdatePeers() end
 	f:HookScript("OnShow", function() if ns.ShowIntro then ns.ShowIntro() end end)
+end
+
+-- The price sharing line under the list, refreshed every second while the tab is open.
+function ns.UpdatePeers()
+	local f = ns.ui
+	if not (f and f.peers) then return end
+	local text
+	if not db.peerShare then
+		text = L["Price sharing off"]
+	else
+		local online = ns.PeerCounts and ns.PeerCounts() or 0
+		text = online == 0 and L["Sharing prices: no one else online yet"]
+			or online == 1 and L["Sharing prices: 1 player online"]
+			or L["Sharing prices: %d players online"]:format(online)
+	end
+	if f.peers:GetText() ~= text then f.peers:SetText(text) end
 end
 
 -- A simple text window (statistics, your disenchants, your auctions).
