@@ -212,4 +212,20 @@ describe("price sharing in game", function()
 		Comm.Prune()
 		assert.is_nil(ns.db.peers["Balachnie (EU)|Horde"])
 	end)
+
+	it("counts the players sharing now and in the last 7 days", function()
+		assert.same({ 0, 0 }, { ns.PeerCounts() })
+		price("Ann-Balachnie", 2589, 100, 80)
+		price("Bob-Balachnie", 2589, 110, 90)
+		price("Ann-Balachnie", 2592, 50, 40) -- same player twice
+		Comm.OnMessage("1Q", "New-Balachnie") -- asks, sends no prices yet
+		price("Bencepo-Balachnie", 4338, 10, 10) -- own message
+		local online, week = ns.PeerCounts()
+		assert.equal(3, online)
+		assert.equal(3, week) -- at least the players online
+		price("Old-Balachnie", 2770, 10, 10, today - 8) -- too old for the store
+		assert.equal(4, (ns.PeerCounts())) -- but heard now
+		ns.db.peerShare = false
+		assert.same({ 0, 0 }, { ns.PeerCounts() })
+	end)
 end)

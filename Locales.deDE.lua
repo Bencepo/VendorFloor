@@ -8,6 +8,12 @@ if not ns or type(ns.L) ~= "table" or GetLocale() ~= "deDE" then return end
 ns.GOLD, ns.SILVER, ns.COPPER = "g", "s", "k"
 
 local de = {
+	["Price sharing off"] = "Preis-Teilen aus",
+	["Sharing prices: %d players online"] = "Preise teilen: %d Spieler online",
+	["Sharing prices: 1 player online"] = "Preise teilen: 1 Spieler online",
+	["Sharing prices: no one else online yet"] = "Preise teilen: noch niemand sonst online",
+	["Off. Click to open the settings: Community prices > \"Share prices in game\"."] = "Aus. Klicken öffnet die Einstellungen: Community-Preise > \"Preise im Spiel teilen\".",
+	["VendorFloor players of your faction who sent prices or finds: %d in the last 35 minutes, %d in the last 7 days. A shared price counts from 3 players: the more share, the better it works."] = "VendorFloor-Spieler deiner Fraktion, die Preise oder Funde gesendet haben: %d in den letzten 35 Minuten, %d in den letzten 7 Tagen. Ein geteilter Preis zählt ab 3 Spielern: Je mehr teilen, desto besser klappt es.",
 	["Share prices"] = "Preise teilen",
 	["Turn on price sharing: VendorFloor players of your faction swap the auction prices they see, so your quick rounds start with the items that bring gold right now. The more players share, the better it works for everyone. Only item prices, no gold or purchases. Settings > Community prices switches it off again."] = "Schalte das Preis-Teilen ein: VendorFloor-Spieler deiner Fraktion tauschen die Auktionspreise, die sie sehen, damit deine schnellen Runden mit den Gegenständen beginnen, die gerade Gold bringen. Je mehr Spieler teilen, desto besser klappt es für alle. Nur Preise, kein Gold und keine Käufe. Unter Einstellungen > Community-Preise schaltest du es wieder aus.",
 	["Turn on"] = "Einschalten",
@@ -352,7 +358,7 @@ local de = {
 	["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."] = "Geschätzter Gewinn pro Gegenstand durch Entzaubern: was seine Materialien zu Auktionshauspreisen bringen, abzüglich des Preises.",
 	["Estimated profit per unit when posted again at the usual price, after the auction house cut."] = "Geschätzter Gewinn pro Stück beim Wiedereinstellen zum üblichen Preis, nach Abzug der Auktionshausgebühr.",
 	["Prices from Auctionator"] = "Preise von Auctionator",
-	["When Auctionator is installed, VendorFloor uses its latest auction prices (at most 3 days old) for items it has no prices of its own for yet: Market Flips, disenchant materials and the crafting tab. VendorFloor's own prices always come first. Not used for gear."] = "Ist Auctionator installiert, nutzt VendorFloor dessen letzte Auktionspreise (höchstens 3 Tage alt) für Gegenstände, zu denen es noch keine eigenen Preise hat: Market Flips, Entzauberungsmaterialien und der Handwerks-Tab. VendorFloors eigene Preise gehen immer vor. Nicht für Ausrüstung.",
+	["When Auctionator is installed, VendorFloor uses its latest auction prices (at most 3 days old) for items it has no prices of its own for yet: Market Flips, disenchant materials and the crafting tab. VendorFloor's own prices always come first. Not used for gear."] = "Ist Auctionator installiert, nutzt VendorFloor dessen letzte Auktionspreise (höchstens 3 Tage alt) für Gegenstände, zu denen es noch keine eigenen Preise hat: Markt-Flips, Entzauberungsmaterialien und der Tab Herstellung. VendorFloors eigene Preise gehen immer vor. Nicht für Ausrüstung.",
 	["Auctionator found."] = "Auctionator gefunden.",
 	["Auctionator is not installed."] = "Auctionator ist nicht installiert.",
 	["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."] = "Marktwert von Auctionator (dessen niedrigster Preis beim letzten Scan): VendorFloor hat zu diesem Gegenstand noch keine Preishistorie.",
