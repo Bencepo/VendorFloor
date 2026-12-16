@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.0
 
 - New: the line under the list shows how many VendorFloor players of your faction share prices right now ("Sharing prices: 4 players online"). Its tooltip adds the players of the last 7 days; with sharing off it says so and a click opens the settings.
 - Fixed: Blinding Powder was listed as a vendor find, although merchants refuse it. VendorFloor now knows it in advance. Thanks, Warclak (#65).
