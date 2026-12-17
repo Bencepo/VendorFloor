@@ -198,6 +198,7 @@ local function AuctionatorValue(pk)
 	if cached == nil then
 		atrCache[id] = false
 		local api = AuctionatorAPI()
+		if not api then return nil end
 		if type(api.GetAuctionAgeByItemID) == "function" then
 			local ok, age = pcall(api.GetAuctionAgeByItemID, ATR_CALLER, id)
 			if not ok or type(age) ~= "number" or age > ATR_MAX_AGE then return nil end
@@ -219,6 +220,7 @@ local function ReadAtrHistory(id)
 	if type(entry) ~= "table" or type(entry.h) ~= "table" then return nil end
 	local lows = type(entry.l) == "table" and entry.l or {}
 	local api = AuctionatorAPI()
+	if not api then return nil end
 	local okAge, age = false, nil
 	if type(api.GetAuctionAgeByItemID) == "function" then okAge, age = pcall(api.GetAuctionAgeByItemID, ATR_CALLER, id) end
 	if not okAge or type(age) ~= "number" or age > ATR_MAX_AGE then return nil end
@@ -240,8 +242,9 @@ local function ReadAtrHistory(id)
 		end
 	end
 	for i = #atrDays, n + 1, -1 do atrDays[i] = nil end
-	if n == 0 then return nil end
-	return floor(MedianOf(atrDays)), n
+	local median = n > 0 and MedianOf(atrDays)
+	if not median then return nil end
+	return floor(median), n
 end
 
 -- Market value from Auctionator's price history: median, days (nil below ATR_MIN_DAYS days).
