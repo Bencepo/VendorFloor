@@ -99,6 +99,23 @@ describe("Market Flips history", function()
 		assert.equal(1000, M:GetStats(db, "1:0:0:0", NOW).marketValue)
 	end)
 
+	it("uses the market value window from the settings (7 to 14 days)", function()
+		local prices = {}
+		for i = 1, 14 do prices[i] = i <= 7 and 5000 or 1000 end -- prices fell a week ago
+		record("1:0:0:0", prices)
+		local st = M:GetStats(db, "1:0:0:0", NOW)
+		assert.equal(14, st.days)
+		db.marketSettings.windowDays = 7
+		st = M:GetStats(db, "1:0:0:0", NOW)
+		assert.equal(1000, st.marketValue)
+		assert.equal(7, st.days)
+		assert.equal(7, M:HistoryDays(db, NOW))
+		db.marketSettings.windowDays = 2
+		assert.equal(7, M:WindowDays(db))
+		db.marketSettings.windowDays = 99
+		assert.equal(14, M:WindowDays(db))
+	end)
+
 	it("Prune removes entries and days older than the retention", function()
 		record("old", { 100, 100, 100 })
 		M:RecordObservation(db, "mixed", 100, NOW - 30 * DAY)

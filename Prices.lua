@@ -159,7 +159,7 @@ ns.MarketValue = MarketValue
 --   market value of a flip while there is no history yet.
 -- * Price history: Auctionator keeps the lowest price of each day it scanned (its internal
 --   database, the one its own price history tab reads; the public API has no history). The
---   median of these daily lows over the last Market.MAX_DAYS days is the market value for
+--   median of these daily lows over the market value window (7 to 14 days) is the market value for
 --   Market Flips from 3 days on. Read only; any other layout is ignored, never an error.
 ---------------------------------------------------------------------------
 local ATR_MAX_AGE = 3
@@ -213,7 +213,7 @@ end
 ns.AuctionatorValue = AuctionatorValue
 
 -- Daily lows of an item from Auctionator's database: median and number of days of the last
--- Market.MAX_DAYS days (nil when the newest day is older than ATR_MAX_AGE days).
+-- market value window (nil when the newest day is older than ATR_MAX_AGE days).
 local function ReadAtrHistory(id)
 	local base = _G["Auctionator"].Database
 	local entry = type(base) == "table" and type(base.db) == "table" and base.db[tostring(id)]
@@ -231,7 +231,7 @@ local function ReadAtrHistory(id)
 	end
 	if not newest then return nil end
 	local today = newest + age
-	local window = (ns.Market and ns.Market.MAX_DAYS) or 14
+	local window = (ns.Market and ns.Market:WindowDays(db)) or 14
 	local n = 0
 	for day, high in pairs(entry.h) do
 		local d = tonumber(day)

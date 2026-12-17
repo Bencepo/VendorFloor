@@ -3,7 +3,7 @@
 --
 -- Market Flips: a price history of its own per item (one value per day, the lowest daily
 -- median seen that day), the market value from it (median of the days of the last two
--- weeks) and the check whether an auction lies far enough below it to buy and post again.
+-- weeks, or of fewer days: Settings > Market Flips > "Market value window") and the check whether an auction lies far enough below it to buy and post again.
 -- An item needs at least 3 days and 3 price readings before it can be a flip.
 -- db.marketHistory[price key] = { days = { [day number] = unit price }, scans = n, lastDay = day }
 
@@ -14,7 +14,8 @@ local Market = ns.Market
 
 Market.MIN_DAYS = 3
 Market.MIN_SCANS = 3
-Market.MAX_DAYS = 14
+Market.MAX_DAYS = 14 -- longest market value window (and the default)
+Market.MIN_WINDOW = 7
 Market.RETENTION_DAYS = 21
 Market.AH_CUT = 0.05
 
@@ -46,6 +47,17 @@ local function IsValidPrice(v)
 	return IsFiniteNumber(v) and v >= 0.5
 end
 
+local function ClampWindow(v)
+	if not IsFiniteNumber(v) then return Market.MAX_DAYS end
+	return min(max(floor(v), Market.MIN_WINDOW), Market.MAX_DAYS)
+end
+
+-- Days the market value is the median of (Settings, 7 to 14).
+function Market:WindowDays(db)
+	local cfg = type(db) == "table" and db.marketSettings
+	return ClampWindow(cfg and cfg.windowDays)
+end
+
 local function ClampRetention(v)
 	if not IsFiniteNumber(v) then return Market.RETENTION_DAYS end
 	return min(max(floor(v), Market.MIN_DAYS), 90)
@@ -65,6 +77,7 @@ function Market:EnsureDB(db)
 	if not IsFiniteNumber(cfg.minDiscountPct) then cfg.minDiscountPct = 30 end
 	if not IsFiniteNumber(cfg.minNetProfit) then cfg.minNetProfit = 5000 end -- 50 silver
 	cfg.retentionDays = ClampRetention(cfg.retentionDays)
+	cfg.windowDays = ClampWindow(cfg.windowDays)
 	if cfg.showTooltip == nil then cfg.showTooltip = true end
 	if cfg.enabled == nil then cfg.enabled = true end -- off: no flip checks, no price history, no tab
 	return db
@@ -196,15 +209,16 @@ function Market:GetStats(db, itemKey, nowTs)
 	if type(entry) ~= "table" or type(entry.days) ~= "table" then return NOT_READY end
 
 	local nowDay = self:GetDayIndex(nowTs)
+	local window = ClampWindow(okDB.marketSettings.windowDays)
 	local cached = statsCache[entry]
-	if cached and cached.day == nowDay and cached.n == entry.scans then return cached.st end
-	local st = self:ComputeStats(entry, nowDay)
-	statsCache[entry] = { day = nowDay, n = entry.scans, st = st }
+	if cached and cached.day == nowDay and cached.n == entry.scans and cached.w == window then return cached.st end
+	local st = self:ComputeStats(entry, nowDay, window)
+	statsCache[entry] = { day = nowDay, n = entry.scans, w = window, st = st }
 	return st
 end
 
-function Market:ComputeStats(entry, nowDay)
-	local minDay = nowDay - Market.MAX_DAYS
+function Market:ComputeStats(entry, nowDay, window)
+	local minDay = nowDay - ClampWindow(window)
 	ClearArray(scratchPrices)
 	for dayIdx, val in pairs(entry.days) do
 		if IsFiniteNumber(dayIdx) and dayIdx > minDay and dayIdx <= nowDay and IsValidPrice(val) then
@@ -287,14 +301,15 @@ function Market:EvaluateFlip(db, itemKey, buyoutUnitPrice, nowTs, stats)
 	return self:JudgeFlip(okDB, stats, buyoutUnitPrice)
 end
 
--- Days with any price reading in the last MAX_DAYS: the empty Market Flips tab says how far
+-- Days with any price reading in the market value window: the empty Market Flips tab says how far
 -- the history is.
 function Market:HistoryDays(db, nowTs)
 	local okDB = self:EnsureDB(db)
 	if not okDB then return 0 end
 	local nowDay, n = self:GetDayIndex(nowTs), 0
+	local window = ClampWindow(okDB.marketSettings.windowDays)
 	for dayIdx in pairs(okDB.marketDays) do
-		if IsFiniteNumber(dayIdx) and dayIdx > nowDay - Market.MAX_DAYS and dayIdx <= nowDay then n = n + 1 end
+		if IsFiniteNumber(dayIdx) and dayIdx > nowDay - window and dayIdx <= nowDay then n = n + 1 end
 	end
 	return n
 end

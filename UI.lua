@@ -19,7 +19,7 @@ local FullWait = ns.FullWait
 local TAB_HINT = {
 	wish = "Items you want, at or below your price limit. Add them with \"Edit watchlist\" (shift-click an item into the field). \"Scan\" searches each watched item; normal and full scans fill this list too.",
 	vendor = "Auctions below what a merchant pays. Scan, or a full scan every 15 minutes.",
-	flips = "Auctions far below their usual price, to buy and post again. The usual price (market value) is the median of up to 14 days of VendorFloor's own price history; net profit counts the 5% auction house cut. Minimum discount and net profit: Settings > Market Flips. Full scans build the history fastest.",
+	flips = "Auctions far below their usual price, to buy and post again. The usual price (market value) is the median of the last 7 to 14 days of VendorFloor's own price history; net profit counts the 5% auction house cut. Minimum discount, net profit and the number of days: Settings > Market Flips. Full scans build the history fastest.",
 	de = "Green and blue weapons and armor below what disenchanting them brings (WoW Forever disenchant tables and your own results, materials at the cheapest listings). \"Scan\" on this tab reads only green and blue weapons and armor; full scans fill it too. Needs Enchanting (any skill: Forever lets you disenchant everything from skill 1).",
 	craft = "Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it. \"Professions\" picks which professions are shown.",
 }

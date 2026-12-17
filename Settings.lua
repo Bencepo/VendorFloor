@@ -96,7 +96,7 @@ local function BuildSettings()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	settingsWin = UI:CreateWindow({
 		name = "VendorFloorSettingsFrame", title = L["VendorFloor %s"]:format(L["Settings"]),
-		subtitle = ns.VERSION, width = 520, height = 714, theme = C, accent = C.gold,
+		subtitle = ns.VERSION, width = 520, height = 764, theme = C, accent = C.gold,
 		db = db, posKey = "settingsPoint", hint = L["drag to move, changes apply live"],
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
 	})
@@ -191,34 +191,39 @@ local function BuildSettings()
 			function(v)
 				mcfg.minDiscountPct = v
 				ns.RefreshWindow()
-			end, L["How far below its market value (median of up to 14 days) an auction must be to count as a flip."], 190, percent)
+			end, L["How far below its market value (median of the market value window) an auction must be to count as a flip."], 190, percent)
 		w:Slider(270, -478, L["Minimum net profit per unit (silver)"], 0, 2000, 10,
 			function() return floor((mcfg.minNetProfit or 0) / 100) end,
 			function(v)
 				mcfg.minNetProfit = v * 100
 				ns.RefreshWindow()
 			end, L["What one unit must bring after the 5% auction house cut, minus its price."], 190, silver)
-		w:Check(16, -528, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
+		w:Slider(16, -528, L["Market value window (days)"], 7, 14, 1, function() return mcfg.windowDays end,
+			function(v)
+				mcfg.windowDays = v
+				ns.RefreshWindow()
+			end, L["How many recent days the market value is the median of. Fewer days follow price changes faster, e.g. after a patch; more days resist single outliers. Applies to Auctionator's price history too."], 190, function(v) return v .. " d" end)
+		w:Check(16, -578, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
 			function() return mcfg.showTooltip end, function(v) mcfg.showTooltip = v and true or false end)
 		local resetFlips = w:Button(L["Reset flip history"], 200, function() StaticPopup_Show("VENDORFLOOR_RESET_FLIPS") end,
 			L["Clears VendorFloor's Market Flips price history. Your other prices and the ledger stay."])
-		resetFlips:SetPoint("TOPLEFT", 270, -528)
+		resetFlips:SetPoint("TOPLEFT", 270, -578)
 	end
 
-	w:Header(16, -568, L["Community prices"])
-	w:Check(16, -592, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
+	w:Header(16, -618, L["Community prices"])
+	w:Check(16, -642, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
 		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
-	w:Text(270, -596, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)
+	w:Text(270, -646, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)
 
-	w:Check(16, -620, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its prices. Market Flips: the median of the daily lows in Auctionator's price history (from 3 days), when it covers more days than VendorFloor's own history; else its latest price. Disenchant materials and the crafting tab: its latest price (at most 3 days old) where VendorFloor has none. Not used for gear."],
+	w:Check(16, -670, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its prices. Market Flips: the median of the daily lows in Auctionator's price history (from 3 days), when it covers more days than VendorFloor's own history; else its latest price. Disenchant materials and the crafting tab: its latest price (at most 3 days old) where VendorFloor has none. Not used for gear."],
 		function() return db.useAuctionator ~= false end, function(v)
 			db.useAuctionator = v and true or false
 			wipe(ns.matCache)
 			ns.RefreshWindow()
 		end)
-	w:Text(270, -624, ns.AuctionatorAPI() and L["Auctionator found."] or L["Auctionator is not installed."], 230)
+	w:Text(270, -674, ns.AuctionatorAPI() and L["Auctionator found."] or L["Auctionator is not installed."], 230)
 
-	w:Text(16, -664, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
+	w:Text(16, -714, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
 end
 
 function ns.ToggleSettings()
