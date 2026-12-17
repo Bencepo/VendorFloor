@@ -210,7 +210,7 @@ local function BuildSettings()
 		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
 	w:Text(270, -596, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)
 
-	w:Check(16, -620, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its latest auction prices (at most 3 days old) for items it has no prices of its own for yet: Market Flips, disenchant materials and the crafting tab. VendorFloor's own prices always come first. Not used for gear."],
+	w:Check(16, -620, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its prices. Market Flips: the median of the daily lows in Auctionator's price history (from 3 days), when it covers more days than VendorFloor's own history; else its latest price. Disenchant materials and the crafting tab: its latest price (at most 3 days old) where VendorFloor has none. Not used for gear."],
 		function() return db.useAuctionator ~= false end, function(v)
 			db.useAuctionator = v and true or false
 			wipe(ns.matCache)

@@ -152,16 +152,22 @@ end
 ns.MarketValue = MarketValue
 
 ---------------------------------------------------------------------------
--- Auctionator (optional, Settings > Prices from Auctionator): its latest auction price of
--- an item, read through Auctionator's public API, as a fallback where VendorFloor has no
--- price of its own. Never for gear and pets (Auctionator's item ID price does not tell item
--- levels apart) and never older than ATR_MAX_AGE days. Auctionator's price is the lowest
--- buyout of its last scan, so a flip judged against it is the stricter check.
+-- Auctionator (optional, Settings > Prices from Auctionator). Never for gear and pets
+-- (Auctionator's item ID price does not tell item levels apart).
+-- * Latest price: the lowest buyout of Auctionator's last scan, read through its public API,
+--   at most ATR_MAX_AGE days old. Values disenchant materials and crafting, and is the
+--   market value of a flip while there is no history yet.
+-- * Price history: Auctionator keeps the lowest price of each day it scanned (its internal
+--   database, the one its own price history tab reads; the public API has no history). The
+--   median of these daily lows over the last Market.MAX_DAYS days is the market value for
+--   Market Flips from 3 days on. Read only; any other layout is ignored, never an error.
 ---------------------------------------------------------------------------
 local ATR_MAX_AGE = 3
 local ATR_CALLER = "VendorFloor"
 local ATR_TTL = 60 -- seconds an answer is kept: refreshes and browse rounds ask for the same items again
-local atrCache, atrCacheAt = {}, 0 -- itemID -> price (false: none)
+local ATR_MIN_DAYS = 3
+local atrCache, atrHist, atrCacheAt = {}, {}, 0 -- itemID -> price / history (false: none)
+local atrDays = {}
 
 local function AuctionatorAPI()
 	local A = _G["Auctionator"]
@@ -171,20 +177,27 @@ local function AuctionatorAPI()
 end
 ns.AuctionatorAPI = AuctionatorAPI
 
-local function AuctionatorValue(pk)
+-- Item ID of a plain price key Auctionator can value (no gear, no pets), else nil.
+local function AtrItemID(pk)
 	if not db or db.useAuctionator == false or type(pk) ~= "string" then return nil end
-	local api = AuctionatorAPI()
-	if not api then return nil end
+	if not AuctionatorAPI() then return nil end
 	local id, suffix, pet = pk:match("^(%d+):%-?%d+:(%-?%d+):(%-?%d+)$")
 	id = tonumber(id)
 	if not id or suffix ~= "0" or pet ~= "0" then return nil end
+	local classID = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(id))
+	if classID == 2 or classID == 4 then return nil end
 	local now = GetTime()
-	if now - atrCacheAt > ATR_TTL then wipe(atrCache); atrCacheAt = now end
+	if now - atrCacheAt > ATR_TTL then wipe(atrCache); wipe(atrHist); atrCacheAt = now end
+	return id
+end
+
+local function AuctionatorValue(pk)
+	local id = AtrItemID(pk)
+	if not id then return nil end
 	local cached = atrCache[id]
 	if cached == nil then
 		atrCache[id] = false
-		local classID = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(id))
-		if classID == 2 or classID == 4 then return nil end
+		local api = AuctionatorAPI()
 		if type(api.GetAuctionAgeByItemID) == "function" then
 			local ok, age = pcall(api.GetAuctionAgeByItemID, ATR_CALLER, id)
 			if not ok or type(age) ~= "number" or age > ATR_MAX_AGE then return nil end
@@ -198,16 +211,78 @@ local function AuctionatorValue(pk)
 end
 ns.AuctionatorValue = AuctionatorValue
 
+-- Daily lows of an item from Auctionator's database: median and number of days of the last
+-- Market.MAX_DAYS days (nil when the newest day is older than ATR_MAX_AGE days).
+local function ReadAtrHistory(id)
+	local base = _G["Auctionator"].Database
+	local entry = type(base) == "table" and type(base.db) == "table" and base.db[tostring(id)]
+	if type(entry) ~= "table" or type(entry.h) ~= "table" then return nil end
+	local lows = type(entry.l) == "table" and entry.l or {}
+	local api = AuctionatorAPI()
+	local okAge, age = false, nil
+	if type(api.GetAuctionAgeByItemID) == "function" then okAge, age = pcall(api.GetAuctionAgeByItemID, ATR_CALLER, id) end
+	if not okAge or type(age) ~= "number" or age > ATR_MAX_AGE then return nil end
+	local newest
+	for day in pairs(entry.h) do
+		local d = tonumber(day)
+		if d and (not newest or d > newest) then newest = d end
+	end
+	if not newest then return nil end
+	local today = newest + age
+	local window = (ns.Market and ns.Market.MAX_DAYS) or 14
+	local n = 0
+	for day, high in pairs(entry.h) do
+		local d = tonumber(day)
+		if d and d > today - window then
+			local v = lows[day]
+			if type(v) ~= "number" then v = high end
+			if type(v) == "number" and v > 0 then n = n + 1; atrDays[n] = v end
+		end
+	end
+	for i = #atrDays, n + 1, -1 do atrDays[i] = nil end
+	if n == 0 then return nil end
+	return floor(MedianOf(atrDays)), n
+end
+
+-- Market value from Auctionator's price history: median, days (nil below ATR_MIN_DAYS days).
+local function AuctionatorHistory(pk)
+	local id = AtrItemID(pk)
+	if not id then return nil end
+	local cached = atrHist[id]
+	if cached == nil then
+		local ok, value, days = pcall(ReadAtrHistory, id)
+		if ok and value and value > 0 and days >= ATR_MIN_DAYS then
+			cached = { value = value, days = days }
+		else
+			cached = false
+		end
+		atrHist[id] = cached
+	end
+	if not cached then return nil end
+	return cached.value, cached.days
+end
+ns.AuctionatorHistory = AuctionatorHistory
+
 -- Low price for valuing (disenchant materials, crafting): VendorFloor's own, else Auctionator's.
 local function PriceLow(pk)
 	return LowValue(pk) or AuctionatorValue(pk)
 end
 
--- Market Flips stats of a price key: VendorFloor's history once it is ready, else
--- Auctionator's price as the market value (scratch table: use it before the next call).
+-- Market Flips stats of a price key, from the longest price history at hand: VendorFloor's
+-- own, or Auctionator's when it covers more days of the last two weeks (a tie keeps
+-- VendorFloor's). Without either, Auctionator's latest price as the market value.
+-- Scratch tables: use the result before the next call.
 local atrStats = { ready = true, days = 0, scans = 0, source = "Auctionator" }
+local atrHistStats = { ready = true, days = 0, scans = 0, source = "AuctionatorHistory" }
 function ns.FlipStats(pk)
 	local st = ns.Market and ns.Market:GetStats(db, pk)
+	local hv, hdays = AuctionatorHistory(pk)
+	if hv and not (st and st.ready and (st.days or 0) >= hdays) then
+		atrHistStats.marketValue = hv
+		atrHistStats.days, atrHistStats.scans = hdays, hdays
+		atrHistStats.confidence = hdays >= 7 and "High" or hdays >= 4 and "Medium" or "Low"
+		return atrHistStats
+	end
 	if st and st.ready then return st end
 	local v = AuctionatorValue(pk)
 	if not v then return st end

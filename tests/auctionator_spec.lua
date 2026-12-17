@@ -5,7 +5,7 @@ describe("Auctionator prices", function()
 	local ns, env, db, atr
 
 	before_each(function()
-		atr = { prices = {}, ages = {} }
+		atr = { prices = {}, ages = {}, db = {} }
 		ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "MarketHistory.lua" }, function(e)
 			e.VendorFloorDB = {}
 			e.Auctionator = { API = { v1 = {
@@ -14,13 +14,26 @@ describe("Auctionator prices", function()
 					return atr.prices[id]
 				end,
 				GetAuctionAgeByItemID = function(_, id) return atr.ages[id] end,
-			} } }
+			} }, Database = { db = atr.db } }
 		end)
 		ns.test.Init()
 		db = ns.db
 	end)
 
 	local function key(id) return ns.PlainKey(id) end
+
+	-- Auctionator's database entry: daily lows (l, only when below h) and highs (h) by day.
+	local function history(id, lows, today)
+		today = today or 1000
+		local e = { h = {}, l = {}, m = lows[#lows] }
+		for i, v in ipairs(lows) do
+			local day = tostring(today - #lows + i)
+			e.h[day] = v * 2
+			e.l[day] = v
+		end
+		atr.db[tostring(id)] = e
+		atr.prices[id], atr.ages[id] = lows[#lows], 0
+	end
 
 	it("is used where VendorFloor has no price", function()
 		atr.prices[100], atr.ages[100] = 5000, 1
@@ -67,5 +80,74 @@ describe("Auctionator prices", function()
 		env.Auctionator = nil
 		assert.is_nil(ns.AuctionatorAPI())
 		assert.is_nil(ns.PriceLow(key(100)))
+	end)
+
+	it("uses the median of Auctionator's daily lows as the market value", function()
+		history(100, { 9000, 10000, 11000, 30000, 2000 })
+		local st = ns.FlipStats(key(100))
+		assert.is_true(st.ready)
+		assert.equal("AuctionatorHistory", st.source)
+		assert.equal(10000, st.marketValue)
+		assert.equal(5, st.days)
+		assert.equal("Medium", st.confidence)
+		local r = ns.Flip(key(100), 3000)
+		assert.is_true(r.qualifying)
+		assert.equal("AuctionatorHistory", r.source)
+	end)
+
+	it("counts a day without a separate low at its high", function()
+		history(100, { 10000, 10000, 10000 })
+		atr.db["100"].l["999"] = nil
+		atr.db["100"].h["999"] = 16000
+		assert.equal(10000, ns.FlipStats(key(100)).marketValue)
+	end)
+
+	it("only counts the last 14 days", function()
+		local lows = {}
+		for i = 1, 20 do lows[i] = i <= 6 and 99000 or 10000 end
+		history(100, lows)
+		local st = ns.FlipStats(key(100))
+		assert.equal(14, st.days)
+		assert.equal(10000, st.marketValue)
+	end)
+
+	it("needs 3 days of history, else takes the latest price", function()
+		history(100, { 8000, 9000 })
+		local st = ns.FlipStats(key(100))
+		assert.equal("Auctionator", st.source)
+		assert.equal(9000, st.marketValue)
+	end)
+
+	it("skips a history whose newest day is too old", function()
+		history(100, { 10000, 10000, 10000 })
+		atr.ages[100] = 5
+		assert.is_nil(ns.AuctionatorHistory(key(100)))
+	end)
+
+	it("prefers the longer history, VendorFloor's on a tie", function()
+		history(100, { 10000, 10000, 10000, 10000 })
+		local entry = { days = {}, scans = 9, lastDay = 0 }
+		local today = ns.Market:GetDayIndex()
+		for i = 0, 2 do entry.days[today - i] = 50000 end
+		ns.Market:EnsureDB(db).marketHistory[key(100)] = entry
+		assert.equal("AuctionatorHistory", ns.FlipStats(key(100)).source)
+		entry.days[today - 3] = 50000
+		entry.scans = 10
+		assert.equal(50000, ns.FlipStats(key(100)).marketValue)
+	end)
+
+	it("ignores an unknown database layout", function()
+		atr.db["100"] = { h = "broken" }
+		atr.prices[100], atr.ages[100] = 7000, 0
+		assert.is_nil(ns.AuctionatorHistory(key(100)))
+		assert.equal(7000, ns.FlipStats(key(100)).marketValue)
+		env.Auctionator.Database = nil
+		assert.is_nil(ns.AuctionatorHistory(key(100)))
+	end)
+
+	it("leaves the history alone when switched off", function()
+		history(100, { 10000, 10000, 10000 })
+		db.useAuctionator = false
+		assert.is_nil(ns.AuctionatorHistory(key(100)))
 	end)
 end)

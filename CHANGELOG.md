@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Market Flips use Auctionator's price history. With "Prices from Auctionator" on, VendorFloor reads the lowest price of each day Auctionator scanned and takes the median of the last 14 days as the market value, from 3 days on. If you have scanned with Auctionator for weeks, Market Flips work from the first visit with that history, not just with the price of a single scan. VendorFloor uses whichever history covers more days, its own or Auctionator's (a tie keeps its own); the tooltip of a flip says which one and how many days. Disenchant materials and the crafting tab still use Auctionator's latest price. Gear is still left out. Thanks, BKMorpheus.
+- Russian and German: the new texts are translated.
 - Russian: the texts for the price sharing status line, the neutral and faction auction house and the buy summaries are translated; the Russian translation is complete again. Thanks, Nafancheg (#66).
 
 ## 1.8.0
