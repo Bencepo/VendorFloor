@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Russian: the texts for the price sharing status line, the neutral and faction auction house and the buy summaries are translated; the Russian translation is complete again. Thanks, Nafancheg (#66).
+
 ## 1.8.0
 
 - New: the line under the list shows how many VendorFloor players of your faction share prices right now ("Sharing prices: 4 players online"). Its tooltip adds the players of the last 7 days; with sharing off it says so and a click opens the settings.

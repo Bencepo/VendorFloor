@@ -350,6 +350,16 @@ local ru = {
     ["Auctionator found."] = "Auctionator найден.",
     ["Auctionator is not installed."] = "Auctionator не установлен.",
     ["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."] = "Рыночная цена из Auctionator (минимальная цена по последнему сканированию): у VendorFloor пока нет истории цен для этого предмета.",
+    ["Price sharing off"] = "Обмен ценами выключен",
+    ["Sharing prices: %d players online"] = "Обмен ценами: в сети %d чел.",
+    ["Sharing prices: 1 player online"] = "Обмен ценами: 1 игрок в сети",
+    ["Sharing prices: no one else online yet"] = "Обмен ценами: других игроков пока нет в сети",
+    ["Off. Click to open the settings: Community prices > \"Share prices in game\"."] = "Выкл. Нажмите, чтобы открыть настройки: «Цены игроков → Обмен ценами в игре».",
+    ["VendorFloor players of your faction who sent prices or finds: %d in the last 35 minutes, %d in the last 7 days. A shared price counts from 3 players: the more share, the better it works."] = "Игроки вашей фракции с VendorFloor, приславшие цены или данные о найденных лотах: за последние 35 мин. — %d, за последние 7 дн. — %d. Цена учитывается, если её прислали не менее трёх игроков. Чем больше участников, тем полезнее обмен.",
+    ["Market Flips: %d buys, spent %s"] = "Перепродажа: покупок %d, расходы %s",
+    ["Watchlist: %d buys, spent %s"] = "Наблюдение: покупок %d, расходы %s",
+    ["Neutral auction house: prices and finds of its own."] = "Нейтральный аукцион: свои цены и лоты.",
+    ["Your faction's auction house: prices and finds of its own."] = "Аукцион вашей фракции: свои цены и лоты.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end
