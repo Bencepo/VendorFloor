@@ -1,0 +1,81 @@
+local wow = require("tests.helpers.wow")
+
+-- The "Sell purchases" button at merchants can be switched off in the settings.
+describe("sell button at merchants", function()
+	local ns, env, fire, made, bags
+
+	local function Frame()
+		local f = { shown = true, scripts = {} }
+		return setmetatable(f, { __index = function(_, k)
+			if k == "SetShown" then return function(_, on) f.shown = on and true or false end end
+			if k == "Show" then return function() f.shown = true end end
+			if k == "Hide" then return function() f.shown = false end end
+			if k == "IsShown" then return function() return f.shown end end
+			if k == "SetScript" then return function(_, name, fn) f.scripts[name] = fn end end
+			return function() return wow.stub end
+		end })
+	end
+
+	before_each(function()
+		made, bags = {}, {}
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "Trade.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.Enum = { BagIndex = { ReagentBag = 5 } }
+			e.CreateFrame = function() local f = Frame(); made[#made + 1] = f; return f end
+			e.MerchantFrame = Frame()
+			e.hooksecurefunc = function(t, name, hook)
+				if type(t) ~= "table" then return end
+				local orig = t[name]
+				t[name] = function(...) local r = orig(...); hook(...); return r end
+			end
+			e.C_Container = {
+				GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
+				GetContainerItemInfo = function(bag, slot) return bag == 0 and bags[slot] or nil end,
+				UseContainerItem = function() end,
+				PickupContainerItem = function() end,
+			}
+		end)
+		ns.FlatButton = nil
+		local events = made[#made] -- Trade.lua's event frame is the last one created
+		fire = function(event) events.scripts.OnEvent(events, event) end
+		ns.SetDB({ bought = {} })
+		ns.db = { bought = {} }
+	end)
+
+	it("shows by default, also for settings saved before the option existed", function()
+		fire("MERCHANT_SHOW")
+		assert.is_true(ns.tradeTest.SellButton():IsShown())
+		fire("MERCHANT_CLOSED")
+		assert.is_false(ns.tradeTest.SellButton():IsShown())
+	end)
+
+	it("stays away while switched off", function()
+		ns.db.sellButton = false
+		fire("MERCHANT_SHOW")
+		assert.is_nil(ns.tradeTest.SellButton())
+	end)
+
+	it("follows the setting while a merchant is open, and only then", function()
+		ns.SetSellButton(true)
+		assert.is_nil(ns.tradeTest.SellButton())
+		fire("MERCHANT_SHOW")
+		ns.SetSellButton(false)
+		assert.is_false(ns.tradeTest.SellButton():IsShown())
+		ns.SetSellButton(true)
+		assert.is_true(ns.tradeTest.SellButton():IsShown())
+	end)
+
+	it("still counts sales while switched off", function()
+		env.items[7000] = { name = "Plain Cloth", sell = 500 }
+		ns.db.sellButton = false
+		ns.db.bought[7000] = { units = 2, cost = 600 }
+		bags[1] = { itemID = 7000, stackCount = 2 }
+		local sale
+		ns.RecordSale = function(...) sale = { ... } end
+		fire("MERCHANT_SHOW")
+		env.C_Container.UseContainerItem(0, 1)
+		bags[1] = nil
+		fire("BAG_UPDATE_DELAYED")
+		assert.same({ 7000, 2, 1000 }, sale)
+	end)
+end)

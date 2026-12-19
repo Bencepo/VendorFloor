@@ -685,6 +685,25 @@ function ns.UpdateTradeButtons()
 	end
 end
 
+-- The sell button at an open merchant, unless it is switched off in the settings. Sales are
+-- counted from the bags (TrackBags), so they reach the ledger without the button as well.
+local function ShowSellButton()
+	local show = merchantOpen and ns.db.sellButton ~= false
+	if show and not sellButton and MerchantFrame then
+		sellButton = MakeButton(MerchantFrame, Sell,
+			L["Sells the items VendorFloor bought, at most as many as it bought."], L["Sell purchases (%d)"]:format(0))
+	end
+	if sellButton then sellButton:SetShown(show) end
+end
+
+-- Settings: the button appears or disappears at once, also while a merchant is open.
+function ns.SetSellButton(on)
+	if not ns.db then return end
+	ns.db.sellButton = on and true or false
+	ShowSellButton()
+	ns.UpdateTradeButtons()
+end
+
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED",
 	"BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UI_ERROR_MESSAGE" }) do
@@ -719,11 +738,7 @@ events:SetScript("OnEvent", function(_, event, _, msg)
 		-- the bags as they are when the merchant opens are the starting point for sales
 		bagCounts = CountBought()
 		merchantOpen = true
-		if not sellButton and MerchantFrame then
-			sellButton = MakeButton(MerchantFrame, Sell,
-				L["Sells the items VendorFloor bought, at most as many as it bought."], L["Sell purchases (%d)"]:format(0))
-		end
-		if sellButton then sellButton:Show() end
+		ShowSellButton()
 	elseif event == "MERCHANT_CLOSED" then
 		TrackBags()
 		wipe(handed)
@@ -738,5 +753,6 @@ end)
 ns.tradeTest = {
 	IsPurchase = IsPurchase, FreeSlots = FreeSlots, MailCount = MailCount, NextMailItem = NextMailItem,
 	StartCollecting = StartCollecting, StepCollect = StepCollect, ConfirmPendingTake = ConfirmPendingTake,
+	SellButton = function() return sellButton end,
 	IsCollecting = function() return collecting end, Taken = function() return taken end,
 }

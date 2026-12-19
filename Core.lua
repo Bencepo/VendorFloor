@@ -53,6 +53,7 @@ local defaults = {
 	keepSlots = 0,        -- bag slots to keep free, counting purchases still in the mail (0: off)
 	maxPrice = 0,         -- copper one purchase may cost at most; finds above it are hidden (0: off)
 	maxUnits = 0,         -- units of stackable goods bought per purchase at most (0: all below the price)
+	sellButton = true,    -- the "Sell purchases" button at merchants
 	tooltip = false,      -- VendorFloor's values in item tooltips
 	useAuctionator = true, -- Auctionator's latest prices where VendorFloor has none of its own (Prices.lua)
 }
