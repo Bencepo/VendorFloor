@@ -4,7 +4,8 @@
 
 - New: Settings > Market Flips > "Market value window (days)" sets how many recent days the market value is the median of, from 7 to 14 (default 14, as before). After a patch that moves prices, a shorter window follows the new prices sooner. It applies to Auctionator's price history too. Thanks, BKMorpheus.
 - New: Settings > Auction house > "Sell button at merchants" switches off the "Sell purchases" button next to the merchant window (on by default). Sales still count in the ledger, whether you sell by hand or with another addon. Thanks, BKMorpheus.
-- German: the new texts are translated. Russian: 6 texts are new or changed.
+- German: the new texts are translated.
+- Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67).
 
 ## 1.9.0
 

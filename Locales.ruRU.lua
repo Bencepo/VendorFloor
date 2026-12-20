@@ -359,6 +359,12 @@ local ru = {
     ["Watchlist: %d buys, spent %s"] = "Наблюдение: покупок %d, расходы %s",
     ["Neutral auction house: prices and finds of its own."] = "Нейтральный аукцион: свои цены и лоты.",
     ["Your faction's auction house: prices and finds of its own."] = "Аукцион вашей фракции: свои цены и лоты.",
+    ["Auctions far below their usual price, to buy and post again. The usual price (market value) is the median of the last 7 to 14 days of VendorFloor's own price history; net profit counts the 5% auction house cut. Minimum discount, net profit and the number of days: Settings > Market Flips. Full scans build the history fastest."] = "Лоты заметно дешевле обычного: их можно купить и выставить снова. Рыночная цена рассчитывается как медиана цен за последние 7–14 дней по собственной истории VendorFloor. Чистая прибыль учитывает комиссию аукциона 5%. Минимальную скидку, чистую прибыль и число дней можно задать в разделе «Настройки → Перепродажа». Полное сканирование быстрее всего пополняет историю цен.",
+    ["How far below its market value (median of the market value window) an auction must be to count as a flip."] = "Насколько цена лота должна быть ниже рыночной (медианы за выбранный период), чтобы лот попал в список перепродажи.",
+    ["How many recent days the market value is the median of. Fewer days follow price changes faster, e.g. after a patch; more days resist single outliers. Applies to Auctionator's price history too."] = "За сколько последних дней берутся цены для расчёта медианы. Короткий период быстрее отражает изменения цен, например после обновления игры. Длинный меньше реагирует на отдельные выбросы. Настройка действует и для истории цен Auctionator.",
+    ["Market value window (days)"] = "Период расчёта рыночной цены (дни)",
+    ["Sell button at merchants"] = "Кнопка продажи у торговцев",
+    ["Shows \"Sell purchases\" next to the merchant window. Off, sell them yourself or with another addon: sales still count in the ledger."] = "Показывает кнопку «Продать покупки» рядом с окном торговца. Если отключить эту настройку, покупки можно продать вручную или через другой аддон. Продажи всё равно будут учтены в журнале.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end
