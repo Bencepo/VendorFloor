@@ -8,8 +8,11 @@
 - New: Settings > Profit > "Minimum net profit (silver)" hides finds whose net profit, all units together, is lower (off by default). It works next to the minimum profit per unit and per bag slot. The same value can be typed into the new "Min. net profit" field in the auction house window, below "Min. profit/unit".
 - The settings window is grouped in sections that open and close with a click on their heading (all closed at first). The window only gets as tall as the open sections, and remembers which ones you opened.
 - The VendorFloor tab and the settings window take their colours from the logo: warm black and gold.
+- New: Settings > Appearance > Style: Logo (gold, the default), Slate (the old blue grey), Graphite or Copper. Applies after reloading the interface; VendorFloor offers to reload.
+- New: pick the sound for finds, watchlist finds and the ready cue (Settings > Alerts). Game sounds, or your own through SharedMedia addons; picking one plays it. Long lists scroll with the mouse wheel.
+- New: /vf as a short command. /vf menu shows or hides VendorFloor at the auction house, /vf settings opens the settings (/vfloor and /vendorfloor still work).
 - German: the new texts are translated.
-- Russian: "Per unit", "Per item" and the minimum net profit setting are translated.
+- Russian: the new texts are translated.
 - Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67).
 
 ## 1.9.0

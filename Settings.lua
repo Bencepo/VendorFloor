@@ -30,6 +30,11 @@ StaticPopupDialogs["VENDORFLOOR_FORGET"] = {
 		Print(L["Tracked purchases cleared."])
 	end,
 }
+StaticPopupDialogs["VENDORFLOOR_RELOAD_STYLE"] = {
+	text = L["The new style applies after reloading the interface. Reload now?"],
+	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+	OnAccept = function() ReloadUI() end,
+}
 StaticPopupDialogs["VENDORFLOOR_RESET_FLIPS"] = {
 	text = L["Clear the Market Flips price history? Flips need 3 new days of prices afterwards."],
 	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
@@ -105,15 +110,38 @@ local function BuildSettings()
 	local function percent(v) return v .. " %" end
 
 	-- collapsible sections: short at first, open what you need (all closed at first)
-	local sec = w:Section("alerts", L["Alerts"], 56)
+	-- the sound pickers: every change plays the sound, so you hear what you picked
+	local function SoundPick(sec, y, label, key, fallback, channel, tip)
+		sec:Dropdown(270, y, label, 200, ns.SoundChoices, function() return db[key] end, function(v)
+			db[key] = v
+			ns.PlayPick(v, fallback, channel)
+		end, tip)
+	end
+	local sec = w:Section("alerts", L["Alerts"], 146)
 	sec:Check(16, -8, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
 		function() return db.sound end, function(v) db.sound = v end)
 	sec:Check(16, -32, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
 		function() return db.wishSound end, function(v) db.wishSound = v and true or false end)
-	sec:Check(270, -8, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
+	sec:Check(16, -56, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
 		function() return db.readySound end, function(v) db.readySound = v end)
-	sec:Check(270, -32, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
+	sec:Check(16, -80, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
 		function() return db.flash end, function(v) db.flash = v end)
+	local soundTip = L["Game sounds, or your own: sounds of SharedMedia addons appear here too. The mouse wheel scrolls long lists."]
+	SoundPick(sec, -6, L["Find sound"], "findSoundPick", "RAID_WARNING", "SFX", soundTip)
+	SoundPick(sec, -52, L["Watchlist sound"], "wishSoundPick", "ALARM_CLOCK_WARNING_3", "Master", soundTip)
+	SoundPick(sec, -98, L["Ready sound"], "readySoundPick", "READY_CHECK", "Master", soundTip)
+
+	sec = w:Section("style", L["Appearance"], 56)
+	sec:Dropdown(16, -6, L["Style"], 200, function()
+		local list = {}
+		for _, st in ipairs(ns.STYLES) do list[#list + 1] = { st[1], L[st[2]] } end
+		return list
+	end, function() return db.style or "logo" end, function(v)
+		if v == (db.style or "logo") then return end
+		db.style = v
+		StaticPopup_Show("VENDORFLOOR_RELOAD_STYLE")
+	end, L["Colours of the VendorFloor window and of this window. Applies after reloading the interface."])
+	sec:Text(270, -10, L["A new style applies after reloading the interface (/reload)."], 230)
 
 	sec = w:Section("scanning", L["Scanning"], 46)
 	sec:Check(16, -14, L["Continuous mode"], L["Scan again automatically after each round."],

@@ -492,6 +492,39 @@ local C = { -- taken from the logo (media/logo.png): warm black, gold rim, light
 }
 ns.C = C
 
+-- Styles the player can pick (Settings > Appearance). "logo" is the default: the colours above.
+-- A style overwrites C's colours in place, at login, so every frame built later uses it.
+ns.STYLES = {
+	{ "logo", "Logo (gold)" },
+	{ "slate", "Slate (blue grey)" },
+	{ "graphite", "Graphite (neutral)" },
+	{ "copper", "Copper" },
+}
+local STYLE_COLORS = {
+	slate = {
+		bg = { 0.059, 0.075, 0.094, 0.97 }, panel = { 0.110, 0.137, 0.173, 1 }, line = { 0.157, 0.192, 0.235, 1 },
+		well = { 0.043, 0.055, 0.071, 1 }, gold = { 0.878, 0.659, 0.227, 1 }, goldDim = { 0.165, 0.141, 0.086, 1 },
+		text = { 0.902, 0.914, 0.933, 1 }, muted = { 0.553, 0.592, 0.647, 1 },
+	},
+	graphite = {
+		bg = { 0.071, 0.071, 0.071, 0.97 }, panel = { 0.125, 0.125, 0.125, 1 }, line = { 0.220, 0.220, 0.220, 1 },
+		well = { 0.047, 0.047, 0.047, 1 }, gold = { 0.878, 0.706, 0.353, 1 }, goldDim = { 0.160, 0.140, 0.100, 1 },
+		text = { 0.925, 0.925, 0.925, 1 }, muted = { 0.580, 0.580, 0.580, 1 },
+	},
+	copper = { -- the copper coin of the logo as accent
+		bg = { 0.067, 0.055, 0.043, 0.97 }, panel = { 0.118, 0.098, 0.071, 1 }, line = { 0.271, 0.176, 0.118, 1 },
+		well = { 0.039, 0.031, 0.027, 1 }, gold = { 0.804, 0.471, 0.282, 1 }, goldDim = { 0.180, 0.110, 0.070, 1 },
+		text = { 0.949, 0.918, 0.847, 1 }, muted = { 0.612, 0.561, 0.471, 1 },
+	},
+}
+function ns.ApplyStyle()
+	local colors = STYLE_COLORS[db and db.style or "logo"]
+	if not colors then return end
+	for key, rgba in pairs(colors) do
+		for i = 1, 4 do C[key][i] = rgba[i] end
+	end
+end
+
 local FLAT_BACKDROP = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
 local function Flat(frame, bg, border)
 	if not frame.SetBackdrop then Mixin(frame, BackdropTemplateMixin) end

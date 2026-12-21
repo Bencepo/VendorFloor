@@ -356,6 +356,47 @@ end
 -- Sound and taskbar flash for new finds: once per round, at most once a minute.
 -- Watchlist finds ("wish") have a sound, a switch and a minute of their own, so a vendor
 -- alert just before never swallows the item you are waiting for.
+-- Sounds the player can pick for each alert (Settings > Alerts): game sounds by SOUNDKIT name,
+-- every sound registered with LibSharedMedia (SharedMedia addons, your own files), or none.
+-- A pick is "kit:NAME", "lsm:Name" or "none".
+local KIT_SOUNDS = {
+	{ "RAID_WARNING", "Raid warning" }, { "READY_CHECK", "Ready check" },
+	{ "ALARM_CLOCK_WARNING_3", "Alarm clock" }, { "ALARM_CLOCK_WARNING_2", "Alarm clock (short)" },
+	{ "AUCTION_WINDOW_OPEN", "Auction house" }, { "LOOT_WINDOW_COIN_SOUND", "Coins" },
+	{ "IG_PLAYER_INVITE", "Invite" }, { "TELL_MESSAGE", "Whisper" }, { "MAP_PING", "Map ping" },
+	{ "UI_BNET_TOAST", "Battle.net toast" }, { "LEVEL_UP", "Level up" },
+}
+function ns.SoundChoices()
+	local list = { { "none", L["No sound"] } }
+	for _, k in ipairs(KIT_SOUNDS) do
+		if SOUNDKIT and SOUNDKIT[k[1]] then list[#list + 1] = { "kit:" .. k[1], L[k[2]] } end
+	end
+	local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+	if LSM and LSM.List then
+		local names = {}
+		for _, name in ipairs(LSM:List("sound")) do
+			if name ~= "None" then names[#names + 1] = name end
+		end
+		table.sort(names)
+		for _, name in ipairs(names) do list[#list + 1] = { "lsm:" .. name, name } end
+	end
+	return list
+end
+-- Plays a pick; fallback (a SOUNDKIT name) when the pick is gone (SharedMedia addon removed).
+function ns.PlayPick(pick, fallback, channel)
+	pick = pick or ("kit:" .. fallback)
+	if pick == "none" then return end
+	local kind, name = pick:match("^(%a+):(.+)$")
+	if kind == "lsm" then
+		local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+		local file = LSM and LSM:Fetch("sound", name, true)
+		if file then PlaySoundFile(file, channel or "Master") return end
+		name = fallback
+	end
+	local id = SOUNDKIT and (SOUNDKIT[name] or SOUNDKIT[fallback])
+	if id then PlaySound(id, channel or "Master") end
+end
+
 local lastAlert = {}
 local function Alert(kind)
 	kind = kind or "find"
@@ -365,9 +406,9 @@ local function Alert(kind)
 	lastAlert[kind] = GetTime()
 	if wish then
 		-- on the Master channel like the ready sound: heard even with game sounds turned down
-		PlaySound(SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889, "Master")
+		ns.PlayPick(db.wishSoundPick, "ALARM_CLOCK_WARNING_3", "Master")
 	elseif db.sound then
-		PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959)
+		ns.PlayPick(db.findSoundPick, "RAID_WARNING", "SFX")
 	end
 	if db.flash and FlashClientIcon then FlashClientIcon() end
 end
@@ -382,7 +423,7 @@ function ns.ReadyCue(enabled)
 	if not enabled or was or not vis or not wasVis or not db.readySound then return end
 	if GetTime() - (ns.cueClick or 0) < 2 then return end
 	-- the ready-check tone on the Master channel: heard even with game sounds turned down
-	PlaySound(SOUNDKIT and SOUNDKIT.READY_CHECK or 8960, "Master")
+	ns.PlayPick(db.readySoundPick, "READY_CHECK", "Master")
 end
 
 -- Stackable goods sell at a fixed price per unit; single items can be bid-only.

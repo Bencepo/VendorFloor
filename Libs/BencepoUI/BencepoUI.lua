@@ -373,7 +373,9 @@ local function listFrame(win)
 	return list
 end
 
--- items: list of { value, text }, or a function returning one.
+local LIST_ROWS = 14
+
+-- items: list of { value, text }, or a function returning one. Longer lists scroll with the wheel.
 function Window:Dropdown(x, y, label, width, items, get, set, tip)
 	local T = self.T
 	local title = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -394,13 +396,11 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 	arrow:SetText("v")
 	local function getItems() return type(items) == "function" and items() or items end
 
-	b:SetScript("OnClick", function()
-		local list = listFrame(self)
-		if list:IsShown() and list.owner == b then list:Hide() return end
-		list.owner = b
-		list.set = set
-		local its, cur = getItems(), get()
-		for i, it in ipairs(its) do
+	-- the open list shows up to LIST_ROWS entries; the mouse wheel scrolls through longer ones
+	local function fill(list)
+		local its, cur = list.items, get()
+		local n = math.min(#its, LIST_ROWS)
+		for i = 1, n do
 			local r = list.rows[i]
 			if not r then
 				r = CreateFrame("Button", nil, list)
@@ -413,23 +413,48 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 				r.hl:Hide()
 				r.fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 				r.fs:SetPoint("LEFT", 8, 0)
+				r.fs:SetPoint("RIGHT", -8, 0)
+				r.fs:SetJustifyH("LEFT")
+				r.fs:SetWordWrap(false)
 				r:SetScript("OnEnter", function() r.hl:Show() end)
 				r:SetScript("OnLeave", function() r.hl:Hide() end)
 				r:SetScript("OnClick", function(row)
 					list:Hide()
-					changed(self, list.set, row.value)
+					changed(list.win, list.set, row.value)
 				end)
+				r:EnableMouseWheel(true)
+				r:SetScript("OnMouseWheel", function(_, delta) if list.scroll then list.scroll(delta) end end)
 				list.rows[i] = r
 			end
+			local it = its[i + list.offset]
 			r.value = it[1]
 			r.fs:SetText(it[2])
 			if it[1] == cur then r.fs:SetTextColor(T.accent[1], T.accent[2], T.accent[3]) else r.fs:SetTextColor(T.text[1], T.text[2], T.text[3]) end
 			r:Show()
 		end
-		for i = #its + 1, #list.rows do list.rows[i]:Hide() end
+		for i = n + 1, #list.rows do list.rows[i]:Hide() end
+		return n
+	end
+
+	b:SetScript("OnClick", function()
+		local list = listFrame(self)
+		if list:IsShown() and list.owner == b then list:Hide() return end
+		list.owner, list.set, list.win = b, set, self
+		list.items = getItems()
+		-- open with the current choice in view
+		local cur, at = get(), 1
+		for i, it in ipairs(list.items) do if it[1] == cur then at = i break end end
+		list.offset = math.max(math.min(at - 1, #list.items - LIST_ROWS), 0)
+		list.scroll = function(delta)
+			list.offset = math.max(math.min(list.offset - delta * 3, #list.items - LIST_ROWS), 0)
+			fill(list)
+		end
+		local n = fill(list)
+		list:EnableMouseWheel(true)
+		list:SetScript("OnMouseWheel", function(_, delta) list.scroll(delta) end)
 		list:ClearAllPoints()
 		list:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2)
-		list:SetSize(math.max(b:GetWidth(), 160), #its * 18 + 8)
+		list:SetSize(math.max(b:GetWidth(), 160), n * 18 + 8)
 		list:Show()
 	end)
 	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
