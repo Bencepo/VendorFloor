@@ -141,15 +141,20 @@ local function BuildSettings()
 			db.minSlotSilver = v
 			db.minSlot = v * 100
 		end, L["Profit an auction must bring as a whole (one auction takes one bag slot). 0 turns it off."], 190, silver)
+	w:Slider(X, -192, L["Minimum net profit (silver)"], 0, 1000, 10, function() return floor((db.minNet or 0) / 100) end,
+		function(v)
+			db.minNet = v * 100
+			ns.RefreshWindow()
+		end, L["Hides finds whose net profit, all units together, is lower. 0 turns it off."], 190, silver)
 
-	w:Header(X, -192, L["Auction house"])
-	w:Check(X, -216, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
+	w:Header(X, -232, L["Auction house"])
+	w:Check(X, -256, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
 		function() return AHT.SmallTab() end, function(v)
 			db.smallTab = v and true or false
 			AHT.SizeTab()
 		end)
 
-	w:Check(X, -240, L["Values in item tooltips"], L["Adds disenchant value, latest auction price and your watchlist limit to item tooltips. Off by default: many addons show such values already."],
+	w:Check(X, -280, L["Values in item tooltips"], L["Adds disenchant value, latest auction price and your watchlist limit to item tooltips. Off by default: many addons show such values already."],
 		function() return db.tooltip end, function(v) db.tooltip = v and true or false end)
 
 	X = 16
