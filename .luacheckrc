@@ -15,6 +15,7 @@ globals = {
 	"VendorFloor_OnCompartmentClick",
 	"SLASH_VENDORFLOOR1",
 	"SLASH_VENDORFLOOR2",
+	"SLASH_VENDORFLOOR3",
 	"SlashCmdList",
 	"StaticPopupDialogs",
 	"BINDING_HEADER_VENDORFLOOR",
