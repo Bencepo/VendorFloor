@@ -33,20 +33,29 @@ function ns.FlipHint()
 		need, days, ns.Market.MIN_SCANS, need)
 end
 
--- Result list columns (built in BuildUI): price, value, profit and quantity per row.
-function ns.RowColumns(row, price, value, profit, qty)
+-- Result list columns (built in BuildUI): price, value, profit per unit, net profit and quantity per row.
+function ns.RowColumns(row, price, value, unit, profit, qty)
 	row.price:SetText(price)
 	row.value:SetText(value)
+	row.unit:SetText(unit)
 	row.profit:SetText(profit)
 	row.qty:SetText(qty)
 end
 
+-- Profit per unit: net profit spread over the units (several price levels: the average),
+-- without a count the distance of the cheapest price to the value. Crafts: per product.
+function ns.UnitProfit(x)
+	if x.revenue then return floor((x.profit or 0) / max(x.qty or 1, 1)) end
+	if x.count and x.count > 0 and x.profit then return floor(x.profit / x.count) end
+	return max((x.vendor or 0) - (x.price or 0), 0)
+end
+
 ns.HEADERS = {
-	vendor = { L["Price"], L["Vendor price"], L["Profit"], L["Qty"] },
-	de = { L["Price"], L["Disenchant value"], L["Profit"], L["Qty"] },
-	flips = { L["Price"], L["After cut"], L["Net profit"], L["Qty"] },
-	craft = { L["Reagents"], L["Sells for"], L["Profit"], L["Via"] },
-	wish = { L["Price"], L["Your limit"], L["Below limit"], L["Qty"] },
+	vendor = { L["Price"], L["Vendor price"], L["Per unit"], L["Net profit"], L["Qty"] },
+	de = { L["Price"], L["Disenchant value"], L["Per unit"], L["Net profit"], L["Qty"] },
+	flips = { L["Price"], L["After cut"], L["Per unit"], L["Net profit"], L["Qty"] },
+	craft = { L["Reagents"], L["Sells for"], L["Per item"], L["Profit"], L["Via"] },
+	wish = { L["Price"], L["Your limit"], L["Per unit"], L["Below limit"], L["Qty"] },
 }
 -- Scroll bar of the result list follows the offset.
 function ns.UpdateScroll(total)
@@ -67,6 +76,7 @@ ns.SORT_FIELDS = {
 	name = function(x) return (x.name or ""):lower() end,
 	price = function(x) return x.price or x.cost or 0 end,
 	value = function(x) return x.vendor or x.revenue or 0 end,
+	unit = function(x) return ns.UnitProfit(x) end,
 	profit = function(x) return x.profit or 0 end,
 	qty = function(x) return x.count or (x.route == "ah" and 1 or 0) end,
 }
@@ -105,8 +115,9 @@ function ns.ListHeader(tab)
 	end
 	h.price:SetText(t[1])
 	h.value:SetText(t[2])
-	h.profit:SetText(t[3])
-	h.qty:SetText(t[4])
+	h.unit:SetText(t[3])
+	h.profit:SetText(t[4])
+	h.qty:SetText(t[5])
 	h.name:SetText(tab == "craft" and L["Recipe"] or L["Name"])
 end
 
@@ -166,7 +177,8 @@ function ns.RenderRows()
 			if c then
 				row.icon:SetTexture(c.icon)
 				row.name:SetText((c.link or c.name) .. (c.qty ~= 1 and (" ×" .. c.qty) or ""))
-				ns.RowColumns(row, Money(c.cost), Money(c.revenue), "|cff6cc58c+" .. Money(c.profit) .. "|r",
+				ns.RowColumns(row, Money(c.cost), Money(c.revenue), "|cff6cc58c+" .. Money(ns.UnitProfit(c)) .. "|r",
+					"|cff6cc58c+" .. Money(c.profit) .. "|r",
 					c.route == "ah" and L["AH"] or L["merchant"])
 				row.mark:Hide()
 				row:Show()
@@ -182,7 +194,7 @@ function ns.RenderRows()
 				row.icon:SetTexture(d.icon)
 				row.name:SetText(d.link or d.name or ("item:" .. d.id))
 				ns.RowColumns(row, Money(d.price), ((d.mode == "de" or d.mode == "flips") and "~" or "") .. Money(d.vendor),
-					"|cff6cc58c+" .. Money(d.profit or 0) .. "|r", d.count and (d.count .. "×") or "?")
+					"|cff6cc58c+" .. Money(ns.UnitProfit(d)) .. "|r", "|cff6cc58c+" .. Money(d.profit or 0) .. "|r", d.count and (d.count .. "×") or "?")
 				row.mark:SetShown(d == ns.selected)
 				row:Show()
 			else

@@ -93,7 +93,7 @@ local function BuildUI()
 
 	-- column headers of the result list like Blizzard's (relabelled per tab in ns.ListHeader);
 	-- a click sorts by that column
-	local COLS = { { "qty", 52 }, { "profit", 104 }, { "value", 112 }, { "price", 112 } }
+	local COLS = { { "qty", 44 }, { "profit", 96 }, { "unit", 88 }, { "value", 100 }, { "price", 100 } }
 	local hdr = CreateFrame("Frame", nil, body)
 	hdr:SetPoint("TOPLEFT", LIST_X - 1, -49)
 	hdr:SetPoint("RIGHT", body, "RIGHT", -25, 0)
