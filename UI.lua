@@ -396,7 +396,8 @@ local function PlaceWindow()
 		ns.ui:SetFrameLevel(AuctionHouseFrame:GetFrameLevel() + 5)
 		ns.ui:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPLEFT", AHT.inset[1], AHT.inset[2])
 		ns.ui:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", AHT.inset[3], AHT.inset[4])
-		ns.ui:SetBackdrop(nil)
+		-- Blizzard's style shows the auction house's own background; the others cover it flat
+		if db.style == "blizzard" then ns.ui:SetBackdrop(nil) else ns.Flat(ns.ui, ns.C.bg, ns.C.bg) end
 		ns.ui.body:ClearAllPoints()
 		ns.ui.body:SetAllPoints(ns.ui)
 		for _, r in ipairs(standalone) do r:Hide() end
@@ -414,7 +415,7 @@ local function PlaceWindow()
 		else
 			ns.ui:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
 		end
-		ns.ui:SetBackdrop(AHT.dialog)
+		if db.style == "blizzard" then ns.ui:SetBackdrop(AHT.dialog) else ns.Flat(ns.ui, ns.C.bg, ns.C.gold) end
 		for _, r in ipairs(standalone) do r:Show() end
 	end
 	AHT.Layout()
@@ -499,6 +500,7 @@ ns.STYLES = {
 	{ "slate", "Slate (blue grey)" },
 	{ "graphite", "Graphite (neutral)" },
 	{ "copper", "Copper" },
+	{ "blizzard", "Auction house (Blizzard)" },
 }
 local STYLE_COLORS = {
 	slate = {

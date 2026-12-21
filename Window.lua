@@ -21,7 +21,10 @@ local StopAll = ns.StopAll
 
 local function BuildUI()
 	if ns.ui then return end
-	ns.blizzardSkin = true -- buttons of the main window look like the auction house's own
+	-- style "blizzard": the main window looks like the auction house's own (red buttons, insets);
+	-- every other style draws it flat in its colours (UI.lua ns.STYLES)
+	local blizz = db.style == "blizzard"
+	ns.blizzardSkin = blizz
 	local f = CreateFrame("Frame", "VendorFloorFrame", UIParent, "BackdropTemplate")
 	f:SetSize(580, 222 + ns.ROWS * ROW_HEIGHT)
 	f:SetFrameStrata("HIGH")
@@ -76,10 +79,11 @@ local function BuildUI()
 	f.title, f.version, f.head = title, version, head
 	-- dark inset behind the list, like the auction house's result lists
 	local function Inset()
-		local ok, inset = pcall(CreateFrame, "Frame", nil, body, "InsetFrameTemplate")
+		local ok, inset = false, nil
+		if blizz then ok, inset = pcall(CreateFrame, "Frame", nil, body, "InsetFrameTemplate") end
 		if not ok or not inset then
 			inset = CreateFrame("Frame", nil, body, "BackdropTemplate")
-			Flat(inset, { 0, 0, 0, 0.35 }, { 0.3, 0.3, 0.3, 0.8 })
+			if blizz then Flat(inset, { 0, 0, 0, 0.35 }, { 0.3, 0.3, 0.3, 0.8 }) else Flat(inset, C.well, C.line) end
 		end
 		inset:SetFrameLevel(body:GetFrameLevel())
 		return inset
@@ -100,24 +104,31 @@ local function BuildUI()
 	hdr:SetHeight(22)
 	local TABS_TEX = "Interface\\FriendsFrame\\WhoFrame-ColumnTabs"
 	local function HeaderCell(key, alignRight)
-		local c = CreateFrame("Button", nil, hdr)
+		local c = CreateFrame("Button", nil, hdr, "BackdropTemplate")
 		c:SetHeight(22)
-		local l = c:CreateTexture(nil, "BACKGROUND")
-		l:SetTexture(TABS_TEX)
-		l:SetTexCoord(0, 0.078125, 0, 0.75)
-		l:SetSize(5, 22)
-		l:SetPoint("TOPLEFT")
-		local r = c:CreateTexture(nil, "BACKGROUND")
-		r:SetTexture(TABS_TEX)
-		r:SetTexCoord(0.90625, 0.96875, 0, 0.75)
-		r:SetSize(4, 22)
-		r:SetPoint("TOPRIGHT")
-		local m = c:CreateTexture(nil, "BACKGROUND")
-		m:SetTexture(TABS_TEX)
-		m:SetTexCoord(0.078125, 0.90625, 0, 0.75)
-		m:SetPoint("TOPLEFT", l, "TOPRIGHT")
-		m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
-		c:SetHighlightTexture("Interface\\PaperDollInfoFrame\\UI-Character-Tab-Highlight", "ADD")
+		if blizz then
+			local l = c:CreateTexture(nil, "BACKGROUND")
+			l:SetTexture(TABS_TEX)
+			l:SetTexCoord(0, 0.078125, 0, 0.75)
+			l:SetSize(5, 22)
+			l:SetPoint("TOPLEFT")
+			local r = c:CreateTexture(nil, "BACKGROUND")
+			r:SetTexture(TABS_TEX)
+			r:SetTexCoord(0.90625, 0.96875, 0, 0.75)
+			r:SetSize(4, 22)
+			r:SetPoint("TOPRIGHT")
+			local m = c:CreateTexture(nil, "BACKGROUND")
+			m:SetTexture(TABS_TEX)
+			m:SetTexCoord(0.078125, 0.90625, 0, 0.75)
+			m:SetPoint("TOPLEFT", l, "TOPRIGHT")
+			m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
+			c:SetHighlightTexture("Interface\\PaperDollInfoFrame\\UI-Character-Tab-Highlight", "ADD")
+		else
+			Flat(c, C.panel, C.line)
+			local hl = c:CreateTexture(nil, "HIGHLIGHT")
+			hl:SetAllPoints()
+			hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.12)
+		end
 		c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		c.arrow = c:CreateTexture(nil, "OVERLAY")
 		c.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
@@ -201,13 +212,19 @@ local function BuildUI()
 	-- you type; Enter or clicking elsewhere keeps the value, Escape undoes it.
 	-- get(): stored copper; set(copper, typing): store it; floorAt: the smallest value kept.
 	local function MoneyInput(y, label, get, set, floorAt, tooltip)
-		local box = CreateFrame("EditBox", nil, body, "InputBoxTemplate")
+		local box = CreateFrame("EditBox", nil, body, "InputBoxTemplate, BackdropTemplate")
 		box:SetFontObject("GameFontHighlight")
 		box:SetSize(LEFT_W - 28, 20)
 		box:SetPoint("TOPLEFT", 16, y)
 		box:SetAutoFocus(false)
 		box:SetMaxLetters(16)
 		box:SetText(PlainMoney(get()))
+		if not blizz then -- a flat field in the style's colours instead of Blizzard's frame
+			for _, part in ipairs({ box.Left, box.Middle, box.Right }) do if part then part:Hide() end end
+			Flat(box, C.well, C.line)
+			box:SetTextInsets(6, 6, 0, 0)
+			box:SetPoint("TOPLEFT", 10, y)
+		end
 		box:SetScript("OnEditFocusGained", function(self)
 			self.before = get()
 			self:RegisterEvent("GLOBAL_MOUSE_DOWN")
@@ -276,7 +293,7 @@ local function BuildUI()
 	local nav = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("auctionhouse-nav-button")
 	-- a category button like the auction house's list on the left (its atlas when the client has it)
 	local function NavButton()
-		if not nav then return FlatButton(body, LEFT_W - 12, 22) end
+		if not nav or not blizz then return FlatButton(body, LEFT_W - 12, 22) end
 		local b = CreateFrame("Button", nil, body)
 		b:SetSize(LEFT_W - 12, 22)
 		b:SetNormalAtlas("auctionhouse-nav-button")
@@ -362,11 +379,17 @@ local function BuildUI()
 	f.editWish:SetScript("OnClick", function() if ns.ToggleWishlist then ns.ToggleWishlist() end end)
 
 	-- scroll bar of the result list, like Blizzard's
-	local okSb, sb = pcall(CreateFrame, "Slider", "VendorFloorScrollBar", body, "UIPanelScrollBarTemplate")
+	local okSb, sb = false, nil
+	if blizz then okSb, sb = pcall(CreateFrame, "Slider", "VendorFloorScrollBar", body, "UIPanelScrollBarTemplate") end
 	if not okSb or not sb then
-		sb = CreateFrame("Slider", nil, body)
+		-- flat: a thin track with a thumb in the accent colour
+		sb = CreateFrame("Slider", nil, body, "BackdropTemplate")
 		sb:SetOrientation("VERTICAL")
-		sb:SetThumbTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
+		Flat(sb, C.well, C.line)
+		sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+		local thumb = sb:GetThumbTexture()
+		thumb:SetSize(10, 24)
+		thumb:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 0.9)
 	end
 	sb:SetPoint("TOPRIGHT", body, "TOPRIGHT", -5, -AHT.top - 16)
 	sb:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -5, AHT.bottom + 14)
@@ -391,9 +414,13 @@ local function BuildUI()
 	menuBtn:SetText(L["Menu"])
 	f.menuBtn = menuBtn
 	local menu = CreateFrame("Frame", nil, f, "BackdropTemplate")
-	menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-		tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-	menu:SetBackdropColor(0, 0, 0, 0.92)
+	if blizz then
+		menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+		menu:SetBackdropColor(0, 0, 0, 0.92)
+	else
+		Flat(menu, C.bg, C.gold)
+	end
 	menu:SetFrameStrata("DIALOG")
 	menu:SetFixedFrameStrata(true) -- keep DIALOG when the panel moves into the auction house window
 	menu:SetFrameLevel(50)
@@ -438,8 +465,13 @@ local function BuildUI()
 	f.bar:SetPoint("LEFT", loop, "RIGHT", 12, 0)
 	f.bar:SetPoint("RIGHT", menuBtn, "LEFT", -12, 0)
 	f.bar:SetHeight(16)
-	f.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-	f.bar:SetStatusBarColor(0.85, 0.65, 0.15)
+	if blizz then
+		f.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+		f.bar:SetStatusBarColor(0.85, 0.65, 0.15)
+	else
+		f.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+		f.bar:SetStatusBarColor(C.gold[1], C.gold[2], C.gold[3], 0.85)
+	end
 	f.bar:SetMinMaxValues(0, 1)
 	f.bar.bg = f.bar:CreateTexture(nil, "BACKGROUND")
 	f.bar.bg:SetAllPoints()
@@ -464,14 +496,19 @@ local function BuildUI()
 		end
 		local hl = row:CreateTexture(nil, "HIGHLIGHT")
 		hl:SetAllPoints()
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
-		hl:SetAlpha(0.5)
 		row.mark = row:CreateTexture(nil, "BACKGROUND")
 		row.mark:SetAllPoints()
-		row.mark:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		row.mark:SetBlendMode("ADD")
-		row.mark:SetVertexColor(1, 0.82, 0.3, 0.6)
+		if blizz then
+			hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+			hl:SetBlendMode("ADD")
+			hl:SetAlpha(0.5)
+			row.mark:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+			row.mark:SetBlendMode("ADD")
+			row.mark:SetVertexColor(1, 0.82, 0.3, 0.6)
+		else
+			hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.10)
+			row.mark:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.22)
+		end
 		row.icon = row:CreateTexture(nil, "ARTWORK")
 		row.icon:SetSize(ROW_HEIGHT - 2, ROW_HEIGHT - 2)
 		row.icon:SetPoint("LEFT", 2, 0)
@@ -737,7 +774,7 @@ function ns.ShowInfo(titleText, lines, builder, attempt)
 		info:SetSize(500, 400)
 		info:SetPoint("CENTER")
 		info:SetFrameStrata("DIALOG")
-		info:SetBackdrop(AHT.dialog)
+		if db.style == "blizzard" then info:SetBackdrop(AHT.dialog) else Flat(info, C.bg, C.gold) end
 		info:SetMovable(true)
 		info:EnableMouse(true)
 		info:RegisterForDrag("LeftButton")
