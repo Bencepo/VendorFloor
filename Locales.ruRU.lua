@@ -383,6 +383,11 @@ local ru = {
     ["Style"] = "Стиль",
     ["The new style applies after reloading the interface. Reload now?"] = "Новый стиль применится после перезагрузки интерфейса. Перезагрузить сейчас?",
     ["Watchlist sound"] = "Звук списка наблюдения",
+    ["Create buy macro"] = "Создать макрос покупки",
+    ["Creates the macro \"VF Buy\" (/vf buy) and puts it on your cursor, to drop on an action bar. Each press is one step: check, then buy. The key binding \"Buy next find\" does the same."] = "Создаёт макрос \"VF Buy\" (/vf buy) и прикрепляет его к курсору, чтобы положить на панель команд. Каждое нажатие — один шаг: проверка, затем покупка. Назначенная клавиша «Купить следующую находку» делает то же самое.",
+    ["No free macro slot: delete a general macro first."] = "Нет свободного места для макроса: сначала удалите общий макрос.",
+    ["Not in combat."] = "Недоступно в бою.",
+    ["The macro \"VF Buy\" is on your cursor: drop it on an action bar. Each press checks or buys the next find."] = "Макрос \"VF Buy\" на курсоре: положите его на панель команд. Каждое нажатие проверяет или покупает следующую находку.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

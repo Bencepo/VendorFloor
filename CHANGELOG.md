@@ -11,6 +11,7 @@
 - New: Settings > Appearance > Style: Logo (gold, the default), Slate (the old blue grey), Graphite or Copper. Applies after reloading the interface; VendorFloor offers to reload.
 - New: pick the sound for finds, watchlist finds and the ready cue (Settings > Alerts). Game sounds, or your own through SharedMedia addons; picking one plays it. Long lists scroll with the mouse wheel.
 - New: /vf as a short command. /vf menu shows or hides VendorFloor at the auction house, /vf settings opens the settings (/vfloor and /vendorfloor still work).
+- New: Settings > Auction house > "Create buy macro" makes a "VF Buy" macro (/vf buy) and puts it on your cursor for an action bar: each press checks or buys the next find, like the key binding.
 - German: the new texts are translated.
 - Russian: the new texts are translated.
 - Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67).

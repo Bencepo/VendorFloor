@@ -193,7 +193,7 @@ local function BuildSettings()
 		L["Buys at most this many units of stackable goods per click. Off buys every unit below the price. Single auctions are sold whole and stay as they are."], 190,
 		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
 
-	sec = w:Section("ah", L["Auction house"], 80)
+	sec = w:Section("ah", L["Auction house"], 88)
 	sec:Check(16, -8, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
 		function() return AHT.SmallTab() end, function(v)
 			db.smallTab = v and true or false
@@ -210,6 +210,24 @@ local function BuildSettings()
 	local forget = sec:Button(L["Forget unsold purchases"], 200, function() StaticPopup_Show("VENDORFLOOR_FORGET") end,
 		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])
 	forget:SetPoint("TOPLEFT", 270, -34)
+	-- a "/vf buy" macro on the cursor, to drag onto an action bar: one key press, one purchase
+	local macro = sec:Button(L["Create buy macro"], 200, function()
+		if InCombatLockdown() then Print(L["Not in combat."]) return end
+		local index = GetMacroIndexByName("VF Buy")
+		if index == 0 then
+			local count = GetNumMacros()
+			if count >= (MAX_ACCOUNT_MACROS or 120) then
+				Print(L["No free macro slot: delete a general macro first."])
+				return
+			end
+			index = CreateMacro("VF Buy", "INV_Misc_Coin_02", "/vf buy", nil)
+		end
+		if index and index > 0 then
+			PickupMacro(index)
+			Print(L["The macro \"VF Buy\" is on your cursor: drop it on an action bar. Each press checks or buys the next find."])
+		end
+	end, L["Creates the macro \"VF Buy\" (/vf buy) and puts it on your cursor, to drop on an action bar. Each press is one step: check, then buy. The key binding \"Buy next find\" does the same."])
+	macro:SetPoint("TOPLEFT", 270, -60)
 
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings

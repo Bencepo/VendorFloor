@@ -387,6 +387,11 @@ local de = {
 	["Style"] = "Stil",
 	["The new style applies after reloading the interface. Reload now?"] = "Der neue Stil gilt nach dem Neuladen der Oberfläche. Jetzt neu laden?",
 	["Watchlist sound"] = "Ton bei Merkliste",
+	["Create buy macro"] = "Kauf-Makro erstellen",
+	["Creates the macro \"VF Buy\" (/vf buy) and puts it on your cursor, to drop on an action bar. Each press is one step: check, then buy. The key binding \"Buy next find\" does the same."] = "Erstellt das Makro \"VF Buy\" (/vf buy) und hängt es an den Mauszeiger, zum Ablegen in einer Aktionsleiste. Jeder Druck ist ein Schritt: prüfen, dann kaufen. Die Tastenbelegung \"Nächsten Fund kaufen\" macht dasselbe.",
+	["No free macro slot: delete a general macro first."] = "Kein Makroplatz frei: Lösche zuerst ein allgemeines Makro.",
+	["Not in combat."] = "Nicht im Kampf.",
+	["The macro \"VF Buy\" is on your cursor: drop it on an action bar. Each press checks or buys the next find."] = "Das Makro \"VF Buy\" hängt am Mauszeiger: Leg es in eine Aktionsleiste. Jeder Druck prüft oder kauft den nächsten Fund.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end
