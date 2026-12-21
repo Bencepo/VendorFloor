@@ -14,6 +14,7 @@
 -- Since minor 7, settings can be grouped in collapsible sections, so a long window starts short:
 --   local sec = win:Section("alerts", "Alerts", 60, true) -- key, title, content height, open by default
 --   sec:Check(16, -6, ...)                                 -- same controls, placed inside the section
+--   local tip = win:Banner(50)                              -- always visible box above the sections
 -- Sections stack below the title in the order made; a click on a heading opens or closes it and
 -- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
 
@@ -484,7 +485,7 @@ end
 
 -- Places the headings and open sections one below the other and sizes the window to fit.
 local function layoutSections(win)
-	local y = SECTION_TOP
+	local y = SECTION_TOP - (win.banner and (win.banner.h + SECTION_GAP) or 0)
 	local w = win:GetWidth()
 	for _, sec in ipairs(win.sections) do
 		sec.head:ClearAllPoints()
@@ -502,6 +503,25 @@ local function layoutSections(win)
 		y = y - SECTION_GAP
 	end
 	win:SetHeight(-y + 8 + (win.footer or 0))
+end
+
+-- An always visible box above the sections, for the one thing every player should see
+-- (e.g. a key binding). Same controls as a section; height is its content height.
+function Window:Banner(height)
+	local win, T = self, self.T
+	local b = CreateFrame("Frame", nil, win, "BackdropTemplate")
+	for k, f in pairs(Window) do b[k] = f end
+	b.Section, b.Banner = nil, nil
+	b.T, b.win, b.h = T, win, height
+	b.Refresh = function() win:Refresh() end
+	b.OnRefresh = function(_, fn) win:OnRefresh(fn) end
+	flat(b, T.panel, T.accent)
+	b:SetPoint("TOPLEFT", win, "TOPLEFT", 12, SECTION_TOP)
+	b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -12, SECTION_TOP)
+	b:SetHeight(height)
+	win.banner = b
+	layoutSections(win)
+	return b
 end
 
 function Window:Section(key, title, height, open)
