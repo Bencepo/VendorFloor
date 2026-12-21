@@ -165,11 +165,12 @@ local function BuildSettings()
 
 	-- collapsible sections: short at first, open what you need (all closed at first)
 	-- the sound pickers: every change plays the sound, so you hear what you picked
-	local function SoundPick(sec, y, label, key, fallback, channel, tip)
+	local soundTip = L["Game sounds, or your own: sounds of SharedMedia addons appear here too. The mouse wheel scrolls long lists."]
+	local function SoundPick(sec, y, label, key, fallback, channel)
 		sec:Dropdown(270, y, label, 200, ns.SoundChoices, function() return db[key] end, function(v)
 			db[key] = v
 			ns.PlayPick(v, fallback, channel)
-		end, tip)
+		end, soundTip)
 	end
 	local sec = w:Section("alerts", L["Alerts"], 146)
 	sec:Check(16, -8, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
@@ -180,10 +181,9 @@ local function BuildSettings()
 		function() return db.readySound end, function(v) db.readySound = v end)
 	sec:Check(16, -80, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
 		function() return db.flash end, function(v) db.flash = v end)
-	local soundTip = L["Game sounds, or your own: sounds of SharedMedia addons appear here too. The mouse wheel scrolls long lists."]
-	SoundPick(sec, -6, L["Find sound"], "findSoundPick", "RAID_WARNING", "SFX", soundTip)
-	SoundPick(sec, -52, L["Watchlist sound"], "wishSoundPick", "ALARM_CLOCK_WARNING_3", "Master", soundTip)
-	SoundPick(sec, -98, L["Ready sound"], "readySoundPick", "READY_CHECK", "Master", soundTip)
+	SoundPick(sec, -6, L["Find sound"], "findSoundPick", "RAID_WARNING", "SFX")
+	SoundPick(sec, -52, L["Watchlist sound"], "wishSoundPick", "ALARM_CLOCK_WARNING_3", "Master")
+	SoundPick(sec, -98, L["Ready sound"], "readySoundPick", "READY_CHECK", "Master")
 
 	sec = w:Section("style", L["Appearance"], 56)
 	sec:Dropdown(16, -6, L["Style"], 200, function()

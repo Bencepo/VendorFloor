@@ -92,7 +92,7 @@ local function BuildUI()
 	f.title, f.version, f.head = title, version, head
 	-- dark inset behind the list, like the auction house's result lists
 	local function Inset()
-		local ok, inset = false, nil
+		local ok, inset
 		if blizz then ok, inset = pcall(CreateFrame, "Frame", nil, body, "InsetFrameTemplate") end
 		if not ok or not inset then
 			inset = CreateFrame("Frame", nil, body, "BackdropTemplate")
@@ -228,7 +228,7 @@ local function BuildUI()
 		local box = CreateFrame("EditBox", nil, body, "InputBoxTemplate, BackdropTemplate")
 		box:SetFontObject("GameFontHighlight")
 		box:SetSize(LEFT_W - 28, 20)
-		box:SetPoint("TOPLEFT", 16, y)
+		box:SetPoint("TOPLEFT", blizz and 16 or 10, y)
 		box:SetAutoFocus(false)
 		box:SetMaxLetters(16)
 		box:SetText(PlainMoney(get()))
@@ -236,7 +236,6 @@ local function BuildUI()
 			for _, part in ipairs({ box.Left, box.Middle, box.Right }) do if part then part:Hide() end end
 			Flat(box, C.well, C.line)
 			box:SetTextInsets(6, 6, 0, 0)
-			box:SetPoint("TOPLEFT", 10, y)
 		end
 		box:SetScript("OnEditFocusGained", function(self)
 			self.before = get()
@@ -392,7 +391,7 @@ local function BuildUI()
 	f.editWish:SetScript("OnClick", function() if ns.ToggleWishlist then ns.ToggleWishlist() end end)
 
 	-- scroll bar of the result list, like Blizzard's
-	local okSb, sb = false, nil
+	local okSb, sb
 	if blizz then okSb, sb = pcall(CreateFrame, "Slider", "VendorFloorScrollBar", body, "UIPanelScrollBarTemplate") end
 	if not okSb or not sb then
 		-- flat: a thin track with a thumb in the accent colour

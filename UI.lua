@@ -76,7 +76,7 @@ ns.SORT_FIELDS = {
 	name = function(x) return (x.name or ""):lower() end,
 	price = function(x) return x.price or x.cost or 0 end,
 	value = function(x) return x.vendor or x.revenue or 0 end,
-	unit = function(x) return ns.UnitProfit(x) end,
+	unit = ns.UnitProfit,
 	profit = function(x) return x.profit or 0 end,
 	qty = function(x) return x.count or (x.route == "ah" and 1 or 0) end,
 }
@@ -164,6 +164,9 @@ function ns.UpdateProgress()
 	end
 end
 
+-- A profit in the list: green, with a plus.
+local function Gain(copper) return "|cff6cc58c+" .. Money(copper) .. "|r" end
+
 -- Render only the visible rows from the cached view (for mousewheel and scrollbar drag).
 function ns.RenderRows()
 	if not ns.ui then return end
@@ -177,8 +180,7 @@ function ns.RenderRows()
 			if c then
 				row.icon:SetTexture(c.icon)
 				row.name:SetText((c.link or c.name) .. (c.qty ~= 1 and (" ×" .. c.qty) or ""))
-				ns.RowColumns(row, Money(c.cost), Money(c.revenue), "|cff6cc58c+" .. Money(ns.UnitProfit(c)) .. "|r",
-					"|cff6cc58c+" .. Money(c.profit) .. "|r",
+				ns.RowColumns(row, Money(c.cost), Money(c.revenue), Gain(ns.UnitProfit(c)), Gain(c.profit),
 					c.route == "ah" and L["AH"] or L["merchant"])
 				row.mark:Hide()
 				row:Show()
@@ -194,7 +196,7 @@ function ns.RenderRows()
 				row.icon:SetTexture(d.icon)
 				row.name:SetText(d.link or d.name or ("item:" .. d.id))
 				ns.RowColumns(row, Money(d.price), ((d.mode == "de" or d.mode == "flips") and "~" or "") .. Money(d.vendor),
-					"|cff6cc58c+" .. Money(ns.UnitProfit(d)) .. "|r", "|cff6cc58c+" .. Money(d.profit or 0) .. "|r", d.count and (d.count .. "×") or "?")
+					Gain(ns.UnitProfit(d)), Gain(d.profit or 0), d.count and (d.count .. "×") or "?")
 				row.mark:SetShown(d == ns.selected)
 				row:Show()
 			else
