@@ -104,7 +104,7 @@ local function BuildSettings()
 	local function silver(v) return v .. " s" end
 	local function percent(v) return v .. " %" end
 
-	-- collapsible sections: short at first, open what you need (Profit is open by default)
+	-- collapsible sections: short at first, open what you need (all closed at first)
 	local sec = w:Section("alerts", L["Alerts"], 56)
 	sec:Check(16, -8, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
 		function() return db.sound end, function(v) db.sound = v end)
@@ -126,7 +126,7 @@ local function BuildSettings()
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
 
-	sec = w:Section("profit", L["Profit"], 120, true)
+	sec = w:Section("profit", L["Profit"], 120)
 	sec:Slider(16, -8, L["Minimum profit per unit (silver)"], 0, 500, 1, function() return db.minProfitSilver end,
 		function(v) SetMinProfit(v * 100) end,
 		L["How far below the vendor price an auction must be. Finer amounts can be typed into the window."], 190, silver)
