@@ -47,8 +47,8 @@ local de = {
 	["%s: posted %d×, sold %d of %d ended, first buyer after %s, last price %s"] = "%s: %d× eingestellt, %d von %d beendeten verkauft, erster Käufer nach %s, letzter Preis %s",
 	["..."] = "...",
 	["/vf buy – check and buy the next find (also a key binding)"] = "/vf buy – nächsten Fund prüfen und kaufen (auch als Tastenbelegung)",
-	["/vf settings – open the settings"] = "/vf settings – Einstellungen öffnen",
-	["/vf menu – show or hide VendorFloor at the auction house"] = "/vf menu – VendorFloor im Auktionshaus ein- oder ausblenden",
+	["/vf menu – settings, lists and tools (also /vf settings)"] = "/vf menu – Einstellungen, Listen und Werkzeuge (auch /vf settings)",
+	["/vf – show or hide VendorFloor at the auction house"] = "/vf – VendorFloor im Auktionshaus ein- oder ausblenden",
 	["1 craft with profit; %s"] = "1 Rezept mit Gewinn; %s",
 	["1 craft with profit"] = "1 Rezept mit Gewinn",
 	["1 find; cost %s; profit %s"] = "1 Fund; Kosten %s; Gewinn %s",
@@ -397,6 +397,7 @@ local de = {
 	["Key bindings: AddOns > VendorFloor > \"Buy next find\"."] = "Tastenbelegung: AddOns > VendorFloor > \"Nächsten Fund kaufen\".",
 	["Opens the key bindings. VendorFloor's are under AddOns: \"Buy next find\"."] = "Öffnet die Tastenbelegung. Die von VendorFloor stehen unter AddOns: \"Nächsten Fund kaufen\".",
 	["Set key binding"] = "Taste belegen",
+	["Lists and tools"] = "Listen und Werkzeuge",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

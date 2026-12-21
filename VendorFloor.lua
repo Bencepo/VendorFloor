@@ -634,9 +634,9 @@ BINDING_NAME_VENDORFLOOR_BUYNEXT = L["Buy next find"]
 local function Help()
 	Print(L["VendorFloor %s: everything is in the auction house tab and its menu."]:format(ns.VERSION))
 	for _, line in ipairs({
-		L["/vf menu – show or hide VendorFloor at the auction house"],
+		L["/vf – show or hide VendorFloor at the auction house"],
 		L["/vf buy – check and buy the next find (also a key binding)"],
-		L["/vf settings – open the settings"],
+		L["/vf menu – settings, lists and tools (also /vf settings)"],
 	}) do
 		DEFAULT_CHAT_FRAME:AddMessage("  " .. line)
 	end
@@ -712,9 +712,9 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		db.point = nil
 		if ns.ui and ns.ui:IsShown() then PlaceWindow() end
 		Print(L["Window position reset."])
-	elseif cmd == "options" or cmd == "settings" or cmd == "config" then
+	elseif cmd == "menu" or cmd == "options" or cmd == "settings" or cmd == "config" then
 		ns.ToggleSettings()
-	elseif cmd == "" or cmd == "menu" or cmd == "show" then
+	elseif cmd == "" or cmd == "show" then
 		if not ns.ahOpen then
 			Print(L["The auction house must be open."])
 		elseif ns.ui and ns.ui:IsShown() then

@@ -129,7 +129,7 @@ end
 local function BuildSettings()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	settingsWin = UI:CreateWindow({
-		name = "VendorFloorSettingsFrame", title = L["VendorFloor %s"]:format(L["Settings"]),
+		name = "VendorFloorSettingsFrame", title = "VendorFloor",
 		subtitle = ns.VERSION, width = 520, height = 400, theme = C, accent = C.gold,
 		db = db, posKey = "settingsPoint", hint = L["drag to move, changes apply live"],
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
@@ -139,7 +139,7 @@ local function BuildSettings()
 	local function percent(v) return v .. " %" end
 
 	-- always visible: buying is one key press, by key binding or macro
-	local tip = w:Banner(58)
+	local tip = w:Banner(156)
 	local keyText = tip:Text(10, -8, "", 470)
 	keyText:SetFontObject("GameFontHighlight")
 	keyText:SetTextColor(C.text[1], C.text[2], C.text[3])
@@ -154,6 +154,14 @@ local function BuildSettings()
 	local macro = tip:Button(L["Create buy macro"], 150, ns.CreateBuyMacro,
 		L["Creates the macro \"VF Buy\" (/vf buy) and puts it on your cursor, to drop on an action bar. Each press is one step: check, then buy. The key binding \"Buy next find\" does the same."])
 	macro:SetPoint("LEFT", bind, "RIGHT", 8, 0)
+	-- lists and tools (what the old menu held), three per row
+	local toolsText = tip:Text(10, -62, L["Lists and tools"], 300)
+	toolsText:SetFontObject("GameFontNormal")
+	toolsText:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+	for i, e in ipairs(ns.MENU_ENTRIES) do
+		local b = tip:Button(e[1], 150, e[2])
+		b:SetPoint("TOPLEFT", 10 + ((i - 1) % 3) * 158, -80 - floor((i - 1) / 3) * 26)
+	end
 
 	-- collapsible sections: short at first, open what you need (all closed at first)
 	-- the sound pickers: every change plays the sound, so you hear what you picked

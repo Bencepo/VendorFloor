@@ -10,8 +10,9 @@
 - The VendorFloor tab in the auction house, its menu and the settings window take their colours from the logo: warm black and gold, flat buttons, list and scroll bar. The style "Auction house (Blizzard)" keeps the old look of Blizzard's auction house.
 - New: Settings > Appearance > Style: Logo (gold, the default), Slate (blue grey), Graphite, Copper or Auction house (Blizzard). Applies after reloading the interface; VendorFloor offers to reload.
 - New: pick the sound for finds, watchlist finds and the ready cue (Settings > Alerts). Game sounds, or your own through SharedMedia addons; picking one plays it. Long lists scroll with the mouse wheel.
-- New: /vf as a short command. /vf menu shows or hides VendorFloor at the auction house, /vf settings opens the settings (/vfloor and /vendorfloor still work).
+- New: /vf as a short command. /vf shows or hides VendorFloor at the auction house, /vf menu (or /vf settings) opens the menu (/vfloor and /vendorfloor still work).
 - New: the top of the settings window shows how to buy with one key: your key for "Buy next find" (or that none is set yet), a button to the key bindings and "Create buy macro", which makes a "VF Buy" macro (/vf buy) and puts it on your cursor for an action bar. Each press checks or buys the next find.
+- Menu and settings are one window: "Menu" (or /vf menu) opens it, with your buy key, lists and tools (watchlist, ignore list, basket, statistics, your auctions and disenchants, export, purchase log, how it works) on top and the settings in sections below. /vf alone shows or hides VendorFloor at the auction house.
 - German: the new texts are translated.
 - Russian: the new texts are translated.
 - Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67).

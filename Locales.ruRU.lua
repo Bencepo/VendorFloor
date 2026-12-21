@@ -30,8 +30,8 @@ local ru = {
     ["%s: posted %d×, sold %d of %d ended, first buyer after %s, last price %s"] = "%s: выставлено %d шт., продано %d из %d завершённых, первый покупатель через %s, последняя цена %s",
     ["..."] = "...",
     ["/vf buy – check and buy the next find (also a key binding)"] = "/vf buy — проверить и купить следующий лот (можно назначить клавишу)",
-    ["/vf settings – open the settings"] = "/vf settings — открыть настройки",
-    ["/vf menu – show or hide VendorFloor at the auction house"] = "/vf menu — показать или скрыть вкладку VendorFloor на аукционе",
+    ["/vf menu – settings, lists and tools (also /vf settings)"] = "/vf menu — настройки, списки и инструменты (также /vf settings)",
+    ["/vf – show or hide VendorFloor at the auction house"] = "/vf — показать или скрыть вкладку VendorFloor на аукционе",
     ["1 craft with profit"] = "1 прибыльный рецепт",
     ["1 craft with profit; %s"] = "1 прибыльный рецепт; %s",
     ["1 find; cost %s; profit %s"] = "1 лот; затраты %s; прибыль %s",
@@ -393,6 +393,7 @@ local ru = {
     ["Key bindings: AddOns > VendorFloor > \"Buy next find\"."] = "Назначение клавиш: Модификации > VendorFloor > «Купить следующий лот».",
     ["Opens the key bindings. VendorFloor's are under AddOns: \"Buy next find\"."] = "Открывает назначение клавиш. Клавиши VendorFloor — в разделе «Модификации»: «Купить следующий лот».",
     ["Set key binding"] = "Назначить клавишу",
+    ["Lists and tools"] = "Списки и инструменты",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

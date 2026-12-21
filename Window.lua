@@ -19,6 +19,19 @@ local FullTick, StopCraftScan = ns.FullTick, ns.StopCraftScan
 local AHT, C, Flat, FlatButton, FlatToggle, PlaceWindow = ns.AHT, ns.C, ns.Flat, ns.FlatButton, ns.FlatToggle, ns.PlaceWindow
 local StopAll = ns.StopAll
 
+-- Lists and tools, shown in the menu window (Settings.lua) next to the settings.
+ns.MENU_ENTRIES = {
+	{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end },
+	{ L["Ignore list"], function() if ns.ToggleIgnoreList then ns.ToggleIgnoreList() end end },
+	{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end },
+	{ L["Statistics"], function() ns.ShowInfo(L["Statistics"], ns.StatsLines()) end },
+	{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end },
+	{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end },
+	{ L["Export for the website"], function() ns.ShowExport() end },
+	{ L["Purchase log"], function() if ns.ShowCopy then ns.ShowCopy(L["VendorFloor: purchase log"], ns.Diagnose(buy.deal)) end end },
+	{ L["How it works"], function() if ns.ShowIntro then ns.ShowIntro(true) end end },
+}
+
 local function BuildUI()
 	if ns.ui then return end
 	-- style "blizzard": the main window looks like the auction house's own (red buttons, insets);
@@ -408,57 +421,12 @@ local function BuildUI()
 	end)
 	f.scrollBar = sb
 
-	-- menu: everything that used to need a chat command
+	-- Menu: opens the VendorFloor window with settings, lists and tools (Settings.lua)
 	local menuBtn = FlatButton(body, 80, 22)
 	menuBtn:SetPoint("TOPRIGHT", -4, -12)
 	menuBtn:SetText(L["Menu"])
+	menuBtn:SetScript("OnClick", function() ns.ToggleSettings() end)
 	f.menuBtn = menuBtn
-	local menu = CreateFrame("Frame", nil, f, "BackdropTemplate")
-	if blizz then
-		menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-			tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-		menu:SetBackdropColor(0, 0, 0, 0.92)
-	else
-		Flat(menu, C.bg, C.gold)
-	end
-	menu:SetFrameStrata("DIALOG")
-	menu:SetFixedFrameStrata(true) -- keep DIALOG when the panel moves into the auction house window
-	menu:SetFrameLevel(50)
-	menu:SetPoint("TOPRIGHT", menuBtn, "BOTTOMRIGHT", 0, -2)
-	menu:Hide()
-	local entries = {
-		{ L["Statistics"], function() ns.ShowInfo(L["Statistics"], ns.StatsLines()) end },
-		{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end },
-		{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end },
-		{ L["Export for the website"], function() ns.ShowExport() end },
-		{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end },
-		{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end },
-		{ L["Ignore list"], function() if ns.ToggleIgnoreList then ns.ToggleIgnoreList() end end },
-		{ L["Purchase log"], function() if ns.ShowCopy then ns.ShowCopy(L["VendorFloor: purchase log"], ns.Diagnose(buy.deal)) end end },
-		{ L["How it works"], function() if ns.ShowIntro then ns.ShowIntro(true) end end },
-		{ L["Settings"], function() ns.ToggleSettings() end },
-	}
-	for i, e in ipairs(entries) do
-		local b = FlatButton(menu, 190, 24)
-		b:SetPoint("TOPLEFT", 6, -6 - (i - 1) * 28)
-		b:SetText(e[1])
-		b:SetScript("OnClick", function()
-			menu:Hide()
-			e[2]()
-		end)
-	end
-	menu:SetSize(202, 12 + #entries * 28 - 4)
-	menuBtn:SetScript("OnClick", function(self)
-		-- Blizzard's own context menu where the client has it, else a small list of buttons
-		if MenuUtil and MenuUtil.CreateContextMenu then
-			MenuUtil.CreateContextMenu(self, function(_, root)
-				for _, e in ipairs(entries) do root:CreateButton(e[1], function() e[2]() end) end
-			end)
-		else
-			menu:SetShown(not menu:IsShown())
-		end
-	end)
-	f:HookScript("OnHide", function() menu:Hide() end)
 
 	-- progress bar under the buttons
 	f.bar = CreateFrame("StatusBar", nil, body)
