@@ -10,8 +10,14 @@
 --       width = 500, height = 400, accent = { 0.3, 0.7, 1, 1 }, db = db, posKey = "optPos" })
 --   win:Check(16, -60, "Label", "Tooltip", function() return db.x end, function(v) db.x = v end)
 --   win:Toggle()
+--
+-- Since minor 7, settings can be grouped in collapsible sections, so a long window starts short:
+--   local sec = win:Section("alerts", "Alerts", 60, true) -- key, title, content height, open by default
+--   sec:Check(16, -6, ...)                                 -- same controls, placed inside the section
+-- Sections stack below the title in the order made; a click on a heading opens or closes it and
+-- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 6)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 7)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -127,9 +133,10 @@ function UI:CreateWindow(opts)
 
 	local win = CreateFrame("Frame", opts.name, UIParent, "BackdropTemplate")
 	for k, f in pairs(Window) do win[k] = f end
-	win.T, win.refreshers = T, {}
+	win.T, win.refreshers, win.opts, win.sections = T, {}, opts, {}
 	-- opts.bugUrl adds a footer below the content with "More from Bencepo" and "Report a bug" buttons
 	local footer = opts.bugUrl and 32 or 0
+	win.footer = footer
 	win:SetSize(opts.width or 500, (opts.height or 400) + footer)
 	win:SetFrameStrata("DIALOG")
 	win:SetToplevel(true)
@@ -352,6 +359,7 @@ end
 
 -- The open list of a dropdown, one per window.
 local function listFrame(win)
+	win = win.win or win -- a dropdown inside a section uses its window's list
 	if win.list then return win.list end
 	local T = win.T
 	local list = CreateFrame("Frame", nil, win, "BackdropTemplate")
@@ -435,4 +443,82 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 		fs:SetText(text)
 	end)
 	return b
+end
+
+-- Collapsible sections (minor 7) ---------------------------------------------------------
+
+local SECTION_TOP, SECTION_HEAD, SECTION_GAP = -40, 24, 4
+
+local function sectionStore(win)
+	local o = win.opts
+	if not o.db then return nil end
+	local k = o.sectionKey or "uiSections"
+	if type(o.db[k]) ~= "table" then o.db[k] = {} end
+	return o.db[k]
+end
+
+-- Places the headings and open sections one below the other and sizes the window to fit.
+local function layoutSections(win)
+	local y = SECTION_TOP
+	local w = win:GetWidth()
+	for _, sec in ipairs(win.sections) do
+		sec.head:ClearAllPoints()
+		sec.head:SetPoint("TOPLEFT", win, "TOPLEFT", 12, y)
+		sec.head:SetWidth(w - 24)
+		y = y - SECTION_HEAD
+		sec.mark:SetText(sec.open and "-" or "+")
+		sec:SetShown(sec.open)
+		if sec.open then
+			sec:ClearAllPoints()
+			sec:SetPoint("TOPLEFT", win, "TOPLEFT", 0, y)
+			sec:SetSize(w, sec.h)
+			y = y - sec.h
+		end
+		y = y - SECTION_GAP
+	end
+	win:SetHeight(-y + 8 + (win.footer or 0))
+end
+
+function Window:Section(key, title, height, open)
+	local win, T = self, self.T
+	local store = sectionStore(win)
+	if store and store[key] ~= nil then open = store[key] end
+
+	local sec = CreateFrame("Frame", nil, win)
+	for k, f in pairs(Window) do sec[k] = f end
+	sec.Section = nil
+	sec.T, sec.win, sec.h, sec.open = T, win, height, open and true or false
+	sec.Refresh = function() win:Refresh() end
+	sec.OnRefresh = function(_, fn) win:OnRefresh(fn) end
+
+	local head = CreateFrame("Button", nil, win, "BackdropTemplate")
+	head:SetHeight(SECTION_HEAD - 2)
+	flat(head, T.panel, T.line)
+	local fs = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	fs:SetPoint("LEFT", 10, 0)
+	fs:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+	fs:SetText(title)
+	local mark = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	mark:SetPoint("RIGHT", -10, 0)
+	mark:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+	head:SetScript("OnClick", function()
+		sec.open = not sec.open
+		if store then store[key] = sec.open end
+		-- keep the top edge where it is, so the heading stays under the mouse
+		local left, top = win:GetLeft(), win:GetTop()
+		if left and top then
+			win:ClearAllPoints()
+			win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+		end
+		if win.list then win.list:Hide() end
+		layoutSections(win)
+		win:Refresh()
+	end)
+	head:SetScript("OnEnter", function() head:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
+	head:SetScript("OnLeave", function() head:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	sec.head, sec.mark = head, mark
+
+	win.sections[#win.sections + 1] = sec
+	layoutSections(win)
+	return sec
 end

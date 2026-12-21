@@ -96,7 +96,7 @@ local function BuildSettings()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	settingsWin = UI:CreateWindow({
 		name = "VendorFloorSettingsFrame", title = L["VendorFloor %s"]:format(L["Settings"]),
-		subtitle = ns.VERSION, width = 520, height = 804, theme = C, accent = C.gold,
+		subtitle = ns.VERSION, width = 520, height = 400, theme = C, accent = C.gold,
 		db = db, posKey = "settingsPoint", hint = L["drag to move, changes apply live"],
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
 	})
@@ -104,130 +104,125 @@ local function BuildSettings()
 	local function silver(v) return v .. " s" end
 	local function percent(v) return v .. " %" end
 
-	local X = 16
-	w:Header(X, -48, L["Alerts"])
-	w:Check(X, -72, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
+	-- collapsible sections: short at first, open what you need (Profit is open by default)
+	local sec = w:Section("alerts", L["Alerts"], 56)
+	sec:Check(16, -8, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
 		function() return db.sound end, function(v) db.sound = v end)
-	w:Check(X, -96, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
+	sec:Check(16, -32, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
 		function() return db.wishSound end, function(v) db.wishSound = v and true or false end)
-	w:Check(X, -120, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
+	sec:Check(270, -8, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
 		function() return db.readySound end, function(v) db.readySound = v end)
-	w:Check(X, -144, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
+	sec:Check(270, -32, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
 		function() return db.flash end, function(v) db.flash = v end)
-	w:Header(X, -180, L["Scanning"])
-	w:Check(X, -204, L["Continuous mode"], L["Scan again automatically after each round."],
+
+	sec = w:Section("scanning", L["Scanning"], 46)
+	sec:Check(16, -14, L["Continuous mode"], L["Scan again automatically after each round."],
 		function() return db.loop end, function(v)
 			db.loop = v
 			if not v then scan.nextAt = nil end
 			if ns.ui then ns.ui.loop:SetChecked(v and true or false) end
 		end)
-	w:Slider(X, -234, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
+	sec:Slider(270, -8, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
 
-	X = 270
-	w:Header(X, -48, L["Profit"])
-	w:Slider(X, -72, L["Minimum profit per unit (silver)"], 0, 500, 1, function() return db.minProfitSilver end,
+	sec = w:Section("profit", L["Profit"], 120, true)
+	sec:Slider(16, -8, L["Minimum profit per unit (silver)"], 0, 500, 1, function() return db.minProfitSilver end,
 		function(v) SetMinProfit(v * 100) end,
 		L["How far below the vendor price an auction must be. Finer amounts can be typed into the window."], 190, silver)
-	w:Slider(X, -112, L["Minimum profit in percent"], 0, 100, 5, function() return db.minPercent end,
+	sec:Slider(270, -8, L["Minimum profit in percent"], 0, 100, 5, function() return db.minPercent end,
 		function(v)
 			db.minPercent = v
 			if ns.ui then ns.ui.ShowPct() end
 			ns.RefreshWindow()
 		end, L["Profit in percent of the price, for every tab. 0 turns it off."], 190, percent)
-	w:Slider(X, -152, L["Minimum profit per bag slot (silver)"], 0, 500, 5, function() return db.minSlotSilver or 0 end,
+	sec:Slider(16, -48, L["Minimum profit per bag slot (silver)"], 0, 500, 5, function() return db.minSlotSilver or 0 end,
 		function(v)
 			db.minSlotSilver = v
 			db.minSlot = v * 100
 		end, L["Profit an auction must bring as a whole (one auction takes one bag slot). 0 turns it off."], 190, silver)
-	w:Slider(X, -192, L["Minimum net profit (silver)"], 0, 1000, 10, function() return floor((db.minNet or 0) / 100) end,
+	sec:Slider(270, -48, L["Minimum net profit (silver)"], 0, 1000, 10, function() return floor((db.minNet or 0) / 100) end,
 		function(v) ns.SetMinNet(v * 100) end, L["Hides finds whose net profit, all units together, is lower. 0 turns it off."], 190, silver)
+	sec:Text(16, -88, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
 
-	w:Header(X, -232, L["Auction house"])
-	w:Check(X, -256, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
-		function() return AHT.SmallTab() end, function(v)
-			db.smallTab = v and true or false
-			AHT.SizeTab()
-		end)
-
-	w:Check(X, -280, L["Values in item tooltips"], L["Adds disenchant value, latest auction price and your watchlist limit to item tooltips. Off by default: many addons show such values already."],
-		function() return db.tooltip end, function(v) db.tooltip = v and true or false end)
-
-	X = 16
-	w:Header(X, -280, L["Limits"])
-	w:Slider(X, -304, L["Spending limit per session (gold)"], 0, 1000, 10, function() return db.spendLimit or 0 end,
+	sec = w:Section("limits", L["Limits"], 86)
+	sec:Slider(16, -8, L["Spending limit per session (gold)"], 0, 1000, 10, function() return db.spendLimit or 0 end,
 		function(v) db.spendLimit = v end, L["VendorFloor stops buying once this session's purchases reach it. 0 turns it off."], 190,
 		function(v) return v > 0 and (v .. " g") or L["off"] end)
-	w:Slider(X, -344, L["Keep bag slots free"], 0, 40, 1, function() return db.keepSlots or 0 end,
+	sec:Slider(270, -8, L["Keep bag slots free"], 0, 40, 1, function() return db.keepSlots or 0 end,
 		function(v) db.keepSlots = v end, L["Stops buying when fewer bag slots would stay free. Purchases still in the mail count until you visit the mailbox. 0 turns it off."], 190,
 		function(v) return v > 0 and tostring(v) or L["off"] end)
-	w:Slider(X, -424, L["Max price per purchase"], 0, #ns.MAX_PRICE_STEPS - 1, 1,
+	sec:Slider(16, -48, L["Max price per purchase"], 0, #ns.MAX_PRICE_STEPS - 1, 1,
 		function() return ns.StepIndex(ns.MAX_PRICE_STEPS, db.maxPrice) end,
 		function(v)
 			db.maxPrice = ns.MAX_PRICE_STEPS[v + 1] or 0
 			ns.RefreshWindow()
 		end, L["Hides finds whose cheapest purchase costs more, and buys stackable goods only up to it. 0 turns it off."], 190,
 		function(v) local c = ns.MAX_PRICE_STEPS[v + 1] or 0; return c > 0 and Money(c) or L["off"] end)
-	w:Slider(270, -424, L["Units per purchase (stackable goods)"], 0, #ns.MAX_UNIT_STEPS - 1, 1,
+	sec:Slider(270, -48, L["Units per purchase (stackable goods)"], 0, #ns.MAX_UNIT_STEPS - 1, 1,
 		function() return ns.StepIndex(ns.MAX_UNIT_STEPS, db.maxUnits) end,
 		function(v) db.maxUnits = ns.MAX_UNIT_STEPS[v + 1] or 0 end,
 		L["Buys at most this many units of stackable goods per click. Off buys every unit below the price. Single auctions are sold whole and stay as they are."], 190,
 		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
 
-	w:Check(270, -304, L["Minimap button"], L["Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way."],
+	sec = w:Section("ah", L["Auction house"], 80)
+	sec:Check(16, -8, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
+		function() return AHT.SmallTab() end, function(v)
+			db.smallTab = v and true or false
+			AHT.SizeTab()
+		end)
+	sec:Check(16, -32, L["Values in item tooltips"], L["Adds disenchant value, latest auction price and your watchlist limit to item tooltips. Off by default: many addons show such values already."],
+		function() return db.tooltip end, function(v) db.tooltip = v and true or false end)
+	sec:Check(16, -56, L["Minimap button"], L["Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way."],
 		function() return not (db.minimap and db.minimap.hide) end, function(v)
 			if v == (db.minimap and db.minimap.hide or false) then ns.ToggleMinimap() end
 		end)
-	local forget = w:Button(L["Forget unsold purchases"], 200, function() StaticPopup_Show("VENDORFLOOR_FORGET") end,
-		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])
-	forget:SetPoint("TOPLEFT", 270, -336)
-	w:Check(270, -370, L["Sell button at merchants"], L["Shows \"Sell purchases\" next to the merchant window. Off, sell them yourself or with another addon: sales still count in the ledger."],
+	sec:Check(270, -8, L["Sell button at merchants"], L["Shows \"Sell purchases\" next to the merchant window. Off, sell them yourself or with another addon: sales still count in the ledger."],
 		function() return db.sellButton ~= false end, function(v) ns.SetSellButton(v) end)
+	local forget = sec:Button(L["Forget unsold purchases"], 200, function() StaticPopup_Show("VENDORFLOOR_FORGET") end,
+		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])
+	forget:SetPoint("TOPLEFT", 270, -34)
 
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	if mcfg then
-		w:Header(16, -470, L["Market Flips"])
-		w:Check(16, -494, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
+		sec = w:Section("flips", L["Market Flips"], 114)
+		sec:Check(16, -8, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
-		w:Slider(16, -518, L["Minimum discount below market value"], 10, 90, 5, function() return mcfg.minDiscountPct end,
+		sec:Check(270, -8, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
+			function() return mcfg.showTooltip end, function(v) mcfg.showTooltip = v and true or false end)
+		sec:Slider(16, -36, L["Minimum discount below market value"], 10, 90, 5, function() return mcfg.minDiscountPct end,
 			function(v)
 				mcfg.minDiscountPct = v
 				ns.RefreshWindow()
 			end, L["How far below its market value (median of the market value window) an auction must be to count as a flip."], 190, percent)
-		w:Slider(270, -518, L["Minimum net profit per unit (silver)"], 0, 2000, 10,
+		sec:Slider(270, -36, L["Minimum net profit per unit (silver)"], 0, 2000, 10,
 			function() return floor((mcfg.minNetProfit or 0) / 100) end,
 			function(v)
 				mcfg.minNetProfit = v * 100
 				ns.RefreshWindow()
 			end, L["What one unit must bring after the 5% auction house cut, minus its price."], 190, silver)
-		w:Slider(16, -568, L["Market value window (days)"], 7, 14, 1, function() return mcfg.windowDays end,
+		sec:Slider(16, -76, L["Market value window (days)"], 7, 14, 1, function() return mcfg.windowDays end,
 			function(v)
 				mcfg.windowDays = v
 				ns.RefreshWindow()
 			end, L["How many recent days the market value is the median of. Fewer days follow price changes faster, e.g. after a patch; more days resist single outliers. Applies to Auctionator's price history too."], 190, function(v) return v .. " d" end)
-		w:Check(16, -618, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
-			function() return mcfg.showTooltip end, function(v) mcfg.showTooltip = v and true or false end)
-		local resetFlips = w:Button(L["Reset flip history"], 200, function() StaticPopup_Show("VENDORFLOOR_RESET_FLIPS") end,
+		local resetFlips = sec:Button(L["Reset flip history"], 200, function() StaticPopup_Show("VENDORFLOOR_RESET_FLIPS") end,
 			L["Clears VendorFloor's Market Flips price history. Your other prices and the ledger stay."])
-		resetFlips:SetPoint("TOPLEFT", 270, -618)
+		resetFlips:SetPoint("TOPLEFT", 270, -80)
 	end
 
-	w:Header(16, -658, L["Community prices"])
-	w:Check(16, -682, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
+	sec = w:Section("community", L["Community prices"], 88)
+	sec:Check(16, -8, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
 		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
-	w:Text(270, -686, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)
-
-	w:Check(16, -710, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its prices. Market Flips: the median of the daily lows in Auctionator's price history (from 3 days), when it covers more days than VendorFloor's own history; else its latest price. Disenchant materials and the crafting tab: its latest price (at most 3 days old) where VendorFloor has none. Not used for gear."],
+	sec:Text(270, -8, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)
+	sec:Check(16, -52, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its prices. Market Flips: the median of the daily lows in Auctionator's price history (from 3 days), when it covers more days than VendorFloor's own history; else its latest price. Disenchant materials and the crafting tab: its latest price (at most 3 days old) where VendorFloor has none. Not used for gear."],
 		function() return db.useAuctionator ~= false end, function(v)
 			db.useAuctionator = v and true or false
 			wipe(ns.matCache)
 			ns.RefreshWindow()
 		end)
-	w:Text(270, -714, ns.AuctionatorAPI() and L["Auctionator found."] or L["Auctionator is not installed."], 230)
-
-	w:Text(16, -754, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
+	sec:Text(270, -54, ns.AuctionatorAPI() and L["Auctionator found."] or L["Auctionator is not installed."], 230)
 end
 
 function ns.ToggleSettings()

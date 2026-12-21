@@ -6,6 +6,7 @@
 - New: Settings > Auction house > "Sell button at merchants" switches off the "Sell purchases" button next to the merchant window (on by default). Sales still count in the ledger, whether you sell by hand or with another addon. Thanks, BKMorpheus.
 - The Profit column is split in two: "Per unit" (profit per unit; with several price levels the average) and "Net profit" (all units together). Both sort with a click on the header. The crafting tab shows "Per item" next to the profit per craft. Thanks, user_ca09ncaifdyo4ji5.
 - New: Settings > Profit > "Minimum net profit (silver)" hides finds whose net profit, all units together, is lower (off by default). It works next to the minimum profit per unit and per bag slot. The same value can be typed into the new "Min. net profit" field in the auction house window, below "Min. profit/unit".
+- The settings window is grouped in sections that open and close with a click on their heading (Profit is open at first). The window only gets as tall as the open sections, and remembers which ones you opened.
 - German: the new texts are translated.
 - Russian: "Per unit", "Per item" and the minimum net profit setting are translated.
 - Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67).
