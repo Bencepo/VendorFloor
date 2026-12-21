@@ -535,6 +535,15 @@ local function SetMinProfit(copper, typing)
 	ns.Refresh()
 end
 
+-- Set the minimum net profit of a find, all its units together (copper; 0: off). Like
+-- SetMinProfit a filter on the list; typing: the value comes from the input field.
+local function SetMinNet(copper, typing)
+	db.minNet = max(floor(copper), 0)
+	if ns.ui and ns.ui.net and not typing then ns.ui.net:SetText(PlainMoney(db.minNet)) end
+	SetStatus(db.minNet > 0 and L["Minimum net profit: %s"]:format(Money(db.minNet)) or L["Minimum net profit: off"])
+	ns.Refresh()
+end
+
 -- Hide an item for good (right-click on a row).
 local function Ignore(d)
 	db.ignore = db.ignore or {}
@@ -577,6 +586,7 @@ ns.Process = Process
 ns.RemoveDeal = RemoveDeal
 ns.SaveFinds = SaveFinds
 ns.SetMinProfit = SetMinProfit
+ns.SetMinNet = SetMinNet
 ns.SortDeals = SortDeals
 ns.Units = Units
 ns.VendorPrice = VendorPrice
