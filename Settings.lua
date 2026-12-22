@@ -30,11 +30,6 @@ StaticPopupDialogs["VENDORFLOOR_FORGET"] = {
 		Print(L["Tracked purchases cleared."])
 	end,
 }
-StaticPopupDialogs["VENDORFLOOR_RELOAD_STYLE"] = {
-	text = L["The new style applies after reloading the interface. Reload now?"],
-	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-	OnAccept = function() ReloadUI() end,
-}
 -- The flip finds leave the list and the check queue; a flip waiting for its buy click is let go.
 local function DropFlips()
 	ns.DropFinds(nil, "flips")
@@ -213,7 +208,7 @@ local function BuildSettings()
 	end, function() return db.style or "logo" end, function(v)
 		if v == (db.style or "logo") then return end
 		db.style = v
-		StaticPopup_Show("VENDORFLOOR_RELOAD_STYLE")
+		UI:AskReload(w.T, L["The new style applies after reloading the interface. Reload now?"])
 	end, L["Colours of the VendorFloor window and of this window. Applies after reloading the interface."])
 	sec:Text(270, -10, L["A new style applies after reloading the interface (/reload)."], 230)
 	sec:WindowLook(UI:Look(db))
