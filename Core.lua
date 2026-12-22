@@ -122,7 +122,8 @@ ns.CmpDeCount = function(a, b) return a.e.n > b.e.n end
 -- the list, so a change shows at once in both directions: raised, finds hide; lowered, they come back.
 local function Shown(d)
 	if ns.OverCap(d) then return false end -- above the max price per purchase (settings)
-	if d.mode == "wish" then return true end -- watchlist: your own price limit, no profit filter
+	-- watchlist: your own price limit, no profit filter; gone with the item's watchlist entry
+	if d.mode == "wish" then return (db and db.wishlist and db.wishlist[d.id]) ~= nil end
 	if db and (db.minNet or 0) > 0 and d.profit and d.profit < db.minNet then return false end
 	if d.mode == "de" and ns.CanDisenchant and not ns.CanDisenchant(d.id) then return false end
 	if d.mode == "flips" then -- Market Flips: discount and net profit after the cut (Market settings)

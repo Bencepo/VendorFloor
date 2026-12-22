@@ -117,9 +117,31 @@ describe("VendorFloor", function()
 	describe("watchlist and limits", function()
 		it("a watchlist find only needs to stay within the limit", function()
 			db.minProfit, db.minPercent = 100, 50
-			assert.is_true(ns.Fits({ mode = "wish" }, 1000, 1000))
-			assert.is_false(ns.Fits({ mode = "wish" }, 1000, 1001))
+			db.wishlist = { [5000] = { max = 1000 } }
+			assert.is_true(ns.Fits({ mode = "wish", id = 5000 }, 1000, 1000))
+			assert.is_false(ns.Fits({ mode = "wish", id = 5000 }, 1000, 1001))
 			assert.is_false(ns.Fits({ mode = "vendor" }, 1000, 1000))
+		end)
+		it("a watchlist find follows the watchlist entry, not the limit it was found under (#68)", function()
+			local d = { mode = "wish", id = 5000, vendor = 1000, price = 900 }
+			db.wishlist = { [5000] = { max = 1000 } }
+			assert.is_true(T.Shown(d))
+			db.wishlist[5000].max = 800 -- added again with a lower limit
+			assert.is_false(ns.Fits(d, d.vendor, 900))
+			assert.is_true(ns.Fits(d, d.vendor, 800))
+			db.wishlist[5000] = nil -- removed or complete
+			assert.is_false(ns.Fits(d, d.vendor, 800))
+			assert.is_false(T.Shown(d))
+		end)
+		it("a commodity watchlist find no longer on the watchlist offers nothing to buy (#68)", function()
+			local AH = env.C_AuctionHouse
+			AH.GetNumCommoditySearchResults = function() return 1 end
+			AH.GetCommoditySearchResultInfo = function() return { unitPrice = 500, quantity = 50, numOwnerItems = 0 } end
+			local d = { k = "5000:0:0:0", id = 5000, vendor = 1000, price = 500, mode = "wish", commodity = true }
+			db.wishlist = { [5000] = { max = 1000, qty = 5 } }
+			assert.equal(5, T.CommodityOffer(d).count)
+			db.wishlist = {}
+			assert.is_nil(T.CommodityOffer(d))
 		end)
 		it("the spending limit caps what may be spent", function()
 			ns.session = { allSpent = 15000 }
@@ -233,7 +255,8 @@ describe("VendorFloor", function()
 			assert.is_false(T.Shown(find)) -- 50 below the minimum: hidden
 			db.minProfit = 50
 			assert.is_true(T.Shown(find))  -- lowered: back in the list
-			assert.is_true(T.Shown({ price = 900, vendor = 300, mode = "wish" })) -- watchlist: own limit only
+			db.wishlist = { [5000] = { max = 900 } }
+			assert.is_true(T.Shown({ id = 5000, price = 900, vendor = 300, mode = "wish" })) -- watchlist: own limit only
 		end)
 	end)
 

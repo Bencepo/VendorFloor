@@ -186,9 +186,13 @@ local function Worth(target, unit, count)
 end
 ns.Worth = Worth
 
--- Worth it for this find: watchlist finds only need to stay within your price limit.
+-- Worth it for this find: watchlist finds only need to stay within your price limit, the one
+-- on the watchlist now (the item may have left it or got a lower limit since it was found).
 function ns.Fits(d, target, unit, count)
-	if d and d.mode == "wish" then return unit >= 1 and unit <= target end
+	if d and d.mode == "wish" then
+		local want = db.wishlist and db.wishlist[d.id]
+		return want ~= nil and unit >= 1 and unit <= min(target, want.max or 0)
+	end
 	if d and d.mode == "flips" then
 		return ns.FlipFast(d.pk or d.key, unit) and true or false
 	end
