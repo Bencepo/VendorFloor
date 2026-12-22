@@ -551,7 +551,8 @@ function Comm.Pump()
 	if not Enabled() or not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
 	local now = Now()
 	if answerAt and now >= answerAt then
-		if answersHeard < 2 then QueueAnswerData() end
+		-- in combat or an instance the answer would wait and go out stale with the next ones
+		if answersHeard < 2 and CanSend() then QueueAnswerData() end
 		answerAt, lastAnswer = nil, now
 	end
 	if not asked and ChannelID() then
