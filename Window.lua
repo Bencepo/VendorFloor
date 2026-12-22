@@ -113,14 +113,39 @@ function ns.LayoutModern(f)
 	-- row 1: the tabs, in the same look as the buttons under them (ns.LayoutTabs places them)
 	local tabsRow = row(-10)
 	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", craft = "layers", wish = "eye" }
+	-- the tabs read as tabs, the buttons under them as buttons: no boxes, larger text, the open
+	-- tab in gold with a gold line under it, all on one thin line across the row
+	local baseLine = tabsRow:CreateTexture(nil, "BACKGROUND")
+	baseLine:SetHeight(1)
+	baseLine:SetPoint("BOTTOMLEFT", tabsRow, "BOTTOMLEFT", -10, -3)
+	baseLine:SetPoint("BOTTOMRIGHT", tabsRow, "BOTTOMRIGHT", 10, -3)
+	baseLine:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
 	for mode, tab in pairs(f.tabs) do
 		tab:SetParent(tabsRow)
-		tab:SetHeight(26)
+		tab:SetHeight(28)
 		addIcon(tab, TAB_ICONS[mode] or "list")
 		local fs = tab:GetFontString()
+		local path, size = fs:GetFont()
+		if path then fs:SetFont(path, (size or 12) + 2, "") end
+		tab.icon:SetSize(16, 16)
 		fs:SetText(tab.label .. " (88)") -- room for the count
-		tab.segWidth = math.ceil(fs:GetStringWidth() + 42)
+		tab.segWidth = math.ceil(fs:GetStringWidth() + 44)
 		fs:SetText(tab.label)
+		tab.under = tab:CreateTexture(nil, "ARTWORK")
+		tab.under:SetHeight(2)
+		tab.under:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 6, -3)
+		tab.under:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -6, -3)
+		tab.under:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+		local restyle = tab.Restyle
+		function tab:Restyle()
+			restyle(self)
+			Flat(self, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
+			local c = self.on and C.gold or (self.hover and C.text or C.muted)
+			fs:SetTextColor(c[1], c[2], c[3])
+			if self.icon then self.icon:SetVertexColor(c[1], c[2], c[3], 1) end
+			self.under:SetShown(self.on and true or false)
+		end
+		tab:Restyle()
 	end
 	f.segment = tabsRow
 

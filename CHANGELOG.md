@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The tabs (Vendor, Disenchant, Crafting, Watchlist) look like tabs now: no boxes, larger text, the open tab in gold with a gold line under it, so they stand apart from the Scan, Full scan and Continuous buttons below.
 - Readable without a background: with the window background off, the texts get an outline.
 - Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
 - Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
