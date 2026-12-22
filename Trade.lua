@@ -154,7 +154,12 @@ function ns.RecordSale(itemID, qty, income)
 	local db = ns.db
 	local b = db and db.bought[itemID]
 	if not b or b.units <= 0 then return end
-	qty = min(qty, b.units)
+	-- more units sold than bought (a stack of your own on top): only the bought ones count,
+	-- for the income as for the cost
+	if qty > b.units then
+		income = floor((income or 0) * b.units / qty)
+		qty = b.units
+	end
 	local cost = b.cost / b.units * qty
 	local held = b.ts and max(time() - b.ts, 0) or nil
 	b.units, b.cost = b.units - qty, max(b.cost - cost, 0)
