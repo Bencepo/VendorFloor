@@ -327,6 +327,8 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	ns.ahOpen = false
 	if ns.SetAHEvents then ns.SetAHEvents(false) end
 	StopCraftScan()
+	-- a full scan not sent or not answered yet did not use up the 15 minutes (as in FinishFull)
+	if full.active and (full.phase == "sending" or full.phase == "waiting") then db.lastFull = full.prevLast end
 	-- the full scan's auction list can be large: let it go
 	full.active, full.items, full.pend, full.pendIds, full.ready = false, nil, nil, nil, nil
 	full.keys, full.fin = nil, nil
