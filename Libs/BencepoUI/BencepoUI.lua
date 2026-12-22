@@ -42,7 +42,7 @@
 --   sec:WindowLook(UI:Look(db))                   -- adds the controls below a section's content
 --   UI:Paint(frameOrTexture, colour, alpha)        -- an addon's own panel that follows the opacity
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 19)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 20)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
