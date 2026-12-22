@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: "Open" under Options > AddOns > VendorFloor no longer closes the game's options from addon code (a taint risk, as with the auction house close button before). The VendorFloor settings open on top; the game's options stay open behind them.
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
 - The tabs (Vendor, Disenchant, Crafting, Watchlist) look like tabs now: no boxes, larger text, the open tab in gold with a gold line under it, so they stand apart from the Scan, Full scan and Continuous buttons below.
 - Readable without a background: with the window background off, the texts get an outline.
