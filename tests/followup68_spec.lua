@@ -40,3 +40,17 @@ describe("one character key for recipes and the price check (#68)", function()
 		assert.equal(2, #ns.craft.list)
 	end)
 end)
+
+describe("own auctions by the posted item's name (#68)", function()
+	it("records a post with the suffix and before the item data is cached", function()
+		local ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "Sales.lua" }, function(e)
+			e.VendorFloorDB = {}
+		end)
+		ns.test.Init()
+		env.C_Item.GetItemName = function(loc) return loc.name end
+		ns.salesTest.OnPost({ id = 4000, name = "Bracers of the Bear" }, 1, 5000) -- 4000: not cached
+		local open = ns.db.open[#ns.db.open]
+		assert.equal(4000, open.id)
+		assert.equal("Bracers of the Bear", open.name)
+	end)
+end)

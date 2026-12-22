@@ -55,7 +55,9 @@ local function OnPost(loc, qty, unit)
 	if not (db and loc and C_Item and C_Item.GetItemID) then return end
 	local id = C_Item.GetItemID(loc)
 	if not id then return end
-	local name = GetItemInfo(id)
+	-- the name of the item itself: with its suffix ("of the Bear") as in the mails, and
+	-- there even while the item's data is not cached (#68); GetItemInfo is the fallback
+	local name = C_Item.GetItemName and CleanStr(C_Item.GetItemName(loc)) or GetItemInfo(id)
 	if not name then return end
 	local u = PositiveNum(unit)
 	local unitVal = u and floor(u + 0.5) or nil
