@@ -31,6 +31,8 @@ local function ScanRecipes()
 	local db = ns.db
 	local T = C_TradeSkillUI
 	if not (db and T and T.GetAllRecipeIDs and T.GetRecipeInfo and T.GetRecipeSchematic) then return end
+	-- another player's profession (a link in chat) or the guild's: not this character's recipes
+	if (T.IsTradeSkillLinked and T.IsTradeSkillLinked()) or (T.IsTradeSkillGuild and T.IsTradeSkillGuild()) then return end
 	local ids = T.GetAllRecipeIDs()
 	if type(ids) ~= "table" or #ids == 0 then return end
 	local prof = "?"

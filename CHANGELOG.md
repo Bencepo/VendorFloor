@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: opening another player's profession from a chat link (or a guild profession) no longer replaces your own saved recipes in the crafting tab.
 - Disenchant basket: after a /reload in combat its button is made once combat is over, so the game cannot block setting it up.
 - Fix: the full scan counts every unit of a commodity auction that holds more than one stack. Before, it counted one stack only, so the unit price of such an auction came out too high in the price history and material values.
 - Fix: your own auctions are recorded by the posted item's full name (with suffixes such as "of the Bear"), also when its item data was not loaded yet. Some posts were missed before, so sell rates and last sale prices were based on fewer auctions.

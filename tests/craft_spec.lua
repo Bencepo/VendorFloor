@@ -114,6 +114,34 @@ describe("Reading recipes", function()
 		assert.are.equal(1, #mine.Cooking.list)
 		assert.are.equal(8, mine.Cooking.list[1].id)
 	end)
+
+	it("leaves your recipes alone while a linked or guild profession is open (#68)", function()
+		local linked, guild = true, false
+		ns = wow.Load("VendorFloor", { "Locales.lua", "Core.lua", "Craft.lua" }, function(e)
+			e.UnitName = function() return "Tester" end
+			e.GetRealmName = function() return "Forever" end
+			e.time = function() return 1 end
+			e.C_TradeSkillUI = {
+				GetAllRecipeIDs = function() return { 7 } end,
+				GetRecipeInfo = function() return { learned = true, name = "Potion" } end,
+				GetRecipeSchematic = function()
+					return { outputItemID = 100, reagentSlotSchematics = { { reagents = { { itemID = 1 } }, quantityRequired = 2 } } }
+				end,
+				GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end,
+				IsTradeSkillLinked = function() return linked end,
+				IsTradeSkillGuild = function() return guild end,
+			}
+		end)
+		ns.db = { recipes = {} }
+		ns.ScanRecipes()
+		assert.is_nil(ns.db.recipes["Tester-Forever"])
+		linked, guild = false, true
+		ns.ScanRecipes()
+		assert.is_nil(ns.db.recipes["Tester-Forever"])
+		guild = false
+		ns.ScanRecipes()
+		assert.are.equal(1, #ns.db.recipes["Tester-Forever"].Alchemy.list)
+	end)
 end)
 
 describe("Crafting reagent costs", function()
