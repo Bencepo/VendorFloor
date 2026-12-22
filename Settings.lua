@@ -129,7 +129,7 @@ end
 local function BuildSettings()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	settingsWin = UI:CreateWindow({
-		name = "VendorFloorSettingsFrame", title = "VendorFloor",
+		name = "VendorFloorSettingsFrame", title = "VendorFloor", addon = "VendorFloor",
 		subtitle = ns.VERSION, width = 520, height = 400, theme = C, accent = C.gold,
 		db = db, posKey = "settingsPoint", hint = L["drag to move, changes apply live"],
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
@@ -139,29 +139,49 @@ local function BuildSettings()
 	local function percent(v) return v .. " %" end
 
 	-- always visible: buying is one key press, by key binding or macro
-	local tip = w:Banner(156)
-	local keyText = tip:Text(10, -8, "", 470)
-	keyText:SetFontObject("GameFontHighlight")
-	keyText:SetTextColor(C.text[1], C.text[2], C.text[3])
+	-- always visible: the buy key as a card, then lists and tools as tiles
+	local tip = w:Banner(282)
+	local card = CreateFrame("Frame", nil, tip, "BackdropTemplate")
+	card:SetPoint("TOPLEFT", 0, 0)
+	card:SetPoint("TOPRIGHT", 0, 0)
+	card:SetHeight(64)
+	ns.Flat(card, C.panel, { C.gold[1], C.gold[2], C.gold[3], 0.45 })
+	local cap = CreateFrame("Frame", nil, card, "BackdropTemplate") -- the key, drawn as a key cap
+	cap:SetPoint("LEFT", 12, 0)
+	cap:SetSize(44, 44)
+	ns.Flat(cap, C.well, C.gold)
+	local capText = cap:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	capText:SetPoint("CENTER", 0, 1)
+	capText:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+	local keyHead = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	keyHead:SetPoint("TOPLEFT", cap, "TOPRIGHT", 12, -6)
+	keyHead:SetText(L["Buy with one key"])
+	local keyText = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	keyText:SetPoint("TOPLEFT", keyHead, "BOTTOMLEFT", 0, -4)
+	keyText:SetWidth(230)
+	keyText:SetJustifyH("LEFT")
+	keyText:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+	local bind = tip:Button(L["Set key binding"], 130, ns.OpenKeyBindings,
+		L["Opens the key bindings. VendorFloor's are under AddOns: \"Buy next find\"."])
+	bind:SetParent(card)
+	bind:SetPoint("TOPRIGHT", -10, -8)
+	local macro = tip:Button(L["Create buy macro"], 130, ns.CreateBuyMacro,
+		L["Creates the macro \"VF Buy\" (/vf buy) and puts it on your cursor, to drop on an action bar. Each press is one step: check, then buy. The key binding \"Buy next find\" does the same."])
+	macro:SetParent(card)
+	macro:SetPoint("TOPRIGHT", -10, -34)
 	tip:OnRefresh(function()
 		local key = GetBindingKey("VENDORFLOOR_BUYNEXT")
-		keyText:SetText(key and L["Buy with one key: %s checks and buys the next find."]:format("|cffffd200" .. (GetBindingText and GetBindingText(key) or key) .. "|r")
-			or L["Buy with one key: set a key binding or put the buy macro on an action bar."])
+		local name = key and (GetBindingText and GetBindingText(key) or key)
+		capText:SetText(name or "?")
+		cap:SetWidth(math.max(44, capText:GetStringWidth() + 18))
+		keyText:SetText(name and L["%s checks and buys the next find."]:format(name)
+			or L["Set a key binding or put the buy macro on an action bar."])
 	end)
-	local bind = tip:Button(L["Set key binding"], 150, ns.OpenKeyBindings,
-		L["Opens the key bindings. VendorFloor's are under AddOns: \"Buy next find\"."])
-	bind:SetPoint("TOPLEFT", 10, -28)
-	local macro = tip:Button(L["Create buy macro"], 150, ns.CreateBuyMacro,
-		L["Creates the macro \"VF Buy\" (/vf buy) and puts it on your cursor, to drop on an action bar. Each press is one step: check, then buy. The key binding \"Buy next find\" does the same."])
-	macro:SetPoint("LEFT", bind, "RIGHT", 8, 0)
-	-- lists and tools (what the old menu held), three per row
-	local toolsText = tip:Text(10, -62, L["Lists and tools"], 300)
-	toolsText:SetFontObject("GameFontNormal")
-	toolsText:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
-	for i, e in ipairs(ns.MENU_ENTRIES) do
-		local b = tip:Button(e[1], 150, e[2])
-		b:SetPoint("TOPLEFT", 10 + ((i - 1) % 3) * 158, -80 - floor((i - 1) / 3) * 26)
-	end
+	-- lists and tools (what the old menu held), as tiles three per row
+	tip:Caption(2, -80, L["Lists and tools"])
+	local tiles = {}
+	for i, e in ipairs(ns.MENU_ENTRIES) do tiles[i] = { e[3], e[1], e[2] } end
+	tip:Tiles(0, -100, 496, 3, tiles, 54)
 
 	-- collapsible sections: short at first, open what you need (all closed at first)
 	-- the sound pickers: every change plays the sound, so you hear what you picked
@@ -172,7 +192,7 @@ local function BuildSettings()
 			ns.PlayPick(v, fallback, channel)
 		end, soundTip)
 	end
-	local sec = w:Section("alerts", L["Alerts"], 146)
+	local sec = w:Section("alerts", L["Alerts"], 146, "bell")
 	sec:Check(16, -8, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
 		function() return db.sound end, function(v) db.sound = v end)
 	sec:Check(16, -32, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
@@ -185,7 +205,7 @@ local function BuildSettings()
 	SoundPick(sec, -52, L["Watchlist sound"], "wishSoundPick", "ALARM_CLOCK_WARNING_3", "Master")
 	SoundPick(sec, -98, L["Ready sound"], "readySoundPick", "READY_CHECK", "Master")
 
-	sec = w:Section("style", L["Appearance"], 56)
+	sec = w:Section("style", L["Appearance"], 56, "palette")
 	sec:Dropdown(16, -6, L["Style"], 200, function()
 		local list = {}
 		for _, st in ipairs(ns.STYLES) do list[#list + 1] = { st[1], L[st[2]] } end
@@ -197,7 +217,7 @@ local function BuildSettings()
 	end, L["Colours of the VendorFloor window and of this window. Applies after reloading the interface."])
 	sec:Text(270, -10, L["A new style applies after reloading the interface (/reload)."], 230)
 
-	sec = w:Section("scanning", L["Scanning"], 46)
+	sec = w:Section("scanning", L["Scanning"], 46, "search")
 	sec:Check(16, -14, L["Continuous mode"], L["Scan again automatically after each round."],
 		function() return db.loop end, function(v)
 			db.loop = v
@@ -208,7 +228,7 @@ local function BuildSettings()
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
 
-	sec = w:Section("profit", L["Profit"], 120)
+	sec = w:Section("profit", L["Profit"], 120, "coin")
 	sec:Slider(16, -8, L["Minimum profit per unit (silver)"], 0, 500, 1, function() return db.minProfitSilver end,
 		function(v) SetMinProfit(v * 100) end,
 		L["How far below the vendor price an auction must be. Finer amounts can be typed into the window."], 190, silver)
@@ -227,7 +247,7 @@ local function BuildSettings()
 		function(v) ns.SetMinNet(v * 100) end, L["Hides finds whose net profit, all units together, is lower. 0 turns it off."], 190, silver)
 	sec:Text(16, -88, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
 
-	sec = w:Section("limits", L["Limits"], 86)
+	sec = w:Section("limits", L["Limits"], 86, "clock")
 	sec:Slider(16, -8, L["Spending limit per session (gold)"], 0, 1000, 10, function() return db.spendLimit or 0 end,
 		function(v) db.spendLimit = v end, L["VendorFloor stops buying once this session's purchases reach it. 0 turns it off."], 190,
 		function(v) return v > 0 and (v .. " g") or L["off"] end)
@@ -247,7 +267,7 @@ local function BuildSettings()
 		L["Buys at most this many units of stackable goods per click. Off buys every unit below the price. Single auctions are sold whole and stay as they are."], 190,
 		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
 
-	sec = w:Section("ah", L["Auction house"], 80)
+	sec = w:Section("ah", L["Auction house"], 80, "gavel")
 	sec:Check(16, -8, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
 		function() return AHT.SmallTab() end, function(v)
 			db.smallTab = v and true or false
@@ -268,7 +288,7 @@ local function BuildSettings()
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	if mcfg then
-		sec = w:Section("flips", L["Market Flips"], 114)
+		sec = w:Section("flips", L["Market Flips"], 114, "flame")
 		sec:Check(16, -8, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
 		sec:Check(270, -8, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
@@ -294,7 +314,7 @@ local function BuildSettings()
 		resetFlips:SetPoint("TOPLEFT", 270, -80)
 	end
 
-	sec = w:Section("community", L["Community prices"], 88)
+	sec = w:Section("community", L["Community prices"], 88, "users")
 	sec:Check(16, -8, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
 		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
 	sec:Text(270, -8, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)

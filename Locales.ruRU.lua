@@ -388,12 +388,13 @@ local ru = {
     ["No free macro slot: delete a general macro first."] = "Нет свободного места для макроса: сначала удалите общий макрос.",
     ["Not in combat."] = "Недоступно в бою.",
     ["The macro \"VF Buy\" is on your cursor: drop it on an action bar. Each press checks or buys the next find."] = "Макрос \"VF Buy\" на курсоре: положите его на панель команд. Каждое нажатие проверяет или покупает следующую находку.",
-    ["Buy with one key: %s checks and buys the next find."] = "Покупка одной клавишей: %s проверяет и покупает следующую находку.",
-    ["Buy with one key: set a key binding or put the buy macro on an action bar."] = "Покупка одной клавишей: назначьте клавишу или положите макрос покупки на панель команд.",
     ["Key bindings: AddOns > VendorFloor > \"Buy next find\"."] = "Назначение клавиш: Модификации > VendorFloor > «Купить следующий лот».",
     ["Opens the key bindings. VendorFloor's are under AddOns: \"Buy next find\"."] = "Открывает назначение клавиш. Клавиши VendorFloor — в разделе «Модификации»: «Купить следующий лот».",
     ["Set key binding"] = "Назначить клавишу",
     ["Lists and tools"] = "Списки и инструменты",
+    ["Buy with one key"] = "Покупка одной клавишей",
+    ["%s checks and buys the next find."] = "%s проверяет и покупает следующую находку.",
+    ["Set a key binding or put the buy macro on an action bar."] = "Назначьте клавишу или положите макрос покупки на панель команд.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

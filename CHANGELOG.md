@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The VendorFloor window (Menu) has a new look: the logo large at the top with the name in Cinzel, Report a bug, Ko-fi and the website as round buttons, your buy key as a key cap, lists and tools as tiles with icons, sections with icons and switches instead of tick boxes.
 - New: Settings > Market Flips > "Market value window (days)" sets how many recent days the market value is the median of, from 7 to 14 (default 14, as before). After a patch that moves prices, a shorter window follows the new prices sooner. It applies to Auctionator's price history too. Thanks, BKMorpheus.
 - New: Settings > Auction house > "Sell button at merchants" switches off the "Sell purchases" button next to the merchant window (on by default). Sales still count in the ledger, whether you sell by hand or with another addon. Thanks, BKMorpheus.
 - The Profit column is split in two: "Per unit" (profit per unit; with several price levels the average) and "Net profit" (all units together). Both sort with a click on the header. The crafting tab shows "Per item" next to the profit per craft. Thanks, user_ca09ncaifdyo4ji5.

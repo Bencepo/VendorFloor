@@ -19,17 +19,17 @@ local FullTick, StopCraftScan = ns.FullTick, ns.StopCraftScan
 local AHT, C, Flat, FlatButton, FlatToggle, PlaceWindow = ns.AHT, ns.C, ns.Flat, ns.FlatButton, ns.FlatToggle, ns.PlaceWindow
 local StopAll = ns.StopAll
 
--- Lists and tools, shown in the menu window (Settings.lua) next to the settings.
+-- Lists and tools, shown in the menu window (Settings.lua) next to the settings: { label, open, icon }.
 ns.MENU_ENTRIES = {
-	{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end },
-	{ L["Ignore list"], function() if ns.ToggleIgnoreList then ns.ToggleIgnoreList() end end },
-	{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end },
-	{ L["Statistics"], function() ns.ShowInfo(L["Statistics"], ns.StatsLines()) end },
-	{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end },
-	{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end },
-	{ L["Export for the website"], function() ns.ShowExport() end },
-	{ L["Purchase log"], function() if ns.ShowCopy then ns.ShowCopy(L["VendorFloor: purchase log"], ns.Diagnose(buy.deal)) end end },
-	{ L["How it works"], function() if ns.ShowIntro then ns.ShowIntro(true) end end },
+	{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end, "eye" },
+	{ L["Ignore list"], function() if ns.ToggleIgnoreList then ns.ToggleIgnoreList() end end, "ban" },
+	{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end, "basket" },
+	{ L["Statistics"], function() ns.ShowInfo(L["Statistics"], ns.StatsLines()) end, "chart" },
+	{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end, "gavel" },
+	{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end, "sparkle" },
+	{ L["Export for the website"], function() ns.ShowExport() end, "export" },
+	{ L["Purchase log"], function() if ns.ShowCopy then ns.ShowCopy(L["VendorFloor: purchase log"], ns.Diagnose(buy.deal)) end end, "file" },
+	{ L["How it works"], function() if ns.ShowIntro then ns.ShowIntro(true) end end, "help" },
 }
 
 local function BuildUI()

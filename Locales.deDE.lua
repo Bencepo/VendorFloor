@@ -392,12 +392,13 @@ local de = {
 	["No free macro slot: delete a general macro first."] = "Kein Makroplatz frei: Lösche zuerst ein allgemeines Makro.",
 	["Not in combat."] = "Nicht im Kampf.",
 	["The macro \"VF Buy\" is on your cursor: drop it on an action bar. Each press checks or buys the next find."] = "Das Makro \"VF Buy\" hängt am Mauszeiger: Leg es in eine Aktionsleiste. Jeder Druck prüft oder kauft den nächsten Fund.",
-	["Buy with one key: %s checks and buys the next find."] = "Kaufen mit einer Taste: %s prüft und kauft den nächsten Fund.",
-	["Buy with one key: set a key binding or put the buy macro on an action bar."] = "Kaufen mit einer Taste: Lege eine Tastenbelegung fest oder zieh das Kauf-Makro in eine Aktionsleiste.",
 	["Key bindings: AddOns > VendorFloor > \"Buy next find\"."] = "Tastenbelegung: AddOns > VendorFloor > \"Nächsten Fund kaufen\".",
 	["Opens the key bindings. VendorFloor's are under AddOns: \"Buy next find\"."] = "Öffnet die Tastenbelegung. Die von VendorFloor stehen unter AddOns: \"Nächsten Fund kaufen\".",
 	["Set key binding"] = "Taste belegen",
 	["Lists and tools"] = "Listen und Werkzeuge",
+	["Buy with one key"] = "Kaufen mit einer Taste",
+	["%s checks and buys the next find."] = "%s prüft und kauft den nächsten Fund.",
+	["Set a key binding or put the buy macro on an action bar."] = "Lege eine Tastenbelegung fest oder zieh das Kauf-Makro in eine Aktionsleiste.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end
