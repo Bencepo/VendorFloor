@@ -332,7 +332,6 @@ local ru = {
     ["Your disenchants"] = "Ваши распыления",
     ["Your limit"] = "Ваш лимит",
     ["all"] = "все",
-    ["drag to move, changes apply live"] = "Перетащи; правки действуют сразу",
     ["merchant"] = "торговец",
     ["off"] = "выкл.",
     ["on"] = "вкл.",

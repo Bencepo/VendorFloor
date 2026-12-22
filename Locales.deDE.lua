@@ -360,7 +360,6 @@ local de = {
 	["Your disenchants"] = "Deine Entzauberungen",
 	["Your limit"] = "Dein Limit",
 	["all"] = "alle",
-	["drag to move, changes apply live"] = "zum Verschieben ziehen, Änderungen wirken sofort",
 	["merchant"] = "Händler",
 	["off"] = "aus",
 	["on"] = "an",
