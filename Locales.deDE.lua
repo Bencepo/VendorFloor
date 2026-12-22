@@ -399,6 +399,7 @@ local de = {
 	["Buy with one key"] = "Kaufen mit einer Taste",
 	["%s checks and buys the next find."] = "%s prüft und kauft den nächsten Fund.",
 	["Set a key binding or put the buy macro on an action bar."] = "Lege eine Tastenbelegung fest oder zieh das Kauf-Makro in eine Aktionsleiste.",
+	["Settings, lists and tools."] = "Einstellungen, Listen und Werkzeuge.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

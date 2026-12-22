@@ -32,12 +32,176 @@ ns.MENU_ENTRIES = {
 	{ L["How it works"], function() if ns.ShowIntro then ns.ShowIntro(true) end end, "help" },
 }
 
+-- The menu look of the main window (every style but "blizzard"): logo and name in a header, the
+-- tabs as a segmented control, Menu and Close as round buttons, Scan / Full scan / Continuous and
+-- the filters in two rows above the list, a large buy button at the bottom. Inside the auction
+-- house it covers the auction house's own frame (PlaceWindow).
+function ns.LayoutModern(f)
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.RoundButton) then return end
+	local body, HEAD = f.body, AHT.head
+	f.T = { bg = C.bg, panel = C.panel, line = C.line, well = C.well, text = C.text, muted = C.muted, accent = C.gold }
+	f.art = UI:Art("VendorFloor")
+	f.modern = true
+
+	-- header
+	local head = CreateFrame("Frame", nil, f)
+	head:SetPoint("TOPLEFT", 1, -1)
+	head:SetPoint("TOPRIGHT", -1, -1)
+	head:SetHeight(HEAD - 1)
+	local shade = head:CreateTexture(nil, "BACKGROUND")
+	shade:SetAllPoints()
+	shade:SetColorTexture(1, 1, 1, 1)
+	if not (CreateColor and pcall(shade.SetGradient, shade, "VERTICAL", CreateColor(C.bg[1], C.bg[2], C.bg[3], 1), CreateColor(C.panel[1], C.panel[2], C.panel[3], 1))) then
+		shade:SetColorTexture(C.panel[1], C.panel[2], C.panel[3], 1)
+	end
+	local line = head:CreateTexture(nil, "ARTWORK")
+	line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
+	line:SetHeight(1)
+	line:SetPoint("BOTTOMLEFT")
+	line:SetPoint("BOTTOMRIGHT")
+	local glow = UI:ArtTex(head, f.art, "glow", "BACKGROUND", 90, { C.gold[1], C.gold[2], C.gold[3], 0.22 })
+	glow:SetPoint("CENTER", head, "LEFT", 32, 0)
+	local logo = head:CreateTexture(nil, "ARTWORK")
+	logo:SetTexture("Interface\\AddOns\\VendorFloor\\Icons\\logo")
+	logo:SetSize(36, 36)
+	logo:SetPoint("LEFT", 14, 0)
+	local name = head:CreateFontString(nil, "OVERLAY")
+	UI:TitleFont(name, "VendorFloor", 19, "GameFontNormalLarge")
+	name:SetTextColor(C.text[1], C.text[2], C.text[3])
+	name:SetText("VendorFloor")
+	name:SetPoint("LEFT", logo, "RIGHT", 10, 1)
+	local closeBtn = UI:RoundButton(f, "close", 28, CLOSE or "Close", nil, function()
+		if f.embedded and C_AuctionHouse and C_AuctionHouse.CloseAuctionHouse then C_AuctionHouse.CloseAuctionHouse()
+		elseif f.embedded and AuctionHouseFrame then HideUIPanel(AuctionHouseFrame)
+		else f:Hide() end
+	end)
+	closeBtn:SetPoint("RIGHT", head, "RIGHT", -12, 0)
+	local menu = UI:RoundButton(f, "list", 28, L["Menu"], L["Settings, lists and tools."], function() ns.ToggleSettings() end)
+	menu:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
+	f.menuBtn:Hide()
+	f.close:Hide()
+	f.mhead = head
+
+	-- tabs as a segmented control: the open tab gold, the others muted
+	local seg = CreateFrame("Frame", nil, head, "BackdropTemplate")
+	Flat(seg, C.well, C.line)
+	seg:SetHeight(28)
+	seg:SetPoint("LEFT", name, "RIGHT", 22, -1)
+	f.segment = seg
+	for _, tab in pairs(f.tabs) do
+		tab:SetParent(seg)
+		tab:SetHeight(22)
+		local fs = tab:GetFontString()
+		fs:SetFontObject("GameFontHighlightSmall")
+		function tab:Restyle()
+			if self.on then
+				Flat(self, C.gold, C.gold)
+				fs:SetTextColor(C.dark[1], C.dark[2], C.dark[3])
+			else
+				Flat(self, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
+				local c = self.hover and C.text or C.muted
+				fs:SetTextColor(c[1], c[2], c[3])
+			end
+		end
+		-- room for the count: "Crafting (88)"
+		fs:SetText(tab.label .. " (88)")
+		tab.segWidth = math.ceil(fs:GetStringWidth() + 18)
+		fs:SetText(tab.label)
+		tab:Restyle()
+	end
+
+	-- row 1: Scan, Full scan, Continuous, the progress bar
+	f.scan:ClearAllPoints()
+	f.scan:SetPoint("TOPLEFT", body, "TOPLEFT", 12, -12)
+	f.scan:SetHeight(26)
+	f.full:SetHeight(26)
+	f.loop:SetHeight(26)
+	f.full:SetPoint("LEFT", f.scan, "RIGHT", 8, 0)
+	f.loop:SetPoint("LEFT", f.full, "RIGHT", 8, 0)
+	f.bar:ClearAllPoints()
+	f.bar:SetPoint("LEFT", f.loop, "RIGHT", 14, 0)
+	f.bar:SetPoint("RIGHT", body, "RIGHT", -12, 0)
+
+	-- row 2: the filters as small fields with their names in front
+	local x = 12
+	for _, box in ipairs({ f.profit, f.net }) do
+		box:ClearAllPoints()
+		box.label:ClearAllPoints()
+		box.label:SetPoint("TOPLEFT", body, "TOPLEFT", x, -54)
+		box.label:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+		box:SetSize(70, 22)
+		box:SetPoint("LEFT", box.label, "RIGHT", 6, 0)
+		x = x + math.ceil(box.label:GetStringWidth()) + 6 + 70 + 18
+	end
+	f.pct:ClearAllPoints()
+	f.pct:SetSize(math.max(120, math.ceil(f.pct:GetFontString():GetStringWidth() + 20)), 22)
+	f.pct:SetPoint("LEFT", f.net, "RIGHT", 18, 0)
+	f.editWish:ClearAllPoints()
+	f.editWish:SetWidth(math.max(120, math.ceil(f.editWish:GetFontString():GetStringWidth() + 20)))
+	f.editWish:SetPoint("LEFT", f.pct, "RIGHT", 8, 0)
+
+	-- the list across the whole width
+	f.catInset:Hide()
+	f.listInset:ClearAllPoints()
+	f.listInset:SetPoint("TOPLEFT", 8, -(AHT.top - 30))
+	f.listInset:SetPoint("BOTTOMRIGHT", -8, AHT.bottom - 4)
+	f.hdrCells.name:GetParent():ClearAllPoints()
+	f.hdrCells.name:GetParent():SetPoint("TOPLEFT", 9, -(AHT.top - 27))
+	f.hdrCells.name:GetParent():SetPoint("RIGHT", body, "RIGHT", -27, 0)
+	for _, c in pairs(f.hdrCells) do
+		Flat(c, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
+		c.text:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+	end
+	for i, row in ipairs(f.rows) do
+		row:SetPoint("TOPLEFT", 12, -AHT.top - (i - 1) * ROW_HEIGHT)
+		row:SetPoint("RIGHT", body, "RIGHT", -28, 0)
+	end
+	f.scrollBar:SetPoint("TOPRIGHT", body, "TOPRIGHT", -11, -AHT.top)
+	f.scrollBar:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -11, AHT.bottom + 2)
+	f.scrollBar:SetWidth(8)
+	f.empty:SetPoint("TOPLEFT", 32, -AHT.top - 14)
+
+	-- footer: lines on the left, Share and a large buy button on the right
+	f.action:SetSize(300, 32)
+	f.action:ClearAllPoints()
+	f.action:SetPoint("BOTTOMRIGHT", -12, 12)
+	f.share:SetHeight(32)
+	f.summary:SetPoint("BOTTOMLEFT", 14, 48)
+	f.ledger:SetPoint("BOTTOMLEFT", 14, 30)
+	f.status:SetPoint("BOTTOMLEFT", 14, 12)
+	-- the auction house's money display is covered: the gold on hand above the buy button
+	f.gold = body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	f.gold:SetPoint("BOTTOMRIGHT", f.action, "TOPRIGHT", 0, 6)
+	local function showGold() f.gold:SetText(Money(GetMoney and GetMoney() or 0)) end
+	f:HookScript("OnShow", showGold)
+	f:RegisterEvent("PLAYER_MONEY")
+	f:HookScript("OnEvent", function(_, event) if event == "PLAYER_MONEY" then showGold() end end)
+	ns.LayoutTabs(f.tabs)
+
+	-- inside the auction house its portrait and frame edge stick out around ours: hidden while shown
+	local function blizzParts()
+		local a = AuctionHouseFrame
+		return a and { a.PortraitContainer, a.portrait, a.PortraitFrame, a.NineSlice, a.TitleContainer } or {}
+	end
+	f:HookScript("OnShow", function()
+		if not AHT.Embedded() then return end
+		for _, p in pairs(blizzParts()) do if p.SetAlpha then p:SetAlpha(0) end end
+	end)
+	f:HookScript("OnHide", function()
+		for _, p in pairs(blizzParts()) do if p.SetAlpha then p:SetAlpha(1) end end
+	end)
+end
+
 local function BuildUI()
 	if ns.ui then return end
 	-- style "blizzard": the main window looks like the auction house's own (red buttons, insets);
 	-- every other style draws it flat in its colours (UI.lua ns.STYLES)
 	local blizz = db.style == "blizzard"
 	ns.blizzardSkin = blizz
+	-- the menu look (every style but Blizzard's): a header of its own, filters in a row, so the list
+	-- starts lower and the footer is a bit taller
+	if not blizz then AHT.top, AHT.bottom, AHT.head = 112, 70, 56 end
 	local f = CreateFrame("Frame", "VendorFloorFrame", UIParent, "BackdropTemplate")
 	f:SetSize(580, 222 + ns.ROWS * ROW_HEIGHT)
 	f:SetFrameStrata("HIGH")
@@ -102,9 +266,11 @@ local function BuildUI()
 		return inset
 	end
 	local catInset = Inset()
+	f.catInset = catInset
 	catInset:SetPoint("TOPLEFT", 0, -46)
 	catInset:SetPoint("BOTTOMRIGHT", body, "BOTTOMLEFT", LEFT_W, AHT.bottom - 4)
 	local listInset = Inset()
+	f.listInset = listInset
 	listInset:SetPoint("TOPLEFT", LIST_X - 4, -46)
 	listInset:SetPoint("BOTTOMRIGHT", 0, AHT.bottom - 4)
 
@@ -283,6 +449,7 @@ local function BuildUI()
 		local text = body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		text:SetPoint("BOTTOMLEFT", box, "TOPLEFT", -4, 3)
 		text:SetText(label)
+		box.label = text
 		return box
 	end
 
@@ -692,6 +859,7 @@ local function BuildUI()
 	end)
 
 	ns.blizzardSkin = false
+	if not blizz then ns.LayoutModern(f) end
 	f:Hide()
 	ns.ui = f
 	if ns.UpdatePeers then ns.UpdatePeers() end

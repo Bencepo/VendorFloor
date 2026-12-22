@@ -395,6 +395,7 @@ local ru = {
     ["Buy with one key"] = "Покупка одной клавишей",
     ["%s checks and buys the next find."] = "%s проверяет и покупает следующую находку.",
     ["Set a key binding or put the buy macro on an action bar."] = "Назначьте клавишу или положите макрос покупки на панель команд.",
+	["Settings, lists and tools."] = "Настройки, списки и инструменты.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

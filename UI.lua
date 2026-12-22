@@ -396,12 +396,22 @@ local function PlaceWindow()
 		ns.ui:SetParent(AuctionHouseFrame)
 		ns.ui:SetFrameStrata(AuctionHouseFrame:GetFrameStrata())
 		ns.ui:SetFrameLevel(AuctionHouseFrame:GetFrameLevel() + 5)
-		ns.ui:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPLEFT", AHT.inset[1], AHT.inset[2])
-		ns.ui:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", AHT.inset[3], AHT.inset[4])
-		-- Blizzard's style shows the auction house's own background; the others cover it flat
-		if db.style == "blizzard" then ns.ui:SetBackdrop(nil) else ns.Flat(ns.ui, ns.C.bg, ns.C.bg) end
-		ns.ui.body:ClearAllPoints()
-		ns.ui.body:SetAllPoints(ns.ui)
+		if ns.ui.modern then
+			-- the menu look covers the auction house's frame, title and portrait with its own
+			ns.ui:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPLEFT", 0, 0)
+			ns.ui:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", 0, 0)
+			ns.Flat(ns.ui, ns.C.bg, ns.C.line)
+			ns.ui.body:ClearAllPoints()
+			ns.ui.body:SetPoint("TOPLEFT", 0, -AHT.head)
+			ns.ui.body:SetPoint("BOTTOMRIGHT", 0, 0)
+		else
+			ns.ui:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPLEFT", AHT.inset[1], AHT.inset[2])
+			ns.ui:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", AHT.inset[3], AHT.inset[4])
+			-- Blizzard's style shows the auction house's own background; the others cover it flat
+			if db.style == "blizzard" then ns.ui:SetBackdrop(nil) else ns.Flat(ns.ui, ns.C.bg, ns.C.bg) end
+			ns.ui.body:ClearAllPoints()
+			ns.ui.body:SetAllPoints(ns.ui)
+		end
 		for _, r in ipairs(standalone) do r:Hide() end
 	else
 		-- away from the auction house (the crafting button of a profession window): a window of its own
@@ -410,15 +420,21 @@ local function PlaceWindow()
 		ns.ui:SetFrameStrata("HIGH")
 		ns.ui:SetSize(800, 42 + AHT.top + AHT.bottom + 12 * ROW_HEIGHT)
 		ns.ui.body:ClearAllPoints()
-		ns.ui.body:SetPoint("TOPLEFT", 12, -30)
-		ns.ui.body:SetPoint("BOTTOMRIGHT", -12, 12)
+		if ns.ui.modern then
+			ns.ui:SetSize(800, AHT.head + AHT.top + AHT.bottom + 12 * ROW_HEIGHT)
+			ns.ui.body:SetPoint("TOPLEFT", 0, -AHT.head)
+			ns.ui.body:SetPoint("BOTTOMRIGHT", 0, 0)
+		else
+			ns.ui.body:SetPoint("TOPLEFT", 12, -30)
+			ns.ui.body:SetPoint("BOTTOMRIGHT", -12, 12)
+		end
 		if db.point then
 			ns.ui:SetPoint(db.point[1], UIParent, db.point[2], db.point[3], db.point[4])
 		else
 			ns.ui:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
 		end
-		if db.style == "blizzard" then ns.ui:SetBackdrop(AHT.dialog) else ns.Flat(ns.ui, ns.C.bg, ns.C.gold) end
-		for _, r in ipairs(standalone) do r:Show() end
+		if db.style == "blizzard" then ns.ui:SetBackdrop(AHT.dialog) else ns.Flat(ns.ui, ns.C.bg, ns.ui.modern and ns.C.line or ns.C.gold) end
+		for _, r in ipairs(standalone) do r:SetShown(not ns.ui.modern) end
 	end
 	AHT.Layout()
 end

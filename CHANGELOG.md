@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The main window in the menu look: it covers the auction house's frame with a header of its own (logo, name, the tabs as a segmented control, Menu and Close as round buttons), Scan / Full scan / Continuous in one row and the filters in a row under it, the list across the full width, your gold above a large buy button. Appearance > Style "Auction house (Blizzard)" keeps the old window.
 - Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
 - No text in the windows is cut off any more: buttons, tiles and dropdowns grow or wrap to fit their text.
 - The VendorFloor window (Menu) has a new look: the logo large at the top with the name in Cinzel, Report a bug, Ko-fi and the website as round buttons, your buy key as a key cap, lists and tools as tiles with icons, sections with icons and switches instead of tick boxes.

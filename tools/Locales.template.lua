@@ -310,6 +310,7 @@ local tr = {
 	["Set a key binding or put the buy macro on an action bar."] = "Set a key binding or put the buy macro on an action bar.",
 	["Set key binding"] = "Set key binding",
 	["Settings"] = "Settings",
+	["Settings, lists and tools."] = "Settings, lists and tools.",
 	["Share prices in game"] = "Share prices in game",
 	["Share prices"] = "Share prices",
 	["Share your results: Ctrl+C, then paste it anywhere"] = "Share your results: Ctrl+C, then paste it anywhere",
