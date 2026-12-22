@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Settings: a section with its options in one column shows them centred; sections with two columns stay as they are.
+- Settings: the options of a section are centred from top to bottom; with one column also from left to right.
 - Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
 - Fix: closing the auction house with VendorFloor's own close button tainted the game's panels (Esc was blocked with "tried to call the protected function SpellStopCasting()", the character window showed a Lua error). The auction house's own close button now stays, drawn in VendorFloor's round look.
 - Main window: logo and name centred in the header; the tabs in their own row in the look of the buttons, Scan / Full scan / Continuous and the filters in centred rows, the progress bar across the width under them. The auction house's close button is hidden while VendorFloor shows (its own close button stays), and the auction house tabs at the bottom take the window's look.
