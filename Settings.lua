@@ -225,6 +225,7 @@ local function BuildSettings()
 		StaticPopup_Show("VENDORFLOOR_RELOAD_STYLE")
 	end, L["Colours of the VendorFloor window and of this window. Applies after reloading the interface."])
 	sec:Text(270, -10, L["A new style applies after reloading the interface (/reload)."], 230)
+	sec:WindowLook(UI:Look(db))
 
 	sec = w:Section("scanning", L["Scanning"], 46, "search")
 	sec:Check(16, -14, L["Continuous mode"], L["Scan again automatically after each round."],

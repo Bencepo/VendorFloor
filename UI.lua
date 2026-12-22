@@ -539,9 +539,16 @@ local STYLE_COLORS = {
 }
 function ns.ApplyStyle()
 	local colors = STYLE_COLORS[db and db.style or "logo"]
-	if not colors then return end
-	for key, rgba in pairs(colors) do
-		for i = 1, 4 do C[key][i] = rgba[i] end
+	if colors then
+		for key, rgba in pairs(colors) do
+			for i = 1, 4 do C[key][i] = rgba[i] end
+		end
+	end
+	-- the player's window look (Settings > Appearance): opacity, background and accent colour
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if UI and UI.ApplyLook and db then
+		ns.lookTheme = ns.lookTheme or { bg = C.bg, panel = C.panel, well = C.well, accent = C.gold }
+		UI:ApplyLook(ns.lookTheme, UI:Look(db))
 	end
 end
 
@@ -553,7 +560,8 @@ local function Flat(frame, bg, border)
 		frame:SetBackdrop(FLAT_BACKDROP)
 		frame.vfFlat = true
 	end
-	frame:SetBackdropColor(unpack(bg or C.panel))
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if UI and UI.Paint then UI:Paint(frame, bg or C.panel) else frame:SetBackdropColor(unpack(bg or C.panel)) end
 	frame:SetBackdropBorderColor(unpack(border or C.line))
 end
 ns.Flat = Flat
