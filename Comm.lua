@@ -44,9 +44,10 @@ local FIND_DAYS = 14
 local PER_ITEM = 8             -- players kept per item
 local MIN_SENDERS = 3          -- a shared price counts from this many players
 local HOT_SENDERS = 2          -- a shared find counts from this many players
-local NO_VENDOR_SENDERS = 2    -- a shared merchant refusal counts from this many players
+local NO_VENDOR_SENDERS = 3    -- a shared merchant refusal counts from this many players
 local NO_VENDOR_DAYS = 90      -- shared refusals are kept this many days (resent every 30 minutes)
 local NO_VENDOR_TOP = 100      -- own refused items sent at most
+local NO_VENDOR_NEW = NO_VENDOR_TOP -- refused items new from one player taken per day
 local IN_WINDOW, IN_PER_SENDER = 600, 400 -- entries taken from one player per 10 minutes
 local JOIN_DELAY = 15          -- seconds after entering the world before joining (General & Co. first)
 local ONLINE_WINDOW = 35 * 60  -- a player counts as sharing now when heard in this time (finds go every 30 min)
@@ -62,6 +63,7 @@ local sendQueue = {}   -- messages waiting to go out
 local outbox = {}      -- itemID -> { median, low }: own prices not sent yet
 local sentAt = {}      -- itemID -> time the price was last sent
 local inCount = {}     -- token -> { windowStart, entries }
+local noVendorNew = {} -- token -> { day, refused items new from this player }
 local answerAt, answersHeard, lastAnswer = nil, 0, -ANSWER_GAP
 local asked = false
 local priceCache, hotCache, hotAt = {}, nil, -1
@@ -111,6 +113,12 @@ local function Pack(head, entries, out)
 	return out
 end
 Comm.Pack = Pack
+
+-- An item ID the game does not know (GetItemInfoInstant returns nil) is no real item.
+local function IsItem(id)
+	if not (C_Item and C_Item.GetItemInfoInstant) then return true end
+	return C_Item.GetItemInfoInstant(id) ~= nil
+end
 
 -- Weapons and armor differ by item level and suffix: never shared (as in the website export).
 local function IsGear(id)
@@ -180,6 +188,22 @@ local function Allow(tok, n)
 	end
 	if c[2] + n > IN_PER_SENDER then return false end
 	c[2] = c[2] + n
+	return true
+end
+
+-- A refused item not known from this player yet: at most NO_VENDOR_NEW a day (an honest
+-- player sends at most NO_VENDOR_TOP and resends the same ones).
+local function AllowNoVendor(list, tok, today)
+	for i = 1, #list, 4 do
+		if list[i] == tok then return true end
+	end
+	local c = noVendorNew[tok]
+	if not c or c[1] ~= today then
+		c = { today, 0 }
+		noVendorNew[tok] = c
+	end
+	if c[2] >= NO_VENDOR_NEW then return false end
+	c[2] = c[2] + 1
 	return true
 end
 
@@ -255,7 +279,7 @@ function Comm.OnMessage(text, sender)
 		if n > 60 or not Allow(tok, n) then return end
 		for id in body:gmatch("%w+") do
 			id = Num(id, MAX_ID)
-			if id then
+			if id and IsItem(id) and AllowNoVendor(st.n[id] or {}, tok, today) then
 				st.n[id] = st.n[id] or {}
 				Put(st.n[id], tok, 1, 0, today)
 			end
@@ -665,6 +689,7 @@ function Comm.Reset()
 	wipe(outbox)
 	wipe(sentAt)
 	wipe(inCount)
+	wipe(noVendorNew)
 	wipe(priceCache)
 	wipe(heard)
 	weekCount, weekAt = 0, -1
