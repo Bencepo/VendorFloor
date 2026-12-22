@@ -227,14 +227,14 @@ function ns.LayoutModern(f)
 			if p.SetAlpha then p:SetAlpha(0) end
 		end
 		UI:SkinAHTabs(f.T, AHT.tab)
-		UI:SkinCloseButton(AuctionHouseFrame.CloseButton or _G.AuctionHouseFrameCloseButton, f.T, f.art)
+		UI:SkinCloseButton(AuctionHouseFrame.CloseButton or AuctionHouseFrameCloseButton, f.T, f.art)
 	end)
 	f:HookScript("OnHide", function()
 		for _, p in pairs(blizzParts()) do
 			if p.SetAlpha then p:SetAlpha(1) end
 		end
 		UI:UnskinAHTabs(AHT.tab)
-		UI:UnskinCloseButton(AuctionHouseFrame and (AuctionHouseFrame.CloseButton or _G.AuctionHouseFrameCloseButton))
+		UI:UnskinCloseButton(AuctionHouseFrame and (AuctionHouseFrame.CloseButton or AuctionHouseFrameCloseButton))
 	end)
 end
 
