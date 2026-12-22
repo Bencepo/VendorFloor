@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: the crafting tab's price check uses the same character key as the saved recipes. When the game reported no realm name, it could say "Open each profession window once" although your recipes were saved.
 - How it works: step 1 no longer says the lists are on the left (in the menu look the tabs are on top). It now reads "Pick a list (vendor, disenchant or crafting), then press Scan."
 - Crafting tab: the note "N recipes have no prices yet" appears only when that number changes, so it no longer replaces other messages in the status line (such as "Scan stopped.") on every refresh.
 - Shared merchant refusals: an item now needs three other VendorFloor players (was two) before it is no longer listed as a vendor find.

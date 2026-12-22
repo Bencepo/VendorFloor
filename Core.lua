@@ -239,6 +239,20 @@ local function SetStatus(msg)
 	if ns.ui then ns.ui.status:SetText(ns.statusText) end
 end
 
+-- The character's key in db.recipes and db.craftOff: "Name-Realm". On Forever GetRealmName()
+-- can be empty (see Export.lua): the first complete key is kept for the session.
+local charKey
+local function CharKey()
+	if charKey then return charKey end
+	local name = UnitName and UnitName("player")
+	local realm = GetRealmName and GetRealmName() or ""
+	if type(name) == "string" and name ~= "" and name ~= "Unknown" and type(realm) == "string" and realm ~= "" then
+		charKey = name .. "-" .. realm
+		return charKey
+	end
+	return (type(name) == "string" and name or "?") .. "-" .. (type(realm) == "string" and realm or "")
+end
+
 ---------------------------------------------------------------------------
 -- Queries: only one at a time, and only once the auction house is ready
 ---------------------------------------------------------------------------
@@ -298,6 +312,7 @@ ns.BUY_SILENT = BUY_SILENT
 ns.BrowseQuery = BrowseQuery
 ns.CACHE_WAIT = CACHE_WAIT
 ns.CHECK_TIMEOUT = CHECK_TIMEOUT
+ns.CharKey = CharKey
 ns.CommodityReady = CommodityReady
 ns.FULL_COOLDOWN = FULL_COOLDOWN
 ns.FULL_PER_TICK = FULL_PER_TICK

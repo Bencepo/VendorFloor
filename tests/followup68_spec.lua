@@ -21,3 +21,22 @@ describe("crafting tab status line (#68)", function()
 		assert.matches("^4 recipes have no prices yet", ns.statusText)
 	end)
 end)
+
+describe("one character key for recipes and the price check (#68)", function()
+	it("finds the saved recipes while the realm name is empty", function()
+		local realm = "Forever"
+		local ns = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.UnitName = function() return "Bencepo" end
+			e.GetRealmName = function() return realm end
+		end)
+		ns.test.Init()
+		ns.test.handlers.AUCTION_HOUSE_SHOW()
+		assert.equal("Bencepo-Forever", ns.CharKey())
+		ns.db.recipes = { ["Bencepo-Forever"] = { Alchemy = { list = { { out = 118, r = { { 2447, 1 } } } } } } }
+		realm = "" -- as on Forever right after login
+		assert.equal("Bencepo-Forever", ns.CharKey())
+		assert.is_true(ns.StartCraftScan())
+		assert.equal(2, #ns.craft.list)
+	end)
+end)

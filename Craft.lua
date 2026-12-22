@@ -21,17 +21,7 @@ local TITLE = "VendorFloor"
 local CHAT_PREFIX = "|cff33ff99VendorFloor:|r "
 local AH_CUT = 0.95
 
-local charKey
-local function CharKey()
-	if charKey then return charKey end
-	local name = UnitName and UnitName("player")
-	local realm = GetRealmName and GetRealmName() or ""
-	if type(name) == "string" and name ~= "" and name ~= "Unknown" and type(realm) == "string" and realm ~= "" then
-		charKey = name .. "-" .. realm
-		return charKey
-	end
-	return (type(name) == "string" and name or "?") .. "-" .. (type(realm) == "string" and realm or "")
-end
+local CharKey = ns.CharKey -- the same key as the price check of the crafting tab (FullScan.lua)
 
 ---------------------------------------------------------------------------
 -- Recipes (profession window open)

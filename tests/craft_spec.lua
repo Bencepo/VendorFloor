@@ -4,7 +4,7 @@ describe("Crafting tab professions", function()
 	local ns, env
 
 	before_each(function()
-		ns, env = wow.Load("VendorFloor", { "Locales.lua", "Craft.lua" }, function(e)
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "Core.lua", "Craft.lua" }, function(e)
 			e.UnitName = function() return "Tester" end
 			e.GetRealmName = function() return "Forever" end
 			e.MenuUtil = nil
@@ -63,7 +63,7 @@ describe("Crafting tab duplicates", function()
 	local ns, env
 
 	before_each(function()
-		ns, env = wow.Load("VendorFloor", { "Locales.lua", "Craft.lua" }, function(e)
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "Core.lua", "Craft.lua" }, function(e)
 			e.UnitName = function() return "Tester" end
 			e.GetRealmName = function() return "Forever" end
 		end)
@@ -90,7 +90,7 @@ end)
 describe("Reading recipes", function()
 	local ns
 	it("moves a recipe out of other professions when its own profession is read", function()
-		ns = wow.Load("VendorFloor", { "Locales.lua", "Craft.lua" }, function(e)
+		ns = wow.Load("VendorFloor", { "Locales.lua", "Core.lua", "Craft.lua" }, function(e)
 			e.UnitName = function() return "Tester" end
 			e.GetRealmName = function() return "Forever" end
 			e.time = function() return 1 end
@@ -120,7 +120,7 @@ describe("Crafting reagent costs", function()
 	local ns, env
 
 	before_each(function()
-		ns, env = wow.Load("VendorFloor", { "Locales.lua", "Craft.lua" }, function(e)
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "Core.lua", "Craft.lua" }, function(e)
 			e.UnitName = function() return "Tester" end
 			e.GetRealmName = function() return "Forever" end
 		end)
