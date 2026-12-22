@@ -41,6 +41,8 @@
 --   UI:ApplyStyle(theme, db.style, UI:Look(db))  -- or UI:Theme(accent, db.style, UI:Look(db))
 --   sec:WindowLook(UI:Look(db))                   -- adds the controls below a section's content
 --   UI:Paint(frameOrTexture, colour, alpha)        -- an addon's own panel that follows the opacity
+-- Minor 20: no new features: section centring runs once per window and frame, dropdowns measure
+-- each choice once, UI:Coins shows a minus sign, Window:Header (unused) is gone.
 
 local UI = LibStub:NewLibrary("BencepoUI-1.0", 20)
 if not UI then return end
