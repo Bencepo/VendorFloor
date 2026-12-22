@@ -868,13 +868,17 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 	end)
 	hoverBorder(b, T)
 	tooltip(b, label, tip)
-	-- the box grows to the longest choice, so the chosen one is never cut off
-	local widest = 0
+	-- the box grows to the longest choice, so the chosen one is never cut off; each text is
+	-- measured once (a refresh follows every change in the window, sound lists can be long)
+	local widest, measured = 0, {}
 	self:OnRefresh(function()
 		local cur, text = get(), ""
 		for _, it in ipairs(getItems()) do
-			fs:SetText(it[2])
-			widest = math.max(widest, fs:GetStringWidth() or 0)
+			if it[2] ~= nil and not measured[it[2]] then
+				measured[it[2]] = true
+				fs:SetText(it[2])
+				widest = math.max(widest, fs:GetStringWidth() or 0)
+			end
 			if it[1] == cur then text = it[2] end
 		end
 		-- grows only as far as the window allows; a longer choice then uses the small font
