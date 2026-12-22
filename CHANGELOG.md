@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sell button: items other players report as refused by merchants are sold anyway; the merchant decides. If it refuses, VendorFloor learns that as before. Shared refusals still keep an item out of the vendor finds.
 - `/vf debug` no longer shows a full scan that has ended or was cancelled by closing the auction house as still waiting. The full scan itself already gave up after 90 seconds without an answer, with the "click again" message.
 - Fix: a watchlist find follows the watchlist. Removing an item, completing it or adding it again with a lower limit now takes its finds out of the list at once; before, the next click could still buy every unit below the old limit.
 - Fix: "Hide" in the ignore list window takes the item's current finds out of the list, as "Ignore" on a row does.

@@ -98,6 +98,18 @@ describe("refused items known in advance and shared", function()
 		assert.equal(0, (ns.VendorPrice(7001)))
 	end)
 
+	it("leaves the Sell button to the merchant: shared refusals alone do not stop a sale (#68)", function()
+		local B = ns.Comm.B36
+		db.bought[7001] = { units = 2, cost = 100 }
+		ns.Comm.OnMessage("1N " .. B(7001), "Ann-Balachnie")
+		ns.Comm.OnMessage("1N " .. B(7001), "Bob-Balachnie")
+		ns.Comm.OnMessage("1N " .. B(7001), "Cat-Balachnie")
+		assert.equal(0, (ns.VendorPrice(7001))) -- no vendor find
+		assert.equal(1800, select(2, ns.Unsold())) -- still sold at the merchant
+		db.noVendor[7001] = true -- refused there: now it counts
+		assert.equal(0, select(2, ns.Unsold()))
+	end)
+
 	it("ignores shared refusals while price sharing is off", function()
 		local B = ns.Comm.B36
 		ns.Comm.OnMessage("1N " .. B(7001), "Ann-Balachnie")

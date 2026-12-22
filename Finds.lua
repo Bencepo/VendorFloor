@@ -125,13 +125,14 @@ local KNOWN_NO_VENDOR = {
 	[5530] = true, -- Blinding Powder
 }
 local tooltipNoSell = {} -- item ID -> true/false, once per session
-local function NoVendor(id)
+-- own: without other players' shared refusals (the Sell button lets the merchant decide).
+local function NoVendor(id, own)
 	id = tonumber(id) or (type(id) == "string" and tonumber(id:match("item:(%d+)")))
 	if not id then return false end
 	if KNOWN_NO_VENDOR[id] then return true end
 	if db and db.noVendor and db.noVendor[id] then return true end
 	-- refused at a merchant by other VendorFloor players (price sharing in game, #65)
-	if ns.PeerNoVendor and ns.PeerNoVendor(id) then return true end
+	if not own and ns.PeerNoVendor and ns.PeerNoVendor(id) then return true end
 	local known = tooltipNoSell[id]
 	if known ~= nil then return known end
 	local TI = C_TooltipInfo
