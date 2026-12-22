@@ -962,6 +962,18 @@ local function centreSection(sec)
 	end
 end
 
+-- One centring pass per window a frame later, however often the layout ran in between (building
+-- a window lays it out once per section).
+local centring = setmetatable({}, { __mode = "k" })
+local function centreLater(win)
+	if centring[win] or not (C_Timer and C_Timer.After) then return end
+	centring[win] = true
+	C_Timer.After(0, function()
+		centring[win] = nil
+		for _, sec in ipairs(win.sections) do centreSection(sec) end
+	end)
+end
+
 local function layoutSections(win)
 	local y = (win.contentTop or SECTION_TOP) - (win.banner and (win.banner.h + SECTION_GAP) or 0)
 	local w = win:GetWidth()
@@ -981,10 +993,10 @@ local function layoutSections(win)
 			sec:SetPoint("TOPLEFT", win, "TOPLEFT", 0, y)
 			sec:SetSize(w, sec.h)
 			y = y - sec.h
-			if C_Timer and C_Timer.After then C_Timer.After(0, function() centreSection(sec) end) end
 		end
 		y = y - SECTION_GAP
 	end
+	centreLater(win)
 	win:SetHeight(-y + 8 + (win.footer or 0))
 end
 
