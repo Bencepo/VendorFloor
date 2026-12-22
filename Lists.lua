@@ -432,6 +432,8 @@ function ns.ToggleIgnoreList()
 			end
 			db.ignore = db.ignore or {}
 			db.ignore[id] = GetItemInfo(id) or true
+			-- its finds leave the list now, as with "Ignore" on a row
+			if ns.DropFinds then ns.DropFinds(id) end
 			box:SetText("")
 			box:ClearFocus()
 			ignoreWin:Fill()
@@ -475,6 +477,7 @@ function ns.WishBought(itemID, qty, mode)
 	want.qty = want.qty - (qty or 1)
 	if want.qty <= 0 then
 		db.wishlist[itemID] = nil
+		if ns.DropFinds then ns.DropFinds(itemID, "wish") end
 		Print(L["Watchlist: %s complete, removed from the list."]:format(select(2, GetItemInfo(itemID)) or want.name or itemID))
 	end
 	if wishWin and wishWin:IsShown() then wishWin:Fill() end
@@ -504,6 +507,7 @@ function ns.ToggleWishlist()
 		function wishWin:RemoveItem(id)
 			local db = ns.db
 			if db and db.wishlist then db.wishlist[id] = nil end
+			if ns.DropFinds then ns.DropFinds(id, "wish") end
 		end
 		function wishWin:Items()
 			local db, list = ns.db, {}
@@ -554,6 +558,8 @@ function ns.ToggleWishlist()
 			end
 			db.wishlist = db.wishlist or {}
 			db.wishlist[id] = { max = price, qty = tonumber(qtyBox:GetText()) or 0, name = GetItemInfo(id) }
+			-- finds under an earlier limit go; the next round finds the item under this one
+			if ns.DropFinds then ns.DropFinds(id, "wish") end
 			itemBox:SetText("")
 			priceBox:SetText("")
 			qtyBox:SetText("")

@@ -143,6 +143,31 @@ describe("VendorFloor", function()
 			db.wishlist = {}
 			assert.is_nil(T.CommodityOffer(d))
 		end)
+		it("drops the finds of an item and lets go of its purchase waiting for the click (#68)", function()
+			db.wishlist = { [5000] = { max = 1000 } }
+			local wish = { k = "5000:0:0:0", id = 5000, vendor = 1000, price = 500, mode = "wish", name = "Test Bracers" }
+			local vendor = { k = "5000:0:0:0v", id = 5000, vendor = 300, price = 100, mode = "vendor", name = "Test Bracers" }
+			T.AddDeal(wish)
+			T.AddDeal(vendor)
+			local buy = T.Buy()
+			buy.state, buy.deal = "item_ready", wish
+			db.wishlist[5000] = nil
+			ns.DropFinds(5000, "wish")
+			assert.is_nil(buy.state)
+			assert.equal(1, #T.Deals())
+			assert.equal(vendor, T.Deals()[1])
+			ns.DropFinds(5000) -- ignore list: every tab
+			assert.equal(0, #T.Deals())
+		end)
+		it("leaves a purchase already under way to finish (#68)", function()
+			local d = { k = "5000:0:0:0", id = 5000, vendor = 1000, price = 500, mode = "wish", name = "Test Bracers" }
+			T.AddDeal(d)
+			local buy = T.Buy()
+			buy.state, buy.deal = "confirming", d
+			ns.DropFinds(5000, "wish")
+			assert.equal("confirming", buy.state)
+			assert.equal(d, T.Deals()[1])
+		end)
 		it("the spending limit caps what may be spent", function()
 			ns.session = { allSpent = 15000 }
 			db.spendLimit = 2
