@@ -162,15 +162,16 @@ local function remember(f, c, a, solid, border)
 	if p then p[1], p[2], p[3], p[4] = c, a, solid, border else painted[f] = { c, a, solid, border } end
 end
 
-local function paintFlat(f, bg, border)
+-- Paints f in a theme colour (a: its own alpha) and keeps it for repaints after a look change.
+local function paint(f, c, a, border)
 	local solid = solidOf(f)
-	setBg(f, bg, nil, solid, border)
-	remember(f, bg, nil, solid, border)
+	setBg(f, c, a, solid, border)
+	remember(f, c, a, solid, border)
 end
 
 local function flat(f, bg, border)
 	f:SetBackdrop(BACKDROP)
-	paintFlat(f, bg, border)
+	paint(f, bg, nil, border)
 end
 
 -- The frame line of a flat control turns to the accent colour while the mouse is over it.
@@ -247,9 +248,9 @@ function UI:ShowLink(T, title, url, note)
 		f.bencepoSolid = true
 		linkPopup = f
 	end
-	paintFlat(f, T.bg, T.line)
-	paintFlat(f.close, T.panel, T.line)
-	paintFlat(f.well, T.well, T.line)
+	paint(f, T.bg, nil, T.line)
+	paint(f.close, T.panel, nil, T.line)
+	paint(f.well, T.well, nil, T.line)
 	f.top:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
 	f.title:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
 	f.title:SetText(title or "")
@@ -426,17 +427,17 @@ function Window:CrestHeader(opts)
 	y = y - 10
 	local w = (opts.width or 500) / 2 - 40
 	local left = self:CreateTexture(nil, "ARTWORK")
-	left:SetTexture("Interface\\Buttons\\WHITE8x8")
+	left:SetTexture(WHITE)
 	left:SetSize(w, 1)
 	left:SetPoint("TOPRIGHT", self, "TOP", -9, y)
 	fade(left, T.accent, 0, 0.6)
 	local right = self:CreateTexture(nil, "ARTWORK")
-	right:SetTexture("Interface\\Buttons\\WHITE8x8")
+	right:SetTexture(WHITE)
 	right:SetSize(w, 1)
 	right:SetPoint("TOPLEFT", self, "TOP", 9, y)
 	fade(right, T.accent, 0.6, 0)
 	local gem = self:CreateTexture(nil, "ARTWORK")
-	gem:SetTexture("Interface\\Buttons\\WHITE8x8")
+	gem:SetTexture(WHITE)
 	gem:SetSize(6, 6)
 	gem:SetPoint("CENTER", self, "TOP", 0, y)
 	gem:SetRotation(math.rad(45))
@@ -1168,11 +1169,7 @@ end
 
 -- An addon's own panel or texture in a theme colour (alpha: its own base alpha) that follows
 -- the window look; border: its frame line colour (hidden with the background switched off).
-function UI:Paint(f, c, a, border)
-	local solid = solidOf(f)
-	setBg(f, c, a, solid, border)
-	remember(f, c, a, solid, border)
-end
+function UI:Paint(f, c, a, border) paint(f, c, a, border) end
 
 -- The game's colour picker; onChange(r, g, b) while picking, and with the old colour on Cancel.
 local pickerDone, pickerHooked
@@ -1362,10 +1359,8 @@ function UI:Skin(f, T, opts)
 	end
 	if f.SetBackdrop then
 		f:SetBackdrop(BACKDROP)
-		local bg, line = T.bg, opts.border or T.line
-		local solid = solidOf(f)
-		setBg(f, bg, opts.alpha, solid)
-		remember(f, bg, opts.alpha, solid)
+		local line = opts.border or T.line
+		paint(f, T.bg, opts.alpha)
 		f:SetBackdropBorderColor(line[1], line[2], line[3], line[4] or 1)
 	end
 	if opts.top and not f.bencepoTop then
