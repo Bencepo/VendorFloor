@@ -14,6 +14,8 @@ local min = math.min
 local COMMUNITY_HOT = 40 -- at most this many community items per quick round list
 local SCORE = 500 -- below your own hot items (1000 +), above the plain watch list
 
+-- Weapons and armour differ by item level and suffix: never shared, never a community item.
+-- Read without item data (GetItemInfoInstant); Comm.lua uses the same one.
 local function IsGear(id)
 	local equipLoc, classID
 	if C_Item and C_Item.GetItemInfoInstant then
@@ -22,6 +24,7 @@ local function IsGear(id)
 	if classID == 2 or classID == 4 then return true end
 	return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
 end
+ns.IsGearInstant = IsGear
 
 -- Shared prices come from your faction's auction house: not used at the neutral one (#63).
 local function Neutral() return ns.AtNeutralHouse and ns.AtNeutralHouse() end
