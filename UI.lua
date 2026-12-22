@@ -496,7 +496,6 @@ function AHT.SizeTab()
 		PanelTemplates_TabResize(AHT.tab, 20, nil, 70)
 	end
 end
-ns.SizeTab = AHT.SizeTab
 
 ---------------------------------------------------------------------------
 -- Look: flat dark panels in the colours of bencepo.github.io

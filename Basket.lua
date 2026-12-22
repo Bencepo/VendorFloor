@@ -73,7 +73,6 @@ local function Contents()
 	wipe(leftScratch)
 	return list
 end
-ns.BasketContents = Contents
 
 -- Count basket items in the bags without allocating per-slot entry tables.
 local function CountContents()
