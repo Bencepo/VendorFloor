@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Disenchant basket: after a /reload in combat its button is made once combat is over, so the game cannot block setting it up.
 - Fix: the full scan counts every unit of a commodity auction that holds more than one stack. Before, it counted one stack only, so the unit price of such an auction came out too high in the price history and material values.
 - Fix: your own auctions are recorded by the posted item's full name (with suffixes such as "of the Bear"), also when its item data was not loaded yet. Some posts were missed before, so sell rates and last sale prices were based on fewer auctions.
 - Fix: the crafting tab's price check uses the same character key as the saved recipes. When the game reported no realm name, it could say "Open each profession window once" although your recipes were saved.

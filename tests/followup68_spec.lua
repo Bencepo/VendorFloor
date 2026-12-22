@@ -96,3 +96,33 @@ describe("full scan auction counts (#68)", function()
 		assert.same({ 900, 1 }, { got[8001][1], got[8001][2] })
 	end)
 end)
+
+describe("disenchant basket after a /reload in combat (#68)", function()
+	it("makes its secure button only once combat is over", function()
+		local combat, made, onEvent = true, 0, nil
+		local function Frame(_, name)
+			if name == "VendorFloorBasketFrame" then made = made + 1 end
+			return setmetatable({}, { __index = function(_, k)
+				if k == "SetScript" then
+					return function(_, script, fn) if script == "OnEvent" then onEvent = fn end end
+				end
+				return function() return wow.stub end
+			end })
+		end
+		local ns = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "Basket.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.InCombatLockdown = function() return combat end
+			e.CreateFrame = Frame
+		end)
+		local basketEvent = onEvent -- Basket.lua is loaded last
+		ns.test.Init()
+		onEvent = basketEvent
+		onEvent(nil, "PLAYER_LOGIN")
+		assert.equal(0, made)
+		onEvent(nil, "BAG_UPDATE_DELAYED")
+		assert.equal(0, made)
+		combat = false
+		onEvent(nil, "PLAYER_REGEN_ENABLED")
+		assert.equal(1, made)
+	end)
+end)
