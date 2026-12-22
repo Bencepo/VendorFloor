@@ -13,6 +13,8 @@ local ipairs, next, pairs, pcall, select, setmetatable, type, wipe =
 local floor, max, min = math.floor, math.max, math.min
 local format = string.format
 local tremove, tsort = table.remove, table.sort
+local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
+ns.ShareDB(function(value) db = value end)
 
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
 local GetItemInfo = ns.GetItemInfo
@@ -26,7 +28,7 @@ local SALE_MAIL_OFFSET = MAIL_DAYS * 86400 + 3600
 
 -- db.sales[itemID] = { posts, units, sold = buyer messages, firstN = auctions with a sale,
 --   firstSum = seconds from posting to the first buyer (summed), expired, price, priceAt }
-local function Entry(db, id)
+local function Entry(id)
 	db.sales = db.sales or {}
 	local e = db.sales[id]
 	if not e then
@@ -51,7 +53,6 @@ local function CleanStr(v)
 end
 
 local function OnPost(loc, qty, unit)
-	local db = ns.db
 	if not (db and loc and C_Item and C_Item.GetItemID) then return end
 	local id = C_Item.GetItemID(loc)
 	if not id then return end
@@ -61,7 +62,7 @@ local function OnPost(loc, qty, unit)
 	if not name then return end
 	local u = PositiveNum(unit)
 	local unitVal = u and floor(u + 0.5) or nil
-	local e = Entry(db, id)
+	local e = Entry(id)
 	e.posts = e.posts + 1
 	e.units = e.units + (qty or 1)
 	db.open = db.open or {}
@@ -92,7 +93,7 @@ end
 
 -- The oldest posted auction of this name, preferring one without a buyer yet: a sold
 -- auction stays listed until it ends, but a new buyer or an expiry belongs to the next one.
-local function Oldest(db, name)
+local function Oldest(name)
 	local open = db.open
 	if not open then return nil end
 	local first, firstI
@@ -105,7 +106,7 @@ local function Oldest(db, name)
 	return first, firstI
 end
 
-local function Purge(db)
+local function Purge()
 	local now = time()
 	local open = db.open
 	if open then
@@ -133,10 +134,10 @@ local function Purge(db)
 end
 
 -- A sale or an expiry, matched to the oldest posted auction of that name.
-local function Sold(db, name, unit, at)
-	local o = Oldest(db, name)
+local function Sold(name, unit, at)
+	local o = Oldest(name)
 	if not o then return end
-	local e = Entry(db, o.id)
+	local e = Entry(o.id)
 	local saleAt = at or time()
 	e.sold = e.sold + 1
 	if not o.hit then
@@ -150,10 +151,10 @@ local function Sold(db, name, unit, at)
 	end
 end
 
-local function Expired(db, name)
-	local o, i = Oldest(db, name)
+local function Expired(name)
+	local o, i = Oldest(name)
 	if not o then return end
-	local e = Entry(db, o.id)
+	local e = Entry(o.id)
 	if not o.hit then e.expired = e.expired + 1 end
 	tremove(db.open, i)
 end
@@ -177,7 +178,6 @@ end
 local seenThisPass = {}
 
 local function ScanMail()
-	local db = ns.db
 	if not (db and db.open and db.open[1] and GetInboxNumItems and GetInboxHeaderInfo) then return end
 	local seenMail = db.seenMail
 	if not seenMail then
@@ -211,12 +211,12 @@ local function ScanMail()
 					local qty = PositiveNum(count)
 					local unit = price and qty and floor(price / qty + 0.5) or nil
 					-- the money mail goes out about an hour after the sale
-					Sold(db, itemName, unit, expires - SALE_MAIL_OFFSET)
+					Sold(itemName, unit, expires - SALE_MAIL_OFFSET)
 				else
 					local expiredName = EXPIRED_SUBJECT and subject:match(EXPIRED_SUBJECT)
 					if expiredName then
 						seenMail[key] = { n = occ, at = now }
-						Expired(db, expiredName)
+						Expired(expiredName)
 					end
 				end
 			end
@@ -230,8 +230,7 @@ events:RegisterEvent("MAIL_INBOX_UPDATE")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
-		local db = ns.db
-		if db then Purge(db) end
+		if db then Purge() end
 	else
 		pcall(ScanMail)
 	end
@@ -239,14 +238,12 @@ end)
 
 -- Unit price your last sale of this item went for (recent), or nil.
 function ns.SoldPrice(id)
-	local db = ns.db
 	local e = db and db.sales and db.sales[id]
 	if e and e.price and time() - (e.priceAt or 0) < FRESH then return e.price end
 end
 
 -- Share of your ended auctions of this item that found a buyer, or nil if too few ended.
 function ns.SellRate(id)
-	local db = ns.db
 	local e = db and db.sales and db.sales[id]
 	if not e then return nil end
 	local ended = e.firstN + e.expired
@@ -264,7 +261,6 @@ end
 local function ByPosts(a, b) return a.e.posts > b.e.posts end
 
 function ns.SalesLines(limit)
-	local db = ns.db
 	local sales = db and db.sales
 	if not sales or not next(sales) then
 		return { L["No own auctions recorded yet. They are recorded from now on when you post."] }
