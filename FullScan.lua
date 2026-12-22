@@ -251,7 +251,7 @@ end
 
 -- 3. into the lists
 local function FinishLists()
-	full.active = false
+	full.active, full.phase = false, nil
 	local found, counts = full.fin.found, full.fin.counts
 	full.fin = nil
 	local now, new, newAlert, newWish = GetTime(), 0, 0, 0
@@ -295,7 +295,7 @@ end
 
 local function FinishFull(failed)
 	if failed then
-		full.active = false
+		full.active, full.phase = false, nil
 		-- an unanswered request did not use up the auction house's 15 minutes: allow a retry
 		db.lastFull = full.prevLast
 		SetStatus(L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."])

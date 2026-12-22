@@ -332,7 +332,7 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	if full.active and (full.phase == "sending" or full.phase == "waiting") then db.lastFull = full.prevLast end
 	-- the full scan's auction list can be large: let it go
 	full.active, full.items, full.pend, full.pendIds, full.ready = false, nil, nil, nil, nil
-	full.keys, full.fin = nil, nil
+	full.keys, full.fin, full.phase = nil, nil, nil
 	if buy.state == "quote_ok" or buy.state == "quoting" then CancelQuote() end
 	wipe(buy)
 	ns.pendingSend, ns.sentAt = nil, nil
@@ -701,8 +701,9 @@ SlashCmdList.VENDORFLOOR = function(msg)
 			tostring(scan.active), scan.round or 0, scan.seen or 0, #queue, tostring(scan.checkTotal), tostring(buy.state),
 			tostring(buy.purpose), tostring(ns.pendingSend ~= nil), tostring(AH.IsThrottledMessageSystemReady()),
 			tostring(full.active), tostring(full.phase), tostring(scan.nextAt and floor(scan.nextAt - GetTime())), tostring(ns.ahOpen)))
-		Print(("full: sends=%s waiting=%ss replicate=%s lastFull=%ss ago"):format(tostring(full.sends),
-			tostring(full.t0 and floor(GetTime() - full.t0)), tostring(AH.GetNumReplicateItems and AH.GetNumReplicateItems()),
+		-- waiting: only while a full scan runs ("-" after it ended or the auction house closed)
+		Print(("full: sends=%s waiting=%s replicate=%s lastFull=%ss ago"):format(tostring(full.sends),
+			full.active and full.t0 and (floor(GetTime() - full.t0) .. "s") or "-", tostring(AH.GetNumReplicateItems and AH.GetNumReplicateItems()),
 			tostring(db.lastFull and time() - db.lastFull)))
 	elseif cmd == "minimap" then
 		Print(ns.ToggleMinimap() and L["Minimap button shown."] or L["Minimap button hidden."])
