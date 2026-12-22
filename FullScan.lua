@@ -119,7 +119,9 @@ local function FullRecord(index, lenient)
 	if not name then return false, itemID end
 	local vendor = sell or 0
 	count = max(floor(count or 1), 1)
-	if stack and stack > 0 and count > stack then count = stack end
+	-- an item that does not stack is one per auction; a commodity auction can hold more than
+	-- one stack, so its count is kept (#68)
+	if stack == 1 then count = 1 end
 	local unit = buyout / count
 	if unit < 1 then return true end
 	if vendor > unit and ns.NoVendor(itemID) then vendor = 0 end

@@ -54,3 +54,45 @@ describe("own auctions by the posted item's name (#68)", function()
 		assert.equal("Bracers of the Bear", open.name)
 	end)
 end)
+
+describe("full scan auction counts (#68)", function()
+	it("keeps the count of a commodity auction above one stack, one unit for items that do not stack", function()
+		local auctions = {
+			{ 8000, 200, 1000 }, -- 200 dust for 1000: 5 each, although a stack holds 20
+			{ 8001, 3, 900 }, -- an item that does not stack: one per auction
+		}
+		local ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua" }, function(e)
+			e.VendorFloorDB = {}
+			local clock = 0
+			e.debugprofilestop = function() clock = clock + 1; return clock end
+			e.C_AuctionHouse = {
+				MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end,
+				ReplicateItems = function() end,
+				GetNumReplicateItems = function() return #auctions end,
+				IsThrottledMessageSystemReady = function() return true end,
+				GetReplicateItemLink = function() return nil end,
+				GetReplicateItemInfo = function(i)
+					local a = auctions[i + 1]
+					return nil, nil, a[2], 1, true, 1, 0, 0, 0, a[3], 0, false, nil, "Seller", nil, 0, a[1], true
+				end,
+			}
+		end)
+		env.items[8000] = { name = "Dust", sell = 1, stack = 20, equipLoc = "" }
+		env.items[8001] = { name = "Ring", sell = 1, stack = 1, equipLoc = "" }
+		local T = ns.test
+		T.Init()
+		T.handlers.AUCTION_HOUSE_SHOW()
+		T.StartFull()
+		T.handlers.REPLICATE_ITEM_LIST_UPDATE()
+		local full = T.Full()
+		for _ = 1, 10 do
+			if full.phase == "loading" or full.phase == "finishing" then break end
+			env.now = env.now + 3
+			T.FullTick(env.now)
+		end
+		local got = {}
+		for _, it in pairs(full.items) do got[it.id] = it.a[1] end
+		assert.same({ 5, 200 }, { got[8000][1], got[8000][2] })
+		assert.same({ 900, 1 }, { got[8001][1], got[8001][2] })
+	end)
+end)
