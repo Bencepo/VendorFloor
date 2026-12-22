@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
+- Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.
 - The tabs (Vendor, Disenchant, Crafting, Watchlist) look like tabs now: no boxes, larger text, the open tab in gold with a gold line under it, so they stand apart from the Scan, Full scan and Continuous buttons below.
 - Readable without a background: with the window background off, the texts get an outline.
 - Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
