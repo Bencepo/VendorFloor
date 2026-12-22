@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Window look (BencepoUI 22): a background colour of your own now also colours the result list and the header bar, darker than the frame so the texts stay readable. The style prompt (Settings > Appearance > Style) is the toolkit's own reload prompt now, and the colour picker offers a light silver grey instead of a second blue.
 - Fix: a watchlist find follows the watchlist. Removing an item, completing it or adding it again with a lower limit now takes its finds out of the list at once; before, the next click could still buy every unit below the old limit.
 - Fix: "Hide" in the ignore list window takes the item's current finds out of the list, as "Ignore" on a row does.
 - Fix: the item name suggestions in the watchlist and ignore list fields also offer the ignore list, purchases and disenchant basket while the watchlist is still empty.
