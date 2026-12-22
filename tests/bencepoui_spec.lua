@@ -3,8 +3,8 @@
 local wow = require("tests.helpers.wow")
 
 -- Frames for the popups: scripts are kept and run, Show and Hide fire OnShow and OnHide, texts are
--- kept; every other method (a name in capitals) does nothing. frames[name] holds the named ones,
--- frames.all every one made with CreateFrame.
+-- kept, so are the parent and the backdrop colour; every other method (a name in capitals) does
+-- nothing. frames[name] holds the named ones, frames.all every one made with CreateFrame.
 local function FrameMock(env)
 	local frames = { all = {} }
 	local methods = {}
@@ -36,14 +36,24 @@ local function FrameMock(env)
 		if f.scripts.OnHide then f.scripts.OnHide(f) end
 	end
 	function methods.SetSize(f, w, h) f.w, f.h = w, h end
+	function methods.SetHeight(f, h) f.h = h end
+	function methods.SetShown(f, on) if on then f:Show() else f:Hide() end end
+	function methods.GetThumbTexture(f)
+		f.thumb = f.thumb or new()
+		return f.thumb
+	end
+	function methods.SetBackdropColor(f, r, g, b, a) f.bgc = { r, g, b, a } end
 	function methods.SetText(f, t) f.text = t end
 	function methods.GetText(f) return f.text end
 	function methods.GetStringWidth() return 0 end
 	function methods.GetStringHeight() return 0 end
 	function methods.GetWidth() return 0 end
 	function methods.GetHeight() return 0 end
-	env.CreateFrame = function(_, name)
+	function methods.GetParent(f) return f.parent end
+	env.UIParent = new()
+	env.CreateFrame = function(_, name, parent)
 		local f = new(name)
+		f.parent = parent
 		frames.all[#frames.all + 1] = f
 		return f
 	end
@@ -73,9 +83,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 21", function()
+	it("is minor 22", function()
 		local _, minor = Load()
-		assert.are.equal(21, minor)
+		assert.are.equal(22, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -102,7 +112,7 @@ describe("BencepoUI", function()
 	end)
 
 	describe("popups of its own (minor 21)", function()
-		local UI, env, frames, colour, picks, dones
+		local UI, env, frames, colour, picks, dones, lastOk
 
 		before_each(function()
 			local ui, _, e, fr = Load(true)
@@ -112,7 +122,7 @@ describe("BencepoUI", function()
 			local swatch = win:Swatch(16, -10, "Accent colour", nil,
 				function() return colour end,
 				function(c) colour, picks = c, picks + 1 end,
-				function() dones = dones + 1 end)
+				function(ok) dones, lastOk = dones + 1, ok end)
 			swatch.scripts.OnClick(swatch)
 		end)
 
@@ -134,6 +144,7 @@ describe("BencepoUI", function()
 			assert.are.same({ 0.878, 0.706, 0.353 }, colour)
 			assert.are.equal(1, picks)
 			assert.are.equal(1, dones)
+			assert.is_true(lastOk)
 		end)
 
 		it("Cancel puts the old colour back", function()
@@ -144,6 +155,7 @@ describe("BencepoUI", function()
 			assert.are.same({ 0.2, 0.4, 0.6 }, colour)
 			assert.are.equal(2, picks)
 			assert.are.equal(1, dones)
+			assert.is_false(lastOk)
 		end)
 
 		it("Escape and the close button cancel too; nothing picked, nothing set", function()
@@ -180,6 +192,15 @@ describe("BencepoUI", function()
 			assert.are.equal(1, env.reloads)
 		end)
 
+		it("UI:AskReload asks in the addon's own words when given (minor 22)", function()
+			UI:AskReload(nil, "Den neuen Stil jetzt laden?")
+			local f = frames.BencepoUIReloadPopup
+			assert.are.equal("Den neuen Stil jetzt laden?", f.text.text)
+			f:Hide()
+			UI:AskReload()
+			assert.matches("Reload now%?$", f.text.text)
+		end)
+
 		it("the accent colour asks for a reload after OK on a new colour, not after Cancel", function()
 			local look = {}
 			local theme = UI:ApplyStyle({ accent = { 1, 0, 0, 1 } }, nil, look)
@@ -203,6 +224,53 @@ describe("BencepoUI", function()
 			assert.is_true(frames.BencepoUIReloadPopup.shown)
 		end)
 
+		it("has a light silver grey instead of the second blue (minor 22)", function()
+			local f = frames.BencepoUIColorPicker
+			assert.are.equal("c7ccd1", f.presets[7].hex)
+		end)
+
+		it("UI:PickColor without withAlpha: no opacity slider, no alpha passed", function()
+			local f = frames.BencepoUIColorPicker
+			f:Hide()
+			local got
+			UI:PickColor(nil, "Swing", { 1, 0.5, 0 }, function(r, g, b, a) got = { r, g, b, a } end)
+			assert.is_true(f.shown)
+			assert.is_false(f.alphaRow.shown)
+			assert.are.equal(170, f.h)
+			f.presets[1].scripts.OnClick(f.presets[1])
+			assert.are.same({ 0.878, 0.706, 0.353 }, got)
+		end)
+
+		it("UI:PickColor with withAlpha: the slider changes the opacity live, Cancel puts it back", function()
+			local f = frames.BencepoUIColorPicker
+			f:Hide()
+			local got, done = nil, 0
+			UI:PickColor(nil, "Background", { 0, 0, 0, 0.5 }, function(r, g, b, a) got = { r, g, b, a } end,
+				function() done = done + 1 end, true)
+			assert.is_true(f.alphaRow.shown)
+			assert.are.equal(200, f.h)
+			assert.are.equal("50 %", f.alphaValue.text)
+			f.slider.scripts.OnValueChanged(f.slider, 80)
+			assert.are.same({ 0, 0, 0, 0.8 }, got)
+			f.presets[1].scripts.OnClick(f.presets[1])
+			assert.are.same({ 0.878, 0.706, 0.353, 0.8 }, got)
+			f.cancelButton.scripts.OnClick(f.cancelButton)
+			assert.are.same({ 0, 0, 0, 0.5 }, got)
+			assert.are.equal(1, done)
+		end)
+
+		it("UI:PickColor with withAlpha: OK keeps colour and opacity", function()
+			local f = frames.BencepoUIColorPicker
+			f:Hide()
+			local got
+			UI:PickColor(nil, "Background", { 0, 0, 0 }, function(r, g, b, a) got = { r, g, b, a } end, nil, true)
+			assert.are.equal("100 %", f.alphaValue.text) -- no alpha given: fully opaque
+			f.slider.scripts.OnValueChanged(f.slider, 42) -- steps of 5
+			assert.are.same({ 0, 0, 0, 0.4 }, got)
+			f.okButton.scripts.OnClick(f.okButton)
+			assert.are.same({ 0, 0, 0, 0.4 }, got)
+		end)
+
 		it("touches neither the game's popups nor its colour picker", function()
 			UI:AskReload()
 			local f = frames.BencepoUIColorPicker
@@ -211,6 +279,61 @@ describe("BencepoUI", function()
 			assert.is_nil(env.missing.StaticPopupDialogs)
 			assert.is_nil(env.missing.StaticPopup_Show)
 			assert.is_nil(env.missing.ColorPickerFrame)
+		end)
+	end)
+
+	describe("background colour of the window look (minor 22)", function()
+		local UI, frames, look, theme, panel, well
+
+		local function near(want, got)
+			for i = 1, 3 do assert.is_true(math.abs(want[i] - got[i]) < 1e-6, ("%d: %s ~= %s"):format(i, want[i], got[i])) end
+		end
+		local function brightness(c) return 0.2126 * c[1] + 0.7152 * c[2] + 0.0722 * c[3] end
+
+		before_each(function()
+			local ui, _, _, fr = Load(true)
+			UI, frames = ui, fr
+			look = {}
+			theme = UI:Theme({ 1, 0, 0, 1 }, "slate", look)
+			panel = { theme.panel[1], theme.panel[2], theme.panel[3] }
+			well = { theme.well[1], theme.well[2], theme.well[3] }
+		end)
+
+		it("reaches panels and wells, darker than the frame, and goes back without it", function()
+			look.bg = { 0.5, 0.2, 0.1 }
+			UI:SetLook(look)
+			near({ 0.5, 0.2, 0.1 }, theme.bg)
+			near({ 0.35, 0.14, 0.07 }, theme.panel)
+			near({ 0.175, 0.07, 0.035 }, theme.well)
+			look.bg = nil
+			UI:SetLook(look)
+			near(panel, theme.panel)
+			near(well, theme.well)
+		end)
+
+		it("keeps texts readable on a bright colour", function()
+			look.bg = { 1, 1, 1 }
+			UI:SetLook(look)
+			assert.is_true(brightness(theme.panel) <= 0.4 + 1e-6)
+			near({ 0.35, 0.35, 0.35 }, theme.well)
+			look.bg = { 1, 1, 0 }
+			UI:SetLook(look)
+			assert.is_true(brightness(theme.panel) <= 0.4 + 1e-6)
+			assert.is_true(theme.panel[1] > 0 and theme.panel[3] == 0) -- the hue stays
+		end)
+
+		it("solid settings windows keep the style's panel and well", function()
+			local addonWin = UI:CreateWindow({ name = "Own", addon = "VendorFloor", theme = theme })
+			local settings = UI:CreateWindow({ name = "Settings", addon = "VendorFloor", theme = theme, solid = true })
+			local own = addonWin:Button("A", 80, function() end)
+			local set = settings:Button("B", 80, function() end)
+			look.bg = { 0.6, 0, 0 }
+			UI:SetLook(look)
+			near({ 0.42, 0, 0 }, own.bgc)
+			near(panel, set.bgc)
+			assert.are.same(panel, { theme.panel.base[1], theme.panel.base[2], theme.panel.base[3] })
+			assert.are.same(well, { theme.well.base[1], theme.well.base[2], theme.well.base[3] })
+			assert.is_nil(frames.BencepoUIColorPicker)
 		end)
 	end)
 end)
