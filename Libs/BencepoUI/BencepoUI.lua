@@ -1423,9 +1423,12 @@ function UI:ArtTex(frame, art, name, layer, size, color)
 end
 
 -- Money with the game's coin icons (minor 12): "12 [gold] 34 [silver]"; the two largest parts,
--- copper only below one gold. size: icon size in pixels (default 0 = the text height).
+-- copper only below one gold. size: icon size in pixels (default 0 = the text height). A loss
+-- gets a minus sign (minor 20; before, -5 copper read as 99 silver).
 function UI:Coins(copper, size)
 	copper = math.floor(tonumber(copper) or 0)
+	local sign = ""
+	if copper < 0 then sign, copper = "-", -copper end
 	local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
 	local z = size or 0
 	local function coin(n, tex) return ("%d|TInterface\\MoneyFrame\\UI-%sIcon:%d:%d:2:0|t"):format(n, tex, z, z) end
@@ -1433,7 +1436,7 @@ function UI:Coins(copper, size)
 	if g > 0 then parts[#parts + 1] = coin(g, "Gold") end
 	if s > 0 or (g > 0 and c > 0) then parts[#parts + 1] = coin(s, "Silver") end
 	if g == 0 and (c > 0 or s == 0) then parts[#parts + 1] = coin(c, "Copper") end
-	return table.concat(parts, " ")
+	return sign .. table.concat(parts, " ")
 end
 
 -- The auction house's tabs at the bottom (Blizzard's and LibAHTab's) in the logo look while an
