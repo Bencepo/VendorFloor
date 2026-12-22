@@ -28,7 +28,7 @@ local box, step
 local function Target(ui, name)
 	if name == "scan" then return ui.scan end
 	if name == "action" then return ui.action end
-	if name == "menu" then return ui.menuBtn end
+	if name == "menu" then return ui.menuRound or ui.menuBtn end -- the menu look hides menuBtn
 	return ui.rows and ui.rows[1] or ui.body
 end
 
@@ -106,7 +106,8 @@ local function ShowStep(i)
 	box:ClearAllPoints()
 	box.arrow:ClearAllPoints()
 	if s.side == "belowright" then
-		box:SetPoint("TOPRIGHT", target, "BOTTOMRIGHT", 0, -22)
+		-- the arrow, 40 from the box's right edge, under the middle of the target
+		box:SetPoint("TOPRIGHT", target, "BOTTOMRIGHT", 40 - (target:GetWidth() or 80) / 2, -22)
 		box.arrow:SetPoint("BOTTOM", box, "TOPRIGHT", -40, -6)
 		SetArrow(box.arrow, false)
 	elseif s.side == "above" then
