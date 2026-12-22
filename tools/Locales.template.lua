@@ -112,7 +112,6 @@ local tr = {
 	["Disenchant: %d buys, spent %s"] = "Disenchant: %d buys, spent %s",
 	["Disenchanting brings about %s (estimate)"] = "Disenchanting brings about %s (estimate)",
 	["Disenchants the next item you bought on the disenchant tab: one click per item."] = "Disenchants the next item you bought on the disenchant tab: one click per item.",
-	["drag to move, changes apply live"] = "drag to move, changes apply live",
 	["Drag: move. Hide it in the settings."] = "Drag: move. Hide it in the settings.",
 	["Edit watchlist"] = "Edit watchlist",
 	["Enable Market Flips"] = "Enable Market Flips",

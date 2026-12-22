@@ -140,7 +140,7 @@ local function BuildSettings()
 	settingsWin = UI:CreateWindow({ solid = true,
 		name = "VendorFloorSettingsFrame", title = "VendorFloor", addon = "VendorFloor",
 		subtitle = ns.VERSION, width = 520, height = 400, theme = C, accent = C.gold,
-		db = db, posKey = "settingsPoint", hint = L["drag to move, changes apply live"],
+		db = db, posKey = "settingsPoint",
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
 	})
 	local w = settingsWin
