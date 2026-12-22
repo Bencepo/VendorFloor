@@ -316,7 +316,8 @@ function handlers.AUCTION_HOUSE_SHOW()
 		if not ns.ahOpen or not AHT.Embedded() then return end
 		BuildUI()
 		AHT.CreateTab()
-		if not db.hidden and not ns.ui:IsShown() then ShowWindow() end
+		-- shown on its own (opened from a profession window): it becomes the auction house tab
+		if not db.hidden and not (ns.ui:IsShown() and ns.ui.embedded) then ShowWindow() end
 	end
 	C_Timer.After(0, Open)
 	C_Timer.After(0.3, Open) -- once more, should the auction house switch to its own tab late
