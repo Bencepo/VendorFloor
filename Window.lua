@@ -71,14 +71,12 @@ function ns.LayoutModern(f)
 	logo:SetPoint("RIGHT", name, "LEFT", -10, -1)
 	local glow = UI:ArtTex(head, f.art, "glow", "BACKGROUND", 90, { C.gold[1], C.gold[2], C.gold[3], 0.22 })
 	glow:SetPoint("CENTER", logo, "CENTER")
-	local closeBtn = UI:RoundButton(f, "close", 28, CLOSE or "Close", nil, function()
-		if f.embedded and C_AuctionHouse and C_AuctionHouse.CloseAuctionHouse then C_AuctionHouse.CloseAuctionHouse()
-		elseif f.embedded and AuctionHouseFrame then HideUIPanel(AuctionHouseFrame)
-		else f:Hide() end
-	end)
+	-- inside the auction house its own close button stays (in our look, UI:SkinCloseButton):
+	-- closing the auction house from addon code taints the game's panels. Away from it, our own.
+	local closeBtn = UI:RoundButton(f, "close", 28, CLOSE or "Close", nil, function() f:Hide() end)
 	closeBtn:SetPoint("RIGHT", head, "RIGHT", -12, 0)
 	local menu = UI:RoundButton(f, "list", 28, L["Menu"], L["Settings, lists and tools."], function() ns.ToggleSettings() end)
-	menu:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
+	menu:SetPoint("RIGHT", head, "RIGHT", -48, 0)
 	f.menuBtn:Hide()
 	f.close:Hide()
 	f.mhead = head
@@ -220,23 +218,23 @@ function ns.LayoutModern(f)
 	-- and its tabs at the bottom in our look
 	local function blizzParts()
 		local a = AuctionHouseFrame
-		return a and { a.PortraitContainer, a.portrait, a.PortraitFrame, a.NineSlice, a.TitleContainer, a.CloseButton,
-			_G.AuctionHouseFrameCloseButton } or {}
+		return a and { a.PortraitContainer, a.portrait, a.PortraitFrame, a.NineSlice, a.TitleContainer } or {}
 	end
 	f:HookScript("OnShow", function()
+		closeBtn:SetShown(not AHT.Embedded())
 		if not AHT.Embedded() then return end
 		for _, p in pairs(blizzParts()) do
 			if p.SetAlpha then p:SetAlpha(0) end
-			if p.EnableMouse and p.IsObjectType and p:IsObjectType("Button") then p:EnableMouse(false) end
 		end
 		UI:SkinAHTabs(f.T, AHT.tab)
+		UI:SkinCloseButton(AuctionHouseFrame.CloseButton or _G.AuctionHouseFrameCloseButton, f.T, f.art)
 	end)
 	f:HookScript("OnHide", function()
 		for _, p in pairs(blizzParts()) do
 			if p.SetAlpha then p:SetAlpha(1) end
-			if p.EnableMouse and p.IsObjectType and p:IsObjectType("Button") then p:EnableMouse(true) end
 		end
 		UI:UnskinAHTabs(AHT.tab)
+		UI:UnskinCloseButton(AuctionHouseFrame and (AuctionHouseFrame.CloseButton or _G.AuctionHouseFrameCloseButton))
 	end)
 end
 

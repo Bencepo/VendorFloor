@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: closing the auction house with VendorFloor's own close button tainted the game's panels (Esc was blocked with "tried to call the protected function SpellStopCasting()", the character window showed a Lua error). The auction house's own close button now stays, drawn in VendorFloor's round look.
 - Main window: logo and name centred in the header; the tabs in their own row in the look of the buttons, Scan / Full scan / Continuous and the filters in centred rows, the progress bar across the width under them. The auction house's close button is hidden while VendorFloor shows (its own close button stays), and the auction house tabs at the bottom take the window's look.
 - Symbols on Scan, Full scan, Continuous (lit while on), Share, the percent filter, Edit watchlist and on every tab; your gold with coin icons.
 - The main window in the menu look: it covers the auction house's frame with a header of its own (logo, name, the tabs as a segmented control, Menu and Close as round buttons), Scan / Full scan / Continuous in one row and the filters in a row under it, the list across the full width, your gold above a large buy button. Appearance > Style "Auction house (Blizzard)" keeps the old window.
