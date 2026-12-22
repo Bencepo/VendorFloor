@@ -561,8 +561,12 @@ local function Flat(frame, bg, border)
 		frame.vfFlat = true
 	end
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
-	if UI and UI.Paint then UI:Paint(frame, bg or C.panel) else frame:SetBackdropColor(unpack(bg or C.panel)) end
-	frame:SetBackdropBorderColor(unpack(border or C.line))
+	if UI and UI.Paint then
+		UI:Paint(frame, bg or C.panel, nil, border or C.line)
+	else
+		frame:SetBackdropColor(unpack(bg or C.panel))
+		frame:SetBackdropBorderColor(unpack(border or C.line))
+	end
 end
 ns.Flat = Flat
 
