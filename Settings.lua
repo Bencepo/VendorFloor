@@ -137,7 +137,7 @@ end
 
 local function BuildSettings()
 	local UI = _G.LibStub("BencepoUI-1.0")
-	settingsWin = UI:CreateWindow({
+	settingsWin = UI:CreateWindow({ solid = true,
 		name = "VendorFloorSettingsFrame", title = "VendorFloor", addon = "VendorFloor",
 		subtitle = ns.VERSION, width = 520, height = 400, theme = C, accent = C.gold,
 		db = db, posKey = "settingsPoint", hint = L["drag to move, changes apply live"],

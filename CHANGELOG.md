@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Appearance > window look: background opacity and background colour (apply at once) and an accent colour of your own (applies after a reload), with Reset look.
+- Appearance > window look: opacity of the addon's windows and background colour (apply at once; the settings window stays solid) and an accent colour of your own (applies after a reload), with Reset look.
 - Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
 - Settings: the options of a section are centred from top to bottom; with one column also from left to right.
 - Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
