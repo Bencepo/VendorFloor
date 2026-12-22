@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Crafting tab: the note "N recipes have no prices yet" appears only when that number changes, so it no longer replaces other messages in the status line (such as "Scan stopped.") on every refresh.
 - Shared merchant refusals: an item now needs three other VendorFloor players (was two) before it is no longer listed as a vendor find.
 - Shared merchant refusals: item numbers the game does not know are ignored, and at most 100 new refused items a day are taken from one player.
 - Sell button: items other players report as refused by merchants are sold anyway; the merchant decides. If it refuses, VendorFloor learns that as before. Shared refusals still keep an item out of the vendor finds.
