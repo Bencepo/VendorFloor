@@ -6,10 +6,10 @@ local floor = math.floor
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
-local L, Money, Print, TABS, order, queue = ns.L, ns.Money, ns.Print, ns.TABS, ns.order, ns.queue
+local L, Money, Print, TABS, queue = ns.L, ns.Money, ns.Print, ns.TABS, ns.queue
 local queued, scan = ns.queued, ns.scan
 -- from Finds.lua
-local RemoveDeal, SaveFinds, SetMinProfit = ns.RemoveDeal, ns.SaveFinds, ns.SetMinProfit
+local SetMinProfit = ns.SetMinProfit
 -- from UI.lua
 local AHT, C = ns.AHT, ns.C
 
@@ -35,19 +35,23 @@ StaticPopupDialogs["VENDORFLOOR_RELOAD_STYLE"] = {
 	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 	OnAccept = function() ReloadUI() end,
 }
+-- The flip finds leave the list and the check queue; a flip waiting for its buy click is let go.
+local function DropFlips()
+	ns.DropFinds(nil, "flips")
+	for k, d in pairs(queued) do
+		if d.mode == "flips" then queued[k] = nil end
+	end
+	for i = #queue, 1, -1 do
+		if queue[i].mode == "flips" then table.remove(queue, i) end
+	end
+end
+
 StaticPopupDialogs["VENDORFLOOR_RESET_FLIPS"] = {
 	text = L["Clear the Market Flips price history? Flips need 3 new days of prices afterwards."],
 	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 	OnAccept = function()
 		if ns.Market then ns.Market:Reset(db) end
-		local removed = false
-		for i = #order, 1, -1 do
-			if order[i].mode == "flips" then
-				RemoveDeal(order[i], true)
-				removed = true
-			end
-		end
-		if removed then SaveFinds() end
+		DropFlips()
 		Print(L["Market Flips price history cleared."])
 		ns.RefreshWindow()
 	end,
@@ -85,20 +89,7 @@ function ns.SetFlips(on)
 	if not (db and ns.Market) then return end
 	ns.Market:EnsureDB(db).marketSettings.enabled = on and true or false
 	if not on then
-		local removed = false
-		for i = #order, 1, -1 do
-			if order[i].mode == "flips" then
-				RemoveDeal(order[i], true)
-				removed = true
-			end
-		end
-		for k, d in pairs(queued) do
-			if d.mode == "flips" then queued[k] = nil end
-		end
-		for i = #queue, 1, -1 do
-			if queue[i].mode == "flips" then table.remove(queue, i) end
-		end
-		if removed then SaveFinds() end
+		DropFlips()
 		if ns.selected and ns.selected.mode == "flips" then ns.selected = nil end
 		if db.tab == "flips" then db.tab, ns.offset = "vendor", 0 end
 	end

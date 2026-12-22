@@ -261,6 +261,18 @@ describe("Market Flips in VendorFloor", function()
 		env.items[7000] = { name = "Silk Cloth", quality = 1, ilvl = 30, minLevel = 0, classID = 7, sell = 150, stack = 20 }
 	end)
 
+	it("switching flips off lets go of a flip waiting for its buy click (#68)", function()
+		local d = { k = "7000:0:0:0", id = 7000, vendor = 9500, price = 3000, mode = "flips", name = "Silk Cloth" }
+		T.AddDeal(d)
+		ns.queue[1] = d
+		local buy = T.Buy()
+		buy.state, buy.deal = "item_ready", d
+		ns.SetFlips(false)
+		assert.is_nil(buy.state)
+		assert.equal(0, #T.Deals())
+		assert.is_nil(ns.queue[1])
+	end)
+
 	it("sets up the history on load", function()
 		assert.is_table(db.marketHistory)
 		assert.equal(30, db.marketSettings.minDiscountPct)
