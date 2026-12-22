@@ -126,4 +126,23 @@ describe("merchant sales in the ledger (#68)", function()
 		assert.equal(1000, ns.db.total.soldCost)
 		assert.is_nil(ns.db.bought[7000])
 	end)
+
+	it("learns a refusal when one item was handed over", function()
+		bags[1] = { itemID = 7001, stackCount = 1 }
+		fire("MERCHANT_SHOW")
+		env.C_Container.UseContainerItem(0, 1)
+		fire("UI_ERROR_MESSAGE", env.ERR_VENDOR_NOT_INTERESTED)
+		assert.is_true(ns.db.noVendor[7001])
+	end)
+
+	it("learns nothing when several items were handed over in the same frame", function()
+		bags[1] = { itemID = 7000, stackCount = 1 }
+		bags[2] = { itemID = 7001, stackCount = 1 }
+		fire("MERCHANT_SHOW")
+		env.C_Container.UseContainerItem(0, 1)
+		env.C_Container.UseContainerItem(0, 2)
+		fire("UI_ERROR_MESSAGE", env.ERR_VENDOR_NOT_INTERESTED)
+		assert.is_nil(ns.db.noVendor and ns.db.noVendor[7000])
+		assert.is_nil(ns.db.noVendor and ns.db.noVendor[7001])
+	end)
 end)

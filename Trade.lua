@@ -559,14 +559,22 @@ if hooksecurefunc and PickupMerchantItem then
 end
 
 -- The merchant refused an item handed to it: remember it, so it is never a vendor find again (#56).
+-- Only when it is clear which item that was: "Sell purchases" and junk seller addons hand
+-- several items over in the same frame, and the error does not name the item.
 local function MerchantRefused()
 	local db = ns.db
 	if not db then return end
-	local t, id, latest = GetTime(), nil, 0
+	local t, id, latest, ties = GetTime(), nil, 0, 0
 	for itemID, exp in pairs(handed) do
-		if exp >= t and exp > latest then id, latest = itemID, exp end
+		if exp >= t then
+			if exp > latest then
+				id, latest, ties = itemID, exp, 1
+			elseif exp == latest then
+				ties = ties + 1
+			end
+		end
 	end
-	if not id or (db.noVendor and db.noVendor[id]) then return end
+	if not id or ties ~= 1 or (db.noVendor and db.noVendor[id]) then return end
 	db.noVendor = db.noVendor or {}
 	db.noVendor[id] = true
 	handed[id] = nil
