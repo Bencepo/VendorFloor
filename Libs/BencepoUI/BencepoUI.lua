@@ -574,15 +574,6 @@ local function changed(win, set, value)
 	win:Refresh()
 end
 
-function Window:Header(x, y, text)
-	local T = self.T
-	local h = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	h:SetPoint("TOPLEFT", x, y)
-	h:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
-	h:SetText(text)
-	return h
-end
-
 function Window:Text(x, y, text, width)
 	local T = self.T
 	local fs = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
