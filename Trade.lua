@@ -31,11 +31,13 @@ local function Money(copper)
 	return ns.Money and ns.Money(copper) or tostring(floor(copper or 0))
 end
 
+-- Shared refusals of other players do not count here: the merchant decides, and a refusal
+-- there is learned as this installation's own.
 local function SellPrice(itemID)
 	local name, _, _, _, _, _, _, _, _, _, sell = GetItemInfo(itemID)
 	if not name then return nil end
 	sell = sell or 0
-	if sell > 0 and ns.NoVendor and ns.NoVendor(itemID) then sell = 0 end
+	if sell > 0 and ns.NoVendor and ns.NoVendor(itemID, true) then sell = 0 end
 	return sell
 end
 

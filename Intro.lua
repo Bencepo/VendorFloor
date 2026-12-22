@@ -14,7 +14,7 @@ local W = 250
 -- target: which part of the window; side: where the callout sits relative to it.
 local STEPS = {
 	{ target = "scan", side = "below", title = "Scan",
-		text = "Pick a list on the left (vendor, disenchant or crafting), then press Scan." },
+		text = "Pick a list (vendor, disenchant or crafting), then press Scan." },
 	{ target = "list", side = "below", title = "Check",
 		text = "Finds appear in this list. Click one: VendorFloor checks it against the live auctions." },
 	{ target = "action", side = "above", title = "Buy",

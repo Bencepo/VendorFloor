@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fix: opening another player's profession from a chat link (or a guild profession) no longer replaces your own saved recipes in the crafting tab.
+- Disenchant basket: after a /reload in combat its button is made once combat is over, so the game cannot block setting it up.
+- Fix: the full scan counts every unit of a commodity auction that holds more than one stack. Before, it counted one stack only, so the unit price of such an auction came out too high in the price history and material values.
+- Fix: your own auctions are recorded by the posted item's full name (with suffixes such as "of the Bear"), also when its item data was not loaded yet. Some posts were missed before, so sell rates and last sale prices were based on fewer auctions.
+- Fix: the crafting tab's price check uses the same character key as the saved recipes. When the game reported no realm name, it could say "Open each profession window once" although your recipes were saved.
+- How it works: step 1 no longer says the lists are on the left (in the menu look the tabs are on top). It now reads "Pick a list (vendor, disenchant or crafting), then press Scan."
+- Crafting tab: the note "N recipes have no prices yet" appears only when that number changes, so it no longer replaces other messages in the status line (such as "Scan stopped.") on every refresh.
+- Shared merchant refusals: an item now needs three other VendorFloor players (was two) before it is no longer listed as a vendor find.
+- Shared merchant refusals: item numbers the game does not know are ignored, and at most 100 new refused items a day are taken from one player.
+- Sell button: items other players report as refused by merchants are sold anyway; the merchant decides. If it refuses, VendorFloor learns that as before. Shared refusals still keep an item out of the vendor finds.
+- `/vf debug` no longer shows a full scan that has ended or was cancelled by closing the auction house as still waiting. The full scan itself already gave up after 90 seconds without an answer, with the "click again" message.
 - Fix: a watchlist find follows the watchlist. Removing an item, completing it or adding it again with a lower limit now takes its finds out of the list at once; before, the next click could still buy every unit below the old limit.
 - Fix: "Hide" in the ignore list window takes the item's current finds out of the list, as "Ignore" on a row does.
 - Fix: the item name suggestions in the watchlist and ignore list fields also offer the ignore list, purchases and disenchant basket while the watchlist is still empty.

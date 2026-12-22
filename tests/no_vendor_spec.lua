@@ -88,20 +88,63 @@ describe("refused items known in advance and shared", function()
 		assert.equal(0, (ns.VendorPrice(5530)))
 	end)
 
-	it("treats an item as refused once two other players report it", function()
+	it("treats an item as refused once three other players report it", function()
 		local B = ns.Comm.B36
 		ns.Comm.OnMessage("1N " .. B(7001), "Ann-Balachnie")
 		assert.equal(900, (ns.VendorPrice(7001)))
 		ns.Comm.OnMessage("1N " .. B(7001), "Ann-Balachnie") -- the same player twice still counts once
 		assert.equal(900, (ns.VendorPrice(7001)))
 		ns.Comm.OnMessage("1N " .. B(7001), "Bob-Balachnie")
+		assert.equal(900, (ns.VendorPrice(7001))) -- two are not enough (#68)
+		ns.Comm.OnMessage("1N " .. B(7001), "Cat-Balachnie")
 		assert.equal(0, (ns.VendorPrice(7001)))
+	end)
+
+	it("drops refused item IDs the game does not know (#68)", function()
+		local B = ns.Comm.B36
+		ns.Comm.OnMessage("1N " .. B(7001) .. " " .. B(424242), "Ann-Balachnie")
+		local n = db.peers and select(2, next(db.peers)).n
+		assert.is_table(n[7001])
+		assert.is_nil(n[424242])
+	end)
+
+	it("takes at most 100 refused items new from one player a day (#68)", function()
+		local B = ns.Comm.B36
+		for id = 20001, 20120 do env.items[id] = { name = "Item " .. id, sell = 10 } end
+		for first = 20001, 20120, 40 do
+			local ids = {}
+			for id = first, first + 39 do ids[#ids + 1] = B(id) end
+			ns.Comm.OnMessage("1N " .. table.concat(ids, " "), "Ann-Balachnie")
+		end
+		local n, kept = select(2, next(db.peers)).n, 0
+		for id = 20001, 20120 do if n[id] then kept = kept + 1 end end
+		assert.equal(100, kept)
+		-- the same items again still count (an honest player resends the same list)
+		ns.Comm.OnMessage("1N " .. B(20001), "Ann-Balachnie")
+		assert.is_table(n[20001])
+		-- another player has a limit of their own
+		ns.Comm.OnMessage("1N " .. B(20120), "Bob-Balachnie")
+		assert.is_table(n[20120])
+	end)
+
+	it("leaves the Sell button to the merchant: shared refusals alone do not stop a sale (#68)", function()
+		local B = ns.Comm.B36
+		db.bought[7001] = { units = 2, cost = 100 }
+		ns.Comm.OnMessage("1N " .. B(7001), "Ann-Balachnie")
+		ns.Comm.OnMessage("1N " .. B(7001), "Bob-Balachnie")
+		ns.Comm.OnMessage("1N " .. B(7001), "Cat-Balachnie")
+		assert.equal(0, (ns.VendorPrice(7001))) -- no vendor find
+		assert.equal(1800, select(2, ns.Unsold())) -- still sold at the merchant
+		db.noVendor[7001] = true -- refused there: now it counts
+		assert.equal(0, select(2, ns.Unsold()))
 	end)
 
 	it("ignores shared refusals while price sharing is off", function()
 		local B = ns.Comm.B36
 		ns.Comm.OnMessage("1N " .. B(7001), "Ann-Balachnie")
 		ns.Comm.OnMessage("1N " .. B(7001), "Bob-Balachnie")
+		ns.Comm.OnMessage("1N " .. B(7001), "Cat-Balachnie")
+		assert.equal(0, (ns.VendorPrice(7001)))
 		db.peerShare = false
 		assert.equal(900, (ns.VendorPrice(7001)))
 	end)

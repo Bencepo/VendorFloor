@@ -243,8 +243,11 @@ local function SavePosition()
 	if point then db.basketPos = { point, relPoint, x, y } end
 end
 
+-- Not in combat (a /reload in combat fires PLAYER_LOGIN there): the secure button is then
+-- made at PLAYER_REGEN_ENABLED, which also ends in Create().
 local function Create()
 	if button then return button end
+	if InCombatLockdown() then return nil end
 	holder = CreateFrame("Frame", "VendorFloorBasketFrame", UIParent, "BackdropTemplate")
 	holder:SetSize(190, 56)
 	holder:SetFrameStrata("MEDIUM")

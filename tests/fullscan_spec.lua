@@ -97,7 +97,9 @@ describe("full scan", function()
 		env.now = 91
 		T.FullTick(env.now)
 		assert.is_false(T.Full().active)
+		assert.is_nil(T.Full().phase)
 		assert.equal(1000, db.lastFull)
+		assert.matches("did not answer", ns.statusText)
 	end)
 
 	it("frees the 15 minutes again when the auction house closes before the answer (#68)", function()
@@ -106,6 +108,7 @@ describe("full scan", function()
 		assert.equal("waiting", T.Full().phase)
 		T.handlers.AUCTION_HOUSE_CLOSED()
 		assert.equal(1000, db.lastFull)
+		assert.is_nil(T.Full().phase) -- /vf debug no longer shows it as waiting
 		ready = false -- not even sent yet
 		T.handlers.AUCTION_HOUSE_SHOW()
 		T.StartFull()

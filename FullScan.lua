@@ -8,7 +8,7 @@ local floor, min, max = math.floor, math.min, math.max
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
-local CommodityReady, FULL_COOLDOWN, FULL_PER_TICK, FULL_REUSE, FULL_WAIT, L = ns.CommodityReady, ns.FULL_COOLDOWN, ns.FULL_PER_TICK, ns.FULL_REUSE, ns.FULL_WAIT, ns.L
+local CharKey, CommodityReady, FULL_COOLDOWN, FULL_PER_TICK, FULL_REUSE, FULL_WAIT, L = ns.CharKey, ns.CommodityReady, ns.FULL_COOLDOWN, ns.FULL_PER_TICK, ns.FULL_REUSE, ns.FULL_WAIT, ns.L
 local Print, SORTS, Send, SetStatus, buy, craft = ns.Print, ns.SORTS, ns.Send, ns.SetStatus, ns.buy, ns.craft
 local deals, full, order, queue, queued, scan = ns.deals, ns.full, ns.order, ns.queue, ns.queued, ns.scan
 -- from Finds.lua
@@ -119,7 +119,9 @@ local function FullRecord(index, lenient)
 	if not name then return false, itemID end
 	local vendor = sell or 0
 	count = max(floor(count or 1), 1)
-	if stack and stack > 0 and count > stack then count = stack end
+	-- an item that does not stack is one per auction; a commodity auction can hold more than
+	-- one stack, so its count is kept (#68)
+	if stack == 1 then count = 1 end
 	local unit = buyout / count
 	if unit < 1 then return true end
 	if vendor > unit and ns.NoVendor(itemID) then vendor = 0 end
@@ -251,7 +253,7 @@ end
 
 -- 3. into the lists
 local function FinishLists()
-	full.active = false
+	full.active, full.phase = false, nil
 	local found, counts = full.fin.found, full.fin.counts
 	full.fin = nil
 	local now, new, newAlert, newWish = GetTime(), 0, 0, 0
@@ -295,7 +297,7 @@ end
 
 local function FinishFull(failed)
 	if failed then
-		full.active = false
+		full.active, full.phase = false, nil
 		-- an unanswered request did not use up the auction house's 15 minutes: allow a retry
 		db.lastFull = full.prevLast
 		SetStatus(L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."])
@@ -316,8 +318,7 @@ end
 local CRAFT_WAIT, CRAFT_TIMEOUT = 0.35, 2.5
 
 local function CraftItems()
-	local char = (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "")
-	local mine = db.recipes and db.recipes[char]
+	local mine = db.recipes and db.recipes[CharKey()]
 	local seen, list = {}, {}
 	local function add(id)
 		if id and not seen[id] then

@@ -209,6 +209,7 @@ function ns.RenderRows()
 end
 
 -- Crafting tab: rows show recipes instead of auctions.
+local missShown = 0 -- recipes without prices last named in the status line
 local function RefreshCraft()
 	local src, miss = {}, 0
 	if ns.CraftResults then src, miss = ns.CraftResults() end
@@ -228,7 +229,11 @@ local function RefreshCraft()
 	local profText = table.concat(on, ", ")
 	ns.ui.summary:SetText(#list == 0 and "" or profText == "" and L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
 		or L[#list == 1 and "1 craft with profit; %s" or "%d crafts with profit; %s"]:format(#list, profText))
-	if miss > 0 and not craft.active then SetStatus(L["%d recipes have no prices yet (reagent or product never seen in a full scan)."]:format(miss)) end
+	-- only when the number changes: a refresh must not overwrite other messages (#68)
+	if not craft.active and miss ~= missShown then
+		missShown = miss
+		if miss > 0 then SetStatus(L["%d recipes have no prices yet (reagent or product never seen in a full scan)."]:format(miss)) end
+	end
 	-- with recipes read, the button picks the professions to show
 	ns.ui.action:SetText(#all == 0 and L["Read recipes: open a profession window"]
 		or L["Professions (%d of %d)"]:format(#on, #all))
