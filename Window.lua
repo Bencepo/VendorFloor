@@ -166,7 +166,15 @@ function ns.LayoutModern(f)
 	for _, b in ipairs({ f.scan, f.full, f.loop }) do
 		b:ClearAllPoints()
 		b:SetHeight(26)
-		b:SetWidth(math.max(110, math.ceil(b:GetFontString():GetStringWidth() + 44)))
+		local w = b:GetFontString():GetStringWidth()
+		if b == f.full then
+			-- wide enough for the countdown text too ("Full scan (14:59)")
+			local was = b:GetText()
+			b:SetText(L["Full scan (%s)"]:format("14:59"))
+			w = math.max(w, b:GetFontString():GetStringWidth())
+			b:SetText(was)
+		end
+		b:SetWidth(math.max(110, math.ceil(w + 44)))
 		b:SetPoint("LEFT", btnRow, "LEFT", x, 0)
 		x = x + b:GetWidth() + 8
 	end

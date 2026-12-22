@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: the "Full scan" button is wide enough for its countdown ("Full scan (11:49)"); the text no longer runs over its edge.
 - Window look (BencepoUI 22): a background colour of your own now also colours the result list and the header bar, darker than the frame so the texts stay readable. The style prompt (Settings > Appearance > Style) is the toolkit's own reload prompt now, and the colour picker offers a light silver grey instead of a second blue.
 - Fix: opening another player's profession from a chat link (or a guild profession) no longer replaces your own saved recipes in the crafting tab.
 - Disenchant basket: after a /reload in combat its button is made once combat is over, so the game cannot block setting it up.
