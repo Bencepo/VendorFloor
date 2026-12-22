@@ -208,7 +208,7 @@ local function BuildSettings()
 	sec = w:Section("style", L["Appearance"], 56, "palette")
 	sec:Dropdown(16, -6, L["Style"], 200, function()
 		local list = {}
-		for _, st in ipairs(ns.STYLES) do list[#list + 1] = { st[1], L[st[2]] } end
+		for _, st in ipairs(ns.STYLES) do list[#list + 1] = { st[1], st[2] } end
 		return list
 	end, function() return db.style or "logo" end, function(v)
 		if v == (db.style or "logo") then return end
