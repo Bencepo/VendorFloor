@@ -150,11 +150,13 @@ local function NoVendor(id)
 	return found
 end
 
-local function VendorPrice(item)
+-- price (optional, a browse price): an item at or above its sell price cannot be a vendor find,
+-- so its tooltip is not read (the browse reads thousands of items).
+local function VendorPrice(item, price)
 	local name, link, _, _, _, _, _, _, _, icon, sell = GetItemInfo(item)
 	if not name then return nil end
 	sell = sell or 0
-	if sell > 0 and NoVendor(item) then sell = 0 end
+	if sell > 0 and not (price and price >= sell) and NoVendor(item) then sell = 0 end
 	return sell, name, link, icon
 end
 
@@ -514,7 +516,7 @@ local function Evaluate(result)
 	local key = result.itemKey
 	local id, price = key.itemID, result.minPrice
 	if IsIgnored(id) then return end
-	local vendor, name, link, icon = VendorPrice(id)
+	local vendor, name, link, icon = VendorPrice(id, price)
 	if vendor == nil then
 		pendingInfo[id] = pendingInfo[id] or {}
 		table.insert(pendingInfo[id], result)
