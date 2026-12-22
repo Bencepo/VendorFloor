@@ -89,24 +89,35 @@ function ns.LayoutModern(f)
 	seg:SetHeight(28)
 	seg:SetPoint("LEFT", name, "RIGHT", 22, -1)
 	f.segment = seg
-	for _, tab in pairs(f.tabs) do
+	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", craft = "layers", wish = "eye" }
+	for mode, tab in pairs(f.tabs) do
 		tab:SetParent(seg)
 		tab:SetHeight(22)
 		local fs = tab:GetFontString()
 		fs:SetFontObject("GameFontHighlightSmall")
+		local ic = tab:CreateTexture(nil, "ARTWORK")
+		ic:SetTexture(f.art .. (TAB_ICONS[mode] or "list"))
+		ic:SetSize(12, 12)
+		fs:ClearAllPoints()
+		fs:SetPoint("CENTER", 8, 0)
+		ic:SetPoint("RIGHT", fs, "LEFT", -5, 0)
+		tab:SetScript("OnMouseDown", nil)
+		tab:SetScript("OnMouseUp", nil)
 		function tab:Restyle()
+			local c
 			if self.on then
 				Flat(self, C.gold, C.gold)
-				fs:SetTextColor(C.dark[1], C.dark[2], C.dark[3])
+				c = C.dark
 			else
 				Flat(self, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
-				local c = self.hover and C.text or C.muted
-				fs:SetTextColor(c[1], c[2], c[3])
+				c = self.hover and C.text or C.muted
 			end
+			fs:SetTextColor(c[1], c[2], c[3])
+			ic:SetVertexColor(c[1], c[2], c[3], 1)
 		end
 		-- room for the count: "Crafting (88)"
 		fs:SetText(tab.label .. " (88)")
-		tab.segWidth = math.ceil(fs:GetStringWidth() + 18)
+		tab.segWidth = math.ceil(fs:GetStringWidth() + 34)
 		fs:SetText(tab.label)
 		tab:Restyle()
 	end
@@ -123,6 +134,39 @@ function ns.LayoutModern(f)
 	f.bar:SetPoint("LEFT", f.loop, "RIGHT", 14, 0)
 	f.bar:SetPoint("RIGHT", body, "RIGHT", -12, 0)
 
+	-- symbols on the buttons: scan, full scan, continuous (infinity, lit while on), share
+	local function addIcon(b, icon, color)
+		local fs = b:GetFontString()
+		local ic = b:CreateTexture(nil, "ARTWORK")
+		ic:SetTexture(f.art .. icon)
+		ic:SetSize(14, 14)
+		local c = color or C.gold
+		ic:SetVertexColor(c[1], c[2], c[3], 1)
+		fs:ClearAllPoints()
+		fs:SetPoint("CENTER", 9, 0)
+		ic:SetPoint("RIGHT", fs, "LEFT", -6, 0)
+		b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", 9, -1) end end)
+		b:SetScript("OnMouseUp", function() fs:SetPoint("CENTER", 9, 0) end)
+		b:SetWidth(math.max(b:GetWidth(), math.ceil(fs:GetStringWidth() + 40)))
+		b.icon = ic
+		return ic
+	end
+	addIcon(f.scan, "scan")
+	addIcon(f.full, "layers")
+	local loopIcon = addIcon(f.loop, "infinity", C.muted)
+	local loopLabel = L["Continuous"]
+	function f.loop:SetChecked(v)
+		self.checked = v and true or false
+		self:SetText(loopLabel)
+		self:SetOn(self.checked)
+		local c = self.checked and C.gold or C.muted
+		loopIcon:SetVertexColor(c[1], c[2], c[3], 1)
+	end
+	f.loop:SetChecked(db.loop)
+	addIcon(f.share, "export")
+	addIcon(f.pct, "chart")
+	addIcon(f.editWish, "eye")
+
 	-- row 2: the filters as small fields with their names in front
 	local x = 12
 	for _, box in ipairs({ f.profit, f.net }) do
@@ -135,10 +179,10 @@ function ns.LayoutModern(f)
 		x = x + math.ceil(box.label:GetStringWidth()) + 6 + 70 + 18
 	end
 	f.pct:ClearAllPoints()
-	f.pct:SetSize(math.max(120, math.ceil(f.pct:GetFontString():GetStringWidth() + 20)), 22)
+	f.pct:SetSize(math.max(130, math.ceil(f.pct:GetFontString():GetStringWidth() + 40)), 22)
 	f.pct:SetPoint("LEFT", f.net, "RIGHT", 18, 0)
 	f.editWish:ClearAllPoints()
-	f.editWish:SetWidth(math.max(120, math.ceil(f.editWish:GetFontString():GetStringWidth() + 20)))
+	f.editWish:SetWidth(math.max(130, math.ceil(f.editWish:GetFontString():GetStringWidth() + 40)))
 	f.editWish:SetPoint("LEFT", f.pct, "RIGHT", 8, 0)
 
 	-- the list across the whole width
@@ -173,7 +217,7 @@ function ns.LayoutModern(f)
 	-- the auction house's money display is covered: the gold on hand above the buy button
 	f.gold = body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	f.gold:SetPoint("BOTTOMRIGHT", f.action, "TOPRIGHT", 0, 6)
-	local function showGold() f.gold:SetText(Money(GetMoney and GetMoney() or 0)) end
+	local function showGold() f.gold:SetText(UI:Coins(GetMoney and GetMoney() or 0, 14)) end
 	f:HookScript("OnShow", showGold)
 	f:RegisterEvent("PLAYER_MONEY")
 	f:HookScript("OnEvent", function(_, event) if event == "PLAYER_MONEY" then showGold() end end)
