@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
 - No text in the windows is cut off any more: buttons, tiles and dropdowns grow or wrap to fit their text.
 - The VendorFloor window (Menu) has a new look: the logo large at the top with the name in Cinzel, Report a bug, Ko-fi and the website as round buttons, your buy key as a key cap, lists and tools as tiles with icons, sections with icons and switches instead of tick boxes.
 - New: Settings > Market Flips > "Market value window (days)" sets how many recent days the market value is the median of, from 7 to 14 (default 14, as before). After a patch that moves prices, a shorter window follows the new prices sooner. It applies to Auctionator's price history too. Thanks, BKMorpheus.
