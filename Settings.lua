@@ -66,10 +66,10 @@ function ns.LayoutTabs(tabs)
 				tab:ClearAllPoints()
 				segment = tab.segWidth and tab:GetParent() or nil
 				if segment then
-					-- the menu look: side by side in the segmented control of the header
+					-- the menu look: side by side in a row centred in the window
 					tab:SetWidth(tab.segWidth)
-					tab:SetPoint("LEFT", segment, "LEFT", 3 + i, 0)
-					i = i + tab.segWidth + 2
+					tab:SetPoint("LEFT", segment, "LEFT", i, 0)
+					i = i + tab.segWidth + 8
 				else
 					tab:SetPoint("TOPLEFT", 6, -52 - i * 24)
 					i = i + 1
@@ -77,7 +77,7 @@ function ns.LayoutTabs(tabs)
 			end
 		end
 	end
-	if segment and i > 0 then segment:SetWidth(i + 4) end
+	if segment and i > 0 then segment:SetWidth(i - 8) end
 end
 
 -- Switch Market Flips on or off. Off drops the flip finds and leaves the Market Flips tab.

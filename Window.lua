@@ -38,13 +38,13 @@ ns.MENU_ENTRIES = {
 -- house it covers the auction house's own frame (PlaceWindow).
 function ns.LayoutModern(f)
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
-	if not (UI and UI.RoundButton) then return end
+	if not (UI and UI.RoundButton and UI.SkinAHTabs) then return end
 	local body, HEAD = f.body, AHT.head
 	f.T = { bg = C.bg, panel = C.panel, line = C.line, well = C.well, text = C.text, muted = C.muted, accent = C.gold }
 	f.art = UI:Art("VendorFloor")
 	f.modern = true
 
-	-- header
+	-- header: logo and name in the middle, Menu and Close as round buttons on the right
 	local head = CreateFrame("Frame", nil, f)
 	head:SetPoint("TOPLEFT", 1, -1)
 	head:SetPoint("TOPRIGHT", -1, -1)
@@ -60,17 +60,17 @@ function ns.LayoutModern(f)
 	line:SetHeight(1)
 	line:SetPoint("BOTTOMLEFT")
 	line:SetPoint("BOTTOMRIGHT")
-	local glow = UI:ArtTex(head, f.art, "glow", "BACKGROUND", 90, { C.gold[1], C.gold[2], C.gold[3], 0.22 })
-	glow:SetPoint("CENTER", head, "LEFT", 32, 0)
+	local name = head:CreateFontString(nil, "OVERLAY")
+	UI:TitleFont(name, "VendorFloor", 20, "GameFontNormalLarge")
+	name:SetTextColor(C.text[1], C.text[2], C.text[3])
+	name:SetText("VendorFloor")
+	name:SetPoint("CENTER", head, "CENTER", 23, 1)
 	local logo = head:CreateTexture(nil, "ARTWORK")
 	logo:SetTexture("Interface\\AddOns\\VendorFloor\\Icons\\logo")
 	logo:SetSize(36, 36)
-	logo:SetPoint("LEFT", 14, 0)
-	local name = head:CreateFontString(nil, "OVERLAY")
-	UI:TitleFont(name, "VendorFloor", 19, "GameFontNormalLarge")
-	name:SetTextColor(C.text[1], C.text[2], C.text[3])
-	name:SetText("VendorFloor")
-	name:SetPoint("LEFT", logo, "RIGHT", 10, 1)
+	logo:SetPoint("RIGHT", name, "LEFT", -10, -1)
+	local glow = UI:ArtTex(head, f.art, "glow", "BACKGROUND", 90, { C.gold[1], C.gold[2], C.gold[3], 0.22 })
+	glow:SetPoint("CENTER", logo, "CENTER")
 	local closeBtn = UI:RoundButton(f, "close", 28, CLOSE or "Close", nil, function()
 		if f.embedded and C_AuctionHouse and C_AuctionHouse.CloseAuctionHouse then C_AuctionHouse.CloseAuctionHouse()
 		elseif f.embedded and AuctionHouseFrame then HideUIPanel(AuctionHouseFrame)
@@ -83,107 +83,98 @@ function ns.LayoutModern(f)
 	f.close:Hide()
 	f.mhead = head
 
-	-- tabs as a segmented control: the open tab gold, the others muted
-	local seg = CreateFrame("Frame", nil, head, "BackdropTemplate")
-	Flat(seg, C.well, C.line)
-	seg:SetHeight(28)
-	seg:SetPoint("LEFT", name, "RIGHT", 22, -1)
-	f.segment = seg
-	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", craft = "layers", wish = "eye" }
-	for mode, tab in pairs(f.tabs) do
-		tab:SetParent(seg)
-		tab:SetHeight(22)
-		local fs = tab:GetFontString()
-		fs:SetFontObject("GameFontHighlightSmall")
-		local ic = tab:CreateTexture(nil, "ARTWORK")
-		ic:SetTexture(f.art .. (TAB_ICONS[mode] or "list"))
-		ic:SetSize(12, 12)
-		fs:ClearAllPoints()
-		fs:SetPoint("CENTER", 8, 0)
-		ic:SetPoint("RIGHT", fs, "LEFT", -5, 0)
-		tab:SetScript("OnMouseDown", nil)
-		tab:SetScript("OnMouseUp", nil)
-		function tab:Restyle()
-			local c
-			if self.on then
-				Flat(self, C.gold, C.gold)
-				c = C.dark
-			else
-				Flat(self, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
-				c = self.hover and C.text or C.muted
-			end
-			fs:SetTextColor(c[1], c[2], c[3])
-			ic:SetVertexColor(c[1], c[2], c[3], 1)
-		end
-		-- room for the count: "Crafting (88)"
-		fs:SetText(tab.label .. " (88)")
-		tab.segWidth = math.ceil(fs:GetStringWidth() + 34)
-		fs:SetText(tab.label)
-		tab:Restyle()
-	end
-
-	-- row 1: Scan, Full scan, Continuous, the progress bar
-	f.scan:ClearAllPoints()
-	f.scan:SetPoint("TOPLEFT", body, "TOPLEFT", 12, -12)
-	f.scan:SetHeight(26)
-	f.full:SetHeight(26)
-	f.loop:SetHeight(26)
-	f.full:SetPoint("LEFT", f.scan, "RIGHT", 8, 0)
-	f.loop:SetPoint("LEFT", f.full, "RIGHT", 8, 0)
-	f.bar:ClearAllPoints()
-	f.bar:SetPoint("LEFT", f.loop, "RIGHT", 14, 0)
-	f.bar:SetPoint("RIGHT", body, "RIGHT", -12, 0)
-
-	-- symbols on the buttons: scan, full scan, continuous (infinity, lit while on), share
+	-- a symbol in front of a button's text, in the colour of its text
 	local function addIcon(b, icon, color)
 		local fs = b:GetFontString()
 		local ic = b:CreateTexture(nil, "ARTWORK")
 		ic:SetTexture(f.art .. icon)
 		ic:SetSize(14, 14)
-		local c = color or C.gold
-		ic:SetVertexColor(c[1], c[2], c[3], 1)
 		fs:ClearAllPoints()
 		fs:SetPoint("CENTER", 9, 0)
 		ic:SetPoint("RIGHT", fs, "LEFT", -6, 0)
 		b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", 9, -1) end end)
 		b:SetScript("OnMouseUp", function() fs:SetPoint("CENTER", 9, 0) end)
-		b:SetWidth(math.max(b:GetWidth(), math.ceil(fs:GetStringWidth() + 40)))
+		local restyle = b.Restyle
+		function b:Restyle()
+			restyle(self)
+			local c = color and color(self) or (self.on and C.gold or C.text)
+			ic:SetVertexColor(c[1], c[2], c[3], 1)
+		end
+		b:Restyle()
 		b.icon = ic
 		return ic
 	end
+	-- a row of controls centred in the window: a holder frame as wide as its content
+	local function row(y)
+		local r = CreateFrame("Frame", nil, body)
+		r:SetHeight(26)
+		r:SetPoint("TOP", body, "TOP", 0, y)
+		return r
+	end
+
+	-- row 1: the tabs, in the same look as the buttons under them (ns.LayoutTabs places them)
+	local tabsRow = row(-10)
+	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", craft = "layers", wish = "eye" }
+	for mode, tab in pairs(f.tabs) do
+		tab:SetParent(tabsRow)
+		tab:SetHeight(26)
+		addIcon(tab, TAB_ICONS[mode] or "list")
+		local fs = tab:GetFontString()
+		fs:SetText(tab.label .. " (88)") -- room for the count
+		tab.segWidth = math.ceil(fs:GetStringWidth() + 42)
+		fs:SetText(tab.label)
+	end
+	f.segment = tabsRow
+
+	-- row 2: Scan, Full scan, Continuous
+	local btnRow = row(-44)
 	addIcon(f.scan, "scan")
 	addIcon(f.full, "layers")
-	local loopIcon = addIcon(f.loop, "infinity", C.muted)
 	local loopLabel = L["Continuous"]
+	addIcon(f.loop, "infinity", function(self) return self.checked and C.gold or C.muted end)
 	function f.loop:SetChecked(v)
 		self.checked = v and true or false
 		self:SetText(loopLabel)
 		self:SetOn(self.checked)
-		local c = self.checked and C.gold or C.muted
-		loopIcon:SetVertexColor(c[1], c[2], c[3], 1)
 	end
 	f.loop:SetChecked(db.loop)
-	addIcon(f.share, "export")
-	addIcon(f.pct, "chart")
-	addIcon(f.editWish, "eye")
+	local x = 0
+	for _, b in ipairs({ f.scan, f.full, f.loop }) do
+		b:ClearAllPoints()
+		b:SetHeight(26)
+		b:SetWidth(math.max(110, math.ceil(b:GetFontString():GetStringWidth() + 44)))
+		b:SetPoint("LEFT", btnRow, "LEFT", x, 0)
+		x = x + b:GetWidth() + 8
+	end
+	btnRow:SetWidth(x - 8)
 
-	-- row 2: the filters as small fields with their names in front
-	local x = 12
+	-- row 3: the filters, centred
+	local filterRow = row(-78)
+	x = 0
 	for _, box in ipairs({ f.profit, f.net }) do
 		box:ClearAllPoints()
 		box.label:ClearAllPoints()
-		box.label:SetPoint("TOPLEFT", body, "TOPLEFT", x, -54)
+		box.label:SetPoint("LEFT", filterRow, "LEFT", x, 0)
 		box.label:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-		box:SetSize(70, 22)
+		box:SetSize(70, 24)
 		box:SetPoint("LEFT", box.label, "RIGHT", 6, 0)
-		x = x + math.ceil(box.label:GetStringWidth()) + 6 + 70 + 18
+		x = x + math.ceil(box.label:GetStringWidth()) + 6 + 70 + 16
 	end
-	f.pct:ClearAllPoints()
-	f.pct:SetSize(math.max(130, math.ceil(f.pct:GetFontString():GetStringWidth() + 40)), 22)
-	f.pct:SetPoint("LEFT", f.net, "RIGHT", 18, 0)
-	f.editWish:ClearAllPoints()
-	f.editWish:SetWidth(math.max(130, math.ceil(f.editWish:GetFontString():GetStringWidth() + 40)))
-	f.editWish:SetPoint("LEFT", f.pct, "RIGHT", 8, 0)
+	addIcon(f.pct, "chart")
+	addIcon(f.editWish, "eye")
+	for _, b in ipairs({ f.pct, f.editWish }) do
+		b:ClearAllPoints()
+		b:SetHeight(24)
+		b:SetWidth(math.max(120, math.ceil(b:GetFontString():GetStringWidth() + 44)))
+		b:SetPoint("LEFT", filterRow, "LEFT", x, 0)
+		x = x + b:GetWidth() + 8
+	end
+	filterRow:SetWidth(x - 8)
+
+	-- the progress bar across the width, under the filters
+	f.bar:ClearAllPoints()
+	f.bar:SetPoint("TOPLEFT", body, "TOPLEFT", 12, -110)
+	f.bar:SetPoint("TOPRIGHT", body, "TOPRIGHT", -12, -110)
 
 	-- the list across the whole width
 	f.catInset:Hide()
@@ -197,9 +188,9 @@ function ns.LayoutModern(f)
 		Flat(c, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
 		c.text:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
 	end
-	for i, row in ipairs(f.rows) do
-		row:SetPoint("TOPLEFT", 12, -AHT.top - (i - 1) * ROW_HEIGHT)
-		row:SetPoint("RIGHT", body, "RIGHT", -28, 0)
+	for i, r in ipairs(f.rows) do
+		r:SetPoint("TOPLEFT", 12, -AHT.top - (i - 1) * ROW_HEIGHT)
+		r:SetPoint("RIGHT", body, "RIGHT", -28, 0)
 	end
 	f.scrollBar:SetPoint("TOPRIGHT", body, "TOPRIGHT", -11, -AHT.top)
 	f.scrollBar:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -11, AHT.bottom + 2)
@@ -211,6 +202,8 @@ function ns.LayoutModern(f)
 	f.action:ClearAllPoints()
 	f.action:SetPoint("BOTTOMRIGHT", -12, 12)
 	f.share:SetHeight(32)
+	addIcon(f.share, "export")
+	f.share:SetWidth(math.ceil(f.share:GetFontString():GetStringWidth() + 44))
 	f.summary:SetPoint("BOTTOMLEFT", 14, 48)
 	f.ledger:SetPoint("BOTTOMLEFT", 14, 30)
 	f.status:SetPoint("BOTTOMLEFT", 14, 12)
@@ -223,17 +216,27 @@ function ns.LayoutModern(f)
 	f:HookScript("OnEvent", function(_, event) if event == "PLAYER_MONEY" then showGold() end end)
 	ns.LayoutTabs(f.tabs)
 
-	-- inside the auction house its portrait and frame edge stick out around ours: hidden while shown
+	-- inside the auction house: its portrait, frame edge and close button hidden while ours shows,
+	-- and its tabs at the bottom in our look
 	local function blizzParts()
 		local a = AuctionHouseFrame
-		return a and { a.PortraitContainer, a.portrait, a.PortraitFrame, a.NineSlice, a.TitleContainer } or {}
+		return a and { a.PortraitContainer, a.portrait, a.PortraitFrame, a.NineSlice, a.TitleContainer, a.CloseButton,
+			_G.AuctionHouseFrameCloseButton } or {}
 	end
 	f:HookScript("OnShow", function()
 		if not AHT.Embedded() then return end
-		for _, p in pairs(blizzParts()) do if p.SetAlpha then p:SetAlpha(0) end end
+		for _, p in pairs(blizzParts()) do
+			if p.SetAlpha then p:SetAlpha(0) end
+			if p.EnableMouse and p.IsObjectType and p:IsObjectType("Button") then p:EnableMouse(false) end
+		end
+		UI:SkinAHTabs(f.T, AHT.tab)
 	end)
 	f:HookScript("OnHide", function()
-		for _, p in pairs(blizzParts()) do if p.SetAlpha then p:SetAlpha(1) end end
+		for _, p in pairs(blizzParts()) do
+			if p.SetAlpha then p:SetAlpha(1) end
+			if p.EnableMouse and p.IsObjectType and p:IsObjectType("Button") then p:EnableMouse(true) end
+		end
+		UI:UnskinAHTabs(AHT.tab)
 	end)
 end
 
@@ -245,7 +248,7 @@ local function BuildUI()
 	ns.blizzardSkin = blizz
 	-- the menu look (every style but Blizzard's): a header of its own, filters in a row, so the list
 	-- starts lower and the footer is a bit taller
-	if not blizz then AHT.top, AHT.bottom, AHT.head = 112, 70, 56 end
+	if not blizz then AHT.top, AHT.bottom, AHT.head = 160, 70, 56 end
 	local f = CreateFrame("Frame", "VendorFloorFrame", UIParent, "BackdropTemplate")
 	f:SetSize(580, 222 + ns.ROWS * ROW_HEIGHT)
 	f:SetFrameStrata("HIGH")
