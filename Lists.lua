@@ -60,8 +60,12 @@ local function BuildIndex(onDone)
 	wipe(seenIds)
 	local function add(id) id = tonumber(id) if id and not seenIds[id] then seenIds[id] = true ids[#ids + 1] = id end end
 	if db then
-		for _, t in ipairs({ db.wishlist, db.ignore, db.bought, db.debought, db.deBasket }) do
-			for id in pairs(t) do add(id) end
+		-- by name: a list not made yet (nil) would end an ipairs over the lists at that point
+		for _, key in ipairs({ "wishlist", "ignore", "bought", "debought", "deBasket" }) do
+			local t = db[key]
+			if type(t) == "table" then
+				for id in pairs(t) do add(id) end
+			end
 		end
 	end
 	local slots = C_Container and C_Container.GetContainerNumSlots
