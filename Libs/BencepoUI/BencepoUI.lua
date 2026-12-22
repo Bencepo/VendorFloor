@@ -173,6 +173,12 @@ local function flat(f, bg, border)
 	paintFlat(f, bg, border)
 end
 
+-- The frame line of a flat control turns to the accent colour while the mouse is over it.
+local function hoverBorder(b, T)
+	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
+	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+end
+
 local function tooltip(frame, title, text)
 	if not title then return end
 	frame:HookScript("OnEnter", function(self)
@@ -337,8 +343,7 @@ function UI:CreateWindow(opts)
 		x:SetPoint("CENTER", 0, 1)
 		x:SetText("x")
 		close:SetScript("OnClick", function() win:Hide() end)
-		close:SetScript("OnEnter", function() close:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-		close:SetScript("OnLeave", function() close:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+		hoverBorder(close, T)
 
 		if opts.bugUrl then
 			local sep = win:CreateTexture(nil, "ARTWORK")
@@ -535,8 +540,7 @@ function Window:Tile(x, y, width, height, icon, label, onClick, tip)
 		onClick()
 		self:Refresh()
 	end)
-	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	hoverBorder(b, T)
 	tooltip(b, label, tip)
 	return b
 end
@@ -666,8 +670,7 @@ function Window:Check(x, y, label, tip, get, set)
 	b:SetHitRectInsets(0, -(fs:GetStringWidth() + 10), -3, -3)
 	fitLabel(self, b, fs, x)
 	b:SetScript("OnClick", function() changed(self, set, not get()) end)
-	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	hoverBorder(b, T)
 	tooltip(b, label, tip)
 	self:OnRefresh(function() mark:SetShown(get() and true or false) end)
 	return b
@@ -749,8 +752,7 @@ function Window:Button(text, width, onClick, tip, icon)
 		onClick()
 		self:Refresh()
 	end)
-	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	hoverBorder(b, T)
 	tooltip(b, text, tip)
 	return b
 end
@@ -863,8 +865,7 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 		list:SetSize(math.max(b:GetWidth(), 160), n * 18 + 8)
 		list:Show()
 	end)
-	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	hoverBorder(b, T)
 	tooltip(b, label, tip)
 	-- the box grows to the longest choice, so the chosen one is never cut off
 	local widest = 0
@@ -1061,8 +1062,7 @@ function Window:Section(key, title, height, open, icon)
 		layoutSections(win)
 		win:Refresh()
 	end)
-	head:SetScript("OnEnter", function() head:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	head:SetScript("OnLeave", function() head:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	hoverBorder(head, T)
 	sec.head, sec.mark = head, mark
 
 	win.sections[#win.sections + 1] = sec
