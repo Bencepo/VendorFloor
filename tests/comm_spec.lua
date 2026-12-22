@@ -197,6 +197,22 @@ describe("price sharing in game", function()
 		env.time = now
 	end)
 
+	it("queues no answer while it cannot send (combat, instance) (#68)", function()
+		ns.ShareSide("Horde")
+		ns.ShareRecord(ns.PlainKey(2589), 120, 100)
+		Comm.Join()
+		Comm.Pump() -- own "1Q"
+		local now = os.time
+		Comm.OnMessage("1Q", "New-Balachnie")
+		env.time = function() return now() + 20 end
+		env.IsInInstance = function() return true end
+		local q = Comm.Queue()
+		for i = #q, 1, -1 do q[i] = nil end
+		Comm.Pump()
+		assert.is_nil(Comm.Queue()[1])
+		env.time, env.IsInInstance = now, function() return false end
+	end)
+
 	it("lets the player switch sharing on and off", function()
 		ns.db.peerShare = nil
 		ns.SetPeerShare(true)

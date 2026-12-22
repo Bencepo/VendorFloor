@@ -78,6 +78,7 @@ function ns.LayoutModern(f)
 	local menu = UI:RoundButton(f, "list", 28, L["Menu"], L["Settings, lists and tools."], function() ns.ToggleSettings() end)
 	menu:SetPoint("RIGHT", head, "RIGHT", -48, 0)
 	f.menuBtn:Hide()
+	f.menuRound = menu -- the first steps point at it (Intro.lua)
 	f.close:Hide()
 	f.mhead = head
 

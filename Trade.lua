@@ -154,7 +154,12 @@ function ns.RecordSale(itemID, qty, income)
 	local db = ns.db
 	local b = db and db.bought[itemID]
 	if not b or b.units <= 0 then return end
-	qty = min(qty, b.units)
+	-- more units sold than bought (a stack of your own on top): only the bought ones count,
+	-- for the income as for the cost
+	if qty > b.units then
+		income = floor((income or 0) * b.units / qty)
+		qty = b.units
+	end
 	local cost = b.cost / b.units * qty
 	local held = b.ts and max(time() - b.ts, 0) or nil
 	b.units, b.cost = b.units - qty, max(b.cost - cost, 0)
@@ -554,14 +559,22 @@ if hooksecurefunc and PickupMerchantItem then
 end
 
 -- The merchant refused an item handed to it: remember it, so it is never a vendor find again (#56).
+-- Only when it is clear which item that was: "Sell purchases" and junk seller addons hand
+-- several items over in the same frame, and the error does not name the item.
 local function MerchantRefused()
 	local db = ns.db
 	if not db then return end
-	local t, id, latest = GetTime(), nil, 0
+	local t, id, latest, ties = GetTime(), nil, 0, 0
 	for itemID, exp in pairs(handed) do
-		if exp >= t and exp > latest then id, latest = itemID, exp end
+		if exp >= t then
+			if exp > latest then
+				id, latest, ties = itemID, exp, 1
+			elseif exp == latest then
+				ties = ties + 1
+			end
+		end
 	end
-	if not id or (db.noVendor and db.noVendor[id]) then return end
+	if not id or ties ~= 1 or (db.noVendor and db.noVendor[id]) then return end
 	db.noVendor = db.noVendor or {}
 	db.noVendor[id] = true
 	handed[id] = nil

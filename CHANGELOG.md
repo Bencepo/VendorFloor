@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fix: a watchlist find follows the watchlist. Removing an item, completing it or adding it again with a lower limit now takes its finds out of the list at once; before, the next click could still buy every unit below the old limit.
+- Fix: "Hide" in the ignore list window takes the item's current finds out of the list, as "Ignore" on a row does.
+- Fix: the item name suggestions in the watchlist and ignore list fields also offer the ignore list, purchases and disenchant basket while the watchlist is still empty.
+- Fix: switching Market Flips off or clearing the flip history lets go of a flip waiting for its Buy click.
+- Fix: the ledger books a merchant sale only for the units VendorFloor bought. Selling a stack with some of your own on top no longer counts their income as profit.
+- Fix: when several items go to a merchant at once ("Sell purchases" or a junk seller addon) and one is refused, VendorFloor no longer guesses which one and marks a sellable item as refused.
+- Fix: closing the auction house while a full scan is still waiting for its answer no longer locks "Full scan" for 15 minutes.
+- Fix: a VendorFloor window opened from a profession window moves into the auction house tab when you open the auction house.
+- Fix: in the menu look, the price sharing step of "How it works" points at the round Menu button.
+- The style names (Settings > Appearance > Style) can be translated now.
+- Fix: "Open" under Options > AddOns > VendorFloor no longer closes the game's options from addon code (a taint risk, as with the auction house close button before). The VendorFloor settings open on top; the game's options stay open behind them.
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
 - The tabs (Vendor, Disenchant, Crafting, Watchlist) look like tabs now: no boxes, larger text, the open tab in gold with a gold line under it, so they stand apart from the Scan, Full scan and Continuous buttons below.
 - Readable without a background: with the window background off, the texts get an outline.

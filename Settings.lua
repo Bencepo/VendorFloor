@@ -6,10 +6,10 @@ local floor = math.floor
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
-local L, Money, Print, TABS, order, queue = ns.L, ns.Money, ns.Print, ns.TABS, ns.order, ns.queue
+local L, Money, Print, TABS, queue = ns.L, ns.Money, ns.Print, ns.TABS, ns.queue
 local queued, scan = ns.queued, ns.scan
 -- from Finds.lua
-local RemoveDeal, SaveFinds, SetMinProfit = ns.RemoveDeal, ns.SaveFinds, ns.SetMinProfit
+local SetMinProfit = ns.SetMinProfit
 -- from UI.lua
 local AHT, C = ns.AHT, ns.C
 
@@ -35,19 +35,23 @@ StaticPopupDialogs["VENDORFLOOR_RELOAD_STYLE"] = {
 	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 	OnAccept = function() ReloadUI() end,
 }
+-- The flip finds leave the list and the check queue; a flip waiting for its buy click is let go.
+local function DropFlips()
+	ns.DropFinds(nil, "flips")
+	for k, d in pairs(queued) do
+		if d.mode == "flips" then queued[k] = nil end
+	end
+	for i = #queue, 1, -1 do
+		if queue[i].mode == "flips" then table.remove(queue, i) end
+	end
+end
+
 StaticPopupDialogs["VENDORFLOOR_RESET_FLIPS"] = {
 	text = L["Clear the Market Flips price history? Flips need 3 new days of prices afterwards."],
 	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 	OnAccept = function()
 		if ns.Market then ns.Market:Reset(db) end
-		local removed = false
-		for i = #order, 1, -1 do
-			if order[i].mode == "flips" then
-				RemoveDeal(order[i], true)
-				removed = true
-			end
-		end
-		if removed then SaveFinds() end
+		DropFlips()
 		Print(L["Market Flips price history cleared."])
 		ns.RefreshWindow()
 	end,
@@ -85,20 +89,7 @@ function ns.SetFlips(on)
 	if not (db and ns.Market) then return end
 	ns.Market:EnsureDB(db).marketSettings.enabled = on and true or false
 	if not on then
-		local removed = false
-		for i = #order, 1, -1 do
-			if order[i].mode == "flips" then
-				RemoveDeal(order[i], true)
-				removed = true
-			end
-		end
-		for k, d in pairs(queued) do
-			if d.mode == "flips" then queued[k] = nil end
-		end
-		for i = #queue, 1, -1 do
-			if queue[i].mode == "flips" then table.remove(queue, i) end
-		end
-		if removed then SaveFinds() end
+		DropFlips()
 		if ns.selected and ns.selected.mode == "flips" then ns.selected = nil end
 		if db.tab == "flips" then db.tab, ns.offset = "vendor", 0 end
 	end
@@ -217,7 +208,7 @@ local function BuildSettings()
 	sec = w:Section("style", L["Appearance"], 56, "palette")
 	sec:Dropdown(16, -6, L["Style"], 200, function()
 		local list = {}
-		for _, st in ipairs(ns.STYLES) do list[#list + 1] = { st[1], L[st[2]] } end
+		for _, st in ipairs(ns.STYLES) do list[#list + 1] = { st[1], st[2] } end
 		return list
 	end, function() return db.style or "logo" end, function(v)
 		if v == (db.style or "logo") then return end
@@ -347,7 +338,8 @@ local function RegisterSettings()
 	local category, layout = Settings.RegisterVerticalLayoutCategory("VendorFloor")
 	if layout and CreateSettingsButtonInitializer then
 		layout:AddInitializer(CreateSettingsButtonInitializer(L["VendorFloor has its own settings window"], L["Open"], function()
-			if SettingsPanel and SettingsPanel:IsShown() and not InCombatLockdown() then HideUIPanel(SettingsPanel) end
+			-- the game's options stay open under it: HideUIPanel from addon code taints the game's
+			-- panels (as closing the auction house did, BencepoUI minor 14)
 			if not settingsWin then BuildSettings() end
 			settingsWin:Show()
 		end, L["Opens the VendorFloor settings. The window can be dragged anywhere and stays open while you play."], true))

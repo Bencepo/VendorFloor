@@ -34,6 +34,18 @@ describe("items merchants refuse", function()
 		assert.is_false(ns.Worth(ns.VendorPrice(7001), 100))
 	end)
 
+	it("reads no tooltip for a browse price at or above the sell price", function()
+		load("No sell price")
+		local reads = 0
+		local get = env.C_TooltipInfo.GetItemByID
+		env.C_TooltipInfo.GetItemByID = function(id) reads = reads + 1 return get(id) end
+		assert.equal(900, (ns.VendorPrice(7001, 900))) -- not a vendor find at this price anyway
+		assert.equal(900, (ns.VendorPrice(7001, 5000)))
+		assert.equal(0, reads)
+		assert.equal(0, (ns.VendorPrice(7001, 899))) -- below it: the tooltip decides
+		assert.equal(1, reads)
+	end)
+
 	it("remembers items a merchant refused", function()
 		load(nil)
 		assert.equal(900, (ns.VendorPrice(7001)))

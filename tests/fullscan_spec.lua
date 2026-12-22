@@ -99,6 +99,28 @@ describe("full scan", function()
 		assert.is_false(T.Full().active)
 		assert.equal(1000, db.lastFull)
 	end)
+
+	it("frees the 15 minutes again when the auction house closes before the answer (#68)", function()
+		db.lastFull = 1000
+		T.StartFull()
+		assert.equal("waiting", T.Full().phase)
+		T.handlers.AUCTION_HOUSE_CLOSED()
+		assert.equal(1000, db.lastFull)
+		ready = false -- not even sent yet
+		T.handlers.AUCTION_HOUSE_SHOW()
+		T.StartFull()
+		assert.equal("sending", T.Full().phase)
+		T.handlers.AUCTION_HOUSE_CLOSED()
+		assert.equal(1000, db.lastFull)
+	end)
+
+	it("keeps the 15 minutes used once the list is arriving", function()
+		db.lastFull = 1000
+		T.StartFull()
+		T.Full().phase = "arriving" -- the list has started to come
+		T.handlers.AUCTION_HOUSE_CLOSED()
+		assert.is_true(db.lastFull > 1000)
+	end)
 end)
 
 describe("disenchant casts", function()

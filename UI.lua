@@ -513,12 +513,13 @@ ns.C = C
 
 -- Styles the player can pick (Settings > Appearance). "logo" is the default: the colours above.
 -- A style overwrites C's colours in place, at login, so every frame built later uses it.
+-- The names are written as L["..."] so tools/locales.py finds them for the translations.
 ns.STYLES = {
-	{ "logo", "Logo (gold)" },
-	{ "slate", "Slate (blue grey)" },
-	{ "graphite", "Graphite (neutral)" },
-	{ "copper", "Copper" },
-	{ "blizzard", "Auction house (Blizzard)" },
+	{ "logo", L["Logo (gold)"] },
+	{ "slate", L["Slate (blue grey)"] },
+	{ "graphite", L["Graphite (neutral)"] },
+	{ "copper", L["Copper"] },
+	{ "blizzard", L["Auction house (Blizzard)"] },
 }
 local STYLE_COLORS = {
 	slate = {

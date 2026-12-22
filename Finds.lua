@@ -150,11 +150,13 @@ local function NoVendor(id)
 	return found
 end
 
-local function VendorPrice(item)
+-- price (optional, a browse price): an item at or above its sell price cannot be a vendor find,
+-- so its tooltip is not read (the browse reads thousands of items).
+local function VendorPrice(item, price)
 	local name, link, _, _, _, _, _, _, _, icon, sell = GetItemInfo(item)
 	if not name then return nil end
 	sell = sell or 0
-	if sell > 0 and NoVendor(item) then sell = 0 end
+	if sell > 0 and not (price and price >= sell) and NoVendor(item) then sell = 0 end
 	return sell, name, link, icon
 end
 
@@ -184,9 +186,13 @@ local function Worth(target, unit, count)
 end
 ns.Worth = Worth
 
--- Worth it for this find: watchlist finds only need to stay within your price limit.
+-- Worth it for this find: watchlist finds only need to stay within your price limit, the one
+-- on the watchlist now (the item may have left it or got a lower limit since it was found).
 function ns.Fits(d, target, unit, count)
-	if d and d.mode == "wish" then return unit >= 1 and unit <= target end
+	if d and d.mode == "wish" then
+		local want = db.wishlist and db.wishlist[d.id]
+		return want ~= nil and unit >= 1 and unit <= min(target, want.max or 0)
+	end
 	if d and d.mode == "flips" then
 		return ns.FlipFast(d.pk or d.key, unit) and true or false
 	end
@@ -514,7 +520,7 @@ local function Evaluate(result)
 	local key = result.itemKey
 	local id, price = key.itemID, result.minPrice
 	if IsIgnored(id) then return end
-	local vendor, name, link, icon = VendorPrice(id)
+	local vendor, name, link, icon = VendorPrice(id, price)
 	if vendor == nil then
 		pendingInfo[id] = pendingInfo[id] or {}
 		table.insert(pendingInfo[id], result)

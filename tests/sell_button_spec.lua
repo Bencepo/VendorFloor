@@ -79,3 +79,70 @@ describe("sell button at merchants", function()
 		assert.same({ 7000, 2, 1000 }, sale)
 	end)
 end)
+
+describe("merchant sales in the ledger (#68)", function()
+	local ns, env, fire, bags
+
+	before_each(function()
+		bags = {}
+		local made = {}
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "Trade.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.Enum = { BagIndex = { ReagentBag = 5 } }
+			e.ERR_VENDOR_NOT_INTERESTED = "The merchant doesn't want that item."
+			e.CreateFrame = function()
+				local f = { scripts = {} }
+				setmetatable(f, { __index = function(_, k)
+					if k == "SetScript" then return function(_, name, fn) f.scripts[name] = fn end end
+					return function() return wow.stub end
+				end })
+				made[#made + 1] = f
+				return f
+			end
+			e.hooksecurefunc = function(t, name, hook)
+				if type(t) ~= "table" then return end
+				local orig = t[name]
+				t[name] = function(...) local r = orig(...); hook(...); return r end
+			end
+			e.C_Container = {
+				GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
+				GetContainerItemInfo = function(bag, slot) return bag == 0 and bags[slot] or nil end,
+				UseContainerItem = function() end,
+				PickupContainerItem = function() end,
+			}
+		end)
+		ns.FlatButton = nil
+		local events = made[#made]
+		fire = function(event, msg) events.scripts.OnEvent(events, event, nil, msg) end
+		ns.test.Init()
+		env.items[7000] = { name = "Plain Cloth", sell = 500 }
+		env.items[7001] = { name = "Odd Trinket", sell = 900 }
+	end)
+
+	it("books income only for the units bought, like their cost", function()
+		ns.RecordBuy(7000, 5, 1000, 2500)
+		ns.RecordSale(7000, 20, 10000) -- the 5 bought and 15 of your own in one stack
+		assert.equal(2500, ns.db.total.sold)
+		assert.equal(1000, ns.db.total.soldCost)
+		assert.is_nil(ns.db.bought[7000])
+	end)
+
+	it("learns a refusal when one item was handed over", function()
+		bags[1] = { itemID = 7001, stackCount = 1 }
+		fire("MERCHANT_SHOW")
+		env.C_Container.UseContainerItem(0, 1)
+		fire("UI_ERROR_MESSAGE", env.ERR_VENDOR_NOT_INTERESTED)
+		assert.is_true(ns.db.noVendor[7001])
+	end)
+
+	it("learns nothing when several items were handed over in the same frame", function()
+		bags[1] = { itemID = 7000, stackCount = 1 }
+		bags[2] = { itemID = 7001, stackCount = 1 }
+		fire("MERCHANT_SHOW")
+		env.C_Container.UseContainerItem(0, 1)
+		env.C_Container.UseContainerItem(0, 2)
+		fire("UI_ERROR_MESSAGE", env.ERR_VENDOR_NOT_INTERESTED)
+		assert.is_nil(ns.db.noVendor and ns.db.noVendor[7000])
+		assert.is_nil(ns.db.noVendor and ns.db.noVendor[7001])
+	end)
+end)

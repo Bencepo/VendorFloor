@@ -10,7 +10,7 @@ ns.ShareDB(function(value) db = value end)
 local CommodityReady, L, Money, Print, SORTS, Send = ns.CommodityReady, ns.L, ns.Money, ns.Print, ns.SORTS, ns.Send
 local SetStatus, Shown, View, buy, craft, deals = ns.SetStatus, ns.Shown, ns.View, ns.buy, ns.craft, ns.deals
 local full, keyStyle, noOffer, pendingBuys, queue, queued = ns.full, ns.keyStyle, ns.noOffer, ns.pendingBuys, ns.queue, ns.queued
-local scan, triedBids = ns.scan, ns.triedBids
+local order, scan, triedBids = ns.order, ns.scan, ns.triedBids
 -- from Finds.lua
 local Confirm, DeText, DealKey, NextVariant, RemoveDeal, SaveFinds = ns.Confirm, ns.DeText, ns.DealKey, ns.NextVariant, ns.RemoveDeal, ns.SaveFinds
 local SortDeals, Units, VendorPrice = ns.SortDeals, ns.Units, ns.VendorPrice
@@ -529,6 +529,30 @@ function ns.PurchaseFailed(msg)
 	end)
 end
 
+
+-- Drop the finds of an item (id nil: of every item; mode: only that tab's) after a list or
+-- setting changed outside the result list. A purchase of one of them waiting for its click is let go; one
+-- already under way is left to finish.
+function ns.DropFinds(id, mode, msg)
+	local ready = buy.state == "item_ready" or buy.state == "commodity_ready" or buy.state == "quote_ok"
+	local removed = false
+	for i = #order, 1, -1 do
+		local d = order[i]
+		if (not id or d.id == id) and (not mode or d.mode == mode) and (d ~= buy.deal or not buy.state or ready) then
+			queued[d.k] = nil
+			RemoveDeal(d, true)
+			removed = true
+		end
+	end
+	if not removed then return false end
+	SaveFinds()
+	local d = buy.deal
+	if d and d.dropped and ready then
+		if buy.state == "quote_ok" then CancelQuote() end
+		ns.ResetBuy(msg)
+	end
+	return true
+end
 
 -- Shared with the files loaded after this one.
 ns.CancelQuote = CancelQuote

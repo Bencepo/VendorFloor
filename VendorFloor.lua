@@ -316,7 +316,8 @@ function handlers.AUCTION_HOUSE_SHOW()
 		if not ns.ahOpen or not AHT.Embedded() then return end
 		BuildUI()
 		AHT.CreateTab()
-		if not db.hidden and not ns.ui:IsShown() then ShowWindow() end
+		-- shown on its own (opened from a profession window): it becomes the auction house tab
+		if not db.hidden and not (ns.ui:IsShown() and ns.ui.embedded) then ShowWindow() end
 	end
 	C_Timer.After(0, Open)
 	C_Timer.After(0.3, Open) -- once more, should the auction house switch to its own tab late
@@ -327,6 +328,8 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	ns.ahOpen = false
 	if ns.SetAHEvents then ns.SetAHEvents(false) end
 	StopCraftScan()
+	-- a full scan not sent or not answered yet did not use up the 15 minutes (as in FinishFull)
+	if full.active and (full.phase == "sending" or full.phase == "waiting") then db.lastFull = full.prevLast end
 	-- the full scan's auction list can be large: let it go
 	full.active, full.items, full.pend, full.pendIds, full.ready = false, nil, nil, nil, nil
 	full.keys, full.fin = nil, nil
