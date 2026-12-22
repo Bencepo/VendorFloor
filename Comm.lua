@@ -625,7 +625,7 @@ end
 
 StaticPopupDialogs["VENDORFLOOR_PEERS"] = {
 	text = L["VendorFloor: share auction prices with other VendorFloor players of your faction?\n\nYou send the prices you see on your auction house and get theirs, so quick rounds start with the items that bring gold. Only item prices: no gold, purchases or ledger. Others see your character name as the sender, as with any addon message.\n\nYou can change this at any time in the settings."],
-	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = false, preferredIndex = 3,
+	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, noCancelOnEscape = true, preferredIndex = 3,
 	OnAccept = function() ns.SetPeerShare(true) end,
 	OnCancel = function() ns.SetPeerShare(false) end,
 }

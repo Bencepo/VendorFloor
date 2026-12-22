@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
 - Settings: the options of a section are centred from top to bottom; with one column also from left to right.
 - Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
 - Fix: closing the auction house with VendorFloor's own close button tainted the game's panels (Esc was blocked with "tried to call the protected function SpellStopCasting()", the character window showed a Lua error). The auction house's own close button now stays, drawn in VendorFloor's round look.
