@@ -417,6 +417,59 @@ describe("VendorFloor", function()
 			assert.near((3 * 200 + 5 * TABLE_VALUE) / 8 * 0.95, ns.DisenchantValue(5000), 0.01)
 		end)
 
+		local function Sum(b)
+			return (b.table + b.own + b.usual + b.sold + b.rate + b.depth) * 0.95 + b.deposit
+		end
+
+		it("breaks the value into steps that add up to it", function()
+			-- every step at once: usual below the low, own sold price, sell rate, deposit, depth, own results
+			local pk = ns.PlainKey(DUST)
+			local today = math.floor(os.time() / 86400)
+			db.prices[pk] = { [today - 2] = 80, [today - 1] = 80, [today] = 100 }
+			ns.SoldPrice = function(id) return id == GMAGIC and 250 or nil end
+			ns.SellRate = function(id) return id == GMAGIC and 0.5 or nil end
+			env.items[DUST] = { name = "Strange Dust", sell = 10, classID = 7 }
+			for _ = 1, 3 do T.AddLearned("i5000", { [DUST] = 2 }) end
+			T.ClearCache()
+			local b = ns.DeBreakdown(5000, nil, 16)
+			assert.near(ns.DisenchantValue(5000, nil, 16), b.net, 0.001)
+			assert.near(b.net, Sum(b), 0.001)
+			assert.equal(3, b.n)
+			assert.equal(10, b.w)
+			assert.equal(16, b.planned)
+			-- the table at the low: 1.875 dust at 100, 0.3 essence at 300, 0.04 shards at 600
+			assert.near(1.875 * 100 + 0.3 * 300 + 0.04 * 600, b.table, 0.001)
+			for _, k in ipairs({ "usual", "sold", "rate", "depth", "cut", "deposit" }) do
+				assert.is_true(b[k] < 0, k)
+			end
+			-- dust: usual price 80 below the low of 100, for the blended units
+			local dust = (1.875 * 10 + 2 * 3) / 13
+			assert.near(dust * -20, b.usual, 0.001)
+			assert.near(-(Sum(b) - b.deposit) / 0.95 * 0.05, b.cut, 0.001)
+		end)
+
+		it("shows nothing to deduct with plain table prices", function()
+			local b = ns.DeBreakdown(5000)
+			assert.near(ns.DisenchantValue(5000), b.net, 0.001)
+			assert.near(TABLE_VALUE, b.table, 0.001)
+			for _, k in ipairs({ "own", "usual", "sold", "rate", "depth", "deposit" }) do assert.equal(0, b[k], k) end
+			assert.is_nil(b.n)
+		end)
+
+		it("writes the breakdown into the tooltip", function()
+			local lines = {}
+			local tt = {
+				AddLine = function(_, text) lines[#lines + 1] = text end,
+				AddDoubleLine = function(_, left, right) lines[#lines + 1] = left .. " = " .. right end,
+			}
+			ns.AddDeBreakdown(tt, { id = 5000, mode = "de", price = 300, count = 1 })
+			local text = table.concat(lines, "\n")
+			assert.truthy(text:find("Disenchant table at the current low", 1, true) or text:find("Materials at the current low", 1, true))
+			assert.truthy(text:find("Auction house cut (5%)", 1, true))
+			assert.truthy(text:find("Margin (minimum 20%)", 1, true))
+			assert.falsy(text:find("Sell rate", 1, true)) -- steps that change nothing are left out
+		end)
+
 		it("uses the item level, not the required level", function()
 			-- no level requirement, item level 30: soul dust row, not strange dust
 			env.items[5005] = { name = "Test Boots", quality = 2, ilvl = 30, minLevel = 1, classID = 4 }

@@ -826,7 +826,7 @@ local function BuildUI()
 			GameTooltip:AddLine(" ")
 			if d.mode == "de" then
 				GameTooltip:AddLine(L["Disenchanting brings about %s (estimate)"]:format(Money(d.vendor or 0)), 0.88, 0.66, 0.23)
-				GameTooltip:AddLine(L["After the 5% auction house cut and the deposits of auctions that expire. Materials at their cheapest listing, never above their usual price, and for less when you would post more than the market holds near its low."], 0.7, 0.7, 0.7, true)
+				ns.AddDeBreakdown(GameTooltip, d)
 				local n = ns.DeLearnedCount(d.link or d.id)
 				GameTooltip:AddLine(n and L["Disenchant table blended with your own %d disenchants of this item."]:format(n)
 					or L["Based on the general disenchant table (your own results count from 3 disenchants)."], 0.7, 0.7, 0.7, true)
