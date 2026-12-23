@@ -183,12 +183,12 @@ end
 
 -- 1. today's usual price of one item (for disenchant materials and crafting)
 local function PriceItem(pk, it)
-	local med, low, rawMed = ns.ListingSummary(it.a)
+	local med, low, rawMed, units = ns.ListingSummary(it.a)
 	if med then
 		it.low = low
 		StorePrice(pk, med)
 		StoreLow(pk, low, med, it.a)
-		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
+		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed, nil, units) end
 	end
 end
 
@@ -213,7 +213,10 @@ local function JudgeItem(fin, pk, it)
 			g.name, g.link, g.base = baseName or g.name, baseLink or g.link, true
 		end
 		if mode == "de" then AddVariant(g, it.key, unit) end
-		if mode == "flips" and plan then g.flipMax, g.flipNext, g.flipResale, g.flipCap = plan.maxUnit, plan.next, plan.resale, plan.cap end
+		if mode == "flips" and plan then
+			g.flipMax, g.flipNext, g.flipResale, g.flipCap = plan.maxUnit, plan.next, plan.resale, plan.cap
+			g.flipUnits, g.flipPerDay, g.flipVolumeSource = plan.units, plan.perDay, plan.volumeSource
+		end
 	end
 	local de = DisenchantValue(it.link or it.id, full.items)
 	if de and ns.DePlanned then
@@ -238,8 +241,19 @@ local function JudgeItem(fin, pk, it)
 			-- the rule may read the tooltip; a limited item plans at most what you may still carry
 			local block, cap = ns.FlipBlock(it.id)
 			if not block then
-				plan = ns.Market:PlanFlip(db, stats, it.a, cap)
-				if not plan.ok then plan = nil end
+				local volume, perDay, source = ns.FlipVolume(pk)
+				plan = ns.Market:PlanFlip(db, stats, it.a, cap, volume)
+				if plan.ok then
+					plan.perDay, plan.volumeSource = perDay, source
+					-- the units at the dearest price that still count: the volume cap may keep only
+					-- some of them (#95)
+					plan.atMax = plan.units
+					for _, x in ipairs(it.a) do
+						if not x[3] and x[1] < plan.maxUnit then plan.atMax = plan.atMax - x[2] end
+					end
+				else
+					plan = nil
+				end
 			end
 		end
 	end
@@ -250,7 +264,13 @@ local function JudgeItem(fin, pk, it)
 			if it.vendor > 0 and Worth(it.vendor, unit, count) then add("vendor", it.vendor, unit, count) end
 			if de and Worth(de, unit, count, "de") then add("de", de, unit, count) end
 			if want and unit <= want.max then add("wish", want.max, unit, count) end
-			if plan and unit <= plan.maxUnit then add("flips", plan.net, unit, count) end
+			if plan and unit < plan.maxUnit then
+				add("flips", plan.net, unit, count)
+			elseif plan and unit == plan.maxUnit and plan.atMax > 0 then
+				local n = min(count, plan.atMax)
+				plan.atMax = plan.atMax - n
+				add("flips", plan.net, unit, n)
+			end
 		end
 	end
 end
@@ -293,6 +313,7 @@ local function FinishLists()
 			d.price, d.count, d.profit, d.listed, d.fullAt, d.stale = g.price, g.count, g.profit, g.listed, now, false
 			d.vendor, d.mode, d.pk = g.vendor, g.mode, g.pk
 			d.flipMax, d.flipNext, d.flipResale, d.flipCap = g.flipMax, g.flipNext, g.flipResale, g.flipCap
+			d.flipUnits, d.flipPerDay, d.flipVolumeSource = g.flipUnits, g.flipPerDay, g.flipVolumeSource
 			if g.variants then d.variants, d.key, d.vi, d.triedPlain = g.variants, g.key, 1, nil end
 			d.plainKey = d.plainKey or g.plainKey
 		else
@@ -392,12 +413,12 @@ local function ReadCraftPrice(id)
 			end
 		end
 	end
-	local med, low, rawMed = ns.ListingSummary(a)
+	local med, low, rawMed, units = ns.ListingSummary(a)
 	if med then
 		local pk = PlainKey(id)
 		StorePrice(pk, med)
 		StoreLow(pk, low, med, a)
-		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
+		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed, nil, units) end
 		wipe(matCache)
 		craft.found = craft.found + 1
 	end

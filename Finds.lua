@@ -123,6 +123,8 @@ function ns.FlipWhyText(why)
 	if why == "discount" then return L["not far enough below the market value"] end
 	if why == "net" then return L["too little net profit"] end
 	if why == "level" then return L["no price level far enough above it"] end
+	if why == "listings" then return L["too few auctions by other players"] end
+	if why == "volume" then return L["too few sell a day"] end
 	if why == "grey" then return L["grey quality"] end
 	if why == "soulbound" then return L["soulbound on pickup"] end
 	if why == "quest" then return L["starts a quest or quest item"] end
@@ -150,7 +152,28 @@ function ns.FlipPlan(key, list)
 	if type(key) == "table" then key = DealKey(key) end
 	local stats = ns.FlipStats(key)
 	if not (stats and stats.ready) then return nil end
-	return ns.Market:PlanFlip(db, stats, list, cap)
+	local volume, perDay, source = ns.FlipVolume(key)
+	local plan = ns.Market:PlanFlip(db, stats, list, cap, volume)
+	plan.perDay, plan.volumeSource = perDay, source
+	return plan
+end
+
+-- The volume cap of Market Flips (#95): how many units the market takes in the days of
+-- Settings > Market Flips. Per day: your own sales of the item (ns.SoldPerDay) when you sell
+-- some, else a share (Market.VOLUME_SHARE) of the units other players list on a day, the median
+-- of the history. Returns the units, the units per day and the source ("sales" or "listed"),
+-- or nil before anything is known.
+function ns.FlipVolume(pk)
+	if not (ns.Market and db and pk) then return nil end
+	if type(pk) == "table" then pk = DealKey(pk) end
+	local id = tonumber(tostring(pk):match("^(%d+)"))
+	local perDay, source = id and ns.SoldPerDay and ns.SoldPerDay(id), "sales"
+	if not (type(perDay) == "number" and perDay > 0) then
+		local listed = ns.Market:ListedPerDay(db, pk)
+		perDay, source = listed and listed * ns.Market.VOLUME_SHARE, "listed"
+	end
+	if not (perDay and perDay > 0) then return nil end
+	return max(1, floor(perDay * ns.Market:VolumeDays(db))), perDay, source
 end
 
 -- Market Flips switched on (Settings > Market Flips). Off, VendorFloor is the plain vendor
@@ -192,16 +215,26 @@ function ns.FlipLines(d, add)
 		add(L["Next price level on the auction house: %s. Counted at %s, the lower of it and the market value."]:format(
 			Money(d.flipNext), Money(d.flipResale or d.flipNext)), 0.88, 0.66, 0.23)
 	end
+	if r.trend and r.windowValue then
+		add(L["Prices are falling: the market value is the median of the last %d days, below the median of the whole window (%s)."]:format(
+			ns.Market.TREND_DAYS, Money(r.windowValue)), 1, 0.82, 0)
+	end
+	if d.flipPerDay then
+		add(L["Sells about %s a day (%s): at most %d units count, what sells in %d days."]:format(
+			d.flipPerDay >= 10 and tostring(floor(d.flipPerDay + 0.5)) or ("%.1f"):format(d.flipPerDay),
+			d.flipVolumeSource == "sales" and L["your own sales"] or L["10% of the units listed on a day"],
+			d.flipUnits or 0, ns.Market:VolumeDays(db)), 0.88, 0.66, 0.23)
+	end
 	local cfg = db.marketSettings or {}
-	add(L["Kept by: at least %d days of price history, %d%% below the price it sells at, %s net profit per unit."]:format(
-		ns.Market:MinDays(db), cfg.minDiscountPct or 30, Money(cfg.minNetProfit or 5000)), 0.7, 0.7, 0.7)
+	add(L["Kept by: at least %d days of price history, %d auctions by other players, %d%% below the price it sells at, %s net profit per unit."]:format(
+		ns.Market:MinDays(db), ns.Market:MinListings(db), cfg.minDiscountPct or 30, Money(cfg.minNetProfit or 5000)), 0.7, 0.7, 0.7)
 	add(cfg.greyItems and L["Dropped by: soulbound on pickup, starts a quest or quest item, unique."]
 		or L["Dropped by: grey quality, soulbound on pickup, starts a quest or quest item, unique."], 0.7, 0.7, 0.7)
 	if d.flipCap then
 		add(L["Carry limit: you may carry %d more, so at most that many count."]:format(d.flipCap), 1, 0.55, 0.4)
 	end
 	if r.source == "Auctionator" then
-		add(L["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."], 0.7, 0.7, 0.7)
+		add(L["Market value from Auctionator's latest price: VendorFloor has no price history of this item yet, so it makes no flips on its own."], 0.7, 0.7, 0.7)
 	elseif r.source == "AuctionatorHistory" then
 		add(L["Market value from Auctionator's price history: median of its daily lows, %d days (confidence: %s)."]:format(r.days,
 			L[r.confidence or "Low"]), 0.7, 0.7, 0.7)

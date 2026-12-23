@@ -179,11 +179,13 @@ local function PlanFlipFind(d, list)
 	d.flipLow = low
 	local plan = ns.FlipPlan and ns.FlipPlan(d.pk or d.key, list)
 	if not (plan and plan.ok) then
-		d.flipMax, d.flipCap, d.flipWhy, d.flipFlat = nil, nil, plan and plan.why, plan and plan.flat
+		d.flipMax, d.flipCap, d.flipUnits, d.flipWhy, d.flipFlat = nil, nil, nil, plan and plan.why, plan and plan.flat
 		return false
 	end
 	d.flipMax, d.vendor, d.flipNext, d.flipResale, d.flipWhy, d.flipFlat = plan.maxUnit, plan.net, plan.next, plan.resale, nil, nil
 	d.flipCap = plan.cap -- a limited item: the units you may still carry (#95)
+	-- the units that count and may be bought: what the market takes in a few days (#95)
+	d.flipUnits, d.flipPerDay, d.flipVolumeSource = plan.units, plan.perDay, plan.volumeSource
 	return true
 end
 ns.PlanFlipFind = PlanFlipFind
@@ -212,7 +214,7 @@ local function CommodityOffer(d, limit)
 		if limit then n = min(n, floor((limit - cost) / info.unitPrice)) end
 		local want = d.mode == "wish" and db.wishlist and db.wishlist[d.id]
 		if want and (want.qty or 0) > 0 then n = min(n, want.qty - count) end
-		if d.mode == "flips" and d.flipCap then n = min(n, d.flipCap - count) end
+		if d.mode == "flips" and d.flipUnits then n = min(n, d.flipUnits - count) end
 		-- units per purchase (settings): only when buying, the check counts everything there
 		if limit and (db.maxUnits or 0) > 0 then n = min(n, db.maxUnits - count) end
 		if n > 0 then
@@ -273,7 +275,9 @@ local function ItemOffer(d, again)
 			-- vendor finds compare each auction with its own vendor price, the other tabs with the find's value
 			local vendor = (d.mode or "vendor") == "vendor" and info.itemLink and VendorPrice(info.itemLink) or d.vendor
 			local unit = info.buyoutAmount / quantity
-			if vendor and ns.Fits(d, vendor, unit, quantity) then
+			-- flips: no more units than the plan counts (#95, carry limit and volume)
+			local room = not (d.mode == "flips" and d.flipUnits and count + quantity > d.flipUnits)
+			if vendor and room and ns.Fits(d, vendor, unit, quantity) then
 				count, profit = count + quantity, profit + (vendor - unit) * quantity
 				-- with a max price per purchase, an auction within it beats a cheaper one above it
 				local within = not cap or info.buyoutAmount <= cap
