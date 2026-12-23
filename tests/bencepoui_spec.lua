@@ -3,7 +3,7 @@
 local wow = require("tests.helpers.wow")
 
 -- Frames for the popups: scripts are kept and run, Show and Hide fire OnShow and OnHide, texts are
--- kept, so are the parent, the backdrop and line colours and a texture's tint; every other method (a
+-- kept, so are the parent, the backdrop and line colours, a texture's file, colour and tint; every other method (a
 -- name in capitals) does nothing. frames[name] holds the named ones, frames.all every one made with
 -- CreateFrame, frames.objs every frame, texture and font string, f.made what f created.
 local function FrameMock(env)
@@ -52,6 +52,8 @@ local function FrameMock(env)
 	function methods.SetBackdropColor(f, r, g, b, a) f.bgc = { r, g, b, a } end
 	function methods.SetBackdropBorderColor(f, r, g, b, a) f.edge = { r, g, b, a } end
 	function methods.SetVertexColor(f, r, g, b, a) f.vc = { r, g, b, a } end
+	function methods.SetColorTexture(f, r, g, b, a) f.ct = { r, g, b, a } end
+	function methods.SetTexture(f, t) f.tex = t end
 	function methods.SetText(f, t) f.text = t end
 	function methods.GetText(f) return f.text end
 	function methods.GetStringWidth() return 0 end
@@ -92,9 +94,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 23", function()
+	it("is minor 24", function()
 		local _, minor = Load()
-		assert.are.equal(23, minor)
+		assert.are.equal(24, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -326,7 +328,7 @@ describe("BencepoUI", function()
 			near(well, theme.well)
 		end)
 
-		it("keeps texts, icons and the round buttons readable on a bright colour (minor 23)", function()
+		it("keeps texts and icons readable on a bright colour (minor 23, header bars minor 24)", function()
 			local colours = { white = { 1, 1, 1 }, silver = { 0.780, 0.800, 0.820 }, yellow = { 1, 1, 0 },
 				gold = { 0.878, 0.706, 0.353 }, red = { 1, 0, 0 }, green = { 0, 1, 0 }, cyan = { 0, 1, 1 },
 				grey = { 0.5, 0.5, 0.5 } }
@@ -339,9 +341,11 @@ describe("BencepoUI", function()
 					local what = style .. " " .. name
 					assert.is_true(contrast(T.text, T.panel) >= 7, what .. ": text on a panel")
 					assert.is_true(contrast(T.muted, T.panel) >= 3, what .. ": icons on a panel")
-					assert.is_true(contrast(T.muted, T.well) >= 4.5, what .. ": icons on a well or disc")
-					if Y(c) > 0.4 then -- a bright frame: the discs stand out dark
-						assert.is_true(contrast(T.well, T.bg) >= 4.5, what .. ": disc on the frame")
+					assert.is_true(contrast(T.muted, T.well) >= 4.5, what .. ": icons on a well")
+					assert.is_true(contrast(T.text, T.head) >= 7, what .. ": the name on the header bar")
+					assert.is_true(contrast(T.muted, T.head) >= 3, what .. ": icons on the header bar")
+					if Y(c) > 0.4 then -- a bright frame: wells stand out dark
+						assert.is_true(contrast(T.well, T.bg) >= 4.5, what .. ": a well on the frame")
 					end
 				end
 			end
@@ -364,7 +368,7 @@ describe("BencepoUI", function()
 			assert.is_nil(frames.BencepoUIColorPicker)
 		end)
 
-		it("solid settings windows keep frame lines and discs in the style's colours (minor 23)", function()
+		it("solid settings windows keep frame lines in the style's colours (minor 23)", function()
 			look.bg = { 0.8, 0, 0 } -- set before the window is built, as after a reload
 			UI:SetLook(look)
 			local bg = { theme.bg.base[1], theme.bg.base[2], theme.bg.base[3] }
@@ -372,10 +376,66 @@ describe("BencepoUI", function()
 			local banner = settings:Banner(80)
 			near(bg, banner.bgc)
 			near(bg, banner.edge) -- the banner's frame line: no red line around the top block
-			local disc = UI:RoundButton(settings, "gear", 22).made[1]
-			near(well, disc.vc)
-			local addonWin = UI:CreateWindow({ name = "Own", addon = "VendorFloor", theme = theme })
-			near(theme.well, UI:RoundButton(addonWin, "gear", 22).made[1].vc) -- the addon's window follows
+			assert.is_nil(settings.headBar) -- no header bar either
+		end)
+
+		it("round buttons have no disc (minor 24)", function()
+			local win = UI:CreateWindow({ name = "Own", addon = "VendorFloor", theme = theme })
+			local b = UI:RoundButton(win, "gear", 22)
+			for _, t in ipairs(b.made) do assert.is_nil((t.tex or ""):match("circle$")) end
+			assert.are.equal(2, #b.made) -- ring and icon
+		end)
+
+		it("theme.head: the background colour, at most as bright as a panel (minor 24)", function()
+			near({ theme.bg.base[1], theme.bg.base[2], theme.bg.base[3] }, theme.head)
+			look.bg = { 0.3, 0.05, 0.05 } -- dark: taken as it is
+			UI:SetLook(look)
+			near({ 0.3, 0.05, 0.05 }, theme.head)
+			look.bg = { 1, 1, 1 }
+			UI:SetLook(look)
+			assert.is_true(Y(theme.head) <= 0.06 + 1e-9)
+			assert.is_true(contrast(theme.text, theme.head) >= 7)
+			look.bg = nil
+			UI:SetLook(look)
+			near({ theme.bg.base[1], theme.bg.base[2], theme.bg.base[3] }, theme.head)
+		end)
+
+		it("windows that follow the look get a dark header bar while a background colour is set (minor 24)", function()
+			local crest = UI:CreateWindow({ name = "Own", addon = "VendorFloor", theme = theme })
+			local compact = UI:CreateWindow({ name = "Small", addon = "VendorFloor", theme = theme, compact = 38 })
+			assert.are.equal(0, crest.headBar.ct[4]) -- no colour: nothing changes
+			assert.are.equal(37, compact.headBar.h)
+			look.bg = { 1, 1, 1 }
+			UI:SetLook(look) -- live, no reload
+			for _, w in ipairs({ crest, compact }) do
+				near(theme.head, w.headBar.ct)
+				assert.is_true(math.abs(w.headBar.ct[4] - 0.97) < 1e-6)
+			end
+			look.opacity = 0.5
+			UI:SetLook(look)
+			assert.is_true(math.abs(crest.headBar.ct[4] - 0.485) < 1e-6)
+			look.noBg = true
+			UI:SetLook(look)
+			assert.are.equal(0, crest.headBar.ct[4]) -- background off: the bar goes with it
+		end)
+
+		it("UI:OnLook paints at once and again after every look change (minor 24)", function()
+			local tex, seen = {}, {}
+			UI:OnLook(tex, function(t) seen[#seen + 1] = { t, theme.head[1] } end)
+			assert.are.equal(1, #seen)
+			look.bg = { 0.2, 0.1, 0.1 }
+			UI:SetLook(look)
+			assert.are.equal(2, #seen)
+			assert.are.equal(tex, seen[2][1])
+			assert.is_true(math.abs(seen[2][2] - 0.2) < 1e-6)
+		end)
+
+		it("a switch's knob takes a new background colour live (minor 24)", function()
+			local win = UI:CreateWindow({ name = "Own", addon = "VendorFloor", theme = theme })
+			local sw = win:Check(16, -60, "On", nil, function() return true end, function() end)
+			look.bg = { 0.4, 0.1, 0.6 }
+			UI:SetLook(look)
+			near({ 0.4, 0.1, 0.6 }, sw.made[2].vc)
 		end)
 
 		it("WindowLook with noOpacity: no background colour, a saved one goes (minor 23)", function()
