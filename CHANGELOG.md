@@ -23,6 +23,13 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - New: Settings > Market Flips > "Market value window (days)" sets how many recent days the market value is the median of, from 7 to 14 (default 14, as before). After a patch that moves prices, a shorter window follows the new prices sooner. It applies to Auctionator's price history too. Thanks, BKMorpheus.
 - New: Settings > Auction house > "Sell button at merchants" switches off the "Sell purchases" button next to the merchant window (on by default). Sales still count in the ledger, whether you sell by hand or with another addon. Thanks, BKMorpheus.
 - Pick the sound for finds, watchlist finds and the ready cue (Settings > Alerts). Choose game sounds, or your own through SharedMedia addons; picking one plays it. Long lists scroll with the mouse wheel.
+- Disenchant finds are valued more carefully:
+  - They need a margin of their own on top of the minimum profit: Settings > Profit > "Disenchant: minimum margin in percent" (20% by default, 0 turns it off).
+  - Materials count at their cheapest listing, never above their usual price, after their sell rate.
+  - The deposits of material auctions that expire come off the value.
+  - Materials beyond what the market holds near its low price count for less, down to half at three times that.
+  - The disenchant table weighs less against your own results (5 disenchants instead of 10) once 5 of the same kind are recorded.
+- At most 5 of an item in the disenchant basket until you have disenchanted 10 of it or of its kind. The units column shows what may still be bought ("2/7×"), the tooltip and the chat say why a purchase stops.
 
 ### Look
 

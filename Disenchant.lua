@@ -42,21 +42,29 @@ local DE_ROWS = {
 }
 local SHARD_CHANCE = 0.04 -- green items: a shard in about 3-5% of cases
 
+-- Conservative values (#84; Ben lost gold on thin margins at the dust price of the moment):
+local DE_CAP, DE_CAP_UNTIL = 5, 10 -- at most 5 of an item in the basket until 10 own disenchants of it or its kind
+local PRIOR, PRIOR_KIND = 10, 5    -- the table counts as 10 own disenchants, as 5 once its kind has results of its own
+local DEPTH_FLOOR = 0.5            -- materials far beyond what the market holds near its low: down to half
+local DEPOSIT_HOURS = 24           -- the deposit of a 24 h auction, lost when it expires
+
+-- The price keys of all disenchant materials (Prices.lua keeps their listing depth).
+ns.deMatKeys = {}
+
 local function MatValue(itemID, live)
 	if matCache[itemID] ~= nil then return matCache[itemID] or nil end
-	-- materials are sold again: value them at what a sale has to beat (the low price), not the median
+	-- materials are sold again: value them at what a sale has to beat (the low price), not the median,
+	-- and never above their usual price (#84: the dust price of one day must not carry a buy)
 	local pk = PlainKey(itemID)
 	local liveItem = live and live[pk]
 	local value = (liveItem and (liveItem.low or ListingLow(liveItem.a))) or PriceLow(pk)
+	local usual = MarketValue(pk)
 	if not value then
-		local med = MarketValue(pk)
-		value = med and med * 0.9
+		value = usual and usual * 0.9
+	elseif usual and usual < value then
+		value = usual
 	end
 	-- your own sales: the price that really sold, and how much of what you post sells at all
-	-- one odd listing (a material nobody undercuts, posted at 100 times its price) must not
-	-- inflate every disenchant value: above three times the usual price, the usual price counts
-	local usual, days = MarketValue(pk)
-	if value and usual and days >= 2 and value > usual * 3 then value = usual end
 	local sold = ns.SoldPrice and ns.SoldPrice(itemID)
 	if sold and (not value or sold < value) then value = sold end
 	local rate = ns.SellRate and ns.SellRate(itemID)
@@ -86,6 +94,7 @@ local DE_MATS = { [20725] = true, [22445] = true, [22446] = true, [22447] = true
 for _, t in ipairs({ DUST, ESS, SHARD }) do
 	for _, id in pairs(t) do DE_MATS[id] = true end
 end
+for id in pairs(DE_MATS) do ns.deMatKeys[PlainKey(id)] = true end
 
 -- Disenchant materials whose price is older than 15 minutes and that were not searched in the
 -- last 15 minutes (a material without auctions is not searched again every round).
@@ -324,17 +333,40 @@ local function LearnedValue(e, live)
 	return priced and value or nil
 end
 
--- What disenchanting one of these items brings (after the auction house cut), or nil.
--- Green armor: 75% dust, 20% essence; green weapons the other way round; plus a small
--- chance of a shard (none below item level 16: 80% dust, 20% essence). Blue items: the
--- shard of their row. Your own disenchants are blended in, weighted by how many there are:
--- a few lucky shards must not make an item look several times more valuable.
-local function DisenchantValue(item, live)
-	local _, _, quality, itemLevel, minLevel, _, _, _, _, _, _, classID = GetItemInfo(item)
-	if not (quality and (classID == 2 or classID == 4)) or (quality ~= 2 and quality ~= 3) then return nil end
+-- Own disenchants of an item: of the item itself, or of its kind when there are more of those.
+local function OwnCount(itemID)
+	if not db.deLearn then return 0 end
+	local itemKey, kindKey = LearnKeys(itemID)
+	local a, b = db.deLearn[itemKey], kindKey and db.deLearn[kindKey]
+	return max(a and a.n or 0, b and b.n or 0)
+end
+
+-- How many more of this item may be bought for disenchanting: nil without a limit (10 own
+-- disenchants of it or its kind), else what is left of 5 after the basket (bought, not yet
+-- disenchanted); plus the basket count and the own disenchants, for the reason shown.
+local function DeCapLeft(item)
 	local id = ItemID(item)
-	if not CanDisenchant(id) then return nil end
-	local level = itemLevel and itemLevel > 0 and itemLevel or (max(minLevel or 1, 1) + 5)
+	if not id then return nil end
+	local own = OwnCount(id)
+	if own >= DE_CAP_UNTIL then return nil end
+	local held = db.deBasket and db.deBasket[id] or 0
+	return max(DE_CAP - held, 0), held, own
+end
+ns.DeCapLeft = DeCapLeft
+
+-- Items a buy of n more would put in the basket (capped as above), at least 1.
+function ns.DePlanned(item, n)
+	local id = ItemID(item)
+	local held = id and db.deBasket and db.deBasket[id] or 0
+	local left = DeCapLeft(id)
+	n = max(n or 1, 1)
+	if left then n = min(n, max(left, 0)) end
+	return max(held + n, 1)
+end
+
+-- Expected materials of one disenchant from the table: { [itemID] = units }; nil when the item
+-- is not green or blue gear, or its dust or essence has no price.
+local function TableMats(quality, classID, level, live)
 	local row
 	for _, r in ipairs(DE_ROWS) do
 		if level <= r[1] then
@@ -343,29 +375,111 @@ local function DisenchantValue(item, live)
 		end
 	end
 	row = row or DE_ROWS[#DE_ROWS]
-	local value
-	if quality == 2 then
-		local dust, ess = MatValue(row[2][1], live), MatValue(row[3][1], live)
-		if dust and ess then
-			local pDust, pEss = 0.75, 0.20
-			if not row[4] then pDust = 0.80 end
-			if classID == 2 then pDust, pEss = pEss, pDust end
-			value = pDust * row[2][2] * dust + pEss * row[3][2] * ess
-			local shard = row[4] and MatValue(row[4], live)
-			if shard then value = value + SHARD_CHANCE * shard end
-		end
-	else
-		value = MatValue(row[4] or SHARD.sglim, live)
+	if quality ~= 2 then
+		local shard = row[4] or SHARD.sglim
+		return MatValue(shard, live) and { [shard] = 1 } or nil
 	end
-	local learned = id and Learned(id)
-	local v = learned and LearnedValue(learned, live)
-	if learned and v then
-		-- the table counts as 10 disenchants: 3 of your own move the value by a quarter, 30 by three quarters
-		value = value and (learned.n * v + 10 * value) / (learned.n + 10) or v
-	end
-	return value and value * AH_CUT or nil
+	if not (MatValue(row[2][1], live) and MatValue(row[3][1], live)) then return nil end
+	-- green armor: 75% dust, 20% essence; weapons the other way round; plus a small chance of a
+	-- shard (none below item level 16: 80% dust, 20% essence)
+	local pDust, pEss = 0.75, 0.20
+	if not row[4] then pDust = 0.80 end
+	if classID == 2 then pDust, pEss = pEss, pDust end
+	local m = { [row[2][1]] = pDust * row[2][2] }
+	m[row[3][1]] = (m[row[3][1]] or 0) + pEss * row[3][2]
+	if row[4] then m[row[4]] = (m[row[4]] or 0) + SHARD_CHANCE end
+	return m
 end
-ns.DisenchantValue = DisenchantValue
+
+-- What the market holds of a material near its low price (units), or nil without a listing.
+local function MatDepth(itemID, live)
+	local pk = PlainKey(itemID)
+	local it = live and live[pk]
+	if it and it.a then return ns.ListingDepth(it.a, it.low or ListingLow(it.a)) end
+	return ns.LowDepth and ns.LowDepth(pk) or nil
+end
+
+-- units of a material against depth: 1 within it, then linearly down to DEPTH_FLOOR at 3 times it
+local function DepthFactor(units, depth)
+	if not depth or units <= depth then return 1 end
+	if depth <= 0 then return DEPTH_FLOOR end
+	return max(DEPTH_FLOOR, 1 - (1 - DEPTH_FLOOR) * (units / depth - 1) / 2)
+end
+
+-- The deposit of one unit of a material for a 24 h auction: the game's own sum (kept for the
+-- session once the auction house gave it), else 15% of the vendor price per 12 h; nil when unknown.
+local depositCache = {}
+local function MatDeposit(itemID)
+	local d = depositCache[itemID]
+	if d then return d end
+	local api = C_AuctionHouse and C_AuctionHouse.CalculateCommodityDeposit
+	if api then
+		local ok, v = pcall(api, itemID, 2, 1) -- 2: 24 hours
+		if ok and type(v) == "number" and not (issecretvalue and issecretvalue(v)) and v >= 0 then
+			depositCache[itemID] = v
+			return v
+		end
+	end
+	local sell = select(11, GetItemInfo(itemID))
+	if type(sell) == "number" and sell > 0 then return sell * 0.15 * DEPOSIT_HOURS / 12 end
+	return nil
+end
+
+-- The deposit lost per unit posted: it comes back on a sale, so only the share that expires
+-- (your own sell rate; without one the whole deposit) counts.
+local function DepositLoss(itemID)
+	local d = MatDeposit(itemID)
+	if not d then return 0 end
+	local rate = ns.SellRate and ns.SellRate(itemID)
+	return d * (1 - min(max(rate or 0, 0), 1))
+end
+
+-- Expected materials of one disenchant, the table blended with your own results: { [itemID] = units }.
+-- The table counts as 10 own disenchants (5 once its kind has results of its own): 3 of your
+-- own move it by a quarter, 30 by three quarters. A few lucky shards must not make an item look
+-- several times more valuable.
+local function ExpectedMats(id, quality, classID, level, live)
+	local tbl = TableMats(quality, classID, level, live)
+	local learned = Learned(id)
+	if learned and not LearnedValue(learned, live) then learned = nil end
+	if not learned then return tbl end
+	local own = {}
+	for mid, qty in pairs(learned.m) do own[mid] = qty / learned.n end
+	if not tbl then return own end
+	local _, kindKey = LearnKeys(id)
+	local kind = kindKey and db.deLearn and db.deLearn[kindKey]
+	local w = kind and kind.n >= LEARN_KIND and PRIOR_KIND or PRIOR
+	local n, m = learned.n, {}
+	for mid, qty in pairs(tbl) do m[mid] = qty * w / (n + w) end
+	for mid, qty in pairs(own) do m[mid] = (m[mid] or 0) + qty * n / (n + w) end
+	return m
+end
+
+-- What disenchanting one of these items brings, or nil: the expected materials at their value
+-- (MatValue), after the auction house cut, less the deposits lost on posting them.
+-- planned: the items the buy would put in the basket (default: the basket's own and this one);
+-- materials beyond what the market holds near its low price count for less (#84).
+local function DisenchantValue(item, live, planned)
+	local _, _, quality, itemLevel, minLevel, _, _, _, _, _, _, classID = GetItemInfo(item)
+	if not (quality and (classID == 2 or classID == 4)) or (quality ~= 2 and quality ~= 3) then return nil end
+	local id = ItemID(item)
+	if not CanDisenchant(id) then return nil end
+	local level = itemLevel and itemLevel > 0 and itemLevel or (max(minLevel or 1, 1) + 5)
+	local mats = ExpectedMats(id, quality, classID, level, live)
+	if not mats then return nil end
+	planned = planned or ((id and db.deBasket and db.deBasket[id] or 0) + 1)
+	local value, deposits, priced = 0, 0, false
+	for mid, qty in pairs(mats) do
+		local price = MatValue(mid, live)
+		if price then
+			priced = true
+			value = value + qty * price * DepthFactor(qty * planned, MatDepth(mid, live))
+			deposits = deposits + qty * DepositLoss(mid)
+		end
+	end
+	if not priced then return nil end
+	return max(value * AH_CUT - deposits, 0)
+end
 
 -- Your recorded disenchants as text lines, most disenchanted first.
 function ns.DeLines(limit)

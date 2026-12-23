@@ -110,10 +110,24 @@ local function StorePrice(pk, value)
 	end
 end
 
-local function StoreLow(pk, value, med)
+-- Units listed at most 10% above low (your own auctions left out): how much the market holds near
+-- its low price. Kept for disenchant materials (#84): a buy whose materials go far beyond it
+-- brings less than the low price.
+local function ListingDepth(a, low)
+	if type(a) ~= "table" or not low then return nil end
+	local top, n = low * 1.1, 0
+	for _, x in ipairs(a) do
+		if not x[3] and type(x[1]) == "number" and x[1] <= top then n = n + (x[2] or 1) end
+	end
+	return n
+end
+
+-- a: the listing, for the depth of a disenchant material (ns.deMatKeys, from Disenchant.lua)
+local function StoreLow(pk, value, med, a)
 	if not value then return end
 	db.lows = db.lows or {}
-	db.lows[pk] = { floor(value + 0.5), time() }
+	local depth = a and ns.deMatKeys and ns.deMatKeys[pk] and ListingDepth(a, value)
+	db.lows[pk] = { floor(value + 0.5), time(), depth or nil }
 	if med and ns.ShareRecord then ns.ShareRecord(pk, med, value) end
 end
 
@@ -124,6 +138,13 @@ local function LowValue(pk)
 	return nil
 end
 ns.LowValue = LowValue
+
+-- Units listed near the low price when it was recorded (disenchant materials only), or nil.
+function ns.LowDepth(pk)
+	local l = db.lows and db.lows[pk]
+	if l and l[3] and time() - l[2] < 3 * 86400 then return l[3] end
+	return nil
+end
 
 -- Prices from a checked item's complete list of auctions (pk: price key, itemKey table, or item ID).
 function ns.RecordListing(pk, a)
@@ -136,7 +157,7 @@ function ns.RecordListing(pk, a)
 	local med, low, rawMed = ns.ListingSummary(a)
 	if not med then return end
 	StorePrice(pk, med)
-	StoreLow(pk, low, med)
+	StoreLow(pk, low, med, a)
 	if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
 	wipe(matCache) -- disenchant values follow the new price
 end
@@ -348,6 +369,7 @@ ns.PlainKey = PlainKey
 
 
 -- Shared with the files loaded after this one.
+ns.ListingDepth = ListingDepth
 ns.ListingLow = ListingLow
 ns.ListingQuantile = ListingQuantile
 ns.LowValue = LowValue

@@ -224,7 +224,7 @@ local function BuildSettings()
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
 
-	sec = w:Section("profit", L["Profit"], 120, "coin")
+	sec = w:Section("profit", L["Profit"], 160, "coin")
 	sec:Slider(16, -8, L["Minimum profit per unit (silver)"], 0, 500, 1, function() return db.minProfitSilver end,
 		function(v) SetMinProfit(v * 100) end,
 		L["How far below the vendor price an auction must be. Finer amounts can be typed into the window."], 190, silver)
@@ -241,7 +241,12 @@ local function BuildSettings()
 		end, L["Profit an auction must bring as a whole (one auction takes one bag slot). 0 turns it off."], 190, silver)
 	sec:Slider(270, -48, L["Minimum net profit (silver)"], 0, 1000, 10, function() return floor((db.minNet or 0) / 100) end,
 		function(v) ns.SetMinNet(v * 100) end, L["Hides finds whose net profit, all units together, is lower. 0 turns it off."], 190, silver)
-	sec:Text(16, -88, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
+	sec:Slider(16, -88, L["Disenchant: minimum margin in percent"], 0, 100, 5, function() return db.deMargin or 0 end,
+		function(v)
+			db.deMargin = v
+			ns.RefreshWindow()
+		end, L["Disenchant finds need this profit in percent of the price on top of the other minimums: their value is an estimate. 0 turns it off."], 190, percent)
+	sec:Text(16, -128, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
 
 	sec = w:Section("limits", L["Limits"], 86, "clock")
 	sec:Slider(16, -8, L["Spending limit per session (gold)"], 0, 1000, 10, function() return db.spendLimit or 0 end,
