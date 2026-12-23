@@ -18,6 +18,58 @@ describe("VendorFloor", function()
 		env.items[11288] = { name = "Greater Magic Wand", quality = 2, ilvl = 23, minLevel = 18, classID = 2 }
 	end)
 
+	-- #85 (CurseForge requests): profit columns and the minimum net profit
+	describe("profit columns and minimum net profit", function()
+		local function Finds()
+			return {
+				{ k = "a", name = "A", mode = "vendor", price = 50, vendor = 100, count = 1, profit = 50 },  -- 50 per unit
+				{ k = "b", name = "B", mode = "vendor", price = 90, vendor = 100, count = 20, profit = 200 }, -- 10 per unit
+				{ k = "c", name = "C", mode = "vendor", price = 70, vendor = 100, count = 4, profit = 120 },  -- 30 per unit
+			}
+		end
+		local function Keys(list)
+			local out = {}
+			for i, d in ipairs(list) do out[i] = d.k end
+			return table.concat(out)
+		end
+
+		it("profit per unit spreads the net profit over the units", function()
+			assert.equal(30, ns.UnitProfit({ count = 4, profit = 120, vendor = 100, price = 70 }))
+			assert.equal(25, ns.UnitProfit({ vendor = 100, price = 75 })) -- not counted yet: the cheapest price
+		end)
+
+		it("sorts by profit per unit and by net profit, a second click reverses", function()
+			db.minNet, db.minProfit, db.minPercent = 0, 1, 0
+			ns.Refresh = function() end
+			db.sort = nil
+			ns.SortBy("unit")
+			local list = Finds()
+			ns.SortList(list)
+			assert.equal("acb", Keys(list))
+			ns.SortBy("profit")
+			ns.SortList(list)
+			assert.equal("bca", Keys(list))
+			ns.SortBy("profit")
+			ns.SortList(list)
+			assert.equal("acb", Keys(list))
+		end)
+
+		it("hides finds below the minimum net profit, all units together", function()
+			db.minProfit, db.minPercent = 1, 0
+			ns.SetMinNet(150)
+			assert.equal(150, db.minNet)
+			local a, b, c = (table.unpack or unpack)(Finds())
+			assert.is_false(T.Shown(a)) -- 50 net, though 50 per unit
+			assert.is_true(T.Shown(b))  -- 200 net from 10 per unit
+			assert.is_false(T.Shown(c))
+			-- the watchlist keeps its own price limit
+			db.wishlist = { [5000] = { max = 100 } }
+			assert.is_true(T.Shown({ id = 5000, mode = "wish", price = 99, vendor = 100, count = 1, profit = 1 }))
+			ns.SetMinNet(0)
+			assert.is_true(T.Shown(a))
+		end)
+	end)
+
 	describe("check queue order", function()
 		it("treats nil and false commodity alike and stays a strict order", function()
 			local a = { k = "1:0:0:0", vendor = 100, price = 50, commodity = nil }
