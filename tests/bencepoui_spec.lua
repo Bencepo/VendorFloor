@@ -102,9 +102,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 27", function()
+	it("is minor 28", function()
 		local _, minor = Load()
-		assert.are.equal(27, minor)
+		assert.are.equal(28, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -698,6 +698,129 @@ describe("BencepoUI", function()
 			events["EditMode.Enter"]()
 			h.mover.scripts.OnMouseUp(h.mover, "LeftButton")
 			assert.is_nil(h.panel)
+		end)
+	end)
+
+	describe("auction house tabs and window (minor 28)", function()
+		local UI, env, hooks
+
+		before_each(function()
+			local ui, _, e = Load(true)
+			UI, env = ui, e
+			hooks = {}
+			env.hooksecurefunc = function(name, fn) hooks[name] = fn end
+			env.InCombatLockdown = function() return false end
+			env.PanelTemplates_SelectTab = function() end
+			env.UpdateUIPanelPositions = function() end
+			env.UIParent.GetEffectiveScale = function() return 1 end
+			env.time = function() return 100 end
+		end)
+
+		local function Tab(selected)
+			local tab = env.CreateFrame("Button")
+			tab.Text = env.CreateFrame("Frame")
+			function tab.Text.SetPoint(o, ...) o.point = { ... } end
+			tab.LeftActive = env.CreateFrame("Frame")
+			tab.LeftActive.shown = selected
+			function tab.GetRegions() return end
+			return tab
+		end
+
+		it("keeps the tab text centred while skinned, and puts the game's offsets back", function()
+			local sel, other = Tab(true), Tab(false)
+			env.AuctionHouseFrame = { Tabs = { sel, other } }
+			UI:SkinAHTabs({ bg = { 0, 0, 0 }, panel = { 0, 0, 0 }, line = { 0, 0, 0 }, accent = { 1, 1, 1 } }, sel)
+			assert.are.same({ "CENTER", sel, "CENTER", 0, 0 }, sel.Text.point)
+			-- the game selects the tab again and moves the text down: the hook centres it
+			sel.Text:SetPoint("CENTER", sel, "CENTER", 0, -3)
+			hooks.PanelTemplates_SelectTab(sel)
+			assert.are.same({ "CENTER", sel, "CENTER", 0, 0 }, sel.Text.point)
+			UI:UnskinAHTabs()
+			assert.are.same({ "CENTER", sel, "CENTER", 0, -3 }, sel.Text.point)
+			assert.are.same({ "CENTER", other, "CENTER", 0, 2 }, other.Text.point)
+			-- not skinned: the hook leaves the game's offset alone
+			hooks.PanelTemplates_DeselectTab(other)
+			assert.are.same({ "CENTER", other, "CENTER", 0, 2 }, other.Text.point)
+		end)
+
+		-- the auction house, 800 x 500, placed by the game at its top left 36, 484 (bottom-left origin)
+		local function AH()
+			local f = env.CreateFrame("Frame", "AuctionHouseFrame", env.UIParent)
+			f.l, f.t = 36, 484
+			f.point = { "TOPLEFT", "UIParent", "TOPLEFT", 36, -116 }
+			function f.GetLeft(o) return o.l end
+			function f.GetRight(o) return o.l + 800 end
+			function f.GetTop(o) return o.t end
+			function f.GetBottom(o) return o.t - 500 end
+			function f.GetEffectiveScale() return 1 end
+			function f.GetPoint(o) return (table.unpack or unpack)(o.point) end
+			function f.SetPoint(o, ...)
+				o.point = { ... }
+				if o.point[3] == "BOTTOMLEFT" then o.l, o.t = o.point[4], o.point[5] end
+			end
+			function f.IsMovable(o) return o.movable end
+			function f.SetMovable(o, v) o.movable = v end
+			function f.StartMoving(o) o.moving = true end
+			function f.StopMovingOrSizing(o) o.moving = false end
+			function f.GetFrameLevel() return 1 end
+			env.AuctionHouseFrame = f
+			return f
+		end
+
+		-- the game places the auction house (its panel manager), then our hook runs
+		local function GamePlaces(f)
+			f.point, f.l, f.t = { "TOPLEFT", "UIParent", "TOPLEFT", 36, -116 }, 36, 484
+			hooks.UpdateUIPanelPositions(f)
+		end
+
+		it("a drag saves the spot for every registered addon, and the game's placing is undone", function()
+			local f = AH()
+			local vf, ts = {}, {}
+			UI:AHMovable(vf, "ahPos")
+			UI:AHMovable(ts, "ahPos")
+			UI:AHStartDrag()
+			assert.is_true(f.moving)
+			f.l, f.t = 203, 397 -- dropped there; Snap is off (no Edit Mode)
+			UI:AHStopDrag()
+			assert.are.same({ x = 203, y = 397, t = 100 }, vf.ahPos)
+			assert.are.same(vf.ahPos, ts.ahPos)
+			GamePlaces(f)
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 203, 397 }, f.point)
+		end)
+
+		it("the newest save wins, also for an addon registered later", function()
+			AH()
+			local old, new = { ahPos = { x = 10, y = 400, t = 50 } }, { ahPos = { x = 300, y = 450, t = 90 } }
+			UI:AHMovable(old, "ahPos")
+			UI:AHMovable(new, "ahPos")
+			assert.are.same({ x = 300, y = 450, t = 90 }, old.ahPos)
+		end)
+
+		it("right-click on a handle puts it back at the game's place, for every addon", function()
+			local f = AH()
+			local vf, ts = { ahPos = { x = 203, y = 397, t = 90 } }, {}
+			UI:AHMovable(vf, "ahPos")
+			UI:AHMovable(ts, "ahPos")
+			GamePlaces(f)
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 203, 397 }, f.point)
+			local head = UI:AHHandle(env.CreateFrame("Frame"))
+			head.scripts.OnMouseUp(head, "RightButton")
+			assert.are.same({ "TOPLEFT", "UIParent", "TOPLEFT", 36, -116 }, f.point)
+			assert.is_true(vf.ahPos.reset)
+			assert.is_true(ts.ahPos.reset)
+			GamePlaces(f)
+			assert.are.same({ "TOPLEFT", "UIParent", "TOPLEFT", 36, -116 }, f.point)
+		end)
+
+		it("does nothing in combat", function()
+			local f = AH()
+			local vf = { ahPos = { x = 203, y = 397, t = 90 } }
+			UI:AHMovable(vf, "ahPos")
+			env.InCombatLockdown = function() return true end
+			UI:AHStartDrag()
+			assert.is_nil(f.moving)
+			GamePlaces(f)
+			assert.are.same({ "TOPLEFT", "UIParent", "TOPLEFT", 36, -116 }, f.point)
 		end)
 	end)
 end)
