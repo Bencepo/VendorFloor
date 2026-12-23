@@ -140,8 +140,9 @@ function ns.ImportAuctionator(onDone)
 	for key in pairs(base.db) do
 		if type(key) == "string" or type(key) == "number" then keys[#keys + 1] = key end
 	end
-	local realm = type(A.State) == "table" and A.State.CurrentRealm
-	if type(realm) ~= "string" then realm = GetRealmName and GetRealmName() or nil end
+	local state = A and A.State
+	local realm = type(state) == "table" and type(state.CurrentRealm) == "string" and state.CurrentRealm
+		or (GetRealmName and GetRealmName()) or nil
 	job = {
 		base = base, day0 = day0, keys = keys, i = 1, items = 0, days = 0, onDone = onDone, realm = realm,
 		history = target.marketHistory, marketDays = target.marketDays,
