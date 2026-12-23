@@ -52,6 +52,41 @@ function ns.StartWish()
 	return true
 end
 
+-- Market Flips: check one item on demand (#95, the item check on the Market Flips tab). Searches
+-- its auctions as a flip check; the result goes to ns.OnFlipSearch(d, kind) (Buy.lua) and a flip
+-- becomes a find. Returns true when the search is sent, else false and the result lines at once
+-- (ns.FlipSearchLines), or false and a message why it cannot start.
+function ns.SearchFlip(id)
+	id = tonumber(id)
+	if not id then return false, nil, L["Item not recognised. Shift-click it into the field, or type its exact name or ID."] end
+	if not ns.FlipsOn() then return false, nil, L["Market Flips are switched off (Settings > Market Flips)."] end
+	local key = AH.MakeItemKey and AH.MakeItemKey(id)
+	if not key then return false, nil, L["The auction house must be open."] end
+	local k = GroupKey(key, "flips")
+	local d = deals[k] or { k = k }
+	local _, name, link, icon = VendorPrice(id)
+	d.key, d.id, d.mode, d.pk = key, id, "flips", ns.DealKey(key)
+	d.name, d.link, d.icon = name or d.name, link or d.link, icon or d.icon
+	-- an item that is never a flip, or one without a market value: no search needed
+	local block = ns.FlipBlock(id)
+	if block then
+		d.flipWhy = block
+		return false, ns.FlipSearchLines(d, "block")
+	end
+	local stats = ns.FlipStats(d.pk)
+	if not (stats and stats.ready) then return false, ns.FlipSearchLines(d, "history") end
+	if not ns.ahOpen then return false, nil, L["The auction house must be open."] end
+	if buy.state or full.active or scan.active or craft.active or queue[1] then
+		return false, nil, L["Busy: try again once the scan, the checks or the purchase are done."]
+	end
+	d.dropped, d.browsePrice, d.retries, d.search = nil, nil, nil, true
+	d.commodity = IsCommodity(key) == true
+	queued[k] = d
+	queue[#queue + 1] = d
+	ns.PumpCheck()
+	return true
+end
+
 ns.StartScan = function()
 	if not ns.ahOpen then
 		Print(L["The auction house must be open."])
