@@ -20,7 +20,7 @@ describe("checks during the browse", function()
 	end
 	local function FakeUI()
 		local tabs = {}
-		for _, mode in ipairs({ "vendor", "de", "flips", "craft", "wish" }) do tabs[mode] = Fake({ label = mode }) end
+		for _, mode in ipairs({ "vendor", "de", "flips", "sell", "craft", "wish" }) do tabs[mode] = Fake({ label = mode }) end
 		return Fake({
 			IsVisible = function() return true end,
 			IsShown = function() return true end,
