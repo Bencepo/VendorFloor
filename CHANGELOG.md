@@ -40,6 +40,13 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - Market Flips follow a falling market. The market value is the lower of the usual median and the median of the last 3 days, so an old price the market has left no longer makes flips. The tooltip says when prices are falling. It applies to Auctionator's price history too.
 - Market Flips skip thin listings: a listing needs at least 3 auctions by other players (Settings > Market Flips > "Minimum auctions by other players", 1 to 10).
 - Market Flips no longer come from Auctionator's latest price alone. Without days of price history (VendorFloor's own or Auctionator's), the minimum days rule keeps the item out; the market value still shows in tooltips.
+- New Sell tab: post your items on the auction house from VendorFloor.
+  - It lists everything in your bags the auction house takes, your Market Flips purchases first (flame icon).
+  - Click an item to search its current low. The button then posts it at the suggested price: all units of a stackable good in one post, other items one per click. Nothing is ever posted without your click.
+  - Suggested price for flips: the market value when bought, at most 10% above the current low; with the low above the market value, just below the low. Other items: just below the current low, or the market value when nothing is listed.
+  - Hold, don't dump: below the break-even (what you paid, or the vendor price, plus deposit and the 5% cut) the price shows "hold" in red and the button stays off. The tooltip shows the market value, current low, deposit, break-even, the price and the rule that set it.
+  - Right-click an item for your own price. It is kept for that item until you clear it, and it posts even below the break-even.
+  - Settings > Sell tab: duration (12, 24 or 48 hours, 24 by default, also on the tab), undercut (one step or a percent) and how far above the current low a flip may go.
 - Disenchant values count materials that do not sell at once as posted again: the full price, less the deposits of the extra posts (by your sell rate, at least 30%), instead of the price times your sell rate. The market depth now counts the listings up to the usual price, not only those near the low.
 
 ### Look

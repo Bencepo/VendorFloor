@@ -59,3 +59,242 @@ describe("Sell tab: flip purchases and break-even (#96)", function()
 		assert.equal(64, (ns.BreakEven(7000, 60, 1)))
 	end)
 end)
+
+-- The Sell tab (#96): the items in the bags, their price, the search of the current low and posting.
+describe("Sell tab: prices, search and posting (#96)", function()
+	local ns, env, db, AH, bags, sent, posts, S
+
+	local function Bag(slot, id, count, extra)
+		local info = { itemID = id, stackCount = count, hyperlink = "item:" .. id, iconFileID = 1 }
+		for k, v in pairs(extra or {}) do info[k] = v end
+		bags[slot] = info
+	end
+
+	local function Row(id)
+		for _, r in ipairs(ns.SellScan()) do if r.id == id then return r end end
+	end
+
+	before_each(function()
+		bags, sent, posts = {}, {}, {}
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua" },
+			function(e)
+				e.VendorFloorDB = {}
+				e.Enum = e.Enum or {}
+				rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+				rawset(e.Enum, "ItemCommodityStatus", { Unknown = 0, Item = 1, Commodity = 2 })
+				e.C_Container = {
+					GetContainerNumSlots = function(bag) return bag == 0 and 8 or 0 end,
+					GetContainerItemInfo = function(bag, slot) return bag == 0 and bags[slot] or nil end,
+				}
+				e.ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot, id = bags[slot] and bags[slot].itemID } end }
+			end)
+		ns.test.Init()
+		db = ns.db
+		S = ns.sell
+		AH = env.C_AuctionHouse
+		rawset(AH, "GetItemCommodityStatus", function(loc)
+			local it = env.items[loc.id]
+			return it and (it.stack or 1) > 1 and 2 or 1
+		end)
+		rawset(AH, "IsSellItemValid", function(loc) return not (bags[loc.slot] and bags[loc.slot].noAH) end)
+		rawset(AH, "SendSearchQuery", function(key) sent[#sent + 1] = key end)
+		rawset(AH, "IsThrottledMessageSystemReady", function() return true end)
+		rawset(AH, "CalculateCommodityDeposit", function(_, dur, qty) return 10 * dur * qty end)
+		rawset(AH, "CalculateItemDeposit", function(_, dur) return 500 * dur end)
+		rawset(AH, "GetAvailablePostCount", function() return 999 end)
+		rawset(AH, "PostCommodity", function(loc, dur, qty, unit) posts[#posts + 1] = { "commodity", loc, dur, qty, unit } end)
+		rawset(AH, "PostItem", function(loc, dur, qty, bid, buyout) posts[#posts + 1] = { "item", loc, dur, qty, bid, buyout } end)
+		ns.ahOpen = true
+		env.items[7000] = { name = "Silk Cloth", quality = 1, sell = 150, stack = 200 }
+		env.items[7001] = { name = "Iron Ore", quality = 1, sell = 0, stack = 200 }
+		env.items[7002] = { name = "Bronze Sword", quality = 2, sell = 900, stack = 1, classID = 2 }
+		env.items[7003] = { name = "Hearthstone", quality = 1, sell = 0, stack = 1 }
+	end)
+
+	-- the search answer of a commodity: { unit price, quantity, own units } per row
+	local function Answer(id, list)
+		rawset(AH, "GetNumCommoditySearchResults", function() return #list end)
+		rawset(AH, "GetCommoditySearchResultInfo", function(_, i)
+			local e = list[i]
+			return { unitPrice = e[1], quantity = e[2], numOwnerItems = e[3] or 0 }
+		end)
+		ns.sellTest.OnEvent(nil, "COMMODITY_SEARCH_RESULTS_UPDATED", id)
+	end
+
+	it("lists every item the auction house takes, flip purchases first", function()
+		Bag(1, 7001, 20)
+		Bag(2, 7000, 15)
+		Bag(3, 7000, 5)
+		Bag(4, 7002, 1)
+		Bag(5, 7003, 1, { isBound = true })
+		Bag(6, 7002, 1, { hyperlink = "item:7002:other" })
+		ns.RecordBuy(7000, 4, 14000, 38000, "flips")
+		local rows = ns.SellScan()
+		assert.equal(4, #rows)
+		assert.equal(7000, rows[1].id) -- the flip first
+		assert.equal(20, rows[1].count) -- a commodity: both stacks in one row
+		assert.equal(4, rows[1].flip)
+		assert.is_true(rows[1].commodity)
+		-- the two swords are two items (two links), the bound hearthstone is not listed
+		local swords = 0
+		for _, r in ipairs(rows) do if r.id == 7002 then swords = swords + 1; assert.is_false(r.commodity) end end
+		assert.equal(2, swords)
+	end)
+
+	it("undercuts in whole silver, by one step or a percent", function()
+		assert.equal(9900, ns.Undercut(10000))
+		assert.equal(9900, ns.Undercut(9950))
+		db.sellUndercut = 5
+		assert.equal(9500, ns.Undercut(10000))
+		assert.equal(100, ns.Undercut(50)) -- never below one silver
+	end)
+
+	it("a flip: market value, at most 10% above the current low, just below a low above it (2a + d)", function()
+		Bag(1, 7000, 4)
+		ns.RecordBuy(7000, 4, 14000, 38000, "flips") -- market value 10000, paid 3500
+		local r = Row(7000)
+		local p = ns.SellPlan(r)
+		assert.equal(10000, p.price) -- nothing known about the low: the market value
+		assert.equal("market", p.rule)
+		S.lows[r.key] = { low = 8000 }
+		p = ns.SellPlan(r)
+		assert.equal(8800, p.price) -- capped 10% above the low
+		assert.equal("cap", p.rule)
+		S.lows[r.key] = { low = 9500 }
+		assert.equal(10000, ns.SellPlan(r).price) -- within the cap: the market value
+		S.lows[r.key] = { low = 12000 }
+		p = ns.SellPlan(r)
+		assert.equal(11900, p.price) -- the low above the market value: just below the low
+		assert.equal("low", p.rule)
+		assert.is_false(p.hold)
+	end)
+
+	it("other items: just below the current low, the market value when nothing is listed (1a)", function()
+		Bag(1, 7001, 10)
+		local r = Row(7001)
+		assert.is_nil(ns.SellPlan(r).price) -- nothing known: no price, a search first
+		db.prices = { [ns.PlainKey(7001)] = { 5000, 5200, 5400 } }
+		local p = ns.SellPlan(r)
+		assert.equal(5200, p.price)
+		assert.equal("market", p.rule)
+		db.lows = { [ns.PlainKey(7001)] = { 4800, env.time() } }
+		p = ns.SellPlan(r)
+		assert.equal(4700, p.price) -- the last scanned low
+		assert.is_true(p.lowOld)
+		S.lows[r.key] = { low = 6000 }
+		p = ns.SellPlan(r)
+		assert.equal(5900, p.price) -- the searched low counts over the scanned one
+		assert.is_false(p.lowOld)
+	end)
+
+	it("holds below the break-even and says why, in red", function()
+		Bag(1, 7000, 4)
+		ns.RecordBuy(7000, 4, 14000, 38000, "flips") -- paid 3500 a unit
+		local r = Row(7000)
+		S.lows[r.key] = { low = 3000 }
+		local p = ns.SellPlan(r)
+		assert.equal(3300, p.price) -- 10% above the low
+		assert.equal(3700, p.breakEven) -- 3500 / 0.95, in whole silver
+		assert.is_true(p.hold)
+		assert.truthy(ns.SellHoldText(p):find("price paid, deposit and cut", 1, true))
+		local _, price = ns.SellColumns(r)
+		assert.truthy(price:find("hold", 1, true))
+		S.sel = r
+		local text, enabled = ns.SellActionState()
+		assert.equal("Hold: below break-even", text)
+		assert.is_false(enabled)
+		assert.is_false(ns.SellPost(r))
+		assert.equal(0, #posts)
+	end)
+
+	it("your price is kept per item and posts even below the break-even (4a)", function()
+		Bag(1, 7000, 4)
+		ns.RecordBuy(7000, 4, 14000, 38000, "flips")
+		local r = Row(7000)
+		S.lows[r.key] = { low = 3000 }
+		ns.SellSetPrice(7000, 3050)
+		local p = ns.SellPlan(r)
+		assert.equal(3100, p.price) -- whole silver
+		assert.equal("yours", p.rule)
+		assert.equal(3300, p.suggested)
+		assert.is_true(p.hold)
+		assert.is_true(ns.SellPost(r))
+		assert.equal(1, #posts)
+		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
+		ns.SellSetPrice(7000, nil)
+		S.lows[r.key] = { low = 3000 } -- the post cleared the low: searched again
+		assert.equal("cap", ns.SellPlan(r).rule)
+	end)
+
+	it("a click searches the current low and reads the auctions of other players", function()
+		Bag(1, 7001, 10)
+		local r = Row(7001)
+		local fr = { sell = r }
+		ns.SellClick(fr, "LeftButton")
+		assert.equal(r, S.sel)
+		assert.equal(1, #sent)
+		assert.equal(7001, sent[1].itemID)
+		assert.equal(200, r.deposit) -- 10 × 24 h (2) × 10 units
+		assert.equal("Searching …", (ns.SellActionState())) -- the button waits for the answer
+		Answer(7001, { { 4000, 5, 5 }, { 4500, 20 }, { 5000, 10 } })
+		assert.is_nil(S.search)
+		local s = S.lows[r.key]
+		assert.equal(4500, s.low) -- your own auction at 4000 is not the low
+		assert.equal(4000, s.ownLow)
+		assert.equal(30, s.units)
+		local p = ns.SellPlan(r)
+		assert.equal(4400, p.price)
+		local text, enabled = ns.SellActionState()
+		assert.truthy(text:find("^Post 10× at"))
+		assert.is_true(enabled)
+	end)
+
+	it("does not search while VendorFloor is busy or the auction house is closed", function()
+		Bag(1, 7001, 10)
+		local r = Row(7001)
+		ns.ahOpen = false
+		assert.is_false(ns.SellSearch(r))
+		ns.ahOpen = true
+		ns.buy.state = "verifying"
+		assert.is_false(ns.SellSearch(r))
+		assert.equal(0, #sent)
+	end)
+
+	it("posts all units of a commodity in one post, an item one at a time, only on the click", function()
+		Bag(1, 7001, 10)
+		Bag(2, 7001, 5)
+		Bag(3, 7002, 1)
+		local r = Row(7001)
+		S.lows[r.key] = { low = 4500 }
+		assert.equal(0, #posts) -- nothing posts on its own
+		S.sel = r
+		ns.SellAction()
+		assert.equal(1, #posts)
+		assert.same({ "commodity", posts[1][2], 2, 15, 4400 }, posts[1])
+		-- one post at a time
+		assert.is_false(ns.SellPost(r))
+		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
+		assert.is_nil(S.posting)
+		assert.is_nil(S.lows[r.key]) -- your auction is the new low: search again
+		local sword = Row(7002)
+		S.lows[sword.key] = { low = 20000 }
+		db.sellDuration = 3
+		assert.is_true(ns.SellPost(sword))
+		assert.same({ "item", posts[2][2], 3, 1, nil, 19900 }, posts[2])
+	end)
+
+	it("asks before posting when the auction house warns about the price", function()
+		Bag(1, 7001, 10)
+		local r = Row(7001)
+		S.lows[r.key] = { low = 4500 }
+		local asked, confirmed
+		env.LibStub = function() return { Confirm = function(_, _, o) asked = o end } end
+		rawset(AH, "ConfirmPostCommodity", function(_, _, qty, unit) confirmed = { qty, unit } end)
+		assert.is_true(ns.SellPost(r))
+		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_POST_WARNING")
+		assert.truthy(asked)
+		assert.is_nil(confirmed)
+		asked.onAccept()
+		assert.same({ 10, 4400 }, confirmed)
+	end)
+end)

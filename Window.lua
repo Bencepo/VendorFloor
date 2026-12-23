@@ -146,7 +146,7 @@ function ns.LayoutModern(f)
 
 	-- row 1: the tabs, in the same look as the buttons under them (ns.LayoutTabs places them)
 	local tabsRow = row(-10)
-	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", craft = "layers", wish = "eye" }
+	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", sell = "bag", craft = "layers", wish = "eye" }
 	-- the tabs read as tabs, the buttons under them as buttons: no boxes, larger text, the open
 	-- tab in gold with a gold line under it, all on one thin line across the row
 	local baseLine = tabsRow:CreateTexture(nil, "BACKGROUND")
@@ -228,14 +228,18 @@ function ns.LayoutModern(f)
 	addIcon(f.pct, "chart")
 	addIcon(f.editWish, "eye")
 	addIcon(f.flipSearch, "search")
-	for _, b in ipairs({ f.pct, f.editWish, f.flipSearch }) do
+	addIcon(f.sellDur, "clock")
+	local shared = 0
+	for _, b in ipairs({ f.pct, f.editWish, f.flipSearch, f.sellDur }) do
 		b:ClearAllPoints()
 		b:SetHeight(24)
 		b:SetWidth(math.max(120, math.ceil(b:GetFontString():GetStringWidth() + 44)))
 		b:SetPoint("LEFT", filterRow, "LEFT", x, 0)
-		-- the watchlist button and the item check take turns (one tab each): one place for both
-		if b ~= f.editWish then x = x + b:GetWidth() + 8 end
+		-- the watchlist button, the item check and the post duration take turns (one tab each):
+		-- one place for all three
+		if b == f.pct then x = x + b:GetWidth() + 8 else shared = math.max(shared, b:GetWidth()) end
 	end
+	x = x + shared + 8
 	filterRow:SetWidth(x - 8)
 
 	-- the progress bar across the width, under the filters
@@ -582,7 +586,7 @@ local function BuildUI()
 
 	-- tabs: one list per kind of find, never mixed
 	f.tabs = {}
-	local labels = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], craft = L["Crafting"], wish = L["Watchlist"] }
+	local labels = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], sell = L["Sell"], craft = L["Crafting"], wish = L["Watchlist"] }
 	local nav = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("auctionhouse-nav-button")
 	-- a category button like the auction house's list on the left (its atlas when the client has it)
 	local function NavButton()
@@ -676,6 +680,24 @@ local function BuildUI()
 	f.flipSearch:SetText(L["Check an item"])
 	f.flipSearch:SetScript("OnClick", function() if ns.ToggleFlipSearch then ns.ToggleFlipSearch() end end)
 	f.flipSearch:Hide()
+	-- Sell tab: the duration of the posts, a click for the next one (#96)
+	f.sellDur = FlatButton(body, LEFT_W - 12, 22)
+	f.sellDur:SetPoint("TOPLEFT", 6, -280)
+	function f.sellDur:Update() self:SetText(L["Post for %d h"]:format(ns.SellHours())) end
+	f.sellDur:SetScript("OnClick", function(self)
+		db.sellDuration = ns.SellDuration() % 3 + 1
+		self:Update()
+		ns.Refresh()
+	end)
+	f.sellDur:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Duration of your posts"])
+		GameTooltip:AddLine(L["12, 24 or 48 hours. Longer posts cost a higher deposit. Click for the next one."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.sellDur:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	f.sellDur:Update()
+	f.sellDur:Hide()
 
 	-- scroll bar of the result list, like Blizzard's
 	local okSb, sb
@@ -783,6 +805,10 @@ local function BuildUI()
 		row.name:SetJustifyH("LEFT")
 		row.name:SetWordWrap(false)
 		row:SetScript("OnClick", function(self, button)
+			if self.sell then
+				ns.SellClick(self, button)
+				return
+			end
 			if not self.deal then return end
 			if button ~= "RightButton" and IsAltKeyDown() then
 				-- Alt+click: everything about this find plus the purchase log, to copy into a bug report
@@ -810,6 +836,13 @@ local function BuildUI()
 			end
 		end)
 		row:SetScript("OnEnter", function(self)
+			if self.sell then
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetHyperlink(self.sell.link or ("item:" .. self.sell.id))
+				ns.SellTip(GameTooltip, self.sell)
+				GameTooltip:Show()
+				return
+			end
 			local c = self.craft
 			if c then
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -875,6 +908,11 @@ local function BuildUI()
 		-- crafting tab: choose the professions to show; else the next buying step
 		if db.tab == "craft" then
 			if ns.CraftProfMenu then ns.CraftProfMenu(self) end
+			return
+		end
+		-- Sell tab: search the current low, or post the selected item (one post per click)
+		if db.tab == "sell" then
+			ns.SellAction()
 			return
 		end
 		VendorFloor_BuyNext()
