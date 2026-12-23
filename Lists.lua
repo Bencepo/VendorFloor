@@ -461,6 +461,7 @@ end
 ---------------------------------------------------------------------------
 
 local wishWin
+local flipWin -- the item check of the Market Flips tab (below)
 
 local function WishDetail(want)
 	local text = L["up to %s"]:format(Money(want.max))
@@ -494,6 +495,11 @@ local function InsertLink(link)
 	local ib = ignoreWin and ignoreWin.box
 	if ib and ib:HasFocus() then
 		ib:SetText(link)
+		return true
+	end
+	local cb = flipWin and flipWin.box
+	if cb and cb:HasFocus() then
+		cb:SetText(link)
 		return true
 	end
 end
@@ -586,6 +592,86 @@ function ns.WishPrefill(itemID, price)
 	itemBox:SetText(link or tostring(itemID))
 	wishWin.priceBox:SetText(price and ns.PlainMoney and ns.PlainMoney(price) or "")
 	wishWin.priceBox:SetFocus()
+end
+
+---------------------------------------------------------------------------
+-- Market Flips item check (#95): one item against its market value, with the breakdown
+---------------------------------------------------------------------------
+
+-- The result lines ({ text, r, g, b }) as one text with colour codes.
+local function ColourLines(lines)
+	local out = {}
+	for i, line in ipairs(lines) do
+		out[i] = ("|cff%02x%02x%02x%s|r"):format(floor(line[2] * 255 + 0.5), floor(line[3] * 255 + 0.5), floor(line[4] * 255 + 0.5), line[1])
+	end
+	return table.concat(out, "\n\n")
+end
+ns.ColourLines = ColourLines
+
+local function ShowFlipResult(d, text)
+	if not flipWin then return end
+	local _, link, _, _, _, _, _, _, _, icon = GetItemInfo(d and d.id or 0)
+	flipWin.item:SetText(link or (d and d.name) or "")
+	flipWin.icon:SetTexture(icon or (d and d.icon) or nil)
+	flipWin.icon:SetShown(d ~= nil)
+	flipWin.result:SetText(text)
+end
+
+-- From Buy.lua: the result of a search sent by the check.
+function ns.OnFlipSearch(d, lines)
+	if flipWin and flipWin:IsShown() and flipWin.id == d.id then ShowFlipResult(d, ColourLines(lines)) end
+end
+
+function ns.ToggleFlipSearch()
+	if not flipWin then
+		flipWin = DialogWindow("VendorFloorFlipCheckFrame", 440, 320)
+		flipWin:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+		flipWin:SetToplevel(true)
+		flipWin.title:SetText(L["VendorFloor: check an item for a flip"])
+		local box = InputBox(flipWin, 260, L["Item (shift-click, name or ID)"])
+		box:SetPoint("TOPLEFT", 22, -54)
+		Suggest(box)
+		flipWin.box = box
+		local check = CreateFrame("Button", nil, flipWin, "UIPanelButtonTemplate")
+		check:SetSize(90, 22)
+		check:SetPoint("LEFT", box, "RIGHT", 8, 0)
+		check:SetText(L["Check"])
+		FitButton(check, 90)
+		flipWin.icon = flipWin:CreateTexture(nil, "ARTWORK")
+		flipWin.icon:SetSize(20, 20)
+		flipWin.icon:SetPoint("TOPLEFT", 18, -88)
+		flipWin.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		flipWin.icon:Hide()
+		flipWin.item = flipWin:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		flipWin.item:SetPoint("LEFT", flipWin.icon, "RIGHT", 6, 0)
+		flipWin.item:SetPoint("RIGHT", flipWin, "RIGHT", -18, 0)
+		flipWin.item:SetJustifyH("LEFT")
+		flipWin.item:SetWordWrap(false)
+		flipWin.result = flipWin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		flipWin.result:SetPoint("TOPLEFT", 18, -116)
+		flipWin.result:SetPoint("BOTTOMRIGHT", -18, 14)
+		flipWin.result:SetJustifyH("LEFT")
+		flipWin.result:SetJustifyV("TOP")
+		local function Check()
+			local id = ItemID(box:GetText())
+			flipWin.id = id
+			box:ClearFocus()
+			local started, lines, message = ns.SearchFlip(id)
+			local d = id and { id = id }
+			if started then
+				ShowFlipResult(d, L["Checking the auction house …"])
+			elseif lines then
+				ShowFlipResult(d, ColourLines(lines))
+			else
+				ShowFlipResult(nil, message or "")
+			end
+		end
+		check:SetScript("OnClick", Check)
+		box:SetScript("OnEnterPressed", function() OnEnter(box, Check) end)
+		ShowFlipResult(nil, L["Type an item name, shift-click an item or enter its ID, then click Check. VendorFloor searches its auctions and shows whether it is a flip and which rule keeps or drops it. A flip is listed on the Market Flips tab."])
+	end
+	flipWin:SetShown(not flipWin:IsShown())
+	if flipWin:IsShown() then flipWin.box:SetFocus() end
 end
 
 ---------------------------------------------------------------------------

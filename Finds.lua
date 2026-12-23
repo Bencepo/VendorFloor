@@ -174,6 +174,70 @@ function ns.FlipFast(key, unit)
 	return qualifying, netValue, netProfit, discountPct, why
 end
 
+-- The breakdown of a flip (#95): market value, next price level, the rules that keep or drop it
+-- and where the market value comes from. add(text, r, g, b) per line. For a flip find's tooltip
+-- and the item check (ns.SearchFlip); d.price is the unit price looked at. false: no market value.
+function ns.FlipLines(d, add)
+	local r = d and d.price and ns.Flip(d.pk or d.key, d.price)
+	if not (r and r.ready) then return false end
+	if (r.discountPct or 0) >= 0.5 then
+		-- sells at the next price level when that lies below the market value
+		local sells = d.flipResale and ns.Market:NetValue(d.flipResale) or r.netValue
+		add(L["Market value %s, %d%% below it. Sells for about %s after the 5%% cut."]:format(
+			Money(r.marketValue), floor(r.discountPct + 0.5), Money(sells)), 0.88, 0.66, 0.23)
+	else
+		add(L["Market value %s. The cheapest auction, %s, is not below it."]:format(Money(r.marketValue), Money(d.price)), 0.88, 0.66, 0.23)
+	end
+	if d.flipNext then
+		add(L["Next price level on the auction house: %s. Counted at %s, the lower of it and the market value."]:format(
+			Money(d.flipNext), Money(d.flipResale or d.flipNext)), 0.88, 0.66, 0.23)
+	end
+	local cfg = db.marketSettings or {}
+	add(L["Kept by: at least %d days of price history, %d%% below the price it sells at, %s net profit per unit."]:format(
+		ns.Market:MinDays(db), cfg.minDiscountPct or 30, Money(cfg.minNetProfit or 5000)), 0.7, 0.7, 0.7)
+	add(cfg.greyItems and L["Dropped by: soulbound on pickup, starts a quest or quest item, unique."]
+		or L["Dropped by: grey quality, soulbound on pickup, starts a quest or quest item, unique."], 0.7, 0.7, 0.7)
+	if d.flipCap then
+		add(L["Carry limit: you may carry %d more, so at most that many count."]:format(d.flipCap), 1, 0.55, 0.4)
+	end
+	if r.source == "Auctionator" then
+		add(L["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."], 0.7, 0.7, 0.7)
+	elseif r.source == "AuctionatorHistory" then
+		add(L["Market value from Auctionator's price history: median of its daily lows, %d days (confidence: %s)."]:format(r.days,
+			L[r.confidence or "Low"]), 0.7, 0.7, 0.7)
+	else
+		add(L["Price history: %d days, %d readings (confidence: %s)."]:format(r.days, r.scans,
+			L[r.confidence or "Low"]), 0.7, 0.7, 0.7)
+	end
+	return true
+end
+
+-- The result of an item check (ns.SearchFlip) as lines { text, r, g, b }, the verdict first.
+-- kind: "flip" (listed as a find), "none" (auctions, but no flip), "empty" (no auctions),
+-- "history" (no market value yet) or "block" (an item that is never a flip, d.flipWhy).
+function ns.FlipSearchLines(d, kind)
+	local lines = {}
+	local function add(text, r, g, b) lines[#lines + 1] = { text, r or 1, g or 1, b or 1 } end
+	if kind == "flip" then
+		add(L["Flip: %d× at up to %s, net profit %s in all. It is on the Market Flips tab unless your filters hide it."]:format(
+			d.count or 0, Money(d.flipMax or d.price or 0), Money(d.profit or 0)), 0.25, 1, 0.25)
+	elseif kind == "empty" then
+		add(L["No flip: no auctions with a buyout right now."], 1, 0.35, 0.35)
+		return lines
+	elseif kind == "history" then
+		local stats = ns.FlipStats(d.pk)
+		add(L["No flip: no market value yet. It needs %d days of price history and has %d."]:format(
+			ns.Market:MinDays(db), stats and stats.days or 0), 1, 0.35, 0.35)
+		return lines
+	else
+		add(L["No flip: %s."]:format(ns.FlipWhyText(d.flipWhy) or L["no auction to buy"]), 1, 0.35, 0.35)
+		if kind == "block" then return lines end
+		if d.flipFlat then add(L["The whole listing sits at one price: there is no higher price level to sell at."], 1, 0.82, 0) end
+	end
+	ns.FlipLines(d, add)
+	return lines
+end
+
 local function AddVariant(d, key, price)
 	d.variants = d.variants or {}
 	local dk = DealKey(key)

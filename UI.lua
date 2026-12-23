@@ -69,6 +69,7 @@ function ns.UpdateScroll(total)
 	if sb.ScrollUpButton then sb.ScrollUpButton:SetEnabled(ns.offset > 0) end
 	if sb.ScrollDownButton then sb.ScrollDownButton:SetEnabled(ns.offset < maxOffset) end
 	if ns.ui.editWish then ns.ui.editWish:SetShown(db.tab == "wish") end
+	if ns.ui.flipSearch then ns.ui.flipSearch:SetShown(db.tab == "flips" and ns.FlipsOn()) end
 end
 
 -- Sorting by a column header (click: sort, again: reverse). Unsorted: best profit first.

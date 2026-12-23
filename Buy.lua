@@ -85,6 +85,17 @@ function ns.PumpCheck()
 	return started
 end
 
+-- The end of an item check (ns.SearchFlip): its result to the check window and the status
+-- line. true when d was such a check (no round summary then).
+local function SearchDone(d, kind)
+	if not d.search then return false end
+	d.search = nil
+	local lines = ns.FlipSearchLines(d, kind)
+	if lines[1] then SetStatus(lines[1][1]) end
+	if ns.OnFlipSearch then ns.OnFlipSearch(d, lines) end
+	return true
+end
+
 -- Result of a check: with real offers into the list, without them out of it.
 -- offer: { unit = cheapest unit price, count = units below vendor price, profit = total profit }
 local function FinishCheck(d, offer)
@@ -93,12 +104,14 @@ local function FinishCheck(d, offer)
 		-- An item search without any auctions left sends no answer at all; after the second
 		-- silent check the find counts as gone and is skipped like one without a buyout.
 		d.retries = (d.retries or 0) + 1
+		local searched = false
 		if d.retries <= 1 then
 			queue[#queue + 1] = d
 		else
 			d.retries = nil
 			if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
 			queued[d.k] = nil
+			searched = SearchDone(d, "empty")
 		end
 		wipe(buy)
 		if scan.paused then
@@ -106,7 +119,7 @@ local function FinishCheck(d, offer)
 			return
 		end
 		if not queue[1] and not scan.active then
-			RoundDone()
+			if not searched then RoundDone() end
 			ns.Refresh()
 		else
 			ns.UpdateProgress()
@@ -121,7 +134,7 @@ local function FinishCheck(d, offer)
 		d.checkedAt = GetTime()
 		if scan.quick == 1 then scan.quickHits = (scan.quickHits or 0) + 1 end
 		d.price, d.count, d.profit = offer.unit, offer.count, offer.profit
-		Confirm(d)
+		Confirm(d, d.search) -- an item check counts in no round summary
 		SortDeals()
 		SaveFinds()
 		changed = true
@@ -133,7 +146,9 @@ local function FinishCheck(d, offer)
 			RemoveDeal(d)
 			changed = true
 		end
+		if d.search then d.price = d.flipLow or d.price end
 	end
+	local searched = SearchDone(d, offer and "flip" or d.flipLow and "none" or "empty")
 	queued[d.k] = nil
 	wipe(buy)
 	if scan.paused then
@@ -144,7 +159,7 @@ local function FinishCheck(d, offer)
 		return
 	end
 	if not queue[1] and not scan.active then
-		RoundDone()
+		if not searched then RoundDone() end
 		ns.Refresh()
 	else
 		if changed then ns.Refresh() else ns.UpdateProgress() end
@@ -156,6 +171,12 @@ end
 -- Sets the find's dearest unit price to buy (flipMax), its value per unit after the cut (vendor),
 -- the next price level and the resale price; false when the listing holds no flip.
 local function PlanFlipFind(d, list)
+	-- the cheapest auction of others, for the item check (ns.SearchFlip)
+	local low
+	for _, row in ipairs(list) do
+		if not row[3] and (not low or row[1] < low) then low = row[1] end
+	end
+	d.flipLow = low
 	local plan = ns.FlipPlan and ns.FlipPlan(d.pk or d.key, list)
 	if not (plan and plan.ok) then
 		d.flipMax, d.flipCap, d.flipWhy, d.flipFlat = nil, nil, plan and plan.why, plan and plan.flat
