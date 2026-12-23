@@ -849,6 +849,11 @@ local function BuildUI()
 					local cfg = db.marketSettings or {}
 					GameTooltip:AddLine(L["Kept by: at least %d days of price history, %d%% below the price it sells at, %s net profit per unit."]:format(
 						ns.Market:MinDays(db), cfg.minDiscountPct or 30, Money(cfg.minNetProfit or 5000)), 0.7, 0.7, 0.7, true)
+					GameTooltip:AddLine(cfg.greyItems and L["Dropped by: soulbound on pickup, starts a quest or quest item, unique."]
+						or L["Dropped by: grey quality, soulbound on pickup, starts a quest or quest item, unique."], 0.7, 0.7, 0.7, true)
+					if d.flipCap then
+						GameTooltip:AddLine(L["Carry limit: you may carry %d more, so at most that many count."]:format(d.flipCap), 1, 0.55, 0.4, true)
+					end
 					if r.source == "Auctionator" then
 						GameTooltip:AddLine(L["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."], 0.7, 0.7, 0.7, true)
 					elseif r.source == "AuctionatorHistory" then
