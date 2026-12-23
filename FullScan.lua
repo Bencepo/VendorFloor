@@ -124,7 +124,6 @@ local function FullRecord(index, lenient)
 	if stack == 1 then count = 1 end
 	local unit = buyout / count
 	if unit < 1 then return true end
-	if vendor > unit and ns.NoVendor(itemID) then vendor = 0 end
 	-- the item key of plain items depends on the item only: made once per scan, not per auction
 	local gear = link and equipLoc and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
 	local cached = not gear and full.keys and full.keys[itemID]
@@ -141,6 +140,12 @@ local function FullRecord(index, lenient)
 		it = { key = key, plainKey = plain, id = itemID, vendor = vendor, name = name, link = link or itemLink,
 			icon = icon, a = {} }
 		full.items[pk] = it
+	end
+	-- checked once per item at its first auction below the sell price, also when an earlier
+	-- auction of the item lay above it (Blinding Powder came back that way)
+	if it.vendor > unit and not it.vendorChecked then
+		it.vendorChecked = true
+		if ns.NoVendor(itemID) then it.vendor = 0 end
 	end
 	it.a[#it.a + 1] = { unit, count, owner and owner == full.player or nil }
 	return true

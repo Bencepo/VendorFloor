@@ -80,6 +80,8 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### Fixes
 
+- Fix: Blinding Powder showed up as a vendor find again after a full scan when its first auction lay above the sell price. Saved finds of refused items are no longer restored.
+
 - Fix: the Menu button in the window header works again (the header, which drags the auction house, lay over it).
 - Closing the auction house with VendorFloor's own close button tainted the game's panels. Esc was blocked with "tried to call the protected function SpellStopCasting()", and the character window showed a Lua error. The auction house's own close button now stays, drawn in VendorFloor's round look.
 - The settings toolkit no longer taints the game's popups and Escape menu, which caused blocked actions such as stopping a cast or opening the spellbook.

@@ -290,7 +290,8 @@ local function RestoreFinds()
 	local age = time() - last.at
 	local n = 0
 	for _, g in ipairs(last.list) do
-		if not deals[g.k] and not IsIgnored(g.id) and (g.mode == "vendor" or g.mode == "de" or g.mode == "flips") then
+		local refused = g.mode == "vendor" and ns.NoVendor and ns.NoVendor(g.id)
+		if not deals[g.k] and not IsIgnored(g.id) and not refused and (g.mode == "vendor" or g.mode == "de" or g.mode == "flips") then
 			local d = {}
 			for field, value in pairs(g) do d[field] = value end
 			d.fullAt, d.stale = GetTime() - age, false

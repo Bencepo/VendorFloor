@@ -126,3 +126,62 @@ describe("disenchant basket after a /reload in combat (#68)", function()
 		assert.equal(1, made)
 	end)
 end)
+
+describe("refused items in the full scan", function()
+	it("drops Blinding Powder although its first auction lay above the sell price", function()
+		local auctions = {
+			{ 5530, 1, 200 }, -- above the sell price: no refusal check here before the fix
+			{ 5530, 20, 2000 }, -- 1s each, below the sell price of 1s 25c
+		}
+		local ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua" }, function(e)
+			e.VendorFloorDB = {}
+			local clock = 0
+			e.debugprofilestop = function() clock = clock + 1; return clock end
+			e.C_AuctionHouse = {
+				MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end,
+				ReplicateItems = function() end,
+				GetNumReplicateItems = function() return #auctions end,
+				IsThrottledMessageSystemReady = function() return true end,
+				GetReplicateItemLink = function() return nil end,
+				GetReplicateItemInfo = function(i)
+					local a = auctions[i + 1]
+					return nil, nil, a[2], 1, true, 1, 0, 0, 0, a[3], 0, false, nil, "Seller", nil, 0, a[1], true
+				end,
+			}
+		end)
+		env.items[5530] = { name = "Blinding Powder", sell = 125, stack = 20, equipLoc = "" }
+		local T = ns.test
+		T.Init()
+		T.handlers.AUCTION_HOUSE_SHOW()
+		T.StartFull()
+		T.handlers.REPLICATE_ITEM_LIST_UPDATE()
+		local full = T.Full()
+		for _ = 1, 10 do
+			if full.phase == "loading" or full.phase == "finishing" then break end
+			env.now = env.now + 3
+			T.FullTick(env.now)
+		end
+		local it
+		for _, x in pairs(full.items) do if x.id == 5530 then it = x end end
+		assert.equal(2, #it.a)
+		assert.equal(0, it.vendor)
+	end)
+
+	it("does not restore a saved Blinding Powder find", function()
+		local ns = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua" }, function(e)
+			e.VendorFloorDB = {}
+		end)
+		ns.test.Init()
+		ns.db.lastFinds = { at = os.time(), list = { { k = "5530:34:0:0", id = 5530, mode = "vendor", vendor = 125,
+			price = 115, count = 20, profit = 200, name = "Blinding Powder" },
+			{ k = "8000:0:0:0", id = 8000, mode = "vendor", vendor = 10, price = 5, count = 20, profit = 100, name = "Dust" } } }
+		ns.test.handlers.AUCTION_HOUSE_SHOW()
+		local n = 0
+		for _, d in ipairs(ns.test.Deals()) do
+			n = n + 1
+			assert.is_not.equal(5530, d.id)
+		end
+		assert.equal(1, n)
+	end)
+end)
+
