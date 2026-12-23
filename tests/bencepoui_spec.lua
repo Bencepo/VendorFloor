@@ -983,6 +983,21 @@ describe("BencepoUI", function()
 			assert.is_nil(UI:Toast(nil, { title = "no addon" }))
 		end)
 
+		it("caps the lines at maxLines and ends with +N more", function()
+			local lines = {}
+			for i = 1, 15 do lines[i] = "cd " .. i end
+			local f = UI:Toast(nil, { addon = "ProfCD", title = "Digest", lines = lines })
+			local shown = {}
+			for l in (f.body.text .. "\n"):gmatch("(.-)\n") do shown[#shown + 1] = l end
+			assert.are.equal(8, #shown)
+			assert.are.equal("cd 7", shown[7])
+			assert.are.equal("+8 more", shown[8])
+			f = UI:Toast(nil, { addon = "ProfCD", title = "Digest", lines = lines, maxLines = 15 })
+			assert.is_nil(f.body.text:find("more", 1, true))
+			f = UI:Toast(nil, { addon = "ProfCD", title = "Digest", lines = lines, maxLines = 3, more = "und %d weitere" })
+			assert.are.equal("cd 1\ncd 2\nund 13 weitere", f.body.text)
+		end)
+
 		it("a left click runs onClick and closes; true keeps it; a right click only closes", function()
 			local log = {}
 			local o = { addon = "ProfCD", title = "x", data = "Alt",
