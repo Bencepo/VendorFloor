@@ -24,7 +24,13 @@ local function FrameMock(env)
 		f.made[#f.made + 1] = o
 		return o
 	end
-	methods.CreateTexture, methods.CreateFontString = child, child
+	methods.CreateFontString = child
+	function methods.CreateTexture(f, _, layer, _, sub)
+		local o = child(f)
+		o.layer, o.sub = layer, sub or 0
+		return o
+	end
+	function methods.SetDrawLayer(f, layer, sub) f.layer, f.sub = layer, sub or 0 end
 	function methods.SetScript(f, k, fn) f.scripts[k] = fn end
 	function methods.GetScript(f, k) return f.scripts[k] end
 	function methods.HookScript(f, k, fn)
@@ -96,9 +102,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 26", function()
+	it("is minor 27", function()
 		local _, minor = Load()
-		assert.are.equal(26, minor)
+		assert.are.equal(27, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -445,6 +451,19 @@ describe("BencepoUI", function()
 			assert.are.equal(0, crest.headBar.ct[4]) -- background off: the bar goes with it
 		end)
 
+		it("the header shade lies above the backdrop's centre (BACKGROUND 0), the glow above it (minor 27)", function()
+			for _, compact in ipairs({ false, 38 }) do
+				local w = UI:CreateWindow({ name = "Own", addon = "VendorFloor", theme = theme, compact = compact or nil })
+				for _, t in ipairs({ w.headBar, w.headFade }) do
+					assert.are.equal("BACKGROUND", t.layer)
+					assert.is_true(t.sub > 0)
+				end
+				local glow
+				for _, t in ipairs(w.made) do if t.tex and t.tex:match("glow$") then glow = t end end
+				assert.is_true(glow.sub > w.headBar.sub)
+			end
+		end)
+
 		it("UI:OnLook paints at once and again after every look change (minor 24)", function()
 			local tex, seen = {}, {}
 			UI:OnLook(tex, function(t) seen[#seen + 1] = { t, theme.bg[1] } end)
@@ -486,6 +505,152 @@ describe("BencepoUI", function()
 			win2:Section("look", "Appearance", 40):WindowLook(own)
 			assert.is_true(shown("Background colour"))
 			assert.are.same({ 1, 1, 1 }, own.bg)
+		end)
+	end)
+
+	describe("Edit Mode (minor 27)", function()
+		local UI, env, frames, events, manager
+
+		before_each(function()
+			local ui, _, e, fr = Load(true)
+			UI, env, frames = ui, e, fr
+			events = {}
+			manager = { snap = true, active = false, registeredSystemFrames = {} }
+			function manager:IsSnapEnabled() return self.snap end
+			function manager:IsEditModeActive() return self.active end
+			env.EditModeManagerFrame = manager
+			env.hooksecurefunc = function() end
+			env.EventRegistry = { RegisterCallback = function(_, name, fn) events[name] = fn end }
+			env.InCombatLockdown = function() return false end
+			-- a screen of 1000 x 600 at scale 1
+			env.UIParent.GetWidth = function() return 1000 end
+			env.UIParent.GetHeight = function() return 600 end
+			env.UIParent.GetEffectiveScale = function() return 1 end
+		end)
+
+		-- a frame of 100 x 40 whose top left is at x, y (bottom-left origin), as after a drag
+		local function Frame(x, y)
+			local f = env.CreateFrame("Frame", nil, env.UIParent)
+			f.x, f.y = x, y
+			function f.GetLeft(o) return o.x end
+			function f.GetRight(o) return o.x + 100 end
+			function f.GetTop(o) return o.y end
+			function f.GetBottom(o) return o.y - 40 end
+			function f.GetEffectiveScale() return 1 end
+			function f.GetFrameLevel() return 5 end
+			function f.IsMovable() return true end
+			function f.StartMoving(o) o.moving = true end
+			function f.StopMovingOrSizing(o) o.moving = false end
+			function f.SetPoint(o, ...) o.point = { ... } end
+			return f
+		end
+
+		local function Drag(h)
+			h.mover.scripts.OnDragStart(h.mover)
+			h.mover.scripts.OnDragStop(h.mover)
+		end
+
+		it("shows a named mover while Edit Mode is open, and calls the addon on enter and exit", function()
+			local log = {}
+			local f = Frame(100, 300)
+			local h = UI:EditMode(f, { addon = "TrinketDock", onEnter = function() log[#log + 1] = "enter" end,
+				onExit = function() log[#log + 1] = "exit" end })
+			assert.is_false(h.mover.shown)
+			assert.are.equal("TrinketDock", h.mover.label.text)
+			events["EditMode.Enter"]()
+			assert.is_true(h.mover.shown)
+			events["EditMode.Exit"]()
+			assert.is_false(h.mover.shown)
+			assert.are.same({ "enter", "exit" }, log)
+		end)
+
+		it("no mover when onEnter says there is nothing to place", function()
+			local h = UI:EditMode(Frame(100, 300), { addon = "SwingCast", onEnter = function() return false end })
+			events["EditMode.Enter"]()
+			assert.is_false(h.mover.shown)
+		end)
+
+		it("a frame made while Edit Mode is open shows its mover at once", function()
+			manager.active = true
+			local h = UI:EditMode(Frame(100, 300), { addon = "Bonanza", label = "Bonanza: card" })
+			assert.is_true(h.mover.shown)
+			assert.are.equal("Bonanza: card", h.mover.label.text)
+		end)
+
+		it("a drag moves the frame and anchors it by its top left; Snap puts it on the screen's centre line", function()
+			local moved
+			local f = Frame(445, 320) -- centre 495, 300: 5 px off the vertical centre line, on the other
+			local h = UI:EditMode(f, { addon = "SwingCast", onMoved = function(fr, edge) moved = { fr, edge } end })
+			events["EditMode.Enter"]()
+			Drag(h)
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 450, 320 }, f.point)
+			assert.are.equal(f, moved[1])
+			assert.is_nil(moved[2])
+			manager.snap = false
+			Drag(h)
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 445, 320 }, f.point)
+		end)
+
+		it("snaps flush to the game's Edit Mode frames and tells which edge", function()
+			local other = Frame(700, 200)
+			function other.IsVisible() return true end
+			manager.registeredSystemFrames = { other }
+			local moved
+			local f = Frame(705, 248) -- 8 px above the other frame's top (200)
+			local h = UI:EditMode(f, { addon = "Bonanza", onMoved = function(_, edge) moved = edge end })
+			events["EditMode.Enter"]()
+			Drag(h)
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 700, 240 }, f.point)
+			assert.are.equal("BOTTOM", moved)
+		end)
+
+		it("snaps to Edit Mode's grid while it is shown", function()
+			manager.Grid = { gridSpacing = 100 }
+			function manager.Grid.IsShown() return true end
+			function manager.Grid.GetCenter() return 500, 300 end
+			function manager.Grid.GetEffectiveScale() return 1 end
+			function manager.Grid.GetWidth() return 1000 end
+			function manager.Grid.GetHeight() return 600 end
+			local f = Frame(193, 397) -- left 7 px off the line at 200, top 3 px off the line at 400
+			local h = UI:EditMode(f, { addon = "ProcFlare" })
+			events["EditMode.Enter"]()
+			Drag(h)
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 200, 400 }, f.point)
+		end)
+
+		it("does nothing in combat", function()
+			local f = Frame(445, 300)
+			local h = UI:EditMode(f, { addon = "ProcFlare" })
+			events["EditMode.Enter"]()
+			env.InCombatLockdown = function() return true end
+			Drag(h)
+			assert.is_nil(f.point)
+			assert.is_nil(f.moving)
+		end)
+
+		it("a click selects it and opens the frame's own size; Edit Mode's end closes it", function()
+			local size = 100
+			local f = Frame(100, 300)
+			local h = UI:EditMode(f, { addon = "ProcFlare", sliders = {
+				{ "Size", 50, 200, 10, function() return size end, function(v) size = v end } } })
+			events["EditMode.Enter"]()
+			h.mover.scripts.OnMouseUp(h.mover, "LeftButton")
+			assert.is_true(h.panel.shown)
+			assert.are.same({ 1, 0.82, 0, 1 }, h.mover.edge) -- selected: Edit Mode's yellow
+			local slider
+			for _, o in ipairs(frames.all) do if o.parent == h.panel and o.scripts.OnValueChanged then slider = o end end
+			slider.scripts.OnValueChanged(slider, 150)
+			assert.are.equal(150, size)
+			events["EditMode.Exit"]()
+			assert.is_false(h.panel.shown)
+			assert.are.same({ 0.35, 0.65, 1, 1 }, h.mover.edge)
+		end)
+
+		it("without sliders a click selects it, no panel", function()
+			local h = UI:EditMode(Frame(100, 300), { addon = "VendorFloor" })
+			events["EditMode.Enter"]()
+			h.mover.scripts.OnMouseUp(h.mover, "LeftButton")
+			assert.is_nil(h.panel)
 		end)
 	end)
 end)
