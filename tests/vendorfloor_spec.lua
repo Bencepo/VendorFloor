@@ -753,6 +753,48 @@ describe("VendorFloor", function()
 			assert.is_false(tns.tradeTest.IsCollecting())
 			assert.equal(5, tns.tradeTest.Taken())
 		end)
+
+		it("keeps the bought mark when new mail shifts the indices before a take is confirmed", function()
+			local inbox = {
+				{ cod = 0, hasItem = 1, invoice = "buyer", items = { [1] = { id = 6000, count = 1 } } },
+				{ cod = 0, hasItem = 1, invoice = "buyer", items = { [1] = { id = 6000, count = 1 } } },
+			}
+			local takes = 0
+			local tns, tenv = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "Trade.lua" }, function(e)
+				e.VendorFloorDB = {}
+				e.Enum = e.Enum or {}
+				rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+				e.C_Container = {
+					GetContainerNumFreeSlots = function(bag) return bag == 0 and 10 or 0, 0 end,
+				}
+				e.GetInboxNumItems = function() return #inbox end
+				e.GetInboxHeaderInfo = function(i)
+					local m = inbox[i]
+					return nil, nil, "AH", "Won", 0, m.cod, 29, m.hasItem
+				end
+				e.GetInboxInvoiceInfo = function(i) return inbox[i].invoice end
+				e.GetInboxItem = function(i, a)
+					local it = inbox[i] and inbox[i].items[a]
+					if it then return "Item", it.id, nil, it.count end
+				end
+				e.TakeInboxItem = function() takes = takes + 1 end -- the server has not answered yet
+			end)
+			tns.test.Init()
+			tns.db.debought = { [6000] = 2 }
+			tenv.now = 10
+			tns.tradeTest.StartCollecting()
+			assert.equal(1, takes)
+			-- a new mail arrives at the top: the mail that was taken from moves down one index
+			table.insert(inbox, 1, { cod = 0, hasItem = 1, invoice = "buyer", items = { [1] = { id = 7000, count = 4 } } })
+			assert.is_false(tns.tradeTest.ConfirmPendingTake())
+			assert.equal(2, tns.db.debought[6000])
+			assert.equal(0, tns.tradeTest.Taken())
+			-- the server answers: that mail is gone
+			table.remove(inbox, 3)
+			assert.is_true(tns.tradeTest.ConfirmPendingTake())
+			assert.equal(1, tns.db.debought[6000])
+			assert.equal(1, tns.tradeTest.Taken())
+		end)
 	end)
 
 	describe("event-driven scan, check, and craft query pacing", function()

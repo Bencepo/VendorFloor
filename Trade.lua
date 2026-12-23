@@ -376,33 +376,49 @@ driver:Hide()
 
 local mailButton, collecting, taken, nextTake, pendingTake, stalls, scanIdx, scanNum = nil, false, 0, 0, nil, 0, nil, nil
 
+-- Units of one item left in the purchase mails. A take is confirmed by this total, not by the
+-- mail index: new mail arriving while collecting shifts every index, and a check at the old index
+-- then counted a take that never happened (the item lost its "bought" mark and stayed in the mail).
+local function MailUnits(itemID)
+	local n = 0
+	if not GetInboxNumItems then return 0 end
+	for i = 1, GetInboxNumItems() do
+		local ok, attachCount = IsPurchase(i)
+		if ok then
+			local seen = 0
+			for a = 1, ATTACHMENTS do
+				local _, id, _, count = GetInboxItem(i, a)
+				if id then
+					if id == itemID then n = n + (count or 1) end
+					seen = seen + 1
+					if attachCount and seen >= attachCount then break end
+				end
+			end
+		end
+	end
+	return n
+end
+
 local function ConfirmPendingTake()
 	if not pendingTake then return true end
 	local numMails = GetInboxNumItems and GetInboxNumItems() or 0
-	local curID, curCount
-	if pendingTake.i <= numMails then
-		local _, id, _, cnt = GetInboxItem(pendingTake.i, pendingTake.a)
-		curID, curCount = id, cnt
+	local id = pendingTake.itemID
+	local cnt = pendingTake.count or 1
+	if MailUnits(id) > pendingTake.before - cnt then return false end
+	if db and id and db.debought and db.debought[id] then
+		local left = db.debought[id] - cnt
+		db.debought[id] = left > 0 and left or nil
 	end
-	if numMails < pendingTake.numMails or curID ~= pendingTake.itemID or curCount ~= pendingTake.count then
-		local id = pendingTake.itemID
-		local cnt = pendingTake.count or 1
-		if db and id and db.debought and db.debought[id] then
-			local left = db.debought[id] - cnt
-			db.debought[id] = left > 0 and left or nil
-		end
-		taken = taken + cnt
-		if numMails < pendingTake.numMails then
-			scanIdx, scanNum = pendingTake.i - 1, numMails
-		else
-			scanIdx, scanNum = pendingTake.i, numMails
-		end
-		local sentAt = pendingTake.sentAt or 0
-		pendingTake, stalls = nil, 0
-		nextTake = sentAt + TAKE_PACE
-		return true
+	taken = taken + cnt
+	if numMails < pendingTake.numMails then
+		scanIdx, scanNum = pendingTake.i - 1, numMails
+	else
+		scanIdx, scanNum = pendingTake.i, numMails
 	end
-	return false
+	local sentAt = pendingTake.sentAt or 0
+	pendingTake, stalls = nil, 0
+	nextTake = sentAt + TAKE_PACE
+	return true
 end
 
 local function StopCollecting(msg)
@@ -428,10 +444,14 @@ local function StepCollect()
 				return
 			end
 			if stalls == 2 and FreeSlots() > 0 then
-				TakeInboxItem(pendingTake.i, pendingTake.a)
+				-- look the item up again instead of taking at the old index, which may hold
+				-- another attachment by now
+				pendingTake, scanIdx, scanNum = nil, nil, nil
+				nextTake = now
+			else
+				nextTake = now + TAKE_TIMEOUT
+				return
 			end
-			nextTake = now + TAKE_TIMEOUT
-			return
 		end
 		if now < nextTake then return end
 	end
@@ -452,7 +472,8 @@ local function StepCollect()
 	end
 	scanIdx, scanNum = i, numMails
 	local _, itemID, _, count = GetInboxItem(i, a)
-	pendingTake = { numMails = numMails, i = i, a = a, itemID = itemID, count = count or 1, sentAt = now }
+	pendingTake = { numMails = numMails, i = i, a = a, itemID = itemID, count = count or 1, sentAt = now,
+		before = MailUnits(itemID) }
 	nextTake = now + TAKE_TIMEOUT
 	TakeInboxItem(i, a)
 end

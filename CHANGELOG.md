@@ -82,6 +82,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### Fixes
 
+- Fix: collecting purchases from the mail sometimes left items behind in opened mails. New mail arriving during collection shifted the mail order, VendorFloor counted a take that had not happened, and the item lost its mark. A take now counts only when the item has really left the mail.
 - Fix: Blinding Powder showed up as a vendor find again after a full scan when its first auction lay above the sell price. Saved finds of refused items are no longer restored.
 - Fix: the Menu button in the window header works again (the header, which drags the auction house, lay over it).
 - Closing the auction house with VendorFloor's own close button tainted the game's panels. Esc was blocked with "tried to call the protected function SpellStopCasting()", and the character window showed a Lua error. The auction house's own close button now stays, drawn in VendorFloor's round look.
