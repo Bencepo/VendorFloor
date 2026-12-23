@@ -182,7 +182,7 @@ local function PriceItem(pk, it)
 	if med then
 		it.low = low
 		StorePrice(pk, med)
-		StoreLow(pk, low, med)
+		StoreLow(pk, low, med, it.a)
 		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
 	end
 end
@@ -209,6 +209,15 @@ local function JudgeItem(fin, pk, it)
 		if mode == "de" then AddVariant(g, it.key, unit) end
 	end
 	local de = DisenchantValue(it.link or it.id, full.items)
+	if de and ns.DePlanned then
+		-- the value of as many as this buy would put in the basket: materials beyond what the market
+		-- holds near its low count for less (#84)
+		local n = 0
+		for _, x in ipairs(it.a) do
+			if not x[3] and Worth(de, x[1], x[2], "de") then n = n + x[2] end
+		end
+		if n > 1 then de = DisenchantValue(it.link or it.id, full.items, ns.DePlanned(it.id, n)) end
+	end
 	-- Market Flips: the item's history is looked up once, each auction checked against it
 	local stats = nil ---@type table|nil
 	if ns.FlipsOn() then stats = ns.FlipStats(pk) end
@@ -218,7 +227,7 @@ local function JudgeItem(fin, pk, it)
 		local unit, count, own = x[1], x[2], x[3]
 		if not own then
 			if it.vendor > 0 and Worth(it.vendor, unit, count) then add("vendor", it.vendor, unit, count) end
-			if de and Worth(de, unit, count) then add("de", de, unit, count) end
+			if de and Worth(de, unit, count, "de") then add("de", de, unit, count) end
 			if want and unit <= want.max then add("wish", want.max, unit, count) end
 			if stats then
 				local qualifying, netValue = ns.Market:JudgeFlipFast(db, stats, unit)
@@ -368,7 +377,7 @@ local function ReadCraftPrice(id)
 	if med then
 		local pk = PlainKey(id)
 		StorePrice(pk, med)
-		StoreLow(pk, low, med)
+		StoreLow(pk, low, med, a)
 		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
 		wipe(matCache)
 		craft.found = craft.found + 1

@@ -181,9 +181,26 @@ function ns.SlotOK(d, count, cost, buying)
 	return count * d.vendor - cost >= db.minSlot
 end
 
+-- Disenchant finds of an item with fewer than 10 own disenchants of it or its kind: at most 5 in
+-- the basket (#84). nil when qty more may be bought, else the reason; bids still waiting count.
+local function DeCapStop(d, qty)
+	if not (d and d.mode == "de" and ns.DeCapLeft) then return nil end
+	local left, held, own = ns.DeCapLeft(d.id)
+	if not left then return nil end
+	for _, p in pairs(pendingBuys) do
+		if p.id == d.id and p.mode == "de" then
+			left, held = left - (p.qty or 1), held + (p.qty or 1)
+		end
+	end
+	if (qty or 1) <= left then return nil end
+	return L["%s: %d bought for disenchanting and not yet disenchanted. At most 5 until you have disenchanted 10 of it or its kind (%d so far). Scanning goes on."]
+		:format(d.link or d.name or "?", held, own)
+end
+ns.DeCapStop = DeCapStop
+
 -- Single items: all auctions with a buyout below the vendor price.
 -- Bid-only auctions (buyoutAmount 0) are left out. best: the cheapest of them per unit.
-local function ItemOffer(d)
+local function ItemOffer(d, again)
 	local best, count, profit = nil, 0, 0
 	local cap = ns.PriceCap()
 	for i = 1, AH.GetNumItemSearchResults(d.key) do
@@ -207,6 +224,14 @@ local function ItemOffer(d)
 		end
 	end
 	if not best then return nil end
+	-- disenchant finds: the value of as many as this would put in the basket (#84), then once more
+	if d.mode == "de" and not again and count > 1 and ns.DisenchantValue and ns.DePlanned then
+		local value = ns.DisenchantValue(d.link or d.id, nil, ns.DePlanned(d.id, count))
+		if value and value < d.vendor then
+			d.vendor = value
+			return ItemOffer(d, true)
+		end
+	end
 	return { unit = best.unit, count = count, profit = profit, best = best }
 end
 
@@ -313,6 +338,11 @@ local function ReadItem()
 		ns.ResetBuy(L["%s costs %s, above your max price per purchase. Scanning goes on."]:format(best.link or d.link or d.name, Money(best.buyout)))
 		return
 	end
+	local capped = DeCapStop(d, best.quantity)
+	if capped then
+		ns.ResetBuy(capped)
+		return
+	end
 	buy.state = "item_ready"
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = best.auctionID, best.buyout, best.quantity, best.vendor, best.link
 	SetStatus(L[DeText(d, "%s ×%d for %s, vendor pays %s.")]:format(best.link or d.link or d.name, best.quantity,
@@ -347,7 +377,7 @@ local function Action()
 			ns.ResetBuy(L["Not enough gold."])
 			return
 		end
-		local stop = ns.Guard(buy.buyout, 1)
+		local stop = DeCapStop(d, buy.qty) or ns.Guard(buy.buyout, 1)
 		if stop then
 			ns.ResetBuy(stop)
 			return
@@ -368,7 +398,7 @@ local function Action()
 			Money(buy.buyout), Money(buy.vendor * buy.qty)))
 		buy.state, buy.t, buy.chain, buy.confirmed, buy.dbErrorAt = "bought", GetTime(), true, nil, nil
 	elseif state == "commodity_ready" then
-		local stop = ns.Guard(buy.cost or 0, ns.SlotsFor(d.id, buy.qty))
+		local stop = DeCapStop(d, buy.qty) or ns.Guard(buy.cost or 0, ns.SlotsFor(d.id, buy.qty))
 		if stop then
 			ns.ResetBuy(stop)
 			return

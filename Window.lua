@@ -826,10 +826,15 @@ local function BuildUI()
 			GameTooltip:AddLine(" ")
 			if d.mode == "de" then
 				GameTooltip:AddLine(L["Disenchanting brings about %s (estimate)"]:format(Money(d.vendor or 0)), 0.88, 0.66, 0.23)
-				GameTooltip:AddLine(L["After the 5% auction house cut, materials at their cheapest listings (refreshed before each disenchant scan)."], 0.7, 0.7, 0.7, true)
+				GameTooltip:AddLine(L["After the 5% auction house cut and the deposits of auctions that expire. Materials at their cheapest listing, never above their usual price, and for less when you would post more than the market holds near its low."], 0.7, 0.7, 0.7, true)
 				local n = ns.DeLearnedCount(d.link or d.id)
 				GameTooltip:AddLine(n and L["Disenchant table blended with your own %d disenchants of this item."]:format(n)
 					or L["Based on the general disenchant table (your own results count from 3 disenchants)."], 0.7, 0.7, 0.7, true)
+				local left, held, own = ns.DeCapLeft(d.id)
+				if left then
+					GameTooltip:AddLine(L["At most 5 in the disenchant basket until you have disenchanted 10 of this item or its kind (%d so far). In the basket: %d, may still buy: %d."]
+						:format(own, held, left), 1, 0.55, 0.4, true)
+				end
 			elseif d.mode == "flips" then
 				local r = ns.Flip(d.pk or d.key, d.price)
 				if r and r.ready then

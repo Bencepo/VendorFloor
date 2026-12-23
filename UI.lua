@@ -167,6 +167,15 @@ end
 -- A profit in the list: green, with a plus.
 local function Gain(copper) return "|cff6cc58c+" .. Money(copper) .. "|r" end
 
+-- The units column: "?" before a check; disenchant finds held back by the basket limit (#84)
+-- show what may still be bought of them, "2/7×".
+function ns.CountText(d)
+	if not d.count then return "?" end
+	local left = d.mode == "de" and ns.DeCapLeft and ns.DeCapLeft(d.id)
+	if left and left < d.count then return ("%d/%d×"):format(left, d.count) end
+	return d.count .. "×"
+end
+
 -- Render only the visible rows from the cached view (for mousewheel and scrollbar drag).
 function ns.RenderRows()
 	if not ns.ui then return end
@@ -196,7 +205,7 @@ function ns.RenderRows()
 				row.icon:SetTexture(d.icon)
 				row.name:SetText(d.link or d.name or ("item:" .. d.id))
 				ns.RowColumns(row, Money(d.price), ((d.mode == "de" or d.mode == "flips") and "~" or "") .. Money(d.vendor),
-					Gain(ns.UnitProfit(d)), Gain(d.profit or 0), d.count and (d.count .. "×") or "?")
+					Gain(ns.UnitProfit(d)), Gain(d.profit or 0), ns.CountText(d))
 				row.mark:SetShown(d == ns.selected)
 				row:Show()
 			else
