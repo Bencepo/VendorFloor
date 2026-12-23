@@ -23,6 +23,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - New: Settings > Market Flips > "Market value window (days)" sets how many recent days the market value is the median of, from 7 to 14 (default 14, as before). After a patch that moves prices, a shorter window follows the new prices sooner. It applies to Auctionator's price history too. Thanks, BKMorpheus.
 - New: Settings > Auction house > "Sell button at merchants" switches off the "Sell purchases" button next to the merchant window (on by default). Sales still count in the ledger, whether you sell by hand or with another addon. Thanks, BKMorpheus.
 - Pick the sound for finds, watchlist finds and the ready cue (Settings > Alerts). Choose game sounds, or your own through SharedMedia addons; picking one plays it. Long lists scroll with the mouse wheel.
+- Your auctions: VendorFloor now records how many units of an item you sell per day (from the sale mails) and shows it after 3 days ("sells about 4.3 a day"). Smart posting will build on it.
 - Disenchant finds are valued more carefully:
   - They need a margin of their own on top of the minimum profit: Settings > Profit > "Disenchant: minimum margin in percent" (20% by default, 0 turns it off).
   - Materials count at their cheapest listing, never above their usual price, after their sell rate.

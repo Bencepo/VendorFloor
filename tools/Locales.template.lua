@@ -32,6 +32,7 @@ local tr = {
 	["%s: %d× disenchanted, about %s each"] = "%s: %d× disenchanted, about %s each",
 	["%s: %s"] = "%s: %s",
 	["%s: posted %d×, sold %d of %d ended, first buyer after %s, last price %s"] = "%s: posted %d×, sold %d of %d ended, first buyer after %s, last price %s",
+	[", sells about %.1f a day"] = ", sells about %.1f a day",
 	["..."] = "...",
 	["/vf buy – check and buy the next find (also a key binding)"] = "/vf buy – check and buy the next find (also a key binding)",
 	["/vf menu – settings, lists and tools (also /vf settings)"] = "/vf menu – settings, lists and tools (also /vf settings)",
