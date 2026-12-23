@@ -96,6 +96,11 @@ ns.StartScan = function()
 		ns.StartWish()
 		return
 	end
+	-- the Sell tab: the button searches the current low of the selected item (Sell.lua)
+	if db.tab == "sell" then
+		if ns.SellSearch and ns.sell then ns.SellSearch(ns.sell.sel) end
+		return
+	end
 	if buy.state or full.active then return end
 	-- the disenchant tab values gear at the materials' prices: refresh those older than 15 minutes first
 	if db.tab == "de" and not craft.active and ns.StartMatCheck and ns.StartMatCheck() then return end
@@ -205,6 +210,9 @@ ns.NextRound = function()
 		if not ns.StartCraftScan() then scan.nextAt = GetTime() + db.interval end
 	elseif db.tab == "wish" then
 		if not ns.StartWish() then scan.nextAt = GetTime() + db.interval end
+	elseif db.tab == "sell" then
+		-- continuous mode waits while the Sell tab is open: its searches need the auction house
+		scan.nextAt = GetTime() + db.interval
 	elseif db.tab == "de" or db.tab == "flips" then
 		ns.StartScan()
 	elseif scan.rounds % 3 ~= 0 and ((ns.quickMiss or 0) < 2 or scan.rounds % 12 == 1) and StartQuick() then

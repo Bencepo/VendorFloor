@@ -34,7 +34,7 @@ local FULL_PER_TICK = 400      -- fallback auctions per tick when debugprofilest
 local MARKET_DAYS = 14         -- days of price history kept per item (one value per day)
 local AH_CUT = 0.95            -- what a sale on the auction house brings after the 5% cut
 local MAX_CHECKS = 150         -- checks per round at most
-local TABS = { "vendor", "de", "flips", "craft", "wish" }
+local TABS = { "vendor", "de", "flips", "sell", "craft", "wish" }
 
 local defaults = {
 	minPercent = 0,       -- minimum profit in percent of the price (0: off)
