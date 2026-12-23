@@ -110,12 +110,12 @@ local function StorePrice(pk, value)
 	end
 end
 
--- Units listed at most 10% above low (your own auctions left out): how much the market holds near
--- its low price. Kept for disenchant materials (#84): a buy whose materials go far beyond it
--- brings less than the low price.
-local function ListingDepth(a, low)
+-- Units listed up to the usual price (your own auctions left out; without a usual price above the
+-- low, up to 10% above the low): how much the market holds near its low price. Kept for disenchant
+-- materials (#84): a buy whose materials go far beyond it brings less than the low price.
+local function ListingDepth(a, low, usual)
 	if type(a) ~= "table" or not low then return nil end
-	local top, n = low * 1.1, 0
+	local top, n = math.max(low * 1.1, usual or 0), 0
 	for _, x in ipairs(a) do
 		if not x[3] and type(x[1]) == "number" and x[1] <= top then n = n + (x[2] or 1) end
 	end
@@ -126,7 +126,7 @@ end
 local function StoreLow(pk, value, med, a)
 	if not value then return end
 	db.lows = db.lows or {}
-	local depth = a and ns.deMatKeys and ns.deMatKeys[pk] and ListingDepth(a, value)
+	local depth = a and ns.deMatKeys and ns.deMatKeys[pk] and ListingDepth(a, value, (ns.MarketValue(pk)))
 	db.lows[pk] = { floor(value + 0.5), time(), depth or nil }
 	if med and ns.ShareRecord then ns.ShareRecord(pk, med, value) end
 end
