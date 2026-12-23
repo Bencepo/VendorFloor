@@ -238,14 +238,19 @@ local function FinishScan()
 	end
 end
 
+-- Ask for the next page of the browse and show how far it got.
+local function AskMore()
+	Send(AH.RequestMoreBrowseResults)
+	SetStatus(L["Scanning … %d items read, %d finds"]:format(scan.seen, #order + #queue))
+	ns.UpdateProgress()
+end
+
 local function ContinueScan()
 	ns.sentAt, ns.tries = nil, 0
 	if AH.HasFullBrowseResults() then
 		FinishScan()
 	elseif not ns.UrgentPause() then
-		Send(AH.RequestMoreBrowseResults)
-		SetStatus(L["Scanning … %d items read, %d finds"]:format(scan.seen, #order + #queue))
-		ns.UpdateProgress()
+		AskMore()
 	end
 end
 
@@ -312,9 +317,7 @@ end
 function ns.ResumeScan()
 	local now = GetTime()
 	scan.paused, scan.urgent, scan.resumeAt, scan.lastAt = false, nil, now, now
-	Send(AH.RequestMoreBrowseResults)
-	SetStatus(L["Scanning … %d items read, %d finds"]:format(scan.seen, #order + #queue))
-	ns.UpdateProgress()
+	AskMore()
 end
 
 -- A browse event during or after a pause. true: the event is not to be read as a page.

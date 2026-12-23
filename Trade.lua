@@ -9,6 +9,8 @@ local _, ns = ...
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
 local GetItemInfo = ns.GetItemInfo
 local floor, min, max = math.floor, math.min, math.max
+local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
+ns.ShareDB(function(value) db = value end)
 
 local MAX_SELL = 80        -- stacks sold per click at most
 
@@ -56,7 +58,6 @@ local KEEP_DAYS = 120
 
 -- Spending, sales and profit per calendar day (last 120 days).
 local function Day()
-	local db = ns.db
 	db.days = db.days or {}
 	local key = date("%Y-%m-%d")
 	local d = db.days[key]
@@ -75,7 +76,6 @@ end
 
 -- Totals per item, for the best items and their holding time.
 local function Item(itemID)
-	local db = ns.db
 	db.items = db.items or {}
 	local it = db.items[itemID]
 	if not it then
@@ -89,7 +89,6 @@ end
 -- A purchase: qty units of itemID for cost copper, worth value copper at a vendor.
 -- Disenchant purchases are kept apart: they are not sold to a merchant, only the spending counts.
 local function RecordOther(itemID, qty, cost)
-	local db = ns.db
 	-- to be collected from the mail: units per item until they are taken out
 	db.debought = db.debought or {}
 	db.debought[itemID] = (db.debought[itemID] or 0) + qty
@@ -103,7 +102,6 @@ local function RecordOther(itemID, qty, cost)
 end
 
 function ns.RecordBuy(itemID, qty, cost, value, mode)
-	local db = ns.db
 	if not db or not itemID then return end
 	qty = max(floor(qty or 1), 1)
 	-- every purchase counts for the spending limit and the bag slots it will take
@@ -153,7 +151,6 @@ end
 
 -- A sale: qty units of itemID for income copper. The cost is the average price paid.
 function ns.RecordSale(itemID, qty, income)
-	local db = ns.db
 	local b = db and db.bought[itemID]
 	if not b or b.units <= 0 then return end
 	-- more units sold than bought (a stack of your own on top): only the bought ones count,
@@ -180,7 +177,6 @@ end
 
 -- Units still to sell and what a vendor pays for them.
 function ns.Unsold()
-	local db = ns.db
 	local units, value = 0, 0
 	if not db then return 0, 0 end
 	for itemID, b in pairs(db.bought) do
@@ -193,7 +189,6 @@ end
 -- Today's purchases: how many and what they bring over their price (vendor value minus
 -- price), visible the moment they are bought, before anything is sold.
 function ns.TodayGain()
-	local db = ns.db
 	local d = db and db.days and db.days[date("%Y-%m-%d")] or {}
 	return d.buys or 0, max((d.value or 0) - (d.spent or 0), 0), d
 end
@@ -219,7 +214,6 @@ function ns.SessionLine()
 end
 
 function ns.TotalLine()
-	local db = ns.db
 	if not (db and db.total) then return "" end
 	local t = db.total
 	local _, unsold = ns.Unsold()
@@ -255,7 +249,6 @@ ns.PlainGold = PlainGold
 
 -- A short text with today's and all-time results, to copy and share.
 function ns.ShareText()
-	local db = ns.db
 	if not db then return "" end
 	local buys, gain, d = ns.TodayGain()
 	local t = db.total or {}
@@ -279,7 +272,6 @@ end
 -- Read-only view of the ledger for other addons (LevelTrail reads it if installed).
 -- Amounts in copper; days maps "YYYY-MM-DD" to { buys, spent, sold, soldCost }.
 function VendorFloor_Ledger()
-	local db = ns.db
 	if not db or not db.total then return nil end
 	local t = db.total
 	local units, unsold = ns.Unsold()
@@ -293,7 +285,6 @@ function VendorFloor_Ledger()
 end
 
 function ns.ForgetPurchases()
-	local db = ns.db
 	if db and db.bought then wipe(db.bought) end
 	Changed()
 end
@@ -333,13 +324,12 @@ local function IsPurchase(index)
 end
 
 -- Items to collect from the mail: bought for the vendor tab, or for disenchanting.
-local function Collectable(db, itemID)
+local function Collectable(itemID)
 	return db.bought[itemID] ~= nil or (db.debought and (db.debought[itemID] or 0) > 0)
 end
 
 -- The next attachment holding an item VendorFloor bought: mail index, attachment index.
 local function NextMailItem(startIdx, stopIdx)
-	local db = ns.db
 	if not db or not GetInboxNumItems then return nil end
 	local num = GetInboxNumItems()
 	local from = startIdx and min(startIdx, num) or num
@@ -351,7 +341,7 @@ local function NextMailItem(startIdx, stopIdx)
 			for a = 1, ATTACHMENTS do
 				local _, itemID = GetInboxItem(i, a)
 				if itemID then
-					if Collectable(db, itemID) then return i, a end
+					if Collectable(itemID) then return i, a end
 					seen = seen + 1
 					if attachCount and seen >= attachCount then break end
 				end
@@ -362,7 +352,6 @@ local function NextMailItem(startIdx, stopIdx)
 end
 
 local function MailCount()
-	local db = ns.db
 	local n = 0
 	if not db or not GetInboxNumItems then return 0 end
 	for i = 1, GetInboxNumItems() do
@@ -372,7 +361,7 @@ local function MailCount()
 			for a = 1, ATTACHMENTS do
 				local _, itemID, _, count = GetInboxItem(i, a)
 				if itemID then
-					if Collectable(db, itemID) then n = n + (count or 1) end
+					if Collectable(itemID) then n = n + (count or 1) end
 					seen = seen + 1
 					if attachCount and seen >= attachCount then break end
 				end
@@ -396,7 +385,6 @@ local function ConfirmPendingTake()
 		curID, curCount = id, cnt
 	end
 	if numMails < pendingTake.numMails or curID ~= pendingTake.itemID or curCount ~= pendingTake.count then
-		local db = ns.db
 		local id = pendingTake.itemID
 		local cnt = pendingTake.count or 1
 		if db and id and db.debought and db.debought[id] then
@@ -513,7 +501,6 @@ end
 -- Units in the bags that may be sold: a stack only when it is not bigger than what
 -- VendorFloor bought of that item, so items of your own stay.
 local function SellableUnits()
-	local db = ns.db
 	local left, n = {}, 0
 	if not db then return 0 end
 	for itemID, b in pairs(db.bought) do left[itemID] = b.units end
@@ -564,7 +551,6 @@ end
 -- Only when it is clear which item that was: "Sell purchases" and junk seller addons hand
 -- several items over in the same frame, and the error does not name the item.
 local function MerchantRefused()
-	local db = ns.db
 	if not db then return end
 	local t, id, latest, ties = GetTime(), nil, 0, 0
 	for itemID, exp in pairs(handed) do
@@ -591,7 +577,6 @@ local function MerchantRefused()
 end
 
 local function CountBought()
-	local db = ns.db
 	local c = {}
 	if not (db and next(db.bought)) then return c end
 	for _, bag in ipairs(BAGS) do
@@ -608,7 +593,6 @@ local function TrackBags()
 	local t = GetTime()
 	if merchantOpen and bagCounts then
 		local sold = false
-		local db = ns.db
 		for itemID, before in pairs(bagCounts) do
 			local gone = before - (now[itemID] or 0)
 			local exp = handed[itemID]
@@ -630,7 +614,6 @@ local function TrackBags()
 end
 
 local function Sell()
-	local db = ns.db
 	if not db then return end
 	local stacks, units, income, profit = 0, 0, 0, 0
 	local left = {}
@@ -703,7 +686,7 @@ end
 -- The sell button at an open merchant, unless it is switched off in the settings. Sales are
 -- counted from the bags (TrackBags), so they reach the ledger without the button as well.
 local function ShowSellButton()
-	local show = merchantOpen and ns.db.sellButton ~= false
+	local show = merchantOpen and db.sellButton ~= false
 	if show and not sellButton and MerchantFrame then
 		sellButton = MakeButton(MerchantFrame, Sell,
 			L["Sells the items VendorFloor bought, at most as many as it bought."], L["Sell purchases (%d)"]:format(0))
@@ -713,8 +696,8 @@ end
 
 -- Settings: the button appears or disappears at once, also while a merchant is open.
 function ns.SetSellButton(on)
-	if not ns.db then return end
-	ns.db.sellButton = on and true or false
+	if not db then return end
+	db.sellButton = on and true or false
 	ShowSellButton()
 	ns.UpdateTradeButtons()
 end
@@ -725,7 +708,7 @@ for _, event in ipairs({ "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MERCH
 	pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event, _, msg)
-	if not ns.db then return end
+	if not db then return end
 	if event == "UI_ERROR_MESSAGE" then
 		if merchantOpen and msg ~= nil and not (issecretvalue and issecretvalue(msg))
 			and ERR_VENDOR_NOT_INTERESTED and msg == ERR_VENDOR_NOT_INTERESTED then

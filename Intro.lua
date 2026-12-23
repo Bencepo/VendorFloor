@@ -141,5 +141,3 @@ function ns.ShowIntro(force)
 	if not box then Build(ui) end
 	ShowStep(1)
 end
-
-function ns.IntroShown() return box ~= nil and box:IsShown() end

@@ -10,6 +10,8 @@ local _, ns = ...
 local ipairs, next, pairs, pcall, select, setmetatable, wipe =
 	ipairs, next, pairs, pcall, select, setmetatable, wipe
 local format = string.format
+local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
+ns.ShareDB(function(value) db = value end)
 
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
 
@@ -48,7 +50,6 @@ local targetBuf = {}
 
 -- Basket items in the bags: list of { bag, slot, id, link }, at most as many as were bought.
 local function Contents()
-	local db = ns.db
 	local list = {}
 	local basket = db and db.deBasket
 	if not (basket and next(basket)) then return list end
@@ -73,11 +74,9 @@ local function Contents()
 	wipe(leftScratch)
 	return list
 end
-ns.BasketContents = Contents
 
 -- Count basket items in the bags without allocating per-slot entry tables.
 local function CountContents()
-	local db = ns.db
 	local basket = db and db.deBasket
 	if not (basket and next(basket)) then return 0 end
 	local CC = C_Container
@@ -105,7 +104,6 @@ end
 
 -- First basket item in the bags, returning immediately without scanning remaining slots.
 local function FirstContent()
-	local db = ns.db
 	local basket = db and db.deBasket
 	if not (basket and next(basket)) then return nil end
 	local CC = C_Container
@@ -130,7 +128,6 @@ end
 -- A unit leaves the basket when it is no longer in the bags or the mail: disenchanted
 -- (with the button, by hand or by another addon), sold or traded.
 local function Prune()
-	local db = ns.db
 	local basket = db and db.deBasket
 	if not (basket and next(basket)) then return end
 	wipe(inBagsScratch)
@@ -237,7 +234,6 @@ local holder
 local state = { manual = false, auto = false, last = 0, shownCount = nil }
 
 local function SavePosition()
-	local db = ns.db
 	if not (db and holder) then return end
 	local point, _, relPoint, x, y = holder:GetPoint(1)
 	if point then db.basketPos = { point, relPoint, x, y } end
@@ -258,7 +254,6 @@ local function Create()
 	holder:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
 	holder:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() SavePosition() end)
 	if ns.Flat then ns.Flat(holder) end
-	local db = ns.db
 	local pos = db and db.basketPos
 	if pos then
 		holder:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
@@ -369,7 +364,7 @@ events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" or event == "SPELLS_CHANGED" or event == "SKILL_LINES_CHANGED" then
 		knowsDeCache = nil
 	end
-	if not ns.db then return end
+	if not db then return end
 	if event == "PLAYER_LOGIN" then
 		Create()
 		if not InCombatLockdown() then Prune() end

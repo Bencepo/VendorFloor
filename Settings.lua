@@ -340,7 +340,6 @@ local function RegisterSettings()
 		end, L["Opens the VendorFloor settings. The window can be dragged anywhere and stays open while you play."], true))
 	end
 	Settings.RegisterAddOnCategory(category)
-	ns.category = category
 end
 
 

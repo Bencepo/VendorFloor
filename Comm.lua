@@ -120,14 +120,14 @@ local function IsItem(id)
 	return C_Item.GetItemInfoInstant(id) ~= nil
 end
 
--- Weapons and armor differ by item level and suffix: never shared (as in the website export).
-local function IsGear(id)
-	local equipLoc, classID
-	if C_Item and C_Item.GetItemInfoInstant then
-		equipLoc, _, classID = select(4, C_Item.GetItemInfoInstant(id))
-	end
-	if classID == 2 or classID == 4 then return true end
-	return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
+-- Weapons and armour differ by item level and suffix: never shared (Community.lua).
+local IsGear = ns.IsGearInstant
+
+-- Entries in a message body (separated by spaces).
+local function Words(body)
+	local n = 0
+	for _ in body:gmatch("%S+") do n = n + 1 end
+	return n
 end
 
 ---------------------------------------------------------------------------
@@ -246,8 +246,7 @@ function Comm.OnMessage(text, sender)
 		local d, body = text:match("^1P(%w+) (.+)$")
 		local day = d and tonumber(d, 36)
 		if not day or day > today + 1 or day <= today - PRICE_DAYS then return end
-		local n = 0
-		for _ in body:gmatch("%S+") do n = n + 1 end
+		local n = Words(body)
 		if n > 40 or not Allow(tok, n) then return end
 		for id, m, l in body:gmatch("(%w+),(%w+),(%w+)") do
 			id, m, l = Num(id, MAX_ID), Num(m, MAX_PRICE), Num(l, MAX_PRICE)
@@ -260,8 +259,7 @@ function Comm.OnMessage(text, sender)
 	elseif kind == "F" then
 		local body = text:match("^1F (.+)$")
 		if not body then return end
-		local n = 0
-		for _ in body:gmatch("%S+") do n = n + 1 end
+		local n = Words(body)
 		if n > 40 or not Allow(tok, n) then return end
 		for id, c in body:gmatch("(%w+),(%w+)") do
 			id, c = Num(id, MAX_ID), Num(c, MAX_COUNT)
@@ -274,8 +272,7 @@ function Comm.OnMessage(text, sender)
 	elseif kind == "N" then
 		local body = text:match("^1N (.+)$")
 		if not body then return end
-		local n = 0
-		for _ in body:gmatch("%S+") do n = n + 1 end
+		local n = Words(body)
 		if n > 60 or not Allow(tok, n) then return end
 		for id in body:gmatch("%w+") do
 			id = Num(id, MAX_ID)

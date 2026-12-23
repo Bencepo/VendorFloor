@@ -2,59 +2,95 @@
 
 ## Unreleased
 
-- Fix: the "Full scan" button is wide enough for its countdown ("Full scan (11:49)"); the text no longer runs over its edge.
-- Window look (BencepoUI 22): a background colour of your own now also colours the result list and the header bar, darker than the frame so the texts stay readable. The style prompt (Settings > Appearance > Style) is the toolkit's own reload prompt now, and the colour picker offers a light silver grey instead of a second blue.
-- Fix: opening another player's profession from a chat link (or a guild profession) no longer replaces your own saved recipes in the crafting tab.
-- Disenchant basket: after a /reload in combat its button is made once combat is over, so the game cannot block setting it up.
-- Fix: the full scan counts every unit of a commodity auction that holds more than one stack. Before, it counted one stack only, so the unit price of such an auction came out too high in the price history and material values.
-- Fix: your own auctions are recorded by the posted item's full name (with suffixes such as "of the Bear"), also when its item data was not loaded yet. Some posts were missed before, so sell rates and last sale prices were based on fewer auctions.
-- Fix: the crafting tab's price check uses the same character key as the saved recipes. When the game reported no realm name, it could say "Open each profession window once" although your recipes were saved.
-- How it works: step 1 no longer says the lists are on the left (in the menu look the tabs are on top). It now reads "Pick a list (vendor, disenchant or crafting), then press Scan."
-- Crafting tab: the note "N recipes have no prices yet" appears only when that number changes, so it no longer replaces other messages in the status line (such as "Scan stopped.") on every refresh.
-- Shared merchant refusals: an item now needs three other VendorFloor players (was two) before it is no longer listed as a vendor find.
-- Shared merchant refusals: item numbers the game does not know are ignored, and at most 100 new refused items a day are taken from one player.
-- Sell button: items other players report as refused by merchants are sold anyway; the merchant decides. If it refuses, VendorFloor learns that as before. Shared refusals still keep an item out of the vendor finds.
-- `/vf debug` no longer shows a full scan that has ended or was cancelled by closing the auction house as still waiting. The full scan itself already gave up after 90 seconds without an answer, with the "click again" message.
-- Fix: a watchlist find follows the watchlist. Removing an item, completing it or adding it again with a lower limit now takes its finds out of the list at once; before, the next click could still buy every unit below the old limit.
-- Fix: "Hide" in the ignore list window takes the item's current finds out of the list, as "Ignore" on a row does.
-- Fix: the item name suggestions in the watchlist and ignore list fields also offer the ignore list, purchases and disenchant basket while the watchlist is still empty.
-- Fix: switching Market Flips off or clearing the flip history lets go of a flip waiting for its Buy click.
-- Fix: the ledger books a merchant sale only for the units VendorFloor bought. Selling a stack with some of your own on top no longer counts their income as profit.
-- Fix: when several items go to a merchant at once ("Sell purchases" or a junk seller addon) and one is refused, VendorFloor no longer guesses which one and marks a sellable item as refused.
-- Fix: closing the auction house while a full scan is still waiting for its answer no longer locks "Full scan" for 15 minutes.
-- Fix: a VendorFloor window opened from a profession window moves into the auction house tab when you open the auction house.
-- Fix: in the menu look, the price sharing step of "How it works" points at the round Menu button.
-- The style names (Settings > Appearance > Style) can be translated now.
-- Fix: "Open" under Options > AddOns > VendorFloor no longer closes the game's options from addon code (a taint risk, as with the auction house close button before). The VendorFloor settings open on top; the game's options stay open behind them.
-- Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
-- Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.
-- The tabs (Vendor, Disenchant, Crafting, Watchlist) look like tabs now: no boxes, larger text, the open tab in gold with a gold line under it, so they stand apart from the Scan, Full scan and Continuous buttons below.
-- Readable without a background: with the window background off, the texts get an outline.
-- Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
-- Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
-- Settings: the options of a section are centred from top to bottom; with one column also from left to right.
-- Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
-- Fix: closing the auction house with VendorFloor's own close button tainted the game's panels (Esc was blocked with "tried to call the protected function SpellStopCasting()", the character window showed a Lua error). The auction house's own close button now stays, drawn in VendorFloor's round look.
-- Main window: logo and name centred in the header; the tabs in their own row in the look of the buttons, Scan / Full scan / Continuous and the filters in centred rows, the progress bar across the width under them. The auction house's close button is hidden while VendorFloor shows (its own close button stays), and the auction house tabs at the bottom take the window's look.
-- Symbols on Scan, Full scan, Continuous (lit while on), Share, the percent filter, Edit watchlist and on every tab; your gold with coin icons.
-- The main window in the menu look: it covers the auction house's frame with a header of its own (logo, name, the tabs as a segmented control, Menu and Close as round buttons), Scan / Full scan / Continuous in one row and the filters in a row under it, the list across the full width, your gold above a large buy button. Appearance > Style "Auction house (Blizzard)" keeps the old window.
-- Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
-- No text in the windows is cut off any more: buttons, tiles and dropdowns grow or wrap to fit their text.
-- The VendorFloor window (Menu) has a new look: the logo large at the top with the name in Cinzel, Report a bug, Ko-fi and the website as round buttons, your buy key as a key cap, lists and tools as tiles with icons, sections with icons and switches instead of tick boxes.
+VendorFloor 2.0: a new look for every window, menu and settings in one window, buying with one key, new filters and settings, and fixes for taint, the watchlist, the ledger, the full scan, shared merchant refusals and the crafting tab.
+
+### New
+
+- Menu and settings are one window: "Menu" (or /vf menu) opens it. Your buy key, lists and tools (watchlist, ignore list, basket, statistics, your auctions and disenchants, export, purchase log, how it works) are on top and the settings in sections below.
+- Buy with one key: the top of that window shows your key for "Buy next find" (or that none is set yet), a button to the key bindings and "Create buy macro". That makes a "VF Buy" macro (/vf buy) and puts it on your cursor for an action bar. Each press checks or buys the next find.
+- /vf as a short command:
+  - /vf alone shows or hides VendorFloor at the auction house.
+  - /vf menu (or /vf settings) opens the menu.
+  - /vfloor and /vendorfloor still work.
+- Settings > Appearance > Style: Logo (gold, the default), Slate (blue grey), Graphite, Copper or Auction house (Blizzard). It applies after reloading the interface; VendorFloor offers to reload.
+- Appearance > window look:
+  - opacity and background colour of the addon's windows, applied at once (the settings window keeps its own colours and stays solid);
+  - the background can be switched off entirely; the texts then get an outline so they stay readable;
+  - an accent colour of your own, applied after a reload;
+  - Reset look.
+- New: Settings > Profit > "Minimum net profit (silver)" hides finds whose net profit, all units together, is lower (off by default). It works next to the minimum profit per unit and per bag slot. The same value can be typed into the new "Min. net profit" field in the auction house window, below "Min. profit/unit".
+- The Profit column is split in two: "Per unit" (profit per unit; with several price levels the average) and "Net profit" (all units together). Both sort with a click on the header. The crafting tab shows "Per item" next to the profit per craft. Thanks, user_ca09ncaifdyo4ji5.
 - New: Settings > Market Flips > "Market value window (days)" sets how many recent days the market value is the median of, from 7 to 14 (default 14, as before). After a patch that moves prices, a shorter window follows the new prices sooner. It applies to Auctionator's price history too. Thanks, BKMorpheus.
 - New: Settings > Auction house > "Sell button at merchants" switches off the "Sell purchases" button next to the merchant window (on by default). Sales still count in the ledger, whether you sell by hand or with another addon. Thanks, BKMorpheus.
-- The Profit column is split in two: "Per unit" (profit per unit; with several price levels the average) and "Net profit" (all units together). Both sort with a click on the header. The crafting tab shows "Per item" next to the profit per craft. Thanks, user_ca09ncaifdyo4ji5.
-- New: Settings > Profit > "Minimum net profit (silver)" hides finds whose net profit, all units together, is lower (off by default). It works next to the minimum profit per unit and per bag slot. The same value can be typed into the new "Min. net profit" field in the auction house window, below "Min. profit/unit".
-- The settings window is grouped in sections that open and close with a click on their heading (all closed at first). The window only gets as tall as the open sections, and remembers which ones you opened.
+- Pick the sound for finds, watchlist finds and the ready cue (Settings > Alerts). Choose game sounds, or your own through SharedMedia addons; picking one plays it. Long lists scroll with the mouse wheel.
+
+### Look
+
 - The VendorFloor tab in the auction house, its menu and the settings window take their colours from the logo: warm black and gold, flat buttons, list and scroll bar. The style "Auction house (Blizzard)" keeps the old look of Blizzard's auction house.
-- New: Settings > Appearance > Style: Logo (gold, the default), Slate (blue grey), Graphite, Copper or Auction house (Blizzard). Applies after reloading the interface; VendorFloor offers to reload.
-- New: pick the sound for finds, watchlist finds and the ready cue (Settings > Alerts). Game sounds, or your own through SharedMedia addons; picking one plays it. Long lists scroll with the mouse wheel.
-- New: /vf as a short command. /vf shows or hides VendorFloor at the auction house, /vf menu (or /vf settings) opens the menu (/vfloor and /vendorfloor still work).
-- New: the top of the settings window shows how to buy with one key: your key for "Buy next find" (or that none is set yet), a button to the key bindings and "Create buy macro", which makes a "VF Buy" macro (/vf buy) and puts it on your cursor for an action bar. Each press checks or buys the next find.
-- Menu and settings are one window: "Menu" (or /vf menu) opens it, with your buy key, lists and tools (watchlist, ignore list, basket, statistics, your auctions and disenchants, export, purchase log, how it works) on top and the settings in sections below. /vf alone shows or hides VendorFloor at the auction house.
+- The main window in the menu look covers the auction house's frame with a header of its own:
+  - logo, name, the tabs as a segmented control, and Menu and Close as round buttons;
+  - Scan / Full scan / Continuous in one row, with the filters in a row under it;
+  - the list across the full width;
+  - your gold above a large buy button.
+  - Appearance > Style "Auction house (Blizzard)" keeps the old window.
+- Main window:
+  - logo and name centred in the header;
+  - the tabs in their own row, with Scan / Full scan / Continuous and the filters in centred rows and the progress bar across the width under them;
+  - the auction house tabs at the bottom take the window's look.
+- The tabs (Vendor, Disenchant, Crafting, Watchlist) look like tabs now: no boxes, larger text, and the open tab in gold with a gold line under it. They stand apart from the Scan, Full scan and Continuous buttons below.
+- Symbols on Scan, Full scan, Continuous (lit while on), Share, the percent filter, Edit watchlist and on every tab. Your gold shows with coin icons.
+- The VendorFloor window (Menu) has a new look:
+  - the logo large at the top, with the name in Cinzel;
+  - Report a bug, Ko-fi and the website as round buttons;
+  - your buy key as a key cap;
+  - lists and tools as tiles with icons;
+  - sections with icons, and switches instead of tick boxes.
+- The settings window is grouped in sections that open and close with a click on their heading (all closed at first). The window only gets as tall as the open sections, and remembers which ones you opened.
+- Settings layout:
+  - Section titles are centred.
+  - The options of a section are centred from top to bottom, and with one column also from left to right.
+  - Switch labels and slider bars always stay inside their section, with a smaller font or a second line where needed.
+  - Dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
+- No text in the windows is cut off any more: buttons, tiles and dropdowns grow or wrap to fit their text.
+- Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
+- Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.
+- Window look (BencepoUI 22): a background colour of your own now also colours the result list and the header bar, darker than the frame so the texts stay readable. The style prompt (Settings > Appearance > Style) is the toolkit's own reload prompt now, and the colour picker offers a light silver grey instead of a second blue.
+- Simpler code in VendorFloor itself: unused internals removed, repeated code shared, the saved settings read the same way in every file. No visible change.
+
+### Fixes
+
+- Closing the auction house with VendorFloor's own close button tainted the game's panels. Esc was blocked with "tried to call the protected function SpellStopCasting()", and the character window showed a Lua error. The auction house's own close button now stays, drawn in VendorFloor's round look.
+- The settings toolkit no longer taints the game's popups and Escape menu, which caused blocked actions such as stopping a cast or opening the spellbook.
+- "Open" under Options > AddOns > VendorFloor no longer closes the game's options from addon code (a taint risk, as with the auction house close button before). The VendorFloor settings open on top; the game's options stay open behind them.
+- A watchlist find follows the watchlist. Removing an item, completing it or adding it again with a lower limit now takes its finds out of the list at once. Before, the next click could still buy every unit below the old limit.
+- "Hide" in the ignore list window takes the item's current finds out of the list, as "Ignore" on a row does.
+- The item name suggestions in the watchlist and ignore list fields also offer the ignore list, purchases and disenchant basket while the watchlist is still empty.
+- Switching Market Flips off or clearing the flip history lets go of a flip waiting for its Buy click.
+- The ledger books a merchant sale only for the units VendorFloor bought. Selling a stack with some of your own on top no longer counts their income as profit.
+- When several items go to a merchant at once ("Sell purchases" or a junk seller addon) and one is refused, VendorFloor no longer guesses which one and marks a sellable item as refused.
+- Sell button: items other players report as refused by merchants are sold anyway; the merchant decides. If it refuses, VendorFloor learns that as before. Shared refusals still keep an item out of the vendor finds.
+- Shared merchant refusals:
+  - an item now needs three other VendorFloor players (was two) before it is no longer listed as a vendor find;
+  - item numbers the game does not know are ignored, and at most 100 new refused items a day are taken from one player.
+- Closing the auction house while a full scan is still waiting for its answer no longer locks "Full scan" for 15 minutes.
+- `/vf debug` no longer shows a full scan that has ended or was cancelled by closing the auction house as still waiting. The full scan itself already gave up after 90 seconds without an answer, with the "click again" message.
+- The full scan counts every unit of a commodity auction that holds more than one stack. Before, it counted one stack only, so the unit price of such an auction came out too high in the price history and material values.
+- The "Full scan" button is wide enough for its countdown ("Full scan (11:49)"); the text no longer runs over its edge.
+- Your own auctions are recorded by the posted item's full name (with suffixes such as "of the Bear"), also when its item data was not loaded yet. Some posts were missed before, so sell rates and last sale prices were based on fewer auctions.
+- Opening another player's profession from a chat link (or a guild profession) no longer replaces your own saved recipes in the crafting tab.
+- The crafting tab's price check uses the same character key as the saved recipes. When the game reported no realm name, it could say "Open each profession window once" although your recipes were saved.
+- Crafting tab: the note "N recipes have no prices yet" appears only when that number changes, so it no longer replaces other messages in the status line (such as "Scan stopped.") on every refresh.
+- Disenchant basket: after a /reload in combat its button is made once combat is over, so the game cannot block setting it up.
+- A VendorFloor window opened from a profession window moves into the auction house tab when you open the auction house.
+- In the menu look, the price sharing step of "How it works" points at the round Menu button.
+- How it works: step 1 no longer says the lists are on the left (in the menu look the tabs are on top). It now reads "Pick a list (vendor, disenchant or crafting), then press Scan."
+
+### Translations
+
 - German: the new texts are translated.
 - Russian: the new texts are translated.
 - Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67).
+- The style names (Settings > Appearance > Style) can be translated now.
 
 ## 1.9.0
 

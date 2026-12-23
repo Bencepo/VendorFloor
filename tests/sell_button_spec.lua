@@ -38,8 +38,8 @@ describe("sell button at merchants", function()
 		ns.FlatButton = nil
 		local events = made[#made] -- Trade.lua's event frame is the last one created
 		fire = function(event) events.scripts.OnEvent(events, event) end
-		ns.SetDB({ bought = {} })
 		ns.db = { bought = {} }
+		ns.SetDB(ns.db)
 	end)
 
 	it("shows by default, also for settings saved before the option existed", function()
