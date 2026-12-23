@@ -37,6 +37,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - Disenchant basket: with Edit Mode's Snap on (Esc > Edit Mode), it now also snaps when you drag it outside Edit Mode: to the grid when it is switched on, the screen's edges and centre lines, and other frames.
 - Auction house tabs (menu look): the text of the selected tab now sits in the middle like on the other tabs; before, the game moved it down (BencepoUI 28).
 - Auction house window: drag it by VendorFloor's header, or by the game's title bar, to move the whole auction house; it opens at that spot next time and snaps with Edit Mode's Snap on. Right-click the header (or `/vf reset`) puts it back at the game's place. TransmogSweep uses the same spot (BencepoUI 28).
+- Shared toolkit updated to BencepoUI 29 (choices as dropdown rows in the Edit Mode panel, for SwingCast's strip presets later); no visible change here.
 - The VendorFloor tab in the auction house, its menu and the settings window take their colours from the logo: warm black and gold, flat buttons, list and scroll bar. The style "Auction house (Blizzard)" keeps the old look of Blizzard's auction house.
 - The main window in the menu look covers the auction house's frame with a header of its own:
   - logo, name, the tabs as a segmented control, and Menu and Close as round buttons;
