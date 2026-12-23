@@ -58,7 +58,18 @@ local function CleanStr(v)
 	if type(v) == "string" and not Secret(v) then return v end
 end
 
-local function OnPost(loc, qty, unit)
+-- The deposit of a post of a Market Flips purchase, for the flip profit when it expires (#96).
+local function FlipDeposit(id, loc, qty, duration, commodity)
+	if not (db.flipBought and db.flipBought[id] and duration and C_AuctionHouse) then return nil end
+	local AH = C_AuctionHouse
+	local fn = commodity and AH.CalculateCommodityDeposit or AH.CalculateItemDeposit
+	if not fn then return nil end
+	local ok, v
+	if commodity then ok, v = pcall(fn, id, duration, qty or 1) else ok, v = pcall(fn, loc, duration, qty or 1) end
+	return ok and PositiveNum(v) or nil
+end
+
+local function OnPost(loc, qty, unit, duration, commodity)
 	if not (db and loc and C_Item and C_Item.GetItemID) then return end
 	local id = C_Item.GetItemID(loc)
 	if not id then return end
@@ -73,19 +84,19 @@ local function OnPost(loc, qty, unit)
 	e.units = e.units + (qty or 1)
 	e.from = e.from or Day(time())
 	db.open = db.open or {}
-	db.open[#db.open + 1] = { id = id, name = name, unit = unitVal, at = time() }
+	db.open[#db.open + 1] = { id = id, name = name, unit = unitVal, at = time(), deposit = FlipDeposit(id, loc, qty, duration, commodity) }
 end
 
 if C_AuctionHouse and hooksecurefunc then
 	if C_AuctionHouse.PostCommodity then
-		hooksecurefunc(C_AuctionHouse, "PostCommodity", function(loc, _, qty, unit)
-			pcall(OnPost, loc, qty, unit)
+		hooksecurefunc(C_AuctionHouse, "PostCommodity", function(loc, duration, qty, unit)
+			pcall(OnPost, loc, qty, unit, duration, true)
 		end)
 	end
 	if C_AuctionHouse.PostItem then
-		hooksecurefunc(C_AuctionHouse, "PostItem", function(loc, _, qty, _, buyout)
+		hooksecurefunc(C_AuctionHouse, "PostItem", function(loc, duration, qty, _, buyout)
 			qty = qty or 1
-			pcall(OnPost, loc, qty, buyout and buyout / max(qty, 1))
+			pcall(OnPost, loc, qty, buyout and buyout / max(qty, 1), duration, false)
 		end)
 	end
 end
@@ -171,6 +182,8 @@ local function Sold(name, unit, at, qty)
 	if unit and unit > 0 and saleAt >= (e.priceAt or 0) then
 		e.price, e.priceAt = unit, saleAt
 	end
+	-- a Market Flips purchase sold: into the Market Flips totals (Trade.lua, #96)
+	if ns.RecordFlipSale then ns.RecordFlipSale(o.id, qty or 1, unit) end
 end
 
 local function Expired(name)
@@ -178,6 +191,8 @@ local function Expired(name)
 	if not o then return end
 	local e = Entry(o.id)
 	if not o.hit then e.expired = e.expired + 1 end
+	-- a flip post that expired lost its deposit (#96)
+	if o.deposit and ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit) end
 	tremove(db.open, i)
 end
 
