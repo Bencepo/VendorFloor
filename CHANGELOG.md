@@ -33,6 +33,8 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - At most 5 of an item in the disenchant basket until you have disenchanted 10 of it or of its kind. The units column shows what may still be bought ("2/7×"), the tooltip and the chat say why a purchase stops.
 - Green armor of item level 41-50 is valued by recorded disenchants instead of the general table (at 41-45 about a fifth less Lesser Nether Essence and more Small Radiant Shards; 46-50 nearly unchanged).
 - The tooltip of a disenchant find shows how its value comes about: the materials at the current low, each deduction with its amount (usual price, your sold price, sell rate, market depth, auction house cut, deposits), then the value, the price and the margin.
+- Market Flips look at the whole listing, not only the cheapest auction. A flip sells only below the cheapest auction left once it is bought, so auctions count only when they lie clearly below the next price level (or the market value, if that is lower), and the profit counts that price. When the whole listing sits at its low, as after a price drop, there is no flip. The tooltip of a flip shows the next price level and the rules that kept it.
+- Settings > Market Flips: "Minimum days of price history" (5 by default, 3 to 14) keeps out thin markets, and "Grey items" (off by default) lets poor items be flips again.
 - Disenchant values count materials that do not sell at once as posted again: the full price, less the deposits of the extra posts (by your sell rate, at least 30%), instead of the price times your sell rate. The market depth now counts the listings up to the usual price, not only those near the low.
 
 ### Look
