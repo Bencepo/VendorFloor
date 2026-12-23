@@ -618,6 +618,53 @@ describe("BencepoUI", function()
 			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 200, 400 }, f.point)
 		end)
 
+		it("UI:Snap snaps a frame moved by the addon itself, also outside Edit Mode", function()
+			local f = Frame(445, 320)
+			assert.is_nil(UI:Snap(f))
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 450, 320 }, f.point)
+			manager.snap = false
+			f.x = 445
+			UI:Snap(f)
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 445, 320 }, f.point)
+		end)
+
+		it("frames snapped by UI:Snap are targets for each other while shown", function()
+			local a = Frame(700, 200)
+			function a.IsVisible() return true end
+			UI:Snap(a)
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 700, 200 }, a.point)
+			local b = Frame(705, 248)
+			assert.are.equal("BOTTOM", UI:Snap(b))
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 700, 240 }, b.point)
+			function a.IsVisible() return false end
+			b.x, b.y = 705, 248
+			assert.is_nil(UI:Snap(b))
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 705, 248 }, b.point)
+		end)
+
+		it("snaps to the grid outside Edit Mode too, where the grid has no position of its own", function()
+			manager.Grid = { gridSpacing = 100 }
+			function manager.Grid.IsShown() return true end
+			function manager.Grid.GetCenter() return nil end
+			function manager.Grid.GetEffectiveScale() return 1 end
+			local f = Frame(193, 397)
+			UI:Snap(f)
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 200, 400 }, f.point)
+		end)
+
+		it("h:StartDrag and h:StopDrag drag like the mover (for more handles of the addon)", function()
+			local moved
+			local f = Frame(445, 320)
+			local h = UI:EditMode(f, { addon = "ProcFlare", onMoved = function() moved = true end })
+			events["EditMode.Enter"]()
+			h:StartDrag()
+			assert.is_true(f.moving)
+			h:StopDrag()
+			assert.is_false(f.moving)
+			assert.is_true(moved)
+			assert.are.same({ "TOPLEFT", env.UIParent, "BOTTOMLEFT", 450, 320 }, f.point)
+		end)
+
 		it("does nothing in combat", function()
 			local f = Frame(445, 300)
 			local h = UI:EditMode(f, { addon = "ProcFlare" })
