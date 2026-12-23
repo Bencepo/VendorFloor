@@ -227,12 +227,14 @@ function ns.LayoutModern(f)
 	end
 	addIcon(f.pct, "chart")
 	addIcon(f.editWish, "eye")
-	for _, b in ipairs({ f.pct, f.editWish }) do
+	addIcon(f.flipSearch, "search")
+	for _, b in ipairs({ f.pct, f.editWish, f.flipSearch }) do
 		b:ClearAllPoints()
 		b:SetHeight(24)
 		b:SetWidth(math.max(120, math.ceil(b:GetFontString():GetStringWidth() + 44)))
 		b:SetPoint("LEFT", filterRow, "LEFT", x, 0)
-		x = x + b:GetWidth() + 8
+		-- the watchlist button and the item check take turns (one tab each): one place for both
+		if b ~= f.editWish then x = x + b:GetWidth() + 8 end
 	end
 	filterRow:SetWidth(x - 8)
 
@@ -668,6 +670,12 @@ local function BuildUI()
 	f.editWish:SetPoint("TOPLEFT", 6, -280)
 	f.editWish:SetText(L["Edit watchlist"])
 	f.editWish:SetScript("OnClick", function() if ns.ToggleWishlist then ns.ToggleWishlist() end end)
+	-- Market Flips: check one item (Lists.lua), in the same place on the Market Flips tab (#95)
+	f.flipSearch = FlatButton(body, LEFT_W - 12, 22)
+	f.flipSearch:SetPoint("TOPLEFT", 6, -280)
+	f.flipSearch:SetText(L["Check an item"])
+	f.flipSearch:SetScript("OnClick", function() if ns.ToggleFlipSearch then ns.ToggleFlipSearch() end end)
+	f.flipSearch:Hide()
 
 	-- scroll bar of the result list, like Blizzard's
 	local okSb, sb
@@ -836,34 +844,7 @@ local function BuildUI()
 						:format(own, held, left), 1, 0.55, 0.4, true)
 				end
 			elseif d.mode == "flips" then
-				local r = ns.Flip(d.pk or d.key, d.price)
-				if r and r.ready then
-					-- sells at the next price level when that lies below the market value (#95)
-					local sells = d.flipResale and ns.Market:NetValue(d.flipResale) or r.netValue
-					GameTooltip:AddLine(L["Market value %s, %d%% below it. Sells for about %s after the 5%% cut."]:format(
-						Money(r.marketValue), floor(r.discountPct + 0.5), Money(sells)), 0.88, 0.66, 0.23, true)
-					if d.flipNext then
-						GameTooltip:AddLine(L["Next price level on the auction house: %s. Counted at %s, the lower of it and the market value."]:format(
-							Money(d.flipNext), Money(d.flipResale or d.flipNext)), 0.88, 0.66, 0.23, true)
-					end
-					local cfg = db.marketSettings or {}
-					GameTooltip:AddLine(L["Kept by: at least %d days of price history, %d%% below the price it sells at, %s net profit per unit."]:format(
-						ns.Market:MinDays(db), cfg.minDiscountPct or 30, Money(cfg.minNetProfit or 5000)), 0.7, 0.7, 0.7, true)
-					GameTooltip:AddLine(cfg.greyItems and L["Dropped by: soulbound on pickup, starts a quest or quest item, unique."]
-						or L["Dropped by: grey quality, soulbound on pickup, starts a quest or quest item, unique."], 0.7, 0.7, 0.7, true)
-					if d.flipCap then
-						GameTooltip:AddLine(L["Carry limit: you may carry %d more, so at most that many count."]:format(d.flipCap), 1, 0.55, 0.4, true)
-					end
-					if r.source == "Auctionator" then
-						GameTooltip:AddLine(L["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."], 0.7, 0.7, 0.7, true)
-					elseif r.source == "AuctionatorHistory" then
-						GameTooltip:AddLine(L["Market value from Auctionator's price history: median of its daily lows, %d days (confidence: %s)."]:format(r.days,
-							L[r.confidence or "Low"]), 0.7, 0.7, 0.7, true)
-					else
-						GameTooltip:AddLine(L["Price history: %d days, %d readings (confidence: %s)."]:format(r.days, r.scans,
-							L[r.confidence or "Low"]), 0.7, 0.7, 0.7, true)
-					end
-				end
+				ns.FlipLines(d, function(text, r, g, b) GameTooltip:AddLine(text, r, g, b, true) end)
 			end
 			if d.count and (d.mode or "vendor") ~= "vendor" then
 				GameTooltip:AddLine(L["Below that: %d×, total profit %s"]:format(d.count, Money(d.profit or 0)), 0.25, 1, 0.25)
