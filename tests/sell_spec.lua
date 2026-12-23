@@ -373,9 +373,13 @@ describe("Sell tab: flip sales in the Market Flips totals (#96)", function()
 		}
 		S.ScanMail()
 		assert.equal(120, db.fliptotal.deposits)
-		-- a post of something not bought as a flip keeps no deposit
+		-- a post of something not bought as a flip keeps its deposit too (shown before a cancel,
+		-- #97), but its expiry leaves the Market Flips totals alone
 		S.OnPost({ id = 7002 }, 20, 100, 2, true)
-		assert.is_nil(db.open[#db.open].deposit)
+		assert.equal(1200, db.open[#db.open].deposit)
+		env.mails[3] = { subject = "Auction expired: Linen Cloth", money = 0, days = 29.3 }
+		S.ScanMail()
+		assert.equal(120, db.fliptotal.deposits)
 	end)
 
 	it("the total line shows what flips sold and their profit", function()
