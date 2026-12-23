@@ -53,7 +53,7 @@ function ns.ListingSummary(a)
 	low = low or list[n][1]
 	med = med or list[n][1]
 	local rawMed = (n % 2 == 1) and list[(n + 1) / 2][1] or ((list[n / 2][1] + list[n / 2 + 1][1]) / 2)
-	return med, low, rawMed
+	return med, low, rawMed, total
 end
 
 -- The unit price at which share (0..1) of the listed units is reached, weighted by count,
@@ -154,11 +154,11 @@ function ns.RecordListing(pk, a)
 		pk = DealKey(pk)
 	end
 	if type(pk) ~= "string" or type(a) ~= "table" or #a == 0 then return end
-	local med, low, rawMed = ns.ListingSummary(a)
+	local med, low, rawMed, units = ns.ListingSummary(a)
 	if not med then return end
 	StorePrice(pk, med)
 	StoreLow(pk, low, med, a)
-	if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed) end
+	if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed, nil, units) end
 	wipe(matCache) -- disenchant values follow the new price
 end
 
@@ -189,6 +189,7 @@ local ATR_TTL = 60 -- seconds an answer is kept: refreshes and browse rounds ask
 local ATR_MIN_DAYS = 3
 local atrCache, atrHist, atrCacheAt = {}, {}, 0 -- itemID -> price / history (false: none)
 local atrDays = {}
+local atrRecent = {}
 
 local function AuctionatorAPI()
 	local A = _G["Auctionator"]
@@ -253,19 +254,27 @@ local function ReadAtrHistory(id)
 	if not newest then return nil end
 	local today = newest + age
 	local window = (ns.Market and ns.Market:WindowDays(db)) or 14
-	local n = 0
+	local trendDays = ns.Market and ns.Market.TREND_DAYS or 3
+	local n, r = 0, 0
 	for day, high in pairs(entry.h) do
 		local d = tonumber(day)
 		if d and d > today - window then
 			local v = lows[day]
 			if type(v) ~= "number" then v = high end
-			if type(v) == "number" and v > 0 then n = n + 1; atrDays[n] = v end
+			if type(v) == "number" and v > 0 then
+				n = n + 1; atrDays[n] = v
+				if d > today - trendDays then r = r + 1; atrRecent[r] = v end
+			end
 		end
 	end
 	for i = #atrDays, n + 1, -1 do atrDays[i] = nil end
+	for i = #atrRecent, r + 1, -1 do atrRecent[i] = nil end
 	local median = n > 0 and MedianOf(atrDays)
 	if not median then return nil end
-	return floor(median), n
+	-- a falling market (#95): the median of the last days, when lower
+	local recent = r > 0 and MedianOf(atrRecent)
+	if recent and recent > 0 and recent < median then return floor(recent), n, floor(median) end
+	return floor(median), n, nil
 end
 
 -- Market value from Auctionator's price history: median, days (nil below ATR_MIN_DAYS days).
@@ -274,16 +283,16 @@ local function AuctionatorHistory(pk)
 	if not id then return nil end
 	local cached = atrHist[id]
 	if cached == nil then
-		local ok, value, days = pcall(ReadAtrHistory, id)
+		local ok, value, days, windowValue = pcall(ReadAtrHistory, id)
 		if ok and value and value > 0 and days >= ATR_MIN_DAYS then
-			cached = { value = value, days = days }
+			cached = { value = value, days = days, windowValue = windowValue }
 		else
 			cached = false
 		end
 		atrHist[id] = cached
 	end
 	if not cached then return nil end
-	return cached.value, cached.days
+	return cached.value, cached.days, cached.windowValue
 end
 ns.AuctionatorHistory = AuctionatorHistory
 
@@ -300,9 +309,10 @@ local atrStats = { ready = true, days = 0, scans = 0, source = "Auctionator" }
 local atrHistStats = { ready = true, days = 0, scans = 0, source = "AuctionatorHistory" }
 function ns.FlipStats(pk)
 	local st = ns.Market and ns.Market:GetStats(db, pk)
-	local hv, hdays = AuctionatorHistory(pk)
+	local hv, hdays, hwindow = AuctionatorHistory(pk)
 	if hv and not (st and st.ready and (st.days or 0) >= hdays) then
 		atrHistStats.marketValue = hv
+		atrHistStats.windowValue, atrHistStats.trend = hwindow or hv, hwindow and true or nil
 		atrHistStats.days, atrHistStats.scans = hdays, hdays
 		atrHistStats.confidence = hdays >= 7 and "High" or hdays >= 4 and "Medium" or "Low"
 		return atrHistStats

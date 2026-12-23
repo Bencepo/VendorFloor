@@ -254,6 +254,7 @@ describe("Market Flips rules (#95)", function()
 		M = ns.Market
 		db = {}
 		M:EnsureDB(db)
+		db.marketSettings.minListings = 1 -- short listings below; the minimum auctions has tests of its own
 	end)
 
 	local function stats(value, days)
@@ -282,9 +283,79 @@ describe("Market Flips rules (#95)", function()
 		assert.is_nil(select(5, M:JudgeFlipFast(db, s, 3000)))
 	end)
 
-	it("leaves Auctionator's latest price alone until the question in #95 is settled", function()
+	it("makes no flip on Auctionator's latest price alone (#95)", function()
 		local s = { ready = true, marketValue = 10000, days = 0, scans = 0, source = "Auctionator" }
-		assert.is_true((M:JudgeFlipFast(db, s, 3000)))
+		assert.is_false((M:JudgeFlipFast(db, s, 3000)))
+		assert.equal("days", select(5, M:JudgeFlipFast(db, s, 3000)))
+	end)
+
+	it("needs 3 auctions by other players by default, set from 1 to 10", function()
+		db.marketSettings.minListings = nil
+		M:EnsureDB(db)
+		assert.equal(3, db.marketSettings.minListings)
+		local list = { { 20000, 5 }, { 60000, 1 }, { 1000, 9, true } }
+		local plan = M:PlanFlip(db, stats(67000, 14), list)
+		assert.is_false(plan.ok)
+		assert.equal("listings", plan.why) -- the own auction does not count
+		list[#list + 1] = { 61000, 1 }
+		assert.is_true(M:PlanFlip(db, stats(67000, 14), list).ok)
+		db.marketSettings.minListings = 0
+		assert.equal(1, M:MinListings(db))
+		db.marketSettings.minListings = 50
+		assert.equal(10, M:MinListings(db))
+	end)
+
+	it("counts only what the market takes (volume) and the cheapest of it", function()
+		assert.equal(3, db.marketSettings.volumeDays)
+		local list = { { 10000, 4 }, { 12000, 6 }, { 60000, 10 } }
+		local plan = M:PlanFlip(db, stats(67000, 14), list, nil, 7)
+		assert.is_true(plan.ok)
+		assert.equal(7, plan.units)
+		assert.equal(10000 * 4 + 12000 * 3, plan.cost)
+		assert.equal(12000, plan.maxUnit)
+		assert.equal(60000, plan.next)
+		assert.equal(7, plan.volume)
+		-- the cheapest level alone fills it
+		plan = M:PlanFlip(db, stats(67000, 14), list, nil, 3)
+		assert.equal(3, plan.units)
+		assert.equal(10000, plan.maxUnit)
+		assert.equal("volume", M:PlanFlip(db, stats(67000, 14), list, nil, 0).why)
+		assert.equal(10, M:PlanFlip(db, stats(67000, 14), list).units)
+	end)
+
+	it("records the units other players list per day and takes their median", function()
+		local pk = "7000:0:0:0"
+		local now = 20000 * DAY + 3600
+		M:RecordListings(db, pk, { { 1000, 30 }, { 1200, 20 }, { 900, 99, true } }, now - 2 * DAY)
+		M:RecordListings(db, pk, { { 1000, 10 } }, now - DAY)
+		M:RecordListings(db, pk, { { 1000, 70 } }, now - DAY) -- the largest reading of the day
+		M:RecordListings(db, pk, { { 1000, 40 } }, now)
+		local e = db.marketHistory[pk]
+		assert.equal(50, e.units[19998])
+		assert.equal(70, e.units[19999])
+		assert.equal(50, M:ListedPerDay(db, pk, now))
+		M:Prune(db, now)
+		assert.equal(3, #(function() local t = {} for d in pairs(e.units) do t[#t + 1] = d end return t end)())
+	end)
+
+	it("follows a falling market: the market value is at most the median of the last 3 days", function()
+		local pk = "7001:0:0:0"
+		local now = 20000 * DAY + 3600
+		for i, v in ipairs({ 10000, 10000, 10000, 10000, 10000, 4000, 4500, 5000 }) do
+			M:RecordObservation(db, pk, v, now - (8 - i) * DAY)
+		end
+		local st = M:GetStats(db, pk, now)
+		assert.equal(4500, st.marketValue)
+		assert.equal(10000, st.windowValue)
+		assert.is_true(st.trend)
+		-- a rising market keeps the window median
+		pk = "7002:0:0:0"
+		for i, v in ipairs({ 10000, 10000, 10000, 12000, 12000, 12000 }) do
+			M:RecordObservation(db, pk, v, now - (6 - i) * DAY)
+		end
+		st = M:GetStats(db, pk, now)
+		assert.equal(11000, st.marketValue)
+		assert.is_nil(st.trend)
 	end)
 
 	it("finds no flip when the whole listing sits at its low (Arcane Wine)", function()
@@ -365,6 +436,7 @@ describe("Market Flips in VendorFloor", function()
 		T.Init()
 		db = ns.db
 		db.marketSettings.minDays = 3 -- histories of 3 days below; the minimum days has tests of its own
+		db.marketSettings.minListings = 1 -- and short listings
 		env.items[7000] = { name = "Silk Cloth", quality = 1, ilvl = 30, minLevel = 0, classID = 7, sell = 150, stack = 20 }
 	end)
 
@@ -481,6 +553,80 @@ describe("Market Flips in VendorFloor", function()
 		assert.is_nil(T.CommodityOffer(d))
 		assert.is_true(d.flipFlat)
 		assert.equal("level", d.flipWhy)
+	end)
+
+	describe("volume cap and falling markets (#95)", function()
+		local pk
+
+		before_each(function()
+			pk = ns.PlainKey(7000)
+			db.marketHistory[pk] = { days = { [19997] = 10000, [19998] = 10000, [19999] = 10000 }, scans = 3, lastDay = 19999,
+				units = { [19997] = 10, [19998] = 10, [19999] = 10 } }
+		end)
+
+		local function scanIt(a)
+			local full = T.Full()
+			full.items = { [pk] = { key = { itemID = 7000, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
+				plainKey = pk, id = 7000, vendor = 150, name = "Silk Cloth", a = a } }
+			T.FinishFull(false)
+			for _, d in ipairs(T.Deals()) do if d.mode == "flips" then return d end end
+		end
+
+		local function lines(d)
+			local out = {}
+			ns.FlipLines(d, function(text) out[#out + 1] = text end)
+			return table.concat(out, "\n")
+		end
+
+		it("a full scan counts only what sells in 3 days, the cheapest first", function()
+			-- 10 units listed a day (today 17): 1 a day, 3 in 3 days
+			local d = scanIt({ { 3000, 2 }, { 3500, 3 }, { 9000, 4 }, { 10000, 8 } })
+			assert.is_not_nil(d)
+			assert.equal(3, d.count) -- 3000 ×2 and one of the 3500
+			assert.equal(3, d.flipUnits)
+			assert.equal(1, d.flipPerDay)
+			assert.equal("listed", d.flipVolumeSource)
+			assert.equal((8550 - 3000) * 2 + (8550 - 3500), d.profit)
+			assert.equal(17, db.marketHistory[pk].units[20000])
+			assert.truthy(lines(d):find("Sells about 1.0 a day (10% of the units listed on a day): at most 3 units count, what sells in 3 days.", 1, true))
+		end)
+
+		it("uses your own sales of the item where you sell it", function()
+			ns.SoldPerDay = function(id) return id == 7000 and 2 or nil end
+			assert.equal(6, (ns.FlipVolume(pk)))
+			assert.equal("sales", select(3, ns.FlipVolume(pk)))
+			db.marketSettings.volumeDays = 1
+			assert.equal(2, (ns.FlipVolume(pk)))
+			ns.SoldPerDay = function() return 0 end
+			assert.equal(1, (ns.FlipVolume(pk))) -- 1 a day from the listings
+			db.marketHistory[pk].units = nil
+			assert.is_nil(ns.FlipVolume(pk))
+		end)
+
+		it("a check of a commodity flip buys no more than the volume", function()
+			local rows = { { unitPrice = 3000, quantity = 2, numOwnerItems = 0 }, { unitPrice = 3500, quantity = 5, numOwnerItems = 0 },
+				{ unitPrice = 9000, quantity = 3, numOwnerItems = 0 } }
+			local AH = env.C_AuctionHouse
+			AH.GetNumCommoditySearchResults = function() return #rows end
+			AH.GetCommoditySearchResultInfo = function(_, i) return rows[i] end
+			local d = { k = "flips|" .. pk, pk = pk, id = 7000, vendor = 9500, price = 3000, mode = "flips", commodity = true }
+			local offer = T.CommodityOffer(d)
+			assert.equal(3, offer.count)
+			assert.equal(2 * 3000 + 3500, offer.cost)
+			assert.equal(3, d.flipUnits)
+		end)
+
+		it("a falling market lowers the market value and says so", function()
+			local h = db.marketHistory[pk]
+			h.days = { [19995] = 10000, [19996] = 10000, [19997] = 10000, [19998] = 6000, [19999] = 6000 }
+			h.scans = 5
+			local r = ns.Flip(pk, 1000)
+			assert.equal(6000, r.marketValue)
+			assert.is_true(r.trend)
+			local d = { pk = pk, price = 1000, mode = "flips" }
+			assert.truthy(lines(d):find("Prices are falling", 1, true))
+			assert.is_nil(scanIt({ { 5000, 2 }, { 9000, 4 } })) -- 5000 is not 30% below 6000
+		end)
 	end)
 
 	describe("items that are no flips (#95)", function()

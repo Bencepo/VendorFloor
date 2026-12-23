@@ -5,7 +5,8 @@
 -- median seen that day), the market value from it (median of the days of the last two
 -- weeks, or of fewer days: Settings > Market Flips > "Market value window") and the check whether an auction lies far enough below it to buy and post again.
 -- An item needs at least 3 days and 3 price readings before it can be a flip.
--- db.marketHistory[price key] = { days = { [day number] = unit price }, scans = n, lastDay = day }
+-- db.marketHistory[price key] = { days = { [day number] = unit price }, scans = n, lastDay = day,
+--   units = { [day number] = units other players listed (the largest reading of the day) } }
 
 local _, ns = ...
 
@@ -19,6 +20,10 @@ Market.MIN_WINDOW = 7
 Market.RETENTION_DAYS = 21
 Market.AH_CUT = 0.05
 Market.MIN_DAYS_DEFAULT = 5 -- thin markets (#95): days of price history a flip needs (Settings, 3 to 14)
+Market.TREND_DAYS = 3 -- a falling market (#95): the market value is at most the median of these last days
+Market.VOLUME_SHARE = 0.1 -- without own sales: the market takes about this share of the listed units a day (#95)
+Market.VOLUME_DAYS_DEFAULT = 3 -- flips count what sells in this many days (Settings, 1 to 7)
+Market.MIN_LISTINGS_DEFAULT = 3 -- auctions by other players a listing needs (Settings, 1 to 10)
 
 local floor = math.floor
 local max = math.max
@@ -31,6 +36,7 @@ local scratchPrices = {}
 local statsCache = setmetatable({}, { __mode = "k" })
 local NOT_READY = { ready = false, days = 0, scans = 0, neededDays = 3, neededScans = 3 }
 local scratchDays = {}
+local scratchRecent = {}
 
 local function ClearArray(t)
 	for i = #t, 1, -1 do t[i] = nil end
@@ -75,6 +81,23 @@ function Market:MinDays(db)
 	return ClampMinDays(cfg and cfg.minDays)
 end
 
+local function ClampSetting(v, lo, hi, default)
+	if not IsFiniteNumber(v) then return default end
+	return min(max(floor(v), lo), hi)
+end
+
+-- Days of sales a flip counts (Settings > Market Flips, 1 to 7): the volume cap (#95).
+function Market:VolumeDays(db)
+	local cfg = type(db) == "table" and db.marketSettings
+	return ClampSetting(cfg and cfg.volumeDays, 1, 7, Market.VOLUME_DAYS_DEFAULT)
+end
+
+-- Auctions by other players a listing needs to hold a flip (Settings > Market Flips, 1 to 10).
+function Market:MinListings(db)
+	local cfg = type(db) == "table" and db.marketSettings
+	return ClampSetting(cfg and cfg.minListings, 1, 10, Market.MIN_LISTINGS_DEFAULT)
+end
+
 function Market:GetDayIndex(timestamp)
 	local ts = (IsFiniteNumber(timestamp) and timestamp > 0) and timestamp or time()
 	return floor(ts / 86400)
@@ -94,6 +117,8 @@ function Market:EnsureDB(db)
 	if cfg.enabled == nil then cfg.enabled = true end -- off: no flip checks, no price history, no tab
 	cfg.minDays = ClampMinDays(cfg.minDays)
 	if cfg.greyItems == nil then cfg.greyItems = false end -- poor (grey) items only on request (#95)
+	cfg.volumeDays = self:VolumeDays(db)
+	cfg.minListings = self:MinListings(db)
 	return db
 end
 
@@ -131,6 +156,13 @@ function Market:Prune(db, nowTs)
 						if dayIdx > newest then newest = dayIdx end
 					end
 				end
+				if type(entry.units) == "table" then
+					for dayIdx, n in pairs(entry.units) do
+						if entry.days[dayIdx] == nil or not IsFiniteNumber(n) or n < 0 then entry.units[dayIdx] = nil end
+					end
+				elseif entry.units ~= nil then
+					entry.units = nil
+				end
 				if remaining == 0 then
 					okDB.marketHistory[itemKey] = nil
 				else
@@ -146,8 +178,9 @@ function Market:Prune(db, nowTs)
 end
 
 -- Record a single price reading (e.g. the median unit price of a listing).
--- Keeps the lowest reading per calendar day.
-function Market:RecordObservation(db, itemKey, unitPrice, nowTs)
+-- Keeps the lowest reading per calendar day. units (optional): the units other players list in
+-- that listing; the largest reading of the day is kept (the volume cap, #95).
+function Market:RecordObservation(db, itemKey, unitPrice, nowTs, units)
 	local okDB = self:EnsureDB(db)
 	if not okDB or not itemKey or IsSecret(itemKey) or type(itemKey) == "table" then return end
 	if okDB.marketSettings.enabled == false then return end
@@ -174,6 +207,11 @@ function Market:RecordObservation(db, itemKey, unitPrice, nowTs)
 		entry.days[dayIdx] = rounded
 	end
 	okDB.marketDays[dayIdx] = true
+	if IsFiniteNumber(units) and units > 0 then
+		if type(entry.units) ~= "table" then entry.units = {} end
+		local had = entry.units[dayIdx]
+		if not IsFiniteNumber(had) or units > had then entry.units[dayIdx] = floor(units) end
+	end
 
 	-- at most MAX_DAYS + 7 days per entry until the next Prune (only check when a new day is added)
 	if isNewDay then
@@ -184,7 +222,10 @@ function Market:RecordObservation(db, itemKey, unitPrice, nowTs)
 		local limit = Market.MAX_DAYS + 7
 		if #scratchDays > limit then
 			table.sort(scratchDays)
-			for i = 1, #scratchDays - limit do entry.days[scratchDays[i]] = nil end
+			for i = 1, #scratchDays - limit do
+				entry.days[scratchDays[i]] = nil
+				if type(entry.units) == "table" then entry.units[scratchDays[i]] = nil end
+			end
 		end
 	end
 end
@@ -202,9 +243,13 @@ function Market:RecordListings(db, itemKey, listings, nowTs)
 	end
 	local n = #scratchPrices
 	if n == 0 then return end
+	local units = 0
+	for _, row in ipairs(listings) do
+		if type(row) == "table" and not row[3] and IsValidPrice(row[1]) and IsFiniteNumber(row[2]) and row[2] > 0 then units = units + row[2] end
+	end
 	table.sort(scratchPrices)
 	local med = (n % 2 == 1) and scratchPrices[(n + 1) / 2] or ((scratchPrices[n / 2] + scratchPrices[n / 2 + 1]) / 2)
-	self:RecordObservation(db, itemKey, med, nowTs)
+	self:RecordObservation(db, itemKey, med, nowTs, units)
 end
 
 local function Median(values)
@@ -234,9 +279,11 @@ end
 function Market:ComputeStats(entry, nowDay, window)
 	local minDay = nowDay - ClampWindow(window)
 	ClearArray(scratchPrices)
+	ClearArray(scratchRecent)
 	for dayIdx, val in pairs(entry.days) do
 		if IsFiniteNumber(dayIdx) and dayIdx > minDay and dayIdx <= nowDay and IsValidPrice(val) then
 			scratchPrices[#scratchPrices + 1] = val
+			if dayIdx > nowDay - Market.TREND_DAYS then scratchRecent[#scratchRecent + 1] = val end
 		end
 	end
 	local activeDays = #scratchPrices
@@ -254,6 +301,10 @@ function Market:ComputeStats(entry, nowDay, window)
 
 	local marketValue = Median(scratchPrices)
 	if not marketValue or marketValue <= 0 then return nil end
+	-- a falling market (#95): the median of the last days, when lower, so an old median that the
+	-- market has left behind does not make flips
+	local windowValue, recent = marketValue, Median(scratchRecent)
+	if recent and recent > 0 and recent < marketValue then marketValue = recent end
 
 	local confidence = "Low"
 	if scans >= 10 and activeDays >= 7 then
@@ -261,7 +312,8 @@ function Market:ComputeStats(entry, nowDay, window)
 	elseif scans >= 5 and activeDays >= 4 then
 		confidence = "Medium"
 	end
-	return { ready = true, marketValue = marketValue, days = activeDays, scans = scans, confidence = confidence }
+	return { ready = true, marketValue = marketValue, days = activeDays, scans = scans, confidence = confidence,
+		windowValue = windowValue, trend = marketValue < windowValue or nil }
 end
 
 -- What one unit brings when sold at the market value, after the auction house cut.
@@ -271,8 +323,8 @@ end
 
 -- Zero-allocation flip check against ready stats: returns qualifying, netValue, netProfit, discountPct
 -- and, when it does not qualify, the rule that dropped it: "days", "discount" or "net".
--- Thin markets (#95): a price history needs the minimum days of Settings > Market Flips.
--- Auctionator's latest price alone (no history) is left as it was until #95 settles it.
+-- Thin markets (#95): a price history needs the minimum days of Settings > Market Flips. Auctionator's
+-- latest price alone has no days of history, so it makes no flips on its own (#95, 4a).
 function Market:JudgeFlipFast(db, stats, buyoutUnitPrice)
 	if not (stats and stats.ready and IsFiniteNumber(stats.marketValue) and stats.marketValue > 0) then return false end
 	if not IsFiniteNumber(buyoutUnitPrice) or buyoutUnitPrice <= 0 then return false end
@@ -283,7 +335,7 @@ function Market:JudgeFlipFast(db, stats, buyoutUnitPrice)
 	local minDisc = (cfg and IsFiniteNumber(cfg.minDiscountPct)) and cfg.minDiscountPct or 30
 	local minNet = (cfg and IsFiniteNumber(cfg.minNetProfit)) and cfg.minNetProfit or 5000
 	local why = nil
-	if stats.source ~= "Auctionator" and (stats.days or 0) < self:MinDays(db) then
+	if (stats.days or 0) < self:MinDays(db) then
 		why = "days"
 	elseif discountPct < minDisc then
 		why = "discount"
@@ -302,12 +354,16 @@ local function ByUnit(p, q) return p[1] < q[1] end
 -- them, or below the market value when that is lower. When the whole listing sits at its low,
 -- nothing is left above it: no flip, the market value is out of date.
 -- list: { { unit price, units, own }, ... } of one item, in any order (left as it is).
--- Returns a plan: ok, why ("days", "discount", "net", "level"), flat (the whole listing at one price), maxUnit (the dearest unit price to
+-- Returns a plan: ok, why ("days", "discount", "net", "listings", "volume", "level"), flat (the whole listing at one price), maxUnit (the dearest unit price to
 -- buy), units, cost, next (next price level), resale (the price it sells at), net (per unit after
 -- the cut), marketValue and days.
 -- cap (optional): the most units to buy (an item you may carry only a few of, #95). Only whole
 -- price levels within it count: units left at the same price would undercut the resale.
-function Market:PlanFlip(db, stats, list, cap)
+-- volume (optional): what the market takes in the days of Settings > Market Flips (#95). The plan
+-- keeps the cheapest that many units; units and cost count only those (why "volume" below 1).
+-- A listing with fewer auctions by other players than Settings > Market Flips asks is a thin
+-- market (why "listings").
+function Market:PlanFlip(db, stats, list, cap, volume)
 	local plan = { ok = false, units = 0, cost = 0 }
 	if not (stats and stats.ready and IsFiniteNumber(stats.marketValue) and stats.marketValue > 0) or type(list) ~= "table" then
 		plan.why = "days"
@@ -332,6 +388,16 @@ function Market:PlanFlip(db, stats, list, cap)
 		plan.why = why
 		return plan
 	end
+	if n < self:MinListings(db) then
+		plan.why = "listings"
+		ClearArray(planList)
+		return plan
+	end
+	if volume and volume < 1 then
+		plan.why = "volume"
+		ClearArray(planList)
+		return plan
+	end
 	plan.why = "level"
 	planStats.days, planStats.scans, planStats.source = stats.days, stats.scans, stats.source
 	-- the most auctions that still lie clearly below the price level left above them
@@ -346,7 +412,7 @@ function Market:PlanFlip(db, stats, list, cap)
 			end
 		end
 	end
-	plan.cap = cap
+	plan.cap, plan.volume = cap, volume
 	for k = within, 1, -1 do
 		local unit, nextUnit = planList[k][1], planList[k + 1][1]
 		if nextUnit > unit then
@@ -355,8 +421,12 @@ function Market:PlanFlip(db, stats, list, cap)
 			if fits then
 				plan.ok, plan.why, plan.maxUnit, plan.next, plan.resale, plan.net = true, nil, unit, nextUnit, planStats.marketValue, net
 				for i = 1, k do
-					plan.units = plan.units + planList[i][2]
-					plan.cost = plan.cost + planList[i][1] * planList[i][2]
+					local take = planList[i][2]
+					if volume then take = min(take, volume - plan.units) end
+					if take <= 0 then break end
+					plan.units = plan.units + take
+					plan.cost = plan.cost + planList[i][1] * take
+					plan.maxUnit = planList[i][1]
 				end
 				break
 			end
@@ -385,6 +455,8 @@ function Market:JudgeFlip(db, stats, buyoutUnitPrice)
 		source = stats.source,
 		days = stats.days,
 		scans = stats.scans,
+		trend = stats.trend,
+		windowValue = stats.windowValue,
 	}
 end
 
@@ -398,6 +470,26 @@ function Market:EvaluateFlip(db, itemKey, buyoutUnitPrice, nowTs, stats)
 	if not stats then return nil end
 	if not stats.ready then return stats end
 	return self:JudgeFlip(okDB, stats, buyoutUnitPrice)
+end
+
+-- The units other players list on a day, the median over the days of the market value window
+-- (#95, the volume cap), or nil before any day has a count.
+function Market:ListedPerDay(db, itemKey, nowTs)
+	local okDB = self:EnsureDB(db)
+	if not okDB or not itemKey or IsSecret(itemKey) then return nil end
+	local entry = okDB.marketHistory[tostring(itemKey)]
+	if type(entry) ~= "table" or type(entry.units) ~= "table" then return nil end
+	local nowDay = self:GetDayIndex(nowTs)
+	local minDay = nowDay - ClampWindow(okDB.marketSettings.windowDays)
+	ClearArray(scratchRecent)
+	for dayIdx, n in pairs(entry.units) do
+		if IsFiniteNumber(dayIdx) and dayIdx > minDay and dayIdx <= nowDay and IsFiniteNumber(n) and n > 0 then
+			scratchRecent[#scratchRecent + 1] = n
+		end
+	end
+	local med = Median(scratchRecent)
+	ClearArray(scratchRecent)
+	return med
 end
 
 -- Days with any price reading in the market value window: the empty Market Flips tab says how far
