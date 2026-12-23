@@ -55,9 +55,10 @@ local DEPOSIT_HOURS = 24           -- the deposit of a 24 h auction, lost when i
 ns.deMatKeys = {}
 
 -- The value of one unit of a material, step by step (nil without any price):
--- low: the current low (without one, 90% of the usual price or your sold price); capped: never above the usual
--- price (#84: the dust price of one day must not carry a buy); sold: never above the price your
--- own sales got; value: times how much of what you post sells at all (at least 30%).
+-- low: the current low (without one, 90% of the usual price or your sold price); capped: never
+-- above the usual price (#84: the dust price of one day must not carry a buy); value: never above
+-- the price your own sales got. What does not sell is posted again: your sell rate counts in the
+-- deposits (DepositLoss), not in the price (#84).
 local function MatParts(itemID, live)
 	-- materials are sold again: value them at what a sale has to beat (the low price), not the median
 	local pk = PlainKey(itemID)
@@ -68,14 +69,12 @@ local function MatParts(itemID, live)
 	low = low or (usual and usual * 0.9) or sold -- without any listing: your own sold price
 	if not low then return nil end
 	local capped = usual and usual < low and usual or low
-	sold = sold and sold < capped and sold or capped
-	local rate = ns.SellRate and ns.SellRate(itemID)
-	return low, capped, sold, rate and sold * max(rate, 0.3) or sold
+	return low, capped, sold and sold < capped and sold or capped
 end
 
 local function MatValue(itemID, live)
 	if matCache[itemID] ~= nil then return matCache[itemID] or nil end
-	local _, _, _, value = MatParts(itemID, live)
+	local _, _, value = MatParts(itemID, live)
 	matCache[itemID] = value or false
 	return value
 end
@@ -406,7 +405,7 @@ end
 local function MatDepth(itemID, live)
 	local pk = PlainKey(itemID)
 	local it = live and live[pk]
-	if it and it.a then return ns.ListingDepth(it.a, it.low or ListingLow(it.a)) end
+	if it and it.a then return ns.ListingDepth(it.a, it.low or ListingLow(it.a), (MarketValue(pk))) end
 	return ns.LowDepth and ns.LowDepth(pk) or nil
 end
 
@@ -436,13 +435,16 @@ local function MatDeposit(itemID)
 	return nil
 end
 
--- The deposit lost per unit posted: it comes back on a sale, so only the share that expires
--- (your own sell rate; without one the whole deposit) counts.
+-- The deposits lost per unit sold (#84, relisting): what does not sell is posted again, so a unit
+-- that sells in rate of its posts costs 1/rate - 1 lost deposits (rate at least 30%; without a sell
+-- rate of your own, one deposit).
+local MIN_RATE, NO_RATE = 0.3, 0.5
 local function DepositLoss(itemID)
 	local d = MatDeposit(itemID)
 	if not d then return 0 end
 	local rate = ns.SellRate and ns.SellRate(itemID)
-	return d * (1 - min(max(rate or 0, 0), 1))
+	rate = rate and min(max(rate, MIN_RATE), 1) or NO_RATE
+	return d * (1 / rate - 1)
 end
 
 -- Expected materials of one disenchant, the table blended with your own results: { [itemID] = units }.
@@ -481,7 +483,7 @@ local function DeValue(item, live, planned, detail)
 	if not mats then return nil end
 	planned = planned or ((id and db.deBasket and db.deBasket[id] or 0) + 1)
 	local value, deposits, priced = 0, 0, false
-	local b = detail and { table = 0, own = 0, usual = 0, sold = 0, rate = 0, depth = 0, n = n, w = w, planned = planned }
+	local b = detail and { table = 0, own = 0, usual = 0, sold = 0, depth = 0, n = n, w = w, planned = planned }
 	for mid, qty in pairs(mats) do
 		local price = MatValue(mid, live)
 		if price then
@@ -495,7 +497,7 @@ local function DeValue(item, live, planned, detail)
 				local base = (tbl and tbl[mid] or 0) * low
 				b.table, b.own = b.table + base, b.own + qty * low - base
 				b.usual, b.sold = b.usual + qty * (capped - low), b.sold + qty * (sold - capped)
-				b.rate, b.depth = b.rate + qty * (price - sold), b.depth + qty * price * (f - 1)
+				b.depth = b.depth + qty * price * (f - 1)
 			end
 		end
 	end
@@ -516,7 +518,8 @@ end
 -- The value of DisenchantValue as steps, for the tooltip (nil when there is none):
 -- { table = materials at the current low (the table's, or your own results without a table),
 --   own = change by blending in your own n disenchants (the table counting as w),
---   usual, sold, rate, depth, cut, deposit = the changes of each step (0 or below),
+--   usual, sold, depth, cut, deposit = the changes of each step (0 or below; deposits include
+--   relisting what does not sell),
 --   net = the value, planned = items the depth step assumed }
 function ns.DeBreakdown(item, live, planned)
 	local _, b = DeValue(item, live, planned, true)
