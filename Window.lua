@@ -38,7 +38,7 @@ ns.MENU_ENTRIES = {
 -- house it covers the auction house's own frame (PlaceWindow).
 function ns.LayoutModern(f)
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
-	if not (UI and UI.RoundButton and UI.SkinAHTabs) then return end
+	if not (UI and UI.RoundButton and UI.SkinAHTabs and UI.OnLook) then return end
 	local body, HEAD = f.body, AHT.head
 	f.T = { bg = C.bg, panel = C.panel, line = C.line, well = C.well, text = C.text, muted = C.muted, accent = C.gold }
 	f.art = UI:Art("VendorFloor")
@@ -51,10 +51,15 @@ function ns.LayoutModern(f)
 	head:SetHeight(HEAD - 1)
 	local shade = head:CreateTexture(nil, "BACKGROUND")
 	shade:SetAllPoints()
-	shade:SetColorTexture(1, 1, 1, 1)
-	if not (CreateColor and pcall(shade.SetGradient, shade, "VERTICAL", CreateColor(C.bg[1], C.bg[2], C.bg[3], 1), CreateColor(C.panel[1], C.panel[2], C.panel[3], 1))) then
-		shade:SetColorTexture(C.panel[1], C.panel[2], C.panel[3], 1)
-	end
+	-- from the header colour (the background, kept dark on a bright background colour) up to the
+	-- panel colour; repainted at once when the window look changes
+	UI:OnLook(shade, function()
+		local low = ns.lookTheme and ns.lookTheme.head or C.bg
+		shade:SetColorTexture(1, 1, 1, 1)
+		if not (CreateColor and pcall(shade.SetGradient, shade, "VERTICAL", CreateColor(low[1], low[2], low[3], 1), CreateColor(C.panel[1], C.panel[2], C.panel[3], 1))) then
+			shade:SetColorTexture(C.panel[1], C.panel[2], C.panel[3], 1)
+		end
+	end)
 	local line = head:CreateTexture(nil, "ARTWORK")
 	line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
 	line:SetHeight(1)
