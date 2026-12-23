@@ -330,6 +330,20 @@ describe("Market Flips rules (#95)", function()
 		assert.equal(40000, plan.resale)
 	end)
 
+	it("buys at most cap units, whole price levels only (#95)", function()
+		local list = { { 10000, 2 }, { 20000, 3 }, { 60000, 10 } }
+		local plan = M:PlanFlip(db, stats(67000, 14), list, 4)
+		-- 1g ×2 fits; 2g ×3 would make 5, and 1 of it left at 2g would undercut the resale
+		assert.is_true(plan.ok)
+		assert.equal(10000, plan.maxUnit)
+		assert.equal(20000, plan.next)
+		assert.equal(2, plan.units)
+		assert.equal(4, plan.cap)
+		assert.equal(5, M:PlanFlip(db, stats(67000, 14), list, 5).units)
+		-- one auction above the cap: nothing to buy
+		assert.is_false(M:PlanFlip(db, stats(67000, 14), { { 10000, 3 }, { 60000, 1 } }, 2).ok)
+	end)
+
 	it("gives the reason of the cheapest auction when it fails against the market value", function()
 		local plan = M:PlanFlip(db, stats(10000, 4), { { 3000, 1 }, { 9000, 1 } })
 		assert.is_false(plan.ok)
@@ -467,6 +481,110 @@ describe("Market Flips in VendorFloor", function()
 		assert.is_nil(T.CommodityOffer(d))
 		assert.is_true(d.flipFlat)
 		assert.equal("level", d.flipWhy)
+	end)
+
+	describe("items that are no flips (#95)", function()
+		local tips, unique, owned
+		local pk
+
+		before_each(function()
+			env.ITEM_UNIQUE, env.ITEM_UNIQUE_MULTIPLE = "Unique", "Unique (%d)"
+			env.ITEM_LIMIT_CATEGORY, env.ITEM_STARTS_QUEST = "Unique: %s (%d)", "This Item Begins a Quest"
+			tips, unique, owned = {}, {}, {}
+			env.C_TooltipInfo = { GetItemByID = function(id)
+				local lines = { { leftText = env.items[id] and env.items[id].name } }
+				for _, text in ipairs(tips[id] or {}) do lines[#lines + 1] = { leftText = text } end
+				return { lines = lines }
+			end }
+			env.C_Item.GetItemUniquenessByID = function(id) return unique[id] == true end
+			env.C_Item.GetItemCount = function(id) return owned[id] or 0 end
+			pk = ns.PlainKey(7000)
+			db.marketHistory[pk] = { days = { [19997] = 100000, [19998] = 100000, [19999] = 100000 }, scans = 3, lastDay = 19999 }
+		end)
+
+		local list = { { 30000, 1 }, { 30000, 1 }, { 30000, 1 }, { 90000, 5 } }
+
+		it("drops unique items from the tooltip", function()
+			tips[7000] = { "Unique" }
+			assert.equal("unique", ns.FlipBlock(7000))
+			local plan = ns.FlipPlan(pk, list)
+			assert.is_false(plan.ok)
+			assert.equal("unique", plan.why)
+			assert.is_false(ns.FlipFast(pk, 30000))
+			assert.equal("unique", select(5, ns.FlipFast(pk, 30000)))
+		end)
+
+		it("drops unique items from C_Item.GetItemUniquenessByID until the tooltip is loaded", function()
+			unique[7000] = true
+			env.C_TooltipInfo.GetItemByID = function() return { lines = {} } end
+			assert.equal("unique", ns.FlipBlock(7000))
+			-- the tooltip loaded and shows no carry limit: it decides
+			env.C_TooltipInfo.GetItemByID = function() return { lines = { { leftText = "Silk Cloth" } } } end
+			assert.is_nil(ns.FlipBlock(7000))
+		end)
+
+		it("keeps Unique-Equipped items", function()
+			tips[7000] = { "Unique-Equipped", "Unique-Equipped: Embellished (2)" }
+			assert.is_nil(ns.FlipBlock(7000))
+			assert.equal(3, ns.FlipPlan(pk, list).units)
+		end)
+
+		it("buys a Unique (N) item only up to what you may still carry", function()
+			tips[7000] = { "Unique (5)" }
+			owned[7000] = 3
+			local why, cap = ns.FlipBlock(7000)
+			assert.is_nil(why)
+			assert.equal(2, cap)
+			local d = { k = "flips|" .. pk, pk = pk, id = 7000, vendor = 95000, price = 30000, mode = "flips", commodity = true }
+			local rows = { { unitPrice = 30000, quantity = 1, numOwnerItems = 0 }, { unitPrice = 40000, quantity = 1, numOwnerItems = 0 },
+				{ unitPrice = 90000, quantity = 5, numOwnerItems = 0 } }
+			local AH = env.C_AuctionHouse
+			AH.GetNumCommoditySearchResults = function() return #rows end
+			AH.GetCommoditySearchResultInfo = function(_, i) return rows[i] end
+			local offer = T.CommodityOffer(d)
+			assert.equal(2, offer.count)
+			assert.equal(2, d.flipCap)
+			assert.equal(40000, d.flipMax)
+		end)
+
+		it("skips a limited item you carry as many of as you may", function()
+			tips[7000] = { "Unique: Drums (2)" }
+			owned[7000] = 2
+			assert.equal("carried", ns.FlipBlock(7000))
+			assert.equal("carried", ns.FlipPlan(pk, list).why)
+		end)
+
+		it("drops items that start a quest, quest items and soulbound items", function()
+			tips[7000] = { "This Item Begins a Quest" }
+			assert.equal("quest", ns.FlipBlock(7000))
+			env.items[7002] = { name = "Lost Letter", quality = 1, ilvl = 1, minLevel = 0, classID = 12, sell = 0, stack = 1 }
+			assert.equal("quest", ns.FlipBlock(7002))
+			env.items[7003] = { name = "Tribal Token", quality = 1, ilvl = 1, minLevel = 0, classID = 15, sell = 0, stack = 1, bindType = 4 }
+			assert.equal("quest", ns.FlipBlock(7003))
+			env.items[7004] = { name = "Bound Ring", quality = 3, ilvl = 60, minLevel = 0, classID = 4, sell = 100, stack = 1, bindType = 1 }
+			assert.equal("soulbound", ns.FlipBlock(7004))
+			assert.equal("soulbound on pickup", ns.FlipWhyText("soulbound"))
+		end)
+
+		it("leaves limited items out of a full scan", function()
+			local function scanIt()
+				local full = T.Full()
+				full.items = { [pk] = { key = { itemID = 7000, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
+					plainKey = pk, id = 7000, vendor = 150, name = "Silk Cloth", a = list } }
+				T.FinishFull(false)
+				for _, d in ipairs(T.Deals()) do if d.mode == "flips" then return d end end
+			end
+			tips[7000] = { "Unique (2)" }
+			owned[7000] = 0
+			-- 3 at 3g are more than the 2 you may carry, and one left at 3g would undercut you
+			assert.is_nil(scanIt())
+			list[3] = { 50000, 1 }
+			local d = scanIt()
+			list[3] = { 30000, 1 }
+			assert.is_not_nil(d)
+			assert.equal(2, d.count)
+			assert.equal(2, d.flipCap)
+		end)
 	end)
 
 	it("flip purchases are collected from the mail but never sold to a merchant", function()
