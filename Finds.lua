@@ -30,12 +30,35 @@ local function GroupKey(key, mode)
 	return DealKey(key, mode)
 end
 
+-- Poor (grey) items are flips only with Settings > Market Flips > "Grey items" (#95): their
+-- markets are thin and their prices erratic. key: price key, auction key or item ID.
+local function FlipGrey(key)
+	if db and type(db.marketSettings) == "table" and db.marketSettings.greyItems then return false end
+	local id = key
+	if type(key) == "table" then id = key.itemID elseif type(key) == "string" then id = tonumber(key:match("^(%d+)")) end
+	if type(id) ~= "number" then return false end
+	local _, _, quality = GetItemInfo(id)
+	return quality == 0
+end
+ns.FlipGrey = FlipGrey
+
 -- Market Flips (MarketHistory.lua): the flip check of a price key (or auction key) at a unit
 -- price, or nil without history. Its fields: qualifying, marketValue, netValue, netProfit, ...
 function ns.Flip(key, unit)
 	if not (ns.Market and db and key and type(unit) == "number") or not ns.FlipsOn() then return nil end
 	if type(key) == "table" then key = DealKey(key) end
 	return ns.Market:EvaluateFlip(db, key, unit, nil, ns.FlipStats(key)) -- own history, else Auctionator's price (Prices.lua)
+end
+
+-- The flip plan of a whole listing of one item (Market:PlanFlip: the next price level), or nil
+-- with flips off, for grey items (unless allowed) and without a market value.
+-- list: { { unit price, units, own }, ... }
+function ns.FlipPlan(key, list)
+	if not (ns.Market and db and key) or not ns.FlipsOn() or FlipGrey(key) then return nil end
+	if type(key) == "table" then key = DealKey(key) end
+	local stats = ns.FlipStats(key)
+	if not (stats and stats.ready) then return nil end
+	return ns.Market:PlanFlip(db, stats, list)
 end
 
 -- Market Flips switched on (Settings > Market Flips). Off, VendorFloor is the plain vendor
@@ -46,7 +69,7 @@ end
 
 -- Zero-allocation flip check: returns qualifying, netValue, netProfit, discountPct.
 function ns.FlipFast(key, unit)
-	if not (ns.Market and db and key and type(unit) == "number") or not ns.FlipsOn() then return false end
+	if not (ns.Market and db and key and type(unit) == "number") or not ns.FlipsOn() or FlipGrey(key) then return false end
 	if type(key) == "table" then key = DealKey(key) end
 	local stats = ns.FlipStats(key)
 	if not (stats and stats.ready) then return false end
@@ -197,6 +220,8 @@ function ns.Fits(d, target, unit, count)
 		return want ~= nil and unit >= 1 and unit <= min(target, want.max or 0)
 	end
 	if d and d.mode == "flips" then
+		-- a checked listing: up to the dearest auction below the next price level (#95)
+		if d.flipMax then return unit <= d.flipMax end
 		return ns.FlipFast(d.pk or d.key, unit) and true or false
 	end
 	return Worth(target, unit, count, d and d.mode)

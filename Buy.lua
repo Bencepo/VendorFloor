@@ -151,9 +151,36 @@ local function FinishCheck(d, offer)
 	end
 end
 
+-- Market Flips: the whole listing decides how many auctions count (#95, next price level).
+-- Sets the find's dearest unit price to buy (flipMax), its value per unit after the cut (vendor),
+-- the next price level and the resale price; false when the listing holds no flip.
+local function PlanFlipFind(d, list)
+	local plan = ns.FlipPlan and ns.FlipPlan(d.pk or d.key, list)
+	if not (plan and plan.ok) then
+		d.flipMax, d.flipWhy, d.flipFlat = nil, plan and plan.why, plan and plan.flat
+		return false
+	end
+	d.flipMax, d.vendor, d.flipNext, d.flipResale, d.flipWhy, d.flipFlat = plan.maxUnit, plan.net, plan.next, plan.resale, nil, nil
+	return true
+end
+ns.PlanFlipFind = PlanFlipFind
+
+local function CommodityList(id)
+	local a = {}
+	for i = 1, (AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(id) or 0) do
+		local info = AH.GetCommoditySearchResultInfo(id, i)
+		if info and info.unitPrice and info.quantity then
+			local others = info.quantity - (info.numOwnerItems or 0)
+			if others > 0 then a[#a + 1] = { info.unitPrice, others } end
+		end
+	end
+	return a
+end
+
 -- Stackable goods (one price per unit): how many units lie below the vendor price?
 -- limit: the gold that may be spent (nil: no limit, for the check).
 local function CommodityOffer(d, limit)
+	if d.mode == "flips" and not PlanFlipFind(d, CommodityList(d.id)) then return nil end
 	local count, cost, first = 0, 0, nil
 	for i = 1, (AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(d.id) or 0) do
 		local info = AH.GetCommoditySearchResultInfo(d.id, i)
@@ -203,6 +230,17 @@ ns.DeCapStop = DeCapStop
 local function ItemOffer(d, again)
 	local best, count, profit = nil, 0, 0
 	local cap = ns.PriceCap()
+	if d.mode == "flips" then
+		local a = {}
+		for i = 1, AH.GetNumItemSearchResults(d.key) do
+			local info = AH.GetItemSearchResultInfo(d.key, i)
+			if info and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem then
+				local q = Units(info.itemLink or d.id, info.quantity)
+				a[#a + 1] = { info.buyoutAmount / q, q }
+			end
+		end
+		if not PlanFlipFind(d, a) then return nil end
+	end
 	for i = 1, AH.GetNumItemSearchResults(d.key) do
 		local info = AH.GetItemSearchResultInfo(d.key, i)
 		if info and info.auctionID and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem

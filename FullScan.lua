@@ -195,6 +195,7 @@ end
 -- 2. the finds of one item, per tab
 local function JudgeItem(fin, pk, it)
 	local found, counts = fin.found, fin.counts
+	local plan = nil ---@type table|nil Market Flips: the plan of the listing (below)
 	local function add(mode, target, unit, count)
 		local k = GroupKey(it.key, mode)
 		local g = found[k]
@@ -212,6 +213,7 @@ local function JudgeItem(fin, pk, it)
 			g.name, g.link, g.base = baseName or g.name, baseLink or g.link, true
 		end
 		if mode == "de" then AddVariant(g, it.key, unit) end
+		if mode == "flips" and plan then g.flipMax, g.flipNext, g.flipResale = plan.maxUnit, plan.next, plan.resale end
 	end
 	local de = DisenchantValue(it.link or it.id, full.items)
 	if de and ns.DePlanned then
@@ -223,10 +225,19 @@ local function JudgeItem(fin, pk, it)
 		end
 		if n > 1 then de = DisenchantValue(it.link or it.id, full.items, ns.DePlanned(it.id, n)) end
 	end
-	-- Market Flips: the item's history is looked up once, each auction checked against it
-	local stats = nil ---@type table|nil
-	if ns.FlipsOn() then stats = ns.FlipStats(pk) end
-	if not (stats and stats.ready) then stats = nil end
+	-- Market Flips: the whole listing decides which auctions count (#95, next price level); the
+	-- cheapest one against the market value first, so most items skip the plan
+	if ns.FlipsOn() and not ns.FlipGrey(it.id) then
+		local stats = ns.FlipStats(pk)
+		local cheapest = nil
+		for _, x in ipairs(it.a) do
+			if not x[3] and (not cheapest or x[1] < cheapest) then cheapest = x[1] end
+		end
+		if stats and stats.ready and cheapest and ns.Market:JudgeFlipFast(db, stats, cheapest) then
+			plan = ns.Market:PlanFlip(db, stats, it.a)
+			if not plan.ok then plan = nil end
+		end
+	end
 	local want = db.wishlist and db.wishlist[it.id]
 	for _, x in ipairs(it.a) do
 		local unit, count, own = x[1], x[2], x[3]
@@ -234,10 +245,7 @@ local function JudgeItem(fin, pk, it)
 			if it.vendor > 0 and Worth(it.vendor, unit, count) then add("vendor", it.vendor, unit, count) end
 			if de and Worth(de, unit, count, "de") then add("de", de, unit, count) end
 			if want and unit <= want.max then add("wish", want.max, unit, count) end
-			if stats then
-				local qualifying, netValue = ns.Market:JudgeFlipFast(db, stats, unit)
-				if qualifying then add("flips", netValue, unit, count) end
-			end
+			if plan and unit <= plan.maxUnit then add("flips", plan.net, unit, count) end
 		end
 	end
 end
@@ -279,6 +287,7 @@ local function FinishLists()
 		if d then
 			d.price, d.count, d.profit, d.listed, d.fullAt, d.stale = g.price, g.count, g.profit, g.listed, now, false
 			d.vendor, d.mode, d.pk = g.vendor, g.mode, g.pk
+			d.flipMax, d.flipNext, d.flipResale = g.flipMax, g.flipNext, g.flipResale
 			if g.variants then d.variants, d.key, d.vi, d.triedPlain = g.variants, g.key, 1, nil end
 			d.plainKey = d.plainKey or g.plainKey
 		else
