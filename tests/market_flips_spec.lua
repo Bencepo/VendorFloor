@@ -12,6 +12,7 @@ describe("Market Flips history", function()
 		M = ns.Market
 		db = {}
 		M:EnsureDB(db)
+		db.marketSettings.minDays = 3 -- the other rules; the minimum days has tests of its own
 	end)
 
 	-- one reading per day, `days` days ending today
@@ -245,6 +246,97 @@ describe("Market Flips history", function()
 	end)
 end)
 
+describe("Market Flips rules (#95)", function()
+	local ns, M, db
+
+	before_each(function()
+		ns = wow.Load("VendorFloor", { "MarketHistory.lua" })
+		M = ns.Market
+		db = {}
+		M:EnsureDB(db)
+	end)
+
+	local function stats(value, days)
+		return { ready = true, marketValue = value, days = days, scans = days }
+	end
+
+	it("needs 5 days of price history by default, set from 3 to 14", function()
+		assert.equal(5, db.marketSettings.minDays)
+		assert.is_false(db.marketSettings.greyItems)
+		local ok, _, _, _, why = M:JudgeFlipFast(db, stats(10000, 4), 3000)
+		assert.is_false(ok)
+		assert.equal("days", why)
+		assert.is_true((M:JudgeFlipFast(db, stats(10000, 5), 3000)))
+		db.marketSettings.minDays = 1
+		M:EnsureDB(db)
+		assert.equal(3, db.marketSettings.minDays)
+		db.marketSettings.minDays = 99
+		assert.equal(14, M:MinDays(db))
+	end)
+
+	it("names the rule that drops a flip", function()
+		local s = stats(10000, 7)
+		assert.equal("discount", select(5, M:JudgeFlipFast(db, s, 9000)))
+		db.marketSettings.minDiscountPct = 10
+		assert.equal("net", select(5, M:JudgeFlipFast(db, s, 9000))) -- 500 net, 5000 needed
+		assert.is_nil(select(5, M:JudgeFlipFast(db, s, 3000)))
+	end)
+
+	it("leaves Auctionator's latest price alone until the question in #95 is settled", function()
+		local s = { ready = true, marketValue = 10000, days = 0, scans = 0, source = "Auctionator" }
+		assert.is_true((M:JudgeFlipFast(db, s, 3000)))
+	end)
+
+	it("finds no flip when the whole listing sits at its low (Arcane Wine)", function()
+		local plan = M:PlanFlip(db, stats(6700, 14), { { 1200, 300 }, { 1200, 213 } })
+		assert.is_false(plan.ok)
+		assert.equal("level", plan.why)
+		assert.is_true(plan.flat)
+		-- one auction alone has nothing above it either
+		assert.is_false(M:PlanFlip(db, stats(6700, 14), { { 1200, 5 } }).ok)
+	end)
+
+	it("buys the cheap levels clearly below the next price level and sells at it", function()
+		local list = { { 60000, 10 }, { 11000, 5 }, { 10000, 5 }, { 5000, 1, true } }
+		local plan = M:PlanFlip(db, stats(67000, 14), list)
+		assert.is_true(plan.ok)
+		assert.equal(11000, plan.maxUnit) -- 1g and 1g 10s, not the 6g level
+		assert.equal(60000, plan.next)
+		assert.equal(60000, plan.resale) -- below the market value of 6g 70s
+		assert.equal(57000, plan.net)
+		assert.equal(10, plan.units)
+		assert.equal(105000, plan.cost)
+		assert.equal(60000, list[1][1]) -- the listing is left as it was
+	end)
+
+	it("sells at the market value when the next price level lies above it", function()
+		local plan = M:PlanFlip(db, stats(10000, 14), { { 3000, 2 }, { 20000, 1 } })
+		assert.is_true(plan.ok)
+		assert.equal(10000, plan.resale)
+		assert.equal(9500, plan.net)
+		assert.equal(2, plan.units)
+	end)
+
+	it("drops a level that is not clearly below the next one", function()
+		-- 3g and 4g, next 4g 50s: 4g is only 11% below 4g 50s, 3g is 25% below 4g; both fail at 30%
+		local plan = M:PlanFlip(db, stats(100000, 14), { { 30000, 1 }, { 40000, 1 }, { 45000, 1 } })
+		assert.is_false(plan.ok)
+		assert.equal("level", plan.why)
+		assert.is_nil(plan.flat)
+		-- with 2g instead of 3g: 2g is 50% below 4g
+		plan = M:PlanFlip(db, stats(100000, 14), { { 20000, 1 }, { 40000, 1 }, { 45000, 1 } })
+		assert.is_true(plan.ok)
+		assert.equal(20000, plan.maxUnit)
+		assert.equal(40000, plan.resale)
+	end)
+
+	it("gives the reason of the cheapest auction when it fails against the market value", function()
+		local plan = M:PlanFlip(db, stats(10000, 4), { { 3000, 1 }, { 9000, 1 } })
+		assert.is_false(plan.ok)
+		assert.equal("days", plan.why)
+	end)
+end)
+
 describe("Market Flips in VendorFloor", function()
 	local ns, env, T, db
 
@@ -258,6 +350,7 @@ describe("Market Flips in VendorFloor", function()
 		T = ns.test
 		T.Init()
 		db = ns.db
+		db.marketSettings.minDays = 3 -- histories of 3 days below; the minimum days has tests of its own
 		env.items[7000] = { name = "Silk Cloth", quality = 1, ilvl = 30, minLevel = 0, classID = 7, sell = 150, stack = 20 }
 	end)
 
@@ -306,8 +399,11 @@ describe("Market Flips in VendorFloor", function()
 		assert.is_not_nil(flip)
 		assert.equal(3, flip.count) -- 3000 ×2 and 3500 ×1; 9000 is only 10% below, the own auction is left out
 		assert.equal(3000, flip.price)
-		assert.equal(9500, flip.vendor) -- market value 10000 after the 5% cut
-		assert.equal((9500 - 3000) * 2 + (9500 - 3500), flip.profit)
+		-- they sell below the next price level, 9000, not at the market value of 10000 (#95)
+		assert.equal(8550, flip.vendor)
+		assert.equal(9000, flip.flipNext)
+		assert.equal(3500, flip.flipMax)
+		assert.equal((8550 - 3000) * 2 + (8550 - 3500), flip.profit)
 		assert.is_true(T.Shown(flip))
 		-- the full scan's listing became today's reading
 		assert.is_not_nil(db.marketHistory[pk].days[20000])
@@ -333,6 +429,44 @@ describe("Market Flips in VendorFloor", function()
 		assert.is_nil(ns.FlipHint())
 		db.tab = "vendor"
 		assert.is_nil(ns.FlipHint())
+	end)
+
+	it("leaves grey items out of a full scan unless allowed (#95)", function()
+		env.items[7001] = { name = "Broken Button", quality = 0, ilvl = 1, minLevel = 0, classID = 15, sell = 1, stack = 1 }
+		local pk = ns.PlainKey(7001)
+		db.marketHistory[pk] = { days = { [19997] = 10000, [19998] = 10000, [19999] = 10000 }, scans = 3, lastDay = 19999 }
+		local function scanIt()
+			local full = T.Full()
+			full.items = { [pk] = { key = { itemID = 7001, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
+				plainKey = pk, id = 7001, vendor = 1, name = "Broken Button", a = { { 1000, 1 }, { 10000, 1 } } } }
+			T.FinishFull(false)
+			for _, d in ipairs(T.Deals()) do if d.mode == "flips" then return d end end
+		end
+		assert.is_nil(scanIt())
+		assert.is_false(ns.FlipFast(pk, 1000))
+		db.marketSettings.greyItems = true
+		assert.is_not_nil(scanIt())
+	end)
+
+	it("a check of a commodity flip counts only the auctions below the next price level (#95)", function()
+		local pk = ns.PlainKey(7000)
+		db.marketHistory[pk] = { days = { [19997] = 100000, [19998] = 100000, [19999] = 100000 }, scans = 3, lastDay = 19999 }
+		local rows = { { unitPrice = 30000, quantity = 4, numOwnerItems = 0 }, { unitPrice = 60000, quantity = 3, numOwnerItems = 0 },
+			{ unitPrice = 90000, quantity = 20, numOwnerItems = 0 } }
+		local AH = env.C_AuctionHouse
+		AH.GetNumCommoditySearchResults = function() return #rows end
+		AH.GetCommoditySearchResultInfo = function(_, i) return rows[i] end
+		local d = { k = "flips|" .. pk, pk = pk, id = 7000, vendor = 95000, price = 30000, mode = "flips", commodity = true }
+		local offer = T.CommodityOffer(d)
+		assert.equal(7, offer.count) -- 3g and 6g, both clearly below 9g
+		assert.equal(60000, d.flipMax)
+		assert.equal(85500, d.vendor)
+		assert.equal(90000, d.flipNext)
+		-- the whole listing at its low: nothing to buy
+		rows = { { unitPrice = 30000, quantity = 500, numOwnerItems = 0 } }
+		assert.is_nil(T.CommodityOffer(d))
+		assert.is_true(d.flipFlat)
+		assert.equal("level", d.flipWhy)
 	end)
 
 	it("flip purchases are collected from the mail but never sold to a merchant", function()
