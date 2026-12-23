@@ -128,6 +128,7 @@ local function FinishCheck(d, offer)
 	else
 		if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
 		if deals[d.k] then
+			if d.mode == "flips" and d.flipWhy then ns.Log("%s: no flip any more (%s)", tostring(d.name), ns.FlipWhyText(d.flipWhy) or d.flipWhy) end
 			ns.LearnFind(d, "gone")
 			RemoveDeal(d)
 			changed = true
@@ -157,10 +158,11 @@ end
 local function PlanFlipFind(d, list)
 	local plan = ns.FlipPlan and ns.FlipPlan(d.pk or d.key, list)
 	if not (plan and plan.ok) then
-		d.flipMax, d.flipWhy, d.flipFlat = nil, plan and plan.why, plan and plan.flat
+		d.flipMax, d.flipCap, d.flipWhy, d.flipFlat = nil, nil, plan and plan.why, plan and plan.flat
 		return false
 	end
 	d.flipMax, d.vendor, d.flipNext, d.flipResale, d.flipWhy, d.flipFlat = plan.maxUnit, plan.net, plan.next, plan.resale, nil, nil
+	d.flipCap = plan.cap -- a limited item: the units you may still carry (#95)
 	return true
 end
 ns.PlanFlipFind = PlanFlipFind
@@ -189,6 +191,7 @@ local function CommodityOffer(d, limit)
 		if limit then n = min(n, floor((limit - cost) / info.unitPrice)) end
 		local want = d.mode == "wish" and db.wishlist and db.wishlist[d.id]
 		if want and (want.qty or 0) > 0 then n = min(n, want.qty - count) end
+		if d.mode == "flips" and d.flipCap then n = min(n, d.flipCap - count) end
 		-- units per purchase (settings): only when buying, the check counts everything there
 		if limit and (db.maxUnits or 0) > 0 then n = min(n, db.maxUnits - count) end
 		if n > 0 then

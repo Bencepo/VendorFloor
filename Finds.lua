@@ -30,17 +30,106 @@ local function GroupKey(key, mode)
 	return DealKey(key, mode)
 end
 
--- Poor (grey) items are flips only with Settings > Market Flips > "Grey items" (#95): their
--- markets are thin and their prices erratic. key: price key, auction key or item ID.
-local function FlipGrey(key)
-	if db and type(db.marketSettings) == "table" and db.marketSettings.greyItems then return false end
+-- Items that are no flips (#95), whatever their price. Returns the rule that drops the item (nil:
+-- none) and, for an item you may carry only a few of, how many more you may carry.
+--   "grey"       poor items, unless Settings > Market Flips > "Grey items" is on: thin markets
+--   "soulbound"  soulbound on pickup; "quest": starts a quest, or a quest item
+--   "unique"     Unique: you may carry only one, so a buy of several fails after the first
+--   "carried"    Unique (N): you carry N already
+-- Unique-Equipped items stay flips: you may carry many and equip one.
+-- key: price key, auction key or item ID.
+local carryInfo = {} -- item ID -> { limit, quest }, read once per session from the tooltip
+local carryPatterns -- "Unique (%d)" and "Unique: %s (%d)" (ITEM_UNIQUE_MULTIPLE, ITEM_LIMIT_CATEGORY) as patterns
+
+local function CarryPattern(fmt)
+	if type(fmt) ~= "string" then return nil end
+	fmt = fmt:gsub("([%(%)%.%-%+%*%?%[%]%^%$])", "%%%1"):gsub("%%d", "(%%d+)"):gsub("%%s", ".-")
+	return "^" .. fmt .. "$"
+end
+
+-- The tooltip decides once it is loaded: it tells a carry limit ("Unique", "Unique (N)", "Unique:
+-- name (N)") from an equip limit ("Unique-Equipped ..."). Until then C_Item.GetItemUniquenessByID
+-- stands in, not kept, so the tooltip is asked again next time.
+local function ReadCarry(id)
+	local c = carryInfo[id]
+	if c then return c end
+	c = {}
+	local TI = C_TooltipInfo
+	local ok, data = false, nil
+	if TI and TI.GetItemByID then ok, data = pcall(TI.GetItemByID, id) end
+	if not (ok and type(data) == "table" and type(data.lines) == "table" and #data.lines > 0) then
+		local CI = C_Item
+		if CI and CI.GetItemUniquenessByID then
+			local got, isUnique = pcall(CI.GetItemUniquenessByID, id)
+			if got and isUnique == true then c.limit = 1 end
+		end
+		return c
+	end
+	if not carryPatterns then
+		carryPatterns = {}
+		carryPatterns[#carryPatterns + 1] = CarryPattern(ITEM_UNIQUE_MULTIPLE)
+		carryPatterns[#carryPatterns + 1] = CarryPattern(ITEM_LIMIT_CATEGORY)
+	end
+	for _, line in ipairs(data.lines) do
+		local text = line.leftText
+		if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
+			if text == ITEM_UNIQUE then
+				c.limit = 1
+			elseif text == ITEM_STARTS_QUEST then
+				c.quest = true
+			else
+				for _, pattern in ipairs(carryPatterns) do
+					local n = tonumber(text:match(pattern))
+					if n and n > 0 then c.limit = n break end
+				end
+			end
+		end
+	end
+	carryInfo[id] = c
+	return c
+end
+
+local function Owned(id)
+	local count = C_Item and C_Item.GetItemCount
+	if type(count) ~= "function" then return 0 end
+	local ok, n = pcall(count, id, true)
+	return ok and type(n) == "number" and n or 0
+end
+
+local function FlipBlock(key)
 	local id = key
 	if type(key) == "table" then id = key.itemID elseif type(key) == "string" then id = tonumber(key:match("^(%d+)")) end
-	if type(id) ~= "number" then return false end
-	local _, _, quality = GetItemInfo(id)
-	return quality == 0
+	if type(id) ~= "number" then return nil end
+	local name, _, quality, _, _, _, _, _, _, _, _, classID, _, bindType = GetItemInfo(id)
+	if not name then return nil end
+	if quality == 0 and not (db and type(db.marketSettings) == "table" and db.marketSettings.greyItems) then return "grey" end
+	if bindType == 1 then return "soulbound" end
+	if bindType == 4 or classID == 12 then return "quest" end
+	local c = ReadCarry(id)
+	if c.quest then return "quest" end
+	if c.limit == 1 then return "unique" end
+	if c.limit then
+		local left = c.limit - Owned(id)
+		if left <= 0 then return "carried" end
+		return nil, left
+	end
+	return nil
 end
-ns.FlipGrey = FlipGrey
+ns.FlipBlock = FlipBlock
+
+-- The text of a rule that keeps a listing from being a flip (Market:PlanFlip, FlipBlock).
+function ns.FlipWhyText(why)
+	if why == "days" then return L["too few days of price history"] end
+	if why == "discount" then return L["not far enough below the market value"] end
+	if why == "net" then return L["too little net profit"] end
+	if why == "level" then return L["no price level far enough above it"] end
+	if why == "grey" then return L["grey quality"] end
+	if why == "soulbound" then return L["soulbound on pickup"] end
+	if why == "quest" then return L["starts a quest or quest item"] end
+	if why == "unique" then return L["unique"] end
+	if why == "carried" then return L["you carry as many as you may"] end
+	return nil
+end
 
 -- Market Flips (MarketHistory.lua): the flip check of a price key (or auction key) at a unit
 -- price, or nil without history. Its fields: qualifying, marketValue, netValue, netProfit, ...
@@ -51,14 +140,17 @@ function ns.Flip(key, unit)
 end
 
 -- The flip plan of a whole listing of one item (Market:PlanFlip: the next price level), or nil
--- with flips off, for grey items (unless allowed) and without a market value.
+-- with flips off and without a market value; a plan with ok false and the rule for items that
+-- are no flips (FlipBlock). A limited item's plan holds at most what you may still carry.
 -- list: { { unit price, units, own }, ... }
 function ns.FlipPlan(key, list)
-	if not (ns.Market and db and key) or not ns.FlipsOn() or FlipGrey(key) then return nil end
+	if not (ns.Market and db and key) or not ns.FlipsOn() then return nil end
+	local why, cap = FlipBlock(key)
+	if why then return { ok = false, why = why, units = 0, cost = 0 } end
 	if type(key) == "table" then key = DealKey(key) end
 	local stats = ns.FlipStats(key)
 	if not (stats and stats.ready) then return nil end
-	return ns.Market:PlanFlip(db, stats, list)
+	return ns.Market:PlanFlip(db, stats, list, cap)
 end
 
 -- Market Flips switched on (Settings > Market Flips). Off, VendorFloor is the plain vendor
@@ -69,11 +161,17 @@ end
 
 -- Zero-allocation flip check: returns qualifying, netValue, netProfit, discountPct.
 function ns.FlipFast(key, unit)
-	if not (ns.Market and db and key and type(unit) == "number") or not ns.FlipsOn() or FlipGrey(key) then return false end
-	if type(key) == "table" then key = DealKey(key) end
-	local stats = ns.FlipStats(key)
+	if not (ns.Market and db and key and type(unit) == "number") or not ns.FlipsOn() then return false end
+	local pk = type(key) == "table" and DealKey(key) or key
+	local stats = ns.FlipStats(pk)
 	if not (stats and stats.ready) then return false end
-	return ns.Market:JudgeFlipFast(db, stats, unit)
+	local qualifying, netValue, netProfit, discountPct, why = ns.Market:JudgeFlipFast(db, stats, unit)
+	-- the item's rules only for a price that passes: the browse reads thousands of items (tooltips)
+	if qualifying then
+		local block = FlipBlock(key)
+		if block then return false, netValue, netProfit, discountPct, block end
+	end
+	return qualifying, netValue, netProfit, discountPct, why
 end
 
 local function AddVariant(d, key, price)

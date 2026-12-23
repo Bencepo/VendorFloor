@@ -213,7 +213,7 @@ local function JudgeItem(fin, pk, it)
 			g.name, g.link, g.base = baseName or g.name, baseLink or g.link, true
 		end
 		if mode == "de" then AddVariant(g, it.key, unit) end
-		if mode == "flips" and plan then g.flipMax, g.flipNext, g.flipResale = plan.maxUnit, plan.next, plan.resale end
+		if mode == "flips" and plan then g.flipMax, g.flipNext, g.flipResale, g.flipCap = plan.maxUnit, plan.next, plan.resale, plan.cap end
 	end
 	local de = DisenchantValue(it.link or it.id, full.items)
 	if de and ns.DePlanned then
@@ -227,15 +227,20 @@ local function JudgeItem(fin, pk, it)
 	end
 	-- Market Flips: the whole listing decides which auctions count (#95, next price level); the
 	-- cheapest one against the market value first, so most items skip the plan
-	if ns.FlipsOn() and not ns.FlipGrey(it.id) then
+	if ns.FlipsOn() then
 		local stats = ns.FlipStats(pk)
 		local cheapest = nil
 		for _, x in ipairs(it.a) do
 			if not x[3] and (not cheapest or x[1] < cheapest) then cheapest = x[1] end
 		end
 		if stats and stats.ready and cheapest and ns.Market:JudgeFlipFast(db, stats, cheapest) then
-			plan = ns.Market:PlanFlip(db, stats, it.a)
-			if not plan.ok then plan = nil end
+			-- items that are no flips (grey, soulbound, quest, unique) only now, after the price:
+			-- the rule may read the tooltip; a limited item plans at most what you may still carry
+			local block, cap = ns.FlipBlock(it.id)
+			if not block then
+				plan = ns.Market:PlanFlip(db, stats, it.a, cap)
+				if not plan.ok then plan = nil end
+			end
 		end
 	end
 	local want = db.wishlist and db.wishlist[it.id]
@@ -287,7 +292,7 @@ local function FinishLists()
 		if d then
 			d.price, d.count, d.profit, d.listed, d.fullAt, d.stale = g.price, g.count, g.profit, g.listed, now, false
 			d.vendor, d.mode, d.pk = g.vendor, g.mode, g.pk
-			d.flipMax, d.flipNext, d.flipResale = g.flipMax, g.flipNext, g.flipResale
+			d.flipMax, d.flipNext, d.flipResale, d.flipCap = g.flipMax, g.flipNext, g.flipResale, g.flipCap
 			if g.variants then d.variants, d.key, d.vi, d.triedPlain = g.variants, g.key, 1, nil end
 			d.plainKey = d.plainKey or g.plainKey
 		else
