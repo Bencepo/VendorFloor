@@ -587,6 +587,112 @@ describe("Market Flips in VendorFloor", function()
 		end)
 	end)
 
+	describe("the item check on the Market Flips tab (#95)", function()
+		local pk, rows, results, sent
+		local AH
+
+		before_each(function()
+			pk = ns.PlainKey(7000)
+			db.marketHistory[pk] = { days = { [19997] = 100000, [19998] = 100000, [19999] = 100000 }, scans = 3, lastDay = 19999 }
+			AH = env.C_AuctionHouse
+			rows, sent = {}, 0
+			AH.GetNumCommoditySearchResults = function() return #rows end
+			AH.GetCommoditySearchResultInfo = function(_, i) return rows[i] end
+			AH.SendSearchQuery = function() sent = sent + 1 end
+			results = {}
+			ns.OnFlipSearch = function(d, lines) results[#results + 1] = { d = d, lines = lines } end
+			ns.ahOpen = true
+		end)
+
+		local function text(lines)
+			local out = {}
+			for i, line in ipairs(lines) do out[i] = line[1] end
+			return table.concat(out, "\n")
+		end
+
+		it("searches the item and lists a flip with its breakdown", function()
+			assert.is_true(ns.SearchFlip(7000))
+			assert.equal(1, sent)
+			rows = { { unitPrice = 30000, quantity = 4, numOwnerItems = 0 }, { unitPrice = 90000, quantity = 20, numOwnerItems = 0 } }
+			T.handlers.COMMODITY_SEARCH_RESULTS_UPDATED(7000)
+			assert.equal(1, #results)
+			local all = text(results[1].lines)
+			assert.truthy(all:find("^Flip: 4×"))
+			assert.truthy(all:find("Next price level on the auction house", 1, true))
+			assert.truthy(all:find("Kept by:", 1, true))
+			assert.truthy(all:find("Dropped by:", 1, true))
+			local listed
+			for _, d in ipairs(T.Deals()) do if d.mode == "flips" and d.id == 7000 then listed = d end end
+			assert.is_not_nil(listed)
+			assert.is_nil(listed.search)
+			assert.is_nil(T.Buy().state)
+		end)
+
+		it("says which rule drops an item that is no flip", function()
+			assert.is_true(ns.SearchFlip(7000))
+			rows = { { unitPrice = 30000, quantity = 500, numOwnerItems = 0 } }
+			T.handlers.COMMODITY_SEARCH_RESULTS_UPDATED(7000)
+			local all = text(results[1].lines)
+			assert.truthy(all:find("^No flip: no price level far enough above it%."))
+			assert.truthy(all:find("The whole listing sits at one price", 1, true))
+			assert.truthy(all:find("Market value", 1, true))
+			-- a price not below the market value
+			assert.is_true(ns.SearchFlip(7000))
+			rows = { { unitPrice = 120000, quantity = 2, numOwnerItems = 0 }, { unitPrice = 130000, quantity = 2, numOwnerItems = 0 } }
+			T.handlers.COMMODITY_SEARCH_RESULTS_UPDATED(7000)
+			all = text(results[2].lines)
+			assert.truthy(all:find("^No flip: not far enough below the market value%."))
+			assert.truthy(all:find("is not below it", 1, true))
+			-- no auctions at all
+			assert.is_true(ns.SearchFlip(7000))
+			rows = {}
+			T.handlers.COMMODITY_SEARCH_RESULTS_UPDATED(7000)
+			assert.truthy(text(results[3].lines):find("^No flip: no auctions"))
+		end)
+
+		it("answers at once for an item that is never a flip or has no market value", function()
+			env.ITEM_UNIQUE = "Unique"
+			env.C_TooltipInfo = { GetItemByID = function(id)
+				return { lines = { { leftText = env.items[id].name }, id == 7000 and { leftText = "Unique" } or nil } }
+			end }
+			local started, lines = ns.SearchFlip(7000)
+			assert.is_false(started)
+			assert.equal("No flip: unique.", lines[1][1])
+			assert.equal(0, sent)
+			env.items[7005] = { name = "Rare Ore", quality = 1, ilvl = 1, minLevel = 0, classID = 7, sell = 10, stack = 200 }
+			started, lines = ns.SearchFlip(7005)
+			assert.is_false(started)
+			assert.truthy(lines[1][1]:find("no market value yet", 1, true))
+			assert.equal(0, sent)
+		end)
+
+		it("does not start while the auction house is closed or busy", function()
+			ns.ahOpen = false
+			local started, lines, message = ns.SearchFlip(7000)
+			assert.is_false(started)
+			assert.is_nil(lines)
+			assert.equal("The auction house must be open.", message)
+			ns.ahOpen = true
+			T.Buy().state = "item_ready"
+			started, lines, message = ns.SearchFlip(7000)
+			assert.is_false(started)
+			assert.truthy(message:find("Busy", 1, true))
+			T.Buy().state = nil
+			assert.is_false((ns.SearchFlip(nil)))
+			assert.equal(0, sent)
+		end)
+
+		it("reports no auctions when the search gets no answer twice", function()
+			assert.is_true(ns.SearchFlip(7000))
+			local d = T.Buy().deal
+			ns.FinishCheck(d, false)
+			assert.equal(0, #results)
+			ns.FinishCheck(d, false)
+			assert.equal(1, #results)
+			assert.truthy(results[1].lines[1][1]:find("^No flip: no auctions"))
+		end)
+	end)
+
 	it("flip purchases are collected from the mail but never sold to a merchant", function()
 		ns.RecordBuy(7000, 3, 9000, 28500, "flips")
 		assert.is_nil(db.bought[7000])
