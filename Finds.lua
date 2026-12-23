@@ -177,11 +177,13 @@ end
 
 -- Is buying at unit worth it against target (what one unit brings)? The minimum per unit,
 -- the minimum in percent of the price and, with count, the minimum for the whole auction
--- (one auction takes one bag slot).
-local function Worth(target, unit, count)
+-- (one auction takes one bag slot). Disenchant finds (mode "de") also need their own margin
+-- in percent: their value is an estimate, the vendor price is not.
+local function Worth(target, unit, count, mode)
 	local gain = target - unit
 	if unit < 1 or gain < db.minProfit then return false end
 	if (db.minPercent or 0) > 0 and gain / unit * 100 < db.minPercent then return false end
+	if mode == "de" and (db.deMargin or 0) > 0 and gain / unit * 100 < db.deMargin then return false end
 	if count and (db.minSlot or 0) > 0 and gain * count < db.minSlot then return false end
 	return true
 end
@@ -197,7 +199,7 @@ function ns.Fits(d, target, unit, count)
 	if d and d.mode == "flips" then
 		return ns.FlipFast(d.pk or d.key, unit) and true or false
 	end
-	return Worth(target, unit, count)
+	return Worth(target, unit, count, d and d.mode)
 end
 
 -- Max price per purchase (settings): nil when off.
@@ -541,7 +543,7 @@ local function Evaluate(result)
 	end
 	if ns.DisenchantValue then
 		local de = ns.DisenchantValue(link or id)
-		if de and Worth(de, price) then AddCandidate(result, "de", de, id, name, link, icon) end
+		if de and Worth(de, price, nil, "de") then AddCandidate(result, "de", de, id, name, link, icon) end
 	end
 end
 
