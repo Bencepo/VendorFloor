@@ -108,6 +108,8 @@ function ns.LayoutModern(f)
 	closeBtn:SetPoint("RIGHT", head, "RIGHT", -12, 0)
 	local menu = UI:RoundButton(f, "gear", 28, L["Menu"], L["Settings, lists and tools."], function() ns.ToggleSettings() end)
 	menu:SetPoint("RIGHT", head, "RIGHT", -48, 0)
+	-- above the header, which takes the mouse for dragging the auction house
+	menu:SetFrameLevel(head:GetFrameLevel() + 5)
 	f.menuBtn:Hide()
 	f.menuRound = menu -- the first steps point at it (Intro.lua)
 	f.close:Hide()
