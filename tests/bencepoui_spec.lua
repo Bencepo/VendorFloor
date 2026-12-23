@@ -102,9 +102,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 29", function()
+	it("is minor 30", function()
 		local _, minor = Load()
-		assert.are.equal(29, minor)
+		assert.are.equal(30, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -218,6 +218,72 @@ describe("BencepoUI", function()
 			f:Hide()
 			UI:AskReload()
 			assert.matches("Reload now%?$", f.text.text)
+		end)
+
+		it("UI:Confirm: formatted text, own labels, accept hands over the data (minor 30)", function()
+			local got = {}
+			local f = UI:Confirm(nil, { title = "ProfCD", text = "Forget %s?", args = { "Alt" }, accept = "Yes", cancel = "No",
+				data = { name = "Alt" }, onAccept = function(d, t) got[#got + 1] = { "ok", d, t } end,
+				onCancel = function(d) got[#got + 1] = { "cancel", d } end })
+			assert.is_true(f.shown)
+			assert.are.equal("Forget Alt?", f.text.text)
+			assert.are.equal("ProfCD", f.title.text)
+			assert.are.equal("Yes", f.okButton.text)
+			assert.are.equal("No", f.cancelButton.text)
+			assert.is_false(f.well.shown)
+			f.okButton.scripts.OnClick(f.okButton)
+			assert.is_false(f.shown)
+			assert.are.same({ { "ok", { name = "Alt" }, nil } }, got)
+			assert.truthy(table.concat(env.UISpecialFrames, " "):find(f.name or "BencepoUIConfirm1", 1, true))
+		end)
+
+		it("UI:Confirm: cancel, the x and Escape cancel once; no callback after accept (minor 30)", function()
+			local cancels, accepts = 0, 0
+			local o = { text = "Unlink?", data = 7, onAccept = function() accepts = accepts + 1 end,
+				onCancel = function(d) assert.are.equal(7, d) cancels = cancels + 1 end }
+			local f = UI:Confirm(nil, o)
+			f.cancelButton.scripts.OnClick(f.cancelButton)
+			assert.are.equal(1, cancels)
+			f = UI:Confirm(nil, o)
+			f:Hide() -- Escape through UISpecialFrames
+			assert.are.equal(2, cancels)
+			f = UI:Confirm(nil, o)
+			f.okButton.scripts.OnClick(f.okButton)
+			f:Hide()
+			assert.are.equal(2, cancels)
+			assert.are.equal(1, accepts)
+		end)
+
+		it("UI:Confirm: an edit box with its default; Enter accepts with the text, Escape cancels (minor 30)", function()
+			local text, cancels = nil, 0
+			local f = UI:Confirm(nil, { text = "Name of the character:", edit = { default = "Bob", max = 12 },
+				onAccept = function(_, t) text = t end, onCancel = function() cancels = cancels + 1 end })
+			assert.is_true(f.well.shown)
+			assert.are.equal("Bob", f.eb.text)
+			f.eb.text = "Alice"
+			f.eb.scripts.OnEnterPressed(f.eb)
+			assert.are.equal("Alice", text)
+			assert.is_false(f.shown)
+			f = UI:Confirm(nil, { text = "Again", edit = {}, onCancel = function() cancels = cancels + 1 end })
+			assert.are.equal("", f.eb.text)
+			f.eb.scripts.OnEscapePressed(f.eb)
+			assert.are.equal(1, cancels)
+			assert.is_false(f.shown)
+		end)
+
+		it("UI:Confirm: the same key takes the open one's place, other questions open alongside (minor 30)", function()
+			local cancels = 0
+			local function ask(key, who)
+				return UI:Confirm(nil, { key = key, text = who, onCancel = function() cancels = cancels + 1 end })
+			end
+			local a = ask("link", "A")
+			local b = ask("link", "B")
+			assert.are.equal(a, b)
+			assert.are.equal("B", a.text.text)
+			assert.are.equal(0, cancels)
+			local c = ask("forget", "C")
+			assert.are_not.equal(a, c)
+			assert.is_true(a.shown and c.shown)
 		end)
 
 		it("the accent colour asks for a reload after OK on a new colour, not after Cancel", function()
@@ -725,6 +791,20 @@ describe("BencepoUI", function()
 			slider.scripts.OnValueChanged(slider, 120)
 			h.panel:Refresh()
 			assert.are.equal("Custom", drop.made[1].text)
+		end)
+
+		it("h:Refresh redraws an open panel from its get functions (minor 30)", function()
+			local size = 100
+			local h = UI:EditMode(Frame(100, 300), { addon = "SwingCast", sliders = {
+				{ "Size", 50, 200, 10, function() return size end, function(v) size = v end } } })
+			h:Refresh() -- no panel yet: nothing to do
+			events["EditMode.Enter"]()
+			h.mover.scripts.OnMouseUp(h.mover, "LeftButton")
+			local slider
+			for _, o in ipairs(frames.all) do if o.parent == h.panel and o.scripts.OnValueChanged then slider = o end end
+			size = 170
+			h:Refresh()
+			assert.are.equal("170", slider.made[1].text)
 		end)
 
 		it("without choices the panel is as before: sliders only, same height (minor 29)", function()
