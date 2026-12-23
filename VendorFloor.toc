@@ -38,6 +38,7 @@ Trade.lua
 Basket.lua
 Craft.lua
 Sales.lua
+Sell.lua
 Export.lua
 Community.lua
 Comm.lua
