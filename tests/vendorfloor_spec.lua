@@ -621,6 +621,36 @@ describe("VendorFloor", function()
 			S.ScanMail()
 			assert.near(1 / 3, ns.SellRate(2589), 0.001)
 		end)
+		it("records units sold per day and averages them over the last 7 days", function()
+			local now = os.time()
+			local day = math.floor(now / 86400)
+			S.OnPost({ id = 2589 }, 20, 100)
+			S.OnPost({ id = 2589 }, 20, 100)
+			S.Sold("Linen Cloth", 100, now, 10)
+			S.Sold("Linen Cloth", 100, now + 86400, 5)
+			assert.equal(10, db.sales[2589].days[day])
+			assert.equal(5, db.sales[2589].days[day + 1])
+			assert.is_nil(ns.SoldPerDay(2589, now + 86400))         -- 2 days: too early
+			assert.near(5, ns.SoldPerDay(2589, now + 2 * 86400), 0.001) -- 15 units over 3 days
+			assert.near(15 / 7, ns.SoldPerDay(2589, now + 6 * 86400), 0.001)
+			assert.equal(0, ns.SoldPerDay(2589, now + 20 * 86400))   -- nothing in the last 7 days
+			assert.is_nil(ns.SoldPerDay(4242, now))
+			-- the sale mails carry the units
+			env.mails = {
+				{ subject = "Auction successful: Linen Cloth", money = 1900, days = 29.9, invoice = { "seller", "Linen Cloth", "Buyer", 2000, 0, 0, 0, 0, 0, 0, 20 } },
+			}
+			S.OnPost({ id = 2589 }, 20, 100)
+			S.ScanMail()
+			local total = 0
+			for _, n in pairs(db.sales[2589].days) do total = total + n end
+			assert.equal(35, total)
+			-- days older than 30 are dropped
+			db.sales[2589].days[day - 40] = 3
+			S.Purge()
+			assert.is_nil(db.sales[2589].days[day - 40])
+			assert.equal(5, db.sales[2589].days[day + 1])
+		end)
+
 		it("counts multiple identical sales/expiries within 600s and handles buyout fallback and older mails", function()
 			S.OnPost({ id = 2589 }, 10, 0) -- unit <= 0 rejected as nil
 			assert.is_nil(db.open[#db.open].unit)

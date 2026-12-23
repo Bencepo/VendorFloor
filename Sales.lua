@@ -25,9 +25,15 @@ local MIN_ENDED = 3      -- ended auctions needed before the sell rate counts
 local MAIL_DAYS = 30
 local SEEN_KEEP = (MAIL_DAYS + 1) * 86400
 local SALE_MAIL_OFFSET = MAIL_DAYS * 86400 + 3600
+local DAY_KEEP = 30      -- days of units sold kept per item
+local RATE_DAYS = 7      -- units per day: the average over the last 7 days
+local RATE_MIN_DAYS = 3  -- ... once you have posted the item for 3 days
+
+local function Day(t) return floor(t / 86400) end
 
 -- db.sales[itemID] = { posts, units, sold = buyer messages, firstN = auctions with a sale,
---   firstSum = seconds from posting to the first buyer (summed), expired, price, priceAt }
+--   firstSum = seconds from posting to the first buyer (summed), expired, price, priceAt,
+--   from = day of the first post since units per day are kept, days = { [day] = units sold } }
 local function Entry(id)
 	db.sales = db.sales or {}
 	local e = db.sales[id]
@@ -65,6 +71,7 @@ local function OnPost(loc, qty, unit)
 	local e = Entry(id)
 	e.posts = e.posts + 1
 	e.units = e.units + (qty or 1)
+	e.from = e.from or Day(time())
 	db.open = db.open or {}
 	db.open[#db.open + 1] = { id = id, name = name, unit = unitVal, at = time() }
 end
@@ -122,6 +129,14 @@ local function Purge()
 	else
 		db.open = {}
 	end
+	local oldest = Day(now) - DAY_KEEP
+	for _, e in pairs(db.sales or {}) do
+		if type(e) == "table" and type(e.days) == "table" then
+			for day in pairs(e.days) do
+				if type(day) ~= "number" or day < oldest then e.days[day] = nil end
+			end
+		end
+	end
 	local seenMail = db.seenMail
 	if type(seenMail) == "table" then
 		for key, entry in pairs(seenMail) do
@@ -134,12 +149,19 @@ local function Purge()
 end
 
 -- A sale or an expiry, matched to the oldest posted auction of that name.
-local function Sold(name, unit, at)
+local function Sold(name, unit, at, qty)
 	local o = Oldest(name)
 	if not o then return end
 	local e = Entry(o.id)
 	local saleAt = at or time()
 	e.sold = e.sold + 1
+	-- units sold per day (#87: how much to post at once)
+	if qty and qty > 0 then
+		local day = Day(saleAt)
+		e.days = e.days or {}
+		e.days[day] = (e.days[day] or 0) + qty
+		if not e.from or day < e.from then e.from = day end
+	end
 	if not o.hit then
 		o.hit = true
 		e.firstN = e.firstN + 1
@@ -211,7 +233,7 @@ local function ScanMail()
 					local qty = PositiveNum(count)
 					local unit = price and qty and floor(price / qty + 0.5) or nil
 					-- the money mail goes out about an hour after the sale
-					Sold(itemName, unit, expires - SALE_MAIL_OFFSET)
+					Sold(itemName, unit, expires - SALE_MAIL_OFFSET, qty)
 				else
 					local expiredName = EXPIRED_SUBJECT and subject:match(EXPIRED_SUBJECT)
 					if expiredName then
@@ -251,6 +273,21 @@ function ns.SellRate(id)
 	return e.firstN / ended
 end
 
+-- Units of this item you sell per day: the average over the last 7 days (fewer while you have
+-- posted it for less than that), or nil before 3 days. now: for the tests.
+function ns.SoldPerDay(id, now)
+	local e = db and db.sales and db.sales[id]
+	if not (e and e.from) then return nil end
+	local today = Day(now or time())
+	local span = min(today - e.from + 1, RATE_DAYS)
+	if span < RATE_MIN_DAYS then return nil end
+	local units = 0
+	for day, n in pairs(e.days or {}) do
+		if day > today - span and day <= today then units = units + n end
+	end
+	return units / span
+end
+
 local function Duration(sec)
 	if sec < 3600 then return format("%d min", max(floor(sec / 60 + 0.5), 1)) end
 	return format("%.1f h", sec / 3600)
@@ -277,6 +314,8 @@ function ns.SalesLines(limit)
 			itemLink and itemLink(x.id) or select(2, GetItemInfo(x.id)) or x.id, e.posts, e.firstN, ended,
 			e.firstN > 0 and Duration(e.firstSum / e.firstN) or "–",
 			e.price and ns.Money(e.price) or "–")
+		local perDay = ns.SoldPerDay(x.id)
+		if perDay then lines[i] = lines[i] .. L[", sells about %.1f a day"]:format(perDay) end
 	end
 	return lines
 end
@@ -286,4 +325,4 @@ function ns.PrintSales()
 end
 
 -- For the automated tests; unused in the game.
-ns.salesTest = { Pattern = Pattern, OnPost = OnPost, ScanMail = ScanMail, Purge = Purge }
+ns.salesTest = { Pattern = Pattern, OnPost = OnPost, ScanMail = ScanMail, Purge = Purge, Sold = Sold }
