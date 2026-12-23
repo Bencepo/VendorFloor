@@ -239,6 +239,7 @@ local tr = {
 	["Market Flips purchase: %d still to sell"] = "Market Flips purchase: %d still to sell",
 	["Market Flips"] = "Market Flips",
 	["Market Flips: %d buys, spent %s"] = "Market Flips: %d buys, spent %s",
+	["Market Flips: %d buys, spent %s, sold %s, profit %s"] = "Market Flips: %d buys, spent %s, sold %s, profit %s",
 	["Market value %s, %d%% below it. Sells for about %s after the 5%% cut."] = "Market value %s, %d%% below it. Sells for about %s after the 5%% cut.",
 	["Market value %s. The cheapest auction, %s, is not below it."] = "Market value %s. The cheapest auction, %s, is not below it.",
 	["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."] = "Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet.",
