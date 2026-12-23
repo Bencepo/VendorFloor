@@ -365,6 +365,8 @@ local function SearchAnswered(s)
 	sell.lows[row.key] = { low = a[1] and a[1][1] or nil, units = n, auctions = #a, ownLow = ownLow, at = GetTime() }
 	if a[1] and ns.RecordListing then ns.RecordListing(s.commodity and s.id or s.key, a) end
 	local p = ns.SellPlan(row)
+	-- units other players list near the low (up to the market value, at least 10% above the low, #87)
+	sell.lows[row.key].near = a[1] and ns.ListingDepth and ns.ListingDepth(a, a[1][1], p.mv) or nil
 	if not a[1] then
 		ns.SetStatus(L["%s: no auctions by other players."]:format(row.link or row.name))
 	elseif p.hold then
@@ -556,6 +558,16 @@ function ns.SellTip(tt, row)
 	end
 	local s = sell.lows[row.key]
 	if s and s.ownLow then Line(L["Your cheapest auction"], s.ownLow) end
+	-- how fast it sells (#87): your own sales per day (#98) and what other players list near the low
+	local perDay = ns.SoldPerDay and ns.SoldPerDay(row.id)
+	if perDay then
+		tt:AddDoubleLine(L["You sell per day"], L["about %.1f"]:format(perDay), 0.7, 0.7, 0.7, 1, 1, 1)
+	else
+		tt:AddDoubleLine(L["You sell per day"], L["not known yet (3 days of sales needed)"], 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+	end
+	if s and s.near then
+		tt:AddDoubleLine(L["Listed near the low by others"], tostring(s.near), 0.7, 0.7, 0.7, 1, 1, 1)
+	end
 	Line(L["Deposit (%d h)"]:format(ns.SellHours()), p.deposit > 0 and p.deposit or nil)
 	Line(L["Break-even per unit"], p.breakEven)
 	if p.price then
