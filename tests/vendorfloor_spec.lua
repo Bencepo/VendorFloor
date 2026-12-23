@@ -345,6 +345,78 @@ describe("VendorFloor", function()
 			assert.is_true(value < learnedOnly * 0.95 * 0.75)
 		end)
 
+		-- #84: conservative values, margin and basket limit
+		local TABLE_VALUE = 0.75 * 2.5 * 100 + 0.20 * 1.5 * 300 + 0.04 * 600
+
+		it("needs the disenchant margin on top of the minimum profit", function()
+			db.minProfit, db.minPercent = 1, 0
+			assert.equal(20, db.deMargin) -- the default
+			assert.is_true(T.Worth(100, 90))         -- 11%: enough for a vendor find
+			assert.is_false(T.Worth(100, 90, nil, "de")) -- not for a disenchant find
+			assert.is_true(T.Worth(120, 100, nil, "de")) -- 20%
+			assert.is_false(T.Shown({ id = 5000, mode = "de", price = 90, vendor = 100 }))
+			assert.is_true(T.Shown({ id = 5000, mode = "vendor", price = 90, vendor = 100 }))
+			db.deMargin = 0
+			assert.is_true(T.Worth(100, 90, nil, "de"))
+		end)
+
+		it("values materials at the lower of their low and usual price", function()
+			local pk = ns.PlainKey(DUST)
+			local today = math.floor(os.time() / 86400)
+			db.prices[pk] = { [today - 2] = 60, [today - 1] = 60, [today] = 100 } -- usual: 60, low: 100
+			T.ClearCache()
+			local expected = (0.75 * 2.5 * 60 + 0.20 * 1.5 * 300 + 0.04 * 600) * 0.95
+			assert.near(expected, ns.DisenchantValue(5000), 0.01)
+		end)
+
+		it("holds disenchant finds at 5 in the basket until 10 own disenchants", function()
+			db.deBasket = { [5000] = 3 }
+			local left, held, own = ns.DeCapLeft(5000)
+			assert.equal(2, left)
+			assert.equal(3, held)
+			assert.equal(0, own)
+			assert.equal(5, ns.DePlanned(5000, 7))
+			local d = { id = 5000, mode = "de", name = "Test Bracers" }
+			assert.is_nil(ns.DeCapStop(d, 2))
+			assert.is_string(ns.DeCapStop(d, 3))
+			assert.is_nil(ns.DeCapStop({ id = 5000, mode = "vendor" }, 3))
+			-- a bid still waiting for its confirmation counts
+			ns.pendingBuys[77] = { id = 5000, qty = 2, mode = "de", at = 0 }
+			assert.is_string(ns.DeCapStop(d, 1))
+			ns.pendingBuys[77] = nil
+			-- the column shows what may still be bought
+			assert.equal("2/7×", ns.CountText({ id = 5000, mode = "de", count = 7 }))
+			assert.equal("7×", ns.CountText({ id = 5000, mode = "vendor", count = 7 }))
+			-- 10 disenchants of its kind lift the limit
+			for _ = 1, 10 do T.AddLearned("b2:4:18", { [DUST] = 2 }) end
+			assert.is_nil(ns.DeCapLeft(5000))
+			assert.is_nil(ns.DeCapStop(d, 50))
+			assert.equal(53, ns.DePlanned(5000, 50))
+		end)
+
+		it("counts materials beyond the market's depth for less, down to half", function()
+			-- 10 of each material listed at its low; 16 items give 30 dust: 3 times the depth
+			local expected = (0.5 * 0.75 * 2.5 * 100 + 0.20 * 1.5 * 300 + 0.04 * 600) * 0.95
+			assert.near(expected, ns.DisenchantValue(5000, nil, 16), 0.01)
+			-- 8 items give 15 dust: 1.5 times the depth, 87.5%
+			expected = (0.875 * 0.75 * 2.5 * 100 + 0.20 * 1.5 * 300 + 0.04 * 600) * 0.95
+			assert.near(expected, ns.DisenchantValue(5000, nil, 8), 0.01)
+			-- within the depth: the full value
+			assert.near(TABLE_VALUE * 0.95, ns.DisenchantValue(5000, nil, 4), 0.01)
+		end)
+
+		it("takes the deposits of auctions that expire off the value", function()
+			env.items[DUST] = { name = "Strange Dust", sell = 10, classID = 7 } -- deposit 3 per unit (24 h)
+			local dust = 0.75 * 2.5
+			assert.near(TABLE_VALUE * 0.95 - dust * 3, ns.DisenchantValue(5000), 0.01)
+		end)
+
+		it("gives the table less weight once its kind has results of its own", function()
+			for _ = 1, 3 do T.AddLearned("i5000", { [DUST] = 2 }) end
+			for _ = 1, 5 do T.AddLearned("b2:4:18", { [DUST] = 2 }) end
+			assert.near((3 * 200 + 5 * TABLE_VALUE) / 8 * 0.95, ns.DisenchantValue(5000), 0.01)
+		end)
+
 		it("uses the item level, not the required level", function()
 			-- no level requirement, item level 30: soul dust row, not strange dust
 			env.items[5005] = { name = "Test Boots", quality = 2, ilvl = 30, minLevel = 1, classID = 4 }
