@@ -252,7 +252,13 @@ local function Create()
 	holder:EnableMouse(true)
 	holder:RegisterForDrag("LeftButton")
 	holder:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
-	holder:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() SavePosition() end)
+	holder:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		-- with Edit Mode's Snap on it snaps like in Edit Mode (grid, screen, other frames)
+		local UI = LibStub and LibStub("BencepoUI-1.0", true)
+		if UI and UI.Snap then UI:Snap(self) end
+		SavePosition()
+	end)
 	if ns.Flat then ns.Flat(holder) end
 	local pos = db and db.basketPos
 	if pos then
