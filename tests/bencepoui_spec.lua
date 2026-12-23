@@ -3,10 +3,11 @@
 local wow = require("tests.helpers.wow")
 
 -- Frames for the popups: scripts are kept and run, Show and Hide fire OnShow and OnHide, texts are
--- kept, so are the parent and the backdrop colour; every other method (a name in capitals) does
--- nothing. frames[name] holds the named ones, frames.all every one made with CreateFrame.
+-- kept, so are the parent, the backdrop and line colours and a texture's tint; every other method (a
+-- name in capitals) does nothing. frames[name] holds the named ones, frames.all every one made with
+-- CreateFrame, frames.objs every frame, texture and font string, f.made what f created.
 local function FrameMock(env)
-	local frames = { all = {} }
+	local frames = { all = {}, objs = {} }
 	local methods = {}
 	local function new(name)
 		local f = setmetatable({ scripts = {}, shown = true, text = "" }, { __index = function(_, k)
@@ -14,10 +15,16 @@ local function FrameMock(env)
 			if type(k) == "string" and k:match("^%u") then return function() end end
 		end })
 		if name then frames[name] = f end
+		frames.objs[#frames.objs + 1] = f
 		return f
 	end
-	function methods.CreateTexture() return new() end
-	function methods.CreateFontString() return new() end
+	local function child(f)
+		local o = new()
+		f.made = f.made or {}
+		f.made[#f.made + 1] = o
+		return o
+	end
+	methods.CreateTexture, methods.CreateFontString = child, child
 	function methods.SetScript(f, k, fn) f.scripts[k] = fn end
 	function methods.GetScript(f, k) return f.scripts[k] end
 	function methods.HookScript(f, k, fn)
@@ -43,6 +50,8 @@ local function FrameMock(env)
 		return f.thumb
 	end
 	function methods.SetBackdropColor(f, r, g, b, a) f.bgc = { r, g, b, a } end
+	function methods.SetBackdropBorderColor(f, r, g, b, a) f.edge = { r, g, b, a } end
+	function methods.SetVertexColor(f, r, g, b, a) f.vc = { r, g, b, a } end
 	function methods.SetText(f, t) f.text = t end
 	function methods.GetText(f) return f.text end
 	function methods.GetStringWidth() return 0 end
@@ -83,9 +92,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 22", function()
+	it("is minor 23", function()
 		local _, minor = Load()
-		assert.are.equal(22, minor)
+		assert.are.equal(23, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -288,7 +297,13 @@ describe("BencepoUI", function()
 		local function near(want, got)
 			for i = 1, 3 do assert.is_true(math.abs(want[i] - got[i]) < 1e-6, ("%d: %s ~= %s"):format(i, want[i], got[i])) end
 		end
-		local function brightness(c) return 0.2126 * c[1] + 0.7152 * c[2] + 0.0722 * c[3] end
+		-- contrast as WCAG counts it (relative luminance, gamma 2.2)
+		local function Y(c) return 0.2126 * c[1] ^ 2.2 + 0.7152 * c[2] ^ 2.2 + 0.0722 * c[3] ^ 2.2 end
+		local function contrast(a, b)
+			local x, y = Y(a), Y(b)
+			if x < y then x, y = y, x end
+			return (x + 0.05) / (y + 0.05)
+		end
 
 		before_each(function()
 			local ui, _, _, fr = Load(true)
@@ -311,14 +326,27 @@ describe("BencepoUI", function()
 			near(well, theme.well)
 		end)
 
-		it("keeps texts readable on a bright colour", function()
-			look.bg = { 1, 1, 1 }
-			UI:SetLook(look)
-			assert.is_true(brightness(theme.panel) <= 0.4 + 1e-6)
-			near({ 0.35, 0.35, 0.35 }, theme.well)
+		it("keeps texts, icons and the round buttons readable on a bright colour (minor 23)", function()
+			local colours = { white = { 1, 1, 1 }, silver = { 0.780, 0.800, 0.820 }, yellow = { 1, 1, 0 },
+				gold = { 0.878, 0.706, 0.353 }, red = { 1, 0, 0 }, green = { 0, 1, 0 }, cyan = { 0, 1, 1 },
+				grey = { 0.5, 0.5, 0.5 } }
+			for _, style in ipairs({ "logo", "slate", "graphite" }) do
+				local lk = {}
+				local T = UI:Theme({ 1, 0, 0, 1 }, style, lk)
+				for name, c in pairs(colours) do
+					lk.bg = c
+					UI:SetLook(lk)
+					local what = style .. " " .. name
+					assert.is_true(contrast(T.text, T.panel) >= 7, what .. ": text on a panel")
+					assert.is_true(contrast(T.muted, T.panel) >= 3, what .. ": icons on a panel")
+					assert.is_true(contrast(T.muted, T.well) >= 4.5, what .. ": icons on a well or disc")
+					if Y(c) > 0.4 then -- a bright frame: the discs stand out dark
+						assert.is_true(contrast(T.well, T.bg) >= 4.5, what .. ": disc on the frame")
+					end
+				end
+			end
 			look.bg = { 1, 1, 0 }
 			UI:SetLook(look)
-			assert.is_true(brightness(theme.panel) <= 0.4 + 1e-6)
 			assert.is_true(theme.panel[1] > 0 and theme.panel[3] == 0) -- the hue stays
 		end)
 
@@ -334,6 +362,44 @@ describe("BencepoUI", function()
 			assert.are.same(panel, { theme.panel.base[1], theme.panel.base[2], theme.panel.base[3] })
 			assert.are.same(well, { theme.well.base[1], theme.well.base[2], theme.well.base[3] })
 			assert.is_nil(frames.BencepoUIColorPicker)
+		end)
+
+		it("solid settings windows keep frame lines and discs in the style's colours (minor 23)", function()
+			look.bg = { 0.8, 0, 0 } -- set before the window is built, as after a reload
+			UI:SetLook(look)
+			local bg = { theme.bg.base[1], theme.bg.base[2], theme.bg.base[3] }
+			local settings = UI:CreateWindow({ name = "Settings", addon = "VendorFloor", theme = theme, solid = true })
+			local banner = settings:Banner(80)
+			near(bg, banner.bgc)
+			near(bg, banner.edge) -- the banner's frame line: no red line around the top block
+			local disc = UI:RoundButton(settings, "gear", 22).made[1]
+			near(well, disc.vc)
+			local addonWin = UI:CreateWindow({ name = "Own", addon = "VendorFloor", theme = theme })
+			near(theme.well, UI:RoundButton(addonWin, "gear", 22).made[1].vc) -- the addon's window follows
+		end)
+
+		it("WindowLook with noOpacity: no background colour, a saved one goes (minor 23)", function()
+			local function shown(text)
+				for _, o in ipairs(frames.objs) do if o.text == text then return true end end
+				return false
+			end
+			local lk = { bg = { 1, 1, 1 } }
+			local T = UI:Theme({ 1, 0, 0, 1 }, "logo", lk)
+			local settings = UI:CreateWindow({ name = "Settings", addon = "VendorFloor", theme = T, solid = true })
+			local sec = settings:Section("look", "Appearance", 40)
+			sec:WindowLook(lk, nil, true)
+			assert.is_false(shown("Background colour"))
+			assert.is_true(shown("Accent colour"))
+			assert.is_true(shown("Reset look"))
+			assert.is_nil(lk.bg)
+			assert.are.same({ T.well.base[1], T.well.base[2], T.well.base[3] }, { T.well[1], T.well[2], T.well[3] })
+			assert.are.equal(84, sec.h)
+			local own = { bg = { 1, 1, 1 } }
+			local T2 = UI:Theme({ 1, 0, 0, 1 }, "logo", own)
+			local win2 = UI:CreateWindow({ name = "Settings2", addon = "VendorFloor", theme = T2, solid = true })
+			win2:Section("look", "Appearance", 40):WindowLook(own)
+			assert.is_true(shown("Background colour"))
+			assert.are.same({ 1, 1, 1 }, own.bg)
 		end)
 	end)
 end)
