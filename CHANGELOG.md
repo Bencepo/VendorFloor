@@ -48,6 +48,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
   - Right-click an item for your own price. It is kept for that item until you clear it, and it posts even below the break-even.
   - Settings > Sell tab: duration (12, 24 or 48 hours, 24 by default, also on the tab), undercut (one step or a percent) and how far above the current low a flip may go.
   - Market Flips purchases you sell on the auction house now count in Statistics: "Market Flips" shows what they sold for after the cut and the profit, less the deposits of flip posts that expired. Read from the auction mail, so only after you open the mailbox. The vendor ledger stays as it was.
+- Settings > Market Flips > "Import Auctionator history" copies Auctionator's price history of the realm you are on (daily lows and listed amounts) into VendorFloor's own, so Market Flips keep their days without Auctionator. Days VendorFloor already has keep its own reading; Auctionator's data is only read. The note next to the button shows when it ran and how many items and days it took.
 - Disenchant values count materials that do not sell at once as posted again: the full price, less the deposits of the extra posts (by your sell rate, at least 30%), instead of the price times your sell rate. The market depth now counts the listings up to the usual price, not only those near the low.
 
 ### Look
