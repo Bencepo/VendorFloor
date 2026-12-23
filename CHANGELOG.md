@@ -29,6 +29,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - The logo in the game (header of the windows) is round now, without the dark square corners, so it fits every background colour.
 - Window look (BencepoUI 23): with a bright background colour (white, silver grey, yellow) the result list, the header bar and the round Menu and Close buttons stay dark enough for their texts and icons to stand out. The settings window keeps the style's own colours completely, frame lines included.
 - Window look (BencepoUI 24): the round Menu and Close buttons have no discs any more. With a bright background colour the header bar stays dark instead, so the name and the icons stay readable. A new background colour applies at once everywhere (the header bar and the auction house tabs included), no reload needed.
+- Window look (BencepoUI 25): with a background colour of your own the header is near black behind the logo, the name, Menu and Close, and fades into your colour towards the list, without a hard edge.
 - The VendorFloor tab in the auction house, its menu and the settings window take their colours from the logo: warm black and gold, flat buttons, list and scroll bar. The style "Auction house (Blizzard)" keeps the old look of Blizzard's auction house.
 - The main window in the menu look covers the auction house's frame with a header of its own:
   - logo, name, the tabs as a segmented control, and Menu and Close as round buttons;
