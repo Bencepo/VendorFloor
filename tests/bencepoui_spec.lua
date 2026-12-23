@@ -96,9 +96,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 25", function()
+	it("is minor 26", function()
 		local _, minor = Load()
-		assert.are.equal(25, minor)
+		assert.are.equal(26, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -296,7 +296,7 @@ describe("BencepoUI", function()
 	end)
 
 	describe("background colour of the window look (minor 22)", function()
-		local UI, frames, look, theme, panel, well
+		local UI, env, frames, look, theme, panel, well
 
 		local function near(want, got)
 			for i = 1, 3 do assert.is_true(math.abs(want[i] - got[i]) < 1e-6, ("%d: %s ~= %s"):format(i, want[i], got[i])) end
@@ -310,8 +310,8 @@ describe("BencepoUI", function()
 		end
 
 		before_each(function()
-			local ui, _, _, fr = Load(true)
-			UI, frames = ui, fr
+			local ui, _, e, fr = Load(true)
+			UI, env, frames = ui, e, fr
 			look = {}
 			theme = UI:Theme({ 1, 0, 0, 1 }, "slate", look)
 			panel = { theme.panel[1], theme.panel[2], theme.panel[3] }
@@ -387,6 +387,22 @@ describe("BencepoUI", function()
 			local b = UI:RoundButton(win, "gear", 22)
 			for _, t in ipairs(b.made) do assert.is_nil((t.tex or ""):match("circle$")) end
 			assert.are.equal(2, #b.made) -- ring and icon
+		end)
+
+		it("a game close button shows only the X: light grey, accent on hover (minor 26)", function()
+			local button = env.CreateFrame("Button")
+			button.GetFrameLevel = function() return 5 end
+			UI:SkinCloseButton(button, theme, "Art\\")
+			local skin = frames.all[#frames.all]
+			assert.are.equal(button, skin.parent)
+			assert.are.equal(1, #skin.made) -- the X alone, no ring
+			local x = skin.made[1]
+			assert.are.equal("Art\\close", x.tex)
+			near(theme.muted, x.vc)
+			button.scripts.OnEnter(button)
+			near(theme.accent, x.vc)
+			button.scripts.OnLeave(button)
+			near(theme.muted, x.vc)
 		end)
 
 		it("theme.head: the background colour, near black (minor 24, 25)", function()
