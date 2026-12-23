@@ -167,6 +167,39 @@ end
 -- A profit in the list: green, with a plus.
 local function Gain(copper) return "|cff6cc58c+" .. Money(copper) .. "|r" end
 
+-- The disenchant value of a find as steps (#84), into the tooltip: the materials at the current
+-- low, each change with its amount, then the value, the price and the margin.
+function ns.AddDeBreakdown(tt, d)
+	local b = ns.DeBreakdown and ns.DeBreakdown(d.link or d.id, full and full.items,
+		ns.DePlanned and ns.DePlanned(d.id, d.count))
+	if not b then return end
+	local function Line(label, amount, always)
+		amount = floor(amount + 0.5)
+		if amount == 0 and not always then return end
+		tt:AddDoubleLine(label, amount > 0 and Money(amount) or ("-" .. Money(-amount)), 0.7, 0.7, 0.7, 1, 1, 1)
+	end
+	tt:AddLine(L["How the value comes about, per item:"], 0.88, 0.66, 0.23)
+	Line(b.n and b.w and L["Disenchant table at the current low"] or L["Materials at the current low"], b.table, true)
+	if b.n and b.w then
+		Line(L["Your own %d disenchants (the table counts as %d)"]:format(b.n, b.w), b.own, true)
+	end
+	Line(L["Not above the usual price"], b.usual)
+	Line(L["Not above your own sold price"], b.sold)
+	Line(L["Sell rate of your auctions"], b.rate)
+	Line(L["More than the market holds near its low (%d items)"]:format(b.planned), b.depth)
+	Line(L["Auction house cut (5%)"], b.cut, true)
+	Line(L["Deposits of auctions that expire"], b.deposit)
+	tt:AddDoubleLine(L["Value"], Money(floor(b.net + 0.5)), 1, 1, 1, 1, 1, 1)
+	if d.price and d.price > 0 then
+		tt:AddDoubleLine(L["Price"], Money(d.price), 1, 1, 1, 1, 1, 1)
+		local margin = (b.net - d.price) / d.price * 100
+		local need = db.deMargin or 0
+		local ok = margin >= need
+		tt:AddDoubleLine(L["Margin (minimum %d%%)"]:format(need), ("%d%%"):format(floor(margin + 0.5)), 1, 1, 1,
+			ok and 0.25 or 1, ok and 1 or 0.35, ok and 0.25 or 0.35)
+	end
+end
+
 -- The units column: "?" before a check; disenchant finds held back by the basket limit (#84)
 -- show what may still be bought of them, "2/7×".
 function ns.CountText(d)
