@@ -305,7 +305,9 @@ local function ByUnit(p, q) return p[1] < q[1] end
 -- Returns a plan: ok, why ("days", "discount", "net", "level"), flat (the whole listing at one price), maxUnit (the dearest unit price to
 -- buy), units, cost, next (next price level), resale (the price it sells at), net (per unit after
 -- the cut), marketValue and days.
-function Market:PlanFlip(db, stats, list)
+-- cap (optional): the most units to buy (an item you may carry only a few of, #95). Only whole
+-- price levels within it count: units left at the same price would undercut the resale.
+function Market:PlanFlip(db, stats, list, cap)
 	local plan = { ok = false, units = 0, cost = 0 }
 	if not (stats and stats.ready and IsFiniteNumber(stats.marketValue) and stats.marketValue > 0) or type(list) ~= "table" then
 		plan.why = "days"
@@ -333,7 +335,19 @@ function Market:PlanFlip(db, stats, list)
 	plan.why = "level"
 	planStats.days, planStats.scans, planStats.source = stats.days, stats.scans, stats.source
 	-- the most auctions that still lie clearly below the price level left above them
-	for k = n - 1, 1, -1 do
+	local within = n - 1 -- the most auctions (cheapest first) whose units fit the cap
+	if cap then
+		local units = 0
+		for i = 1, n - 1 do
+			units = units + planList[i][2]
+			if units > cap then
+				within = i - 1
+				break
+			end
+		end
+	end
+	plan.cap = cap
+	for k = within, 1, -1 do
 		local unit, nextUnit = planList[k][1], planList[k + 1][1]
 		if nextUnit > unit then
 			planStats.marketValue = min(stats.marketValue, nextUnit)
