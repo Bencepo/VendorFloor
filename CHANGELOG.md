@@ -110,7 +110,6 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - A VendorFloor window opened from a profession window moves into the auction house tab when you open the auction house.
 - In the menu look, the price sharing step of "How it works" points at the round Menu button.
 - How it works: step 1 no longer says the lists are on the left (in the menu look the tabs are on top). It now reads "Pick a list (vendor, disenchant or crafting), then press Scan."
-- Tests cover the "Per unit" and "Net profit" columns (sorting) and the minimum net profit filter.
 
 ### Translations
 
