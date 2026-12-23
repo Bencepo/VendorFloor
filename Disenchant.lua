@@ -54,24 +54,28 @@ local DEPOSIT_HOURS = 24           -- the deposit of a 24 h auction, lost when i
 -- The price keys of all disenchant materials (Prices.lua keeps their listing depth).
 ns.deMatKeys = {}
 
-local function MatValue(itemID, live)
-	if matCache[itemID] ~= nil then return matCache[itemID] or nil end
-	-- materials are sold again: value them at what a sale has to beat (the low price), not the median,
-	-- and never above their usual price (#84: the dust price of one day must not carry a buy)
+-- The value of one unit of a material, step by step (nil without any price):
+-- low: the current low (without one, 90% of the usual price or your sold price); capped: never above the usual
+-- price (#84: the dust price of one day must not carry a buy); sold: never above the price your
+-- own sales got; value: times how much of what you post sells at all (at least 30%).
+local function MatParts(itemID, live)
+	-- materials are sold again: value them at what a sale has to beat (the low price), not the median
 	local pk = PlainKey(itemID)
 	local liveItem = live and live[pk]
-	local value = (liveItem and (liveItem.low or ListingLow(liveItem.a))) or PriceLow(pk)
+	local low = (liveItem and (liveItem.low or ListingLow(liveItem.a))) or PriceLow(pk)
 	local usual = MarketValue(pk)
-	if not value then
-		value = usual and usual * 0.9
-	elseif usual and usual < value then
-		value = usual
-	end
-	-- your own sales: the price that really sold, and how much of what you post sells at all
 	local sold = ns.SoldPrice and ns.SoldPrice(itemID)
-	if sold and (not value or sold < value) then value = sold end
+	low = low or (usual and usual * 0.9) or sold -- without any listing: your own sold price
+	if not low then return nil end
+	local capped = usual and usual < low and usual or low
+	sold = sold and sold < capped and sold or capped
 	local rate = ns.SellRate and ns.SellRate(itemID)
-	if value and rate then value = value * max(rate, 0.3) end
+	return low, capped, sold, rate and sold * max(rate, 0.3) or sold
+end
+
+local function MatValue(itemID, live)
+	if matCache[itemID] ~= nil then return matCache[itemID] or nil end
+	local _, _, _, value = MatParts(itemID, live)
 	matCache[itemID] = value or false
 	return value
 end
@@ -449,43 +453,74 @@ local function ExpectedMats(id, quality, classID, level, live)
 	local tbl = TableMats(quality, classID, level, live)
 	local learned = Learned(id)
 	if learned and not LearnedValue(learned, live) then learned = nil end
-	if not learned then return tbl end
+	if not learned then return tbl, tbl end
 	local own = {}
 	for mid, qty in pairs(learned.m) do own[mid] = qty / learned.n end
-	if not tbl then return own end
+	if not tbl then return own, nil, learned.n end
 	local _, kindKey = LearnKeys(id)
 	local kind = kindKey and db.deLearn and db.deLearn[kindKey]
 	local w = kind and kind.n >= LEARN_KIND and PRIOR_KIND or PRIOR
 	local n, m = learned.n, {}
 	for mid, qty in pairs(tbl) do m[mid] = qty * w / (n + w) end
 	for mid, qty in pairs(own) do m[mid] = (m[mid] or 0) + qty * n / (n + w) end
-	return m
+	return m, tbl, n, w
 end
 
 -- What disenchanting one of these items brings, or nil: the expected materials at their value
 -- (MatValue), after the auction house cut, less the deposits lost on posting them.
 -- planned: the items the buy would put in the basket (default: the basket's own and this one);
 -- materials beyond what the market holds near its low price count for less (#84).
-local function DisenchantValue(item, live, planned)
+-- detail: also return the breakdown of the value (DeBreakdown).
+local function DeValue(item, live, planned, detail)
 	local _, _, quality, itemLevel, minLevel, _, _, _, _, _, _, classID = GetItemInfo(item)
 	if not (quality and (classID == 2 or classID == 4)) or (quality ~= 2 and quality ~= 3) then return nil end
 	local id = ItemID(item)
 	if not CanDisenchant(id) then return nil end
 	local level = itemLevel and itemLevel > 0 and itemLevel or (max(minLevel or 1, 1) + 5)
-	local mats = ExpectedMats(id, quality, classID, level, live)
+	local mats, tbl, n, w = ExpectedMats(id, quality, classID, level, live)
 	if not mats then return nil end
 	planned = planned or ((id and db.deBasket and db.deBasket[id] or 0) + 1)
 	local value, deposits, priced = 0, 0, false
+	local b = detail and { table = 0, own = 0, usual = 0, sold = 0, rate = 0, depth = 0, n = n, w = w, planned = planned }
 	for mid, qty in pairs(mats) do
 		local price = MatValue(mid, live)
 		if price then
 			priced = true
-			value = value + qty * price * DepthFactor(qty * planned, MatDepth(mid, live))
+			local f = DepthFactor(qty * planned, MatDepth(mid, live))
+			value = value + qty * price * f
 			deposits = deposits + qty * DepositLoss(mid)
+			if b then
+				-- each step as the change it makes, so that the lines add up to the value
+				local low, capped, sold = MatParts(mid, live)
+				local base = (tbl and tbl[mid] or 0) * low
+				b.table, b.own = b.table + base, b.own + qty * low - base
+				b.usual, b.sold = b.usual + qty * (capped - low), b.sold + qty * (sold - capped)
+				b.rate, b.depth = b.rate + qty * (price - sold), b.depth + qty * price * (f - 1)
+			end
 		end
 	end
 	if not priced then return nil end
-	return max(value * AH_CUT - deposits, 0)
+	local net = max(value * AH_CUT - deposits, 0)
+	if b then
+		b.cut, b.deposit, b.net = -value * (1 - AH_CUT), -deposits, net
+		if not tbl then b.table, b.own = b.own, 0 end -- your own results only: they are the start
+	end
+	return net, b
+end
+
+-- What disenchanting one of these items brings, or nil (see DeValue).
+local function DisenchantValue(item, live, planned)
+	return (DeValue(item, live, planned))
+end
+
+-- The value of DisenchantValue as steps, for the tooltip (nil when there is none):
+-- { table = materials at the current low (the table's, or your own results without a table),
+--   own = change by blending in your own n disenchants (the table counting as w),
+--   usual, sold, rate, depth, cut, deposit = the changes of each step (0 or below),
+--   net = the value, planned = items the depth step assumed }
+function ns.DeBreakdown(item, live, planned)
+	local _, b = DeValue(item, live, planned, true)
+	return b
 end
 
 -- Your recorded disenchants as text lines, most disenchanted first.
