@@ -428,6 +428,22 @@ describe("VendorFloor", function()
 			assert.near(expected, ns.DisenchantValue(5005), 0.01)
 		end)
 
+		it("values green armor of item level 41-50 by recorded disenchants, weapons by the formula", function()
+			ns.RecordListing(11137, { { 100, 1000 } }) -- Vision Dust
+			ns.RecordListing(11174, { { 300, 1000 } }) -- Lesser Nether Essence
+			ns.RecordListing(11177, { { 600, 1000 } }) -- Small Radiant Shard
+			ns.RecordListing(11176, { { 200, 1000 } }) -- Dream Dust
+			ns.RecordListing(11175, { { 500, 1000 } }) -- Greater Nether Essence
+			ns.RecordListing(11178, { { 900, 1000 } }) -- Large Radiant Shard
+			T.ClearCache()
+			env.items[5010] = { name = "Test Shoulders", quality = 2, ilvl = 43, minLevel = 38, classID = 4 }
+			env.items[5011] = { name = "Test Helm", quality = 2, ilvl = 46, minLevel = 41, classID = 4 }
+			env.items[5012] = { name = "Test Axe", quality = 2, ilvl = 43, minLevel = 38, classID = 2 }
+			assert.near((2.65 * 100 + 0.237 * 300 + 0.064 * 600) * 0.95, ns.DisenchantValue(5010), 0.01)
+			assert.near((1.16 * 200 + 0.30 * 500 + 0.043 * 900) * 0.95, ns.DisenchantValue(5011), 0.01)
+			assert.near((0.20 * 3.5 * 100 + 0.75 * 1.5 * 300 + 0.04 * 600) * 0.95, ns.DisenchantValue(5012), 0.01)
+		end)
+
 		it("values low blue items with a small glimmering shard", function()
 			env.items[5006] = { name = "Test Ring", quality = 3, ilvl = 12, minLevel = 7, classID = 4 }
 			assert.near(600 * 0.95, ns.DisenchantValue(5006), 0.01)

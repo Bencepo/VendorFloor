@@ -30,6 +30,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
   - Materials beyond what the market holds near its low price count for less, down to half at three times that.
   - The disenchant table weighs less against your own results (5 disenchants instead of 10) once 5 of the same kind are recorded.
 - At most 5 of an item in the disenchant basket until you have disenchanted 10 of it or of its kind. The units column shows what may still be bought ("2/7×"), the tooltip and the chat say why a purchase stops.
+- Green armor of item level 41-50 is valued by recorded disenchants instead of the general table (at 41-45 about a fifth less Lesser Nether Essence and more Small Radiant Shards; 46-50 nearly unchanged).
 
 ### Look
 

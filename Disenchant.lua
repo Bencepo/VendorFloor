@@ -26,7 +26,10 @@ local SHARD = { sglim = 10978, lglim = 11084, sglow = 11138, lglow = 11139, srad
 -- level, not on the level required to equip it. Guides list the required level because the
 -- item level is rarely shown; for most items it is 5 below the item level, but not for all
 -- (dungeon drops, quest rewards, items without a level requirement), so the item level is used.
--- up to item level, { dust, avg. count }, { essence, avg. count }, shard
+-- up to item level, { dust, avg. count }, { essence, avg. count }, shard[, measured]
+-- measured: units per disenchant of green armor { dust, essence, shard }, from Ben's own
+-- disenchants (#84; item levels 41-45: 173, 46-50: 140); they replace the formula below for
+-- green armor. Weapons keep the formula (too few recorded).
 local DE_ROWS = {
 	{ 15, { DUST.strange, 1.5 }, { ESS.lmagic, 1.5 }, nil },
 	{ 20, { DUST.strange, 2.5 }, { ESS.gmagic, 1.5 }, SHARD.sglim },
@@ -34,8 +37,8 @@ local DE_ROWS = {
 	{ 30, { DUST.soul, 1.5 }, { ESS.gastral, 1.5 }, SHARD.lglim },
 	{ 35, { DUST.soul, 3.5 }, { ESS.lmystic, 1.5 }, SHARD.sglow },
 	{ 40, { DUST.vision, 1.5 }, { ESS.gmystic, 1.5 }, SHARD.lglow },
-	{ 45, { DUST.vision, 3.5 }, { ESS.lnether, 1.5 }, SHARD.srad },
-	{ 50, { DUST.dream, 1.5 }, { ESS.gnether, 1.5 }, SHARD.lrad },
+	{ 45, { DUST.vision, 3.5 }, { ESS.lnether, 1.5 }, SHARD.srad, { 2.65, 0.237, 0.064 } },
+	{ 50, { DUST.dream, 1.5 }, { ESS.gnether, 1.5 }, SHARD.lrad, { 1.16, 0.30, 0.043 } },
 	{ 55, { DUST.dream, 3.5 }, { ESS.leternal, 1.5 }, SHARD.sbril },
 	{ 60, { DUST.illusion, 1.5 }, { ESS.geternal, 1.5 }, SHARD.lbril },
 	{ 65, { DUST.illusion, 3.5 }, { ESS.geternal, 2 }, SHARD.lbril },
@@ -380,6 +383,10 @@ local function TableMats(quality, classID, level, live)
 		return MatValue(shard, live) and { [shard] = 1 } or nil
 	end
 	if not (MatValue(row[2][1], live) and MatValue(row[3][1], live)) then return nil end
+	local measured = classID == 4 and row[5]
+	if measured then
+		return { [row[2][1]] = measured[1], [row[3][1]] = measured[2], [row[4]] = measured[3] }
+	end
 	-- green armor: 75% dust, 20% essence; weapons the other way round; plus a small chance of a
 	-- shard (none below item level 16: 80% dust, 20% essence)
 	local pDust, pEss = 0.75, 0.20
