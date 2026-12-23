@@ -337,6 +337,27 @@ local function BuildSettings()
 			end, L["A listing with fewer auctions by other players is a thin market: no flip. Applies from the next check of a flip."], 190)
 	end
 
+	-- the Sell tab (#96): duration, undercut, how far above the current low a flip may go
+	sec = w:Section("sell", L["Sell tab"], 86, "bag")
+	sec:Slider(16, -8, L["Post for (hours)"], 1, 3, 1, function() return ns.SellDuration() end,
+		function(v)
+			db.sellDuration = v
+			if ns.ui and ns.ui.sellDur then ns.ui.sellDur:Update() end
+			ns.RefreshWindow()
+		end, L["How long your posts from the Sell tab run: 12, 24 or 48 hours. Longer posts cost a higher deposit."], 190,
+		function(v) return ns.SellHours(v) .. " h" end)
+	sec:Slider(270, -8, L["Undercut the current low"], 0, 10, 1, function() return ns.SellUndercut() end,
+		function(v)
+			db.sellUndercut = v
+			ns.RefreshWindow()
+		end, L["How far below the current low the Sell tab suggests a price: a percent, or at 0 one step (the auction house takes whole silver). Never below the break-even."], 190,
+		function(v) return v == 0 and L["1 step"] or (v .. " %") end)
+	sec:Slider(16, -48, L["Flips: at most above the current low"], 0, 50, 5, function() return ns.SellFlipCap() end,
+		function(v)
+			db.sellFlipCap = v
+			ns.RefreshWindow()
+		end, L["A Market Flips purchase is suggested at its market value, but at most this far above the current low. With the low above the market value: just below the low."], 190, percent)
+
 	sec = w:Section("community", L["Community prices"], 88, "users")
 	sec:Check(16, -8, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
 		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
