@@ -185,10 +185,9 @@ function ns.AddDeBreakdown(tt, d)
 	end
 	Line(L["Not above the usual price"], b.usual)
 	Line(L["Not above your own sold price"], b.sold)
-	Line(L["Sell rate of your auctions"], b.rate)
 	Line(L["More than the market holds near its low (%d items)"]:format(b.planned), b.depth)
 	Line(L["Auction house cut (5%)"], b.cut, true)
-	Line(L["Deposits of auctions that expire"], b.deposit)
+	Line(L["Deposits until the materials sell (relisting)"], b.deposit)
 	tt:AddDoubleLine(L["Value"], Money(floor(b.net + 0.5)), 1, 1, 1, 1, 1, 1)
 	if d.price and d.price > 0 then
 		tt:AddDoubleLine(L["Price"], Money(d.price), 1, 1, 1, 1, 1, 1)
