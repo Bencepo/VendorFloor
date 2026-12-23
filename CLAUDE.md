@@ -7,7 +7,7 @@ VendorFloor: auction house sniper for WoW Forever (modern C_AuctionHouse API, Lu
 - Core modules, loaded in this order (`.toc`); each file only needs the ones it works on:
   - `Core.lua`: constants, defaults, shared state tables, money formatting, log, query sending (`Send`).
   - `Finds.lua`: candidates, the find list, watch list, hot items. `Scan.lua`: browse, quick and watchlist rounds. `Buy.lua`: checking and buying.
-  - `Prices.lua`: price history and usual prices. `Disenchant.lua`: disenchant table, learned results, values.
+  - `Prices.lua`: price history and usual prices. `AtrImport.lua`: one-time import of Auctionator's price history (#97, read only). `Disenchant.lua`: disenchant table, learned results, values.
   - `FullScan.lua`: full scan, price check of the crafting tab and of disenchant materials.
   - `UI.lua`: result list, refresh, AH tab, flat widgets. `Window.lua`: `BuildUI`, text windows. `Settings.lua`: settings window.
   - `VendorFloor.lua`: entry point: `Tick`, events (`handlers`), slash commands, `ns.test` (internals for the tests).

@@ -28,6 +28,7 @@ Finds.lua
 Scan.lua
 Buy.lua
 Prices.lua
+AtrImport.lua
 Disenchant.lua
 FullScan.lua
 UI.lua
