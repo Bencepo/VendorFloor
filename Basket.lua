@@ -322,6 +322,20 @@ local function Create()
 	end)
 	button:HookScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 	holder:Hide()
+	-- the game's Edit Mode: shown there (for a character who can disenchant) and placed with
+	-- BencepoUI's mover like the game's own frames; afterwards shown as before
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI and UI.EditMode then
+		UI:EditMode(holder, { addon = "VendorFloor",
+			onEnter = function()
+				if InCombatLockdown() or not KnowsDisenchant() then return false end
+				holder:Show()
+			end,
+			onExit = function()
+				if not InCombatLockdown() then holder:SetShown((state.manual or state.auto) and KnowsDisenchant()) end
+			end,
+			onMoved = SavePosition })
+	end
 	return button
 end
 
