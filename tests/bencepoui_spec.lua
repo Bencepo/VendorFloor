@@ -54,6 +54,8 @@ local function FrameMock(env)
 	function methods.SetVertexColor(f, r, g, b, a) f.vc = { r, g, b, a } end
 	function methods.SetColorTexture(f, r, g, b, a) f.ct = { r, g, b, a } end
 	function methods.SetTexture(f, t) f.tex = t end
+	function methods.SetGradient(f, o, low, high) f.grad = { o, low, high } end
+	env.CreateColor = function(r, g, b, a) return { r, g, b, a } end
 	function methods.SetText(f, t) f.text = t end
 	function methods.GetText(f) return f.text end
 	function methods.GetStringWidth() return 0 end
@@ -94,9 +96,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 24", function()
+	it("is minor 25", function()
 		local _, minor = Load()
-		assert.are.equal(24, minor)
+		assert.are.equal(25, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -343,7 +345,8 @@ describe("BencepoUI", function()
 					assert.is_true(contrast(T.muted, T.panel) >= 3, what .. ": icons on a panel")
 					assert.is_true(contrast(T.muted, T.well) >= 4.5, what .. ": icons on a well")
 					assert.is_true(contrast(T.text, T.head) >= 7, what .. ": the name on the header bar")
-					assert.is_true(contrast(T.muted, T.head) >= 3, what .. ": icons on the header bar")
+					assert.is_true(contrast(T.muted, T.head) >= 4.5, what .. ": icons on the header (minor 25)")
+					assert.is_true(Y(T.head) <= 0.01 + 1e-9, what .. ": the header is near black")
 					if Y(c) > 0.4 then -- a bright frame: wells stand out dark
 						assert.is_true(contrast(T.well, T.bg) >= 4.5, what .. ": a well on the frame")
 					end
@@ -386,30 +389,37 @@ describe("BencepoUI", function()
 			assert.are.equal(2, #b.made) -- ring and icon
 		end)
 
-		it("theme.head: the background colour, at most as bright as a panel (minor 24)", function()
+		it("theme.head: the background colour, near black (minor 24, 25)", function()
 			near({ theme.bg.base[1], theme.bg.base[2], theme.bg.base[3] }, theme.head)
-			look.bg = { 0.3, 0.05, 0.05 } -- dark: taken as it is
+			look.bg = { 0.15, 0.03, 0.03 } -- dark: taken as it is
 			UI:SetLook(look)
-			near({ 0.3, 0.05, 0.05 }, theme.head)
+			near({ 0.15, 0.03, 0.03 }, theme.head)
 			look.bg = { 1, 1, 1 }
 			UI:SetLook(look)
-			assert.is_true(Y(theme.head) <= 0.06 + 1e-9)
+			assert.is_true(Y(theme.head) <= 0.01 + 1e-9)
 			assert.is_true(contrast(theme.text, theme.head) >= 7)
 			look.bg = nil
 			UI:SetLook(look)
 			near({ theme.bg.base[1], theme.bg.base[2], theme.bg.base[3] }, theme.head)
 		end)
 
-		it("windows that follow the look get a dark header bar while a background colour is set (minor 24)", function()
+		it("windows that follow the look get a dark header fading into a background colour of their own (minor 24, 25)", function()
 			local crest = UI:CreateWindow({ name = "Own", addon = "VendorFloor", theme = theme })
 			local compact = UI:CreateWindow({ name = "Small", addon = "VendorFloor", theme = theme, compact = 38 })
 			assert.are.equal(0, crest.headBar.ct[4]) -- no colour: nothing changes
 			assert.are.equal(37, compact.headBar.h)
+			assert.are.equal(24, compact.headFade.h) -- then it fades into the background colour
+			assert.are.equal(36, crest.headFade.h)
 			look.bg = { 1, 1, 1 }
 			UI:SetLook(look) -- live, no reload
 			for _, w in ipairs({ crest, compact }) do
 				near(theme.head, w.headBar.ct)
 				assert.is_true(math.abs(w.headBar.ct[4] - 0.97) < 1e-6)
+				local g = w.headFade.grad -- dark at the top, gone at the bottom: no hard edge
+				assert.are.equal("VERTICAL", g[1])
+				near(theme.head, g[3])
+				assert.is_true(math.abs(g[3][4] - 0.97) < 1e-6)
+				assert.are.equal(0, g[2][4])
 			end
 			look.opacity = 0.5
 			UI:SetLook(look)
@@ -421,7 +431,7 @@ describe("BencepoUI", function()
 
 		it("UI:OnLook paints at once and again after every look change (minor 24)", function()
 			local tex, seen = {}, {}
-			UI:OnLook(tex, function(t) seen[#seen + 1] = { t, theme.head[1] } end)
+			UI:OnLook(tex, function(t) seen[#seen + 1] = { t, theme.bg[1] } end)
 			assert.are.equal(1, #seen)
 			look.bg = { 0.2, 0.1, 0.1 }
 			UI:SetLook(look)
