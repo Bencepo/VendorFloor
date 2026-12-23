@@ -102,9 +102,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 30", function()
+	it("is minor 31", function()
 		local _, minor = Load()
-		assert.are.equal(30, minor)
+		assert.are.equal(31, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -943,6 +943,160 @@ describe("BencepoUI", function()
 			assert.is_nil(f.moving)
 			GamePlaces(f)
 			assert.are.same({ "TOPLEFT", "UIParent", "TOPLEFT", 36, -116 }, f.point)
+		end)
+	end)
+	describe("toasts (minor 31)", function()
+		local UI, env, played
+
+		before_each(function()
+			local ui, _, e = Load(true)
+			UI, env = ui, e
+			played = {}
+			UI.PlaySound = function(_, pick) played[#played + 1] = pick end
+			env.InCombatLockdown = function() return false end
+			env.hooksecurefunc = function() end
+			env.EventRegistry = { RegisterCallback = function() end }
+			env.EditModeManagerFrame = { IsEditModeActive = function() return false end }
+			local make = env.CreateFrame
+			env.CreateFrame = function(...)
+				local f = make(...)
+				f.GetFrameLevel = function() return 1 end
+				return f
+			end
+		end)
+
+		local function click(f, button) f.scripts.OnMouseUp(f, button or "LeftButton") end
+
+		it("shows title, coloured lines, icon and plays its sound", function()
+			local f = UI:Toast(nil, { addon = "ProfCD", title = "Cooldowns ready", icon = 136243, sound = "kit:UI_BNET_TOAST",
+				lines = { "Alchemy: Transmute", { "Tailoring: Mooncloth", 1, 0, 0 } } })
+			assert.is_true(f:IsShown())
+			assert.are.equal("Cooldowns ready", f.title.text)
+			assert.are.equal("Alchemy: Transmute\n|cffff0000Tailoring: Mooncloth|r", f.body.text)
+			assert.is_true(f.icon:IsShown())
+			assert.are.equal(136243, f.icon.tex)
+			assert.are.same({ "kit:UI_BNET_TOAST" }, played)
+			-- one plain line, no icon
+			local g = UI:Toast(nil, { addon = "ProfCD", title = "Done", text = "Ready" })
+			assert.are.equal("Ready", g.body.text)
+			assert.is_false(g.icon:IsShown())
+			assert.is_nil(UI:Toast(nil, { title = "no addon" }))
+		end)
+
+		it("caps the lines at maxLines and ends with +N more", function()
+			local lines = {}
+			for i = 1, 15 do lines[i] = "cd " .. i end
+			local f = UI:Toast(nil, { addon = "ProfCD", title = "Digest", lines = lines })
+			local shown = {}
+			for l in (f.body.text .. "\n"):gmatch("(.-)\n") do shown[#shown + 1] = l end
+			assert.are.equal(8, #shown)
+			assert.are.equal("cd 7", shown[7])
+			assert.are.equal("+8 more", shown[8])
+			f = UI:Toast(nil, { addon = "ProfCD", title = "Digest", lines = lines, maxLines = 15 })
+			assert.is_nil(f.body.text:find("more", 1, true))
+			f = UI:Toast(nil, { addon = "ProfCD", title = "Digest", lines = lines, maxLines = 3, more = "und %d weitere" })
+			assert.are.equal("cd 1\ncd 2\nund 13 weitere", f.body.text)
+		end)
+
+		it("a left click runs onClick and closes; true keeps it; a right click only closes", function()
+			local log = {}
+			local o = { addon = "ProfCD", title = "x", data = "Alt",
+				onClick = function(data, button) log[#log + 1] = data .. button end,
+				onClose = function(data) log[#log + 1] = "close " .. data end }
+			local f = UI:Toast(nil, o)
+			click(f)
+			assert.is_false(f:IsShown())
+			assert.are.same({ "AltLeftButton", "close Alt" }, log)
+			log = {}
+			o.onClick = function() log[#log + 1] = "kept" return true end
+			f = UI:Toast(nil, o)
+			click(f)
+			assert.is_true(f:IsShown())
+			click(f, "RightButton")
+			assert.is_false(f:IsShown())
+			assert.are.same({ "kept", "close Alt" }, log)
+		end)
+
+		it("goes after its duration, not while the mouse is over it; 0 stays", function()
+			local f = UI:Toast(nil, { addon = "ProfCD", title = "x", duration = 5 })
+			f.scripts.OnEnter(f)
+			f.scripts.OnUpdate(f, 10)
+			assert.is_true(f:IsShown())
+			f.scripts.OnLeave(f)
+			f.scripts.OnUpdate(f, 4.8)
+			assert.is_true(f:IsShown()) -- fading
+			f.scripts.OnUpdate(f, 0.3)
+			assert.is_false(f:IsShown())
+			local g = UI:Toast(nil, { addon = "ProfCD", title = "y", duration = 0 })
+			g.scripts.OnUpdate(g, 1000)
+			assert.is_true(g:IsShown())
+			-- the default is 8 seconds
+			local h = UI:Toast(nil, { addon = "ProfCD", title = "z" })
+			h.scripts.OnUpdate(h, 7.9)
+			assert.is_true(h:IsShown())
+			h.scripts.OnUpdate(h, 0.2)
+			assert.is_false(h:IsShown())
+		end)
+
+		it("shows at most 4 per addon; more wait and follow; CloseToasts ends them all", function()
+			local closes = 0
+			local shown = {}
+			for i = 1, 6 do
+				shown[i] = UI:Toast(nil, { addon = "ProfCD", title = "t" .. i, duration = 0, onClose = function() closes = closes + 1 end })
+			end
+			assert.is_nil(shown[5])
+			local list, waiting = UI:Toasts("ProfCD")
+			assert.are.equal(4, #list)
+			assert.are.equal(2, waiting)
+			-- another addon has its own four
+			assert.truthy(UI:Toast(nil, { addon = "VendorFloor", title = "v" }))
+			UI:CloseToast(shown[2])
+			list, waiting = UI:Toasts("ProfCD")
+			assert.are.equal(4, #list)
+			assert.are.equal(1, waiting)
+			assert.are.equal("t5", list[4].title.text)
+			UI:CloseToasts("ProfCD")
+			list, waiting = UI:Toasts("ProfCD")
+			assert.are.equal(0, #list)
+			assert.are.equal(0, waiting)
+			assert.are.equal(5, closes) -- t1 to t5; t6 went without showing
+			assert.are.equal(1, #(UI:Toasts("VendorFloor")))
+		end)
+
+		it("the same key takes the shown or waiting one's place", function()
+			local closes = 0
+			local a = UI:Toast(nil, { addon = "ProfCD", key = "digest", title = "old", duration = 0, onClose = function() closes = closes + 1 end })
+			UI:Toast(nil, { addon = "ProfCD", title = "other", duration = 0 })
+			local b = UI:Toast(nil, { addon = "ProfCD", key = "digest", title = "new", duration = 0 })
+			local list = UI:Toasts("ProfCD")
+			assert.are.equal(2, #list)
+			assert.are.equal(b, list[1])
+			assert.are.equal("new", list[1].title.text)
+			assert.are.equal(0, closes)
+			assert.truthy(a) -- its frame may be reused for b
+			for i = 1, 2 do UI:Toast(nil, { addon = "ProfCD", title = "fill" .. i, duration = 0 }) end
+			UI:Toast(nil, { addon = "ProfCD", key = "late", title = "late 1", duration = 0 })
+			UI:Toast(nil, { addon = "ProfCD", key = "late", title = "late 2", duration = 0 })
+			local _, waiting = UI:Toasts("ProfCD")
+			assert.are.equal(1, waiting)
+			UI:CloseToast(list[1])
+			assert.are.equal("late 2", UI:Toasts("ProfCD")[4].title.text)
+		end)
+
+		it("each addon's anchor is moved in Edit Mode and kept in its saved variables", function()
+			local db = { toastPos = { 120, 500 } }
+			local a = UI:ToastAnchor({ addon = "ProfCD", db = db, key = "toastPos" })
+			assert.are.equal(a, UI:ToastAnchor({ addon = "ProfCD" }))
+			assert.are.equal("ProfCD: toasts", a.edit.mover.label.text)
+			a.GetLeft = function() return 300.4 end
+			a.GetTop = function() return 420.6 end
+			a.edit.o.onMoved(a)
+			assert.are.same({ 300, 421 }, db.toastPos)
+			-- shown in Edit Mode as a sample, hidden after it
+			a.edit.o.onEnter()
+			assert.is_true(a:IsShown())
+			a.edit.o.onExit()
+			assert.is_false(a:IsShown())
 		end)
 	end)
 end)
