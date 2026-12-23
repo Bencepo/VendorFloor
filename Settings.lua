@@ -289,7 +289,7 @@ local function BuildSettings()
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	if mcfg then
-		sec = w:Section("flips", L["Market Flips"], 158, "flame")
+		sec = w:Section("flips", L["Market Flips"], 198, "flame")
 		sec:Check(16, -8, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
 		sec:Check(270, -8, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
@@ -324,13 +324,24 @@ local function BuildSettings()
 				mcfg.greyItems = v and true or false
 				ns.RefreshWindow()
 			end)
+		-- how many count: what the market takes (#95)
+		sec:Slider(16, -156, L["Count what sells in (days)"], 1, 7, 1, function() return ns.Market:VolumeDays(db) end,
+			function(v)
+				mcfg.volumeDays = v
+				ns.RefreshWindow()
+			end, L["A flip counts (and buys) only as many units as sell in this many days: your own sales of the item per day where you sell it, else 10% of the units other players list on a day. Applies from the next check of a flip."], 190, function(v) return v .. " d" end)
+		sec:Slider(270, -156, L["Minimum auctions by other players"], 1, 10, 1, function() return ns.Market:MinListings(db) end,
+			function(v)
+				mcfg.minListings = v
+				ns.RefreshWindow()
+			end, L["A listing with fewer auctions by other players is a thin market: no flip. Applies from the next check of a flip."], 190)
 	end
 
 	sec = w:Section("community", L["Community prices"], 88, "users")
 	sec:Check(16, -8, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
 		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
 	sec:Text(270, -8, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)
-	sec:Check(16, -52, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its prices. Market Flips: the median of the daily lows in Auctionator's price history (from 3 days), when it covers more days than VendorFloor's own history; else its latest price. Disenchant materials and the crafting tab: its latest price (at most 3 days old) where VendorFloor has none. Not used for gear."],
+	sec:Check(16, -52, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its prices. Market Flips: the median of the daily lows in Auctionator's price history (from 3 days), when it covers more days than VendorFloor's own history; its latest price alone makes no flips. Disenchant materials and the crafting tab: its latest price (at most 3 days old) where VendorFloor has none. Not used for gear."],
 		function() return db.useAuctionator ~= false end, function(v)
 			db.useAuctionator = v and true or false
 			wipe(ns.matCache)
