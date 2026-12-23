@@ -89,7 +89,7 @@ function ns.LayoutModern(f)
 	-- closing the auction house from addon code taints the game's panels. Away from it, our own.
 	local closeBtn = UI:RoundButton(f, "close", 28, CLOSE or "Close", nil, function() f:Hide() end)
 	closeBtn:SetPoint("RIGHT", head, "RIGHT", -12, 0)
-	local menu = UI:RoundButton(f, "list", 28, L["Menu"], L["Settings, lists and tools."], function() ns.ToggleSettings() end)
+	local menu = UI:RoundButton(f, "gear", 28, L["Menu"], L["Settings, lists and tools."], function() ns.ToggleSettings() end)
 	menu:SetPoint("RIGHT", head, "RIGHT", -48, 0)
 	f.menuBtn:Hide()
 	f.menuRound = menu -- the first steps point at it (Intro.lua)

@@ -26,6 +26,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### Look
 
+- The Menu button in the window header shows a gear, as in TransmogSweep, instead of three lines.
 - The logo in the game (header of the windows) is round now, without the dark square corners, so it fits every background colour.
 - Window look (BencepoUI 23): with a bright background colour (white, silver grey, yellow) the result list, the header bar and the round Menu and Close buttons stay dark enough for their texts and icons to stand out. The settings window keeps the style's own colours completely, frame lines included.
 - Window look (BencepoUI 24): the round Menu and Close buttons have no discs any more. With a bright background colour the header bar stays dark instead, so the name and the icons stay readable. A new background colour applies at once everywhere (the header bar and the auction house tabs included), no reload needed.
