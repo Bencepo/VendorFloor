@@ -274,6 +274,9 @@ function handlers.ADDON_LOADED(name)
 		if not ok then Print(tostring(err)) end
 	end
 	ns.db = db
+	-- the whole auction house moves by its header; one spot shared with other Bencepo addons
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if UI and UI.AHMovable then pcall(UI.AHMovable, UI, db, "ahPos") end
 	if ns.events then pcall(ns.events.UnregisterEvent, ns.events, "ADDON_LOADED") end
 	local ok, err = pcall(RegisterSettings)
 	if not ok then Print(tostring(err)) end
@@ -714,6 +717,8 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		Print(L["Tracked purchases cleared."])
 	elseif cmd == "reset" then
 		db.point = nil
+		local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+		if UI and UI.AHReset then UI:AHReset() end
 		if ns.ui and ns.ui:IsShown() then PlaceWindow() end
 		Print(L["Window position reset."])
 	elseif cmd == "menu" or cmd == "options" or cmd == "settings" or cmd == "config" then

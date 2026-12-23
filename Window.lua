@@ -49,6 +49,23 @@ function ns.LayoutModern(f)
 	head:SetPoint("TOPLEFT", 1, -1)
 	head:SetPoint("TOPRIGHT", -1, -1)
 	head:SetHeight(HEAD - 1)
+	-- inside the auction house the header moves the whole auction house (BencepoUI 28, one spot
+	-- shared with other addons), right-click puts it back; on its own it moves this window as before
+	if UI.AHStartDrag then
+		head:EnableMouse(true)
+		head:RegisterForDrag("LeftButton")
+		head:SetScript("OnDragStart", function()
+			if f.embedded then UI:AHStartDrag() else f:StartMoving() end
+		end)
+		head:SetScript("OnDragStop", function()
+			if f.embedded then UI:AHStopDrag() return end
+			local stop = f:GetScript("OnDragStop")
+			if stop then stop(f) end
+		end)
+		head:SetScript("OnMouseUp", function(_, button)
+			if button == "RightButton" and f.embedded then UI:AHReset() end
+		end)
+	end
 	local shade = head:CreateTexture(nil, "BACKGROUND")
 	shade:SetAllPoints()
 	local line = head:CreateTexture(nil, "ARTWORK")
