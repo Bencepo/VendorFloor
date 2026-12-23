@@ -98,6 +98,8 @@ ns.StartScan = function()
 	end
 	-- the Sell tab: the button searches the current low of the selected item (Sell.lua)
 	if db.tab == "sell" then
+		-- your auctions (#97): check them all for undercuts, a click while it runs stops it
+		if ns.SellView and ns.SellView() == "auctions" then ns.OwnCheck() return end
 		if ns.SellSearch and ns.sell then ns.SellSearch(ns.sell.sel) end
 		return
 	end

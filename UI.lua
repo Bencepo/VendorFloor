@@ -57,6 +57,7 @@ ns.HEADERS = {
 	craft = { L["Reagents"], L["Sells for"], L["Per item"], L["Profit"], L["Via"] },
 	wish = { L["Price"], L["Your limit"], L["Per unit"], L["Below limit"], L["Qty"] },
 	sell = { L["Price"], L["Current low"], L["Break-even"], L["After cut"], L["Qty"] },
+	auctions = { L["Your price"], L["Lowest other"], L["Undercut by"], L["Time left"], L["Qty"] },
 }
 -- Scroll bar of the result list follows the offset.
 function ns.UpdateScroll(total)
@@ -71,7 +72,8 @@ function ns.UpdateScroll(total)
 	if sb.ScrollDownButton then sb.ScrollDownButton:SetEnabled(ns.offset < maxOffset) end
 	if ns.ui.editWish then ns.ui.editWish:SetShown(db.tab == "wish") end
 	if ns.ui.flipSearch then ns.ui.flipSearch:SetShown(db.tab == "flips" and ns.FlipsOn()) end
-	if ns.ui.sellDur then ns.ui.sellDur:SetShown(db.tab == "sell") end
+	if ns.ui.sellDur then ns.ui.sellDur:SetShown(db.tab == "sell" and ns.SellView() ~= "auctions") end
+	if ns.ui.sellView then ns.ui.sellView:SetShown(db.tab == "sell") end
 end
 
 -- Sorting by a column header (click: sort, again: reverse). Unsorted: best profit first.
@@ -109,7 +111,8 @@ function ns.SortBy(key)
 end
 
 function ns.ListHeader(tab)
-	local h, t = ns.ui and ns.ui.hdr, ns.HEADERS[tab] or ns.HEADERS.vendor
+	local auctions = tab == "sell" and ns.SellView and ns.SellView() == "auctions"
+	local h, t = ns.ui and ns.ui.hdr, ns.HEADERS[auctions and "auctions" or tab] or ns.HEADERS.vendor
 	if not h then return end
 	for key, cell in pairs(ns.ui.hdrCells) do
 		local on = db.sort and db.sort.key == key
@@ -121,7 +124,7 @@ function ns.ListHeader(tab)
 	h.unit:SetText(t[3])
 	h.profit:SetText(t[4])
 	h.qty:SetText(t[5])
-	h.name:SetText(tab == "craft" and L["Recipe"] or tab == "sell" and L["In your bags"] or L["Name"])
+	h.name:SetText(tab == "craft" and L["Recipe"] or auctions and L["Your auctions"] or tab == "sell" and L["In your bags"] or L["Name"])
 end
 
 -- Progress bar and scan/full buttons: lightweight update for FullTick / CraftTick.
@@ -227,7 +230,7 @@ function ns.RenderRows()
 				row.icon:SetTexture(s.icon)
 				row.name:SetText(name)
 				ns.RowColumns(row, price, low, breakEven, net, qty)
-				row.mark:SetShown(s == ns.sell.sel)
+				row.mark:SetShown(s == ns.sell.sel or (ns.own ~= nil and s == ns.own.sel))
 				row:Show()
 			else
 				row:Hide()
@@ -303,7 +306,22 @@ local function RefreshCraft()
 end
 
 -- Sell tab: the items in the bags to post (Sell.lua), the button posts the selected one.
+-- The Sell tab with the "Your auctions" switch on (Auctions.lua, #97).
+local function RefreshOwnAuctions()
+	local rows, under = ns.OwnRefresh()
+	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
+	ns.ui.empty:SetShown(#rows == 0)
+	ns.ui.empty:SetText(ns.own.read and L["You have no auctions on the auction house."] or L["Reading your auctions …"])
+	ns.RenderRows()
+	ns.ui.summary:SetText(#rows == 0 and "" or L["%d auctions, %d of them undercut. Check searches each item once."]:format(#rows, under))
+	local text, enabled = ns.OwnActionState()
+	ns.ui.action:SetText(text)
+	ns.ui.action:SetEnabled(enabled)
+	ns.ui.loop:SetChecked(db.loop)
+end
+
 function ns.RefreshSellTab()
+	if ns.SellView and ns.SellView() == "auctions" then return RefreshOwnAuctions() end
 	local rows, flips = ns.SellRefresh()
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
 	ns.ui.empty:SetShown(#rows == 0)
@@ -398,13 +416,14 @@ end
 local function UpdateScanButton()
 	local checking = buy.purpose == "check" or (queue[1] ~= nil and not buy.state)
 	local waiting = scan.nextAt and not scan.active and not checking and not craft.active
-	local running = scan.active or checking or waiting or craft.active
+	local running = scan.active or checking or waiting or craft.active or (ns.OwnChecking and ns.OwnChecking())
 	if waiting then
 		ns.ui.scan:SetText(L["Stop (%d)"]:format(max(0, math.ceil(scan.nextAt - GetTime()))))
 	elseif running then
 		ns.ui.scan:SetText(L["Stop"])
 	else
-		ns.ui.scan:SetText(db.tab == "craft" and L["Prices"] or db.tab == "sell" and L["Search"] or L["Scan"])
+		ns.ui.scan:SetText(db.tab == "craft" and L["Prices"] or db.tab == "sell" and (ns.SellView() == "auctions" and L["Check"] or L["Search"])
+			or L["Scan"])
 	end
 	ns.ui.scan:SetEnabled(not full.active and (running or not buy.state))
 	-- while something runs the button is shown switched on

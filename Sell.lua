@@ -290,6 +290,7 @@ end
 local function Busy()
 	local buy, full, scan, craft = ns.buy or {}, ns.full or {}, ns.scan or {}, ns.craft or {}
 	return buy.state or full.active or scan.active or craft.active or (ns.queue and ns.queue[1])
+		or (ns.OwnBusy and ns.OwnBusy())
 end
 
 function ns.SellSearch(row)
@@ -505,6 +506,7 @@ end
 function ns.SellClick(frame, button)
 	local row = frame and frame.sell
 	if not row then return end
+	if row.auctionID then return ns.OwnClick(frame) end -- your auctions (Auctions.lua)
 	if button == "RightButton" then
 		if MenuUtil and MenuUtil.CreateContextMenu then
 			MenuUtil.CreateContextMenu(frame, function(_, root)
@@ -524,6 +526,7 @@ function ns.SellClick(frame, button)
 end
 
 function ns.SellAction()
+	if sell.view == "auctions" then return ns.OwnCancel() end -- one cancel per click (Auctions.lua)
 	local row = sell.sel
 	if not row then return end
 	local p = row.plan or ns.SellPlan(row)
@@ -533,6 +536,7 @@ end
 
 -- The tooltip of a row: the price and how it comes about (#92 style).
 function ns.SellTip(tt, row)
+	if row.auctionID then return ns.OwnTip(tt, row) end
 	local p = row.plan or ns.SellPlan(row)
 	local function Line(label, amount, r, g, b)
 		if amount then tt:AddDoubleLine(label, Money(amount), 0.7, 0.7, 0.7, r or 1, g or 1, b or 1) end
@@ -571,6 +575,7 @@ end
 
 -- The columns of a row: price (or "hold"), current low, break-even, after cut, units.
 function ns.SellColumns(row)
+	if row.auctionID then return ns.OwnColumns(row) end
 	local p = ns.SellPlan(row)
 	local price = not p.price and "–" or p.hold and ("|cffff5555" .. L["hold"] .. "|r")
 		or (p.rule == "yours" and "* " or "") .. Money(p.price)
