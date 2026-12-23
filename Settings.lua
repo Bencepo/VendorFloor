@@ -289,7 +289,7 @@ local function BuildSettings()
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	if mcfg then
-		sec = w:Section("flips", L["Market Flips"], 114, "flame")
+		sec = w:Section("flips", L["Market Flips"], 158, "flame")
 		sec:Check(16, -8, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
 		sec:Check(270, -8, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
@@ -313,6 +313,17 @@ local function BuildSettings()
 		local resetFlips = sec:Button(L["Reset flip history"], 200, function() StaticPopup_Show("VENDORFLOOR_RESET_FLIPS") end,
 			L["Clears VendorFloor's Market Flips price history. Your other prices and the ledger stay."])
 		resetFlips:SetPoint("TOPLEFT", 270, -80)
+		-- thin markets (#95)
+		sec:Slider(16, -116, L["Minimum days of price history"], 3, 14, 1, function() return ns.Market:MinDays(db) end,
+			function(v)
+				mcfg.minDays = v
+				ns.RefreshWindow()
+			end, L["Days of price history an item needs before its auctions count as flips. More days keep out thin markets whose market value rests on a few readings."], 190, function(v) return v .. " d" end)
+		sec:Check(270, -116, L["Grey items"], L["Also looks for flips among poor (grey) items. Their markets are thin and their prices erratic, so this is off by default."],
+			function() return mcfg.greyItems == true end, function(v)
+				mcfg.greyItems = v and true or false
+				ns.RefreshWindow()
+			end)
 	end
 
 	sec = w:Section("community", L["Community prices"], 88, "users")

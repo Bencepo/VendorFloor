@@ -838,8 +838,17 @@ local function BuildUI()
 			elseif d.mode == "flips" then
 				local r = ns.Flip(d.pk or d.key, d.price)
 				if r and r.ready then
+					-- sells at the next price level when that lies below the market value (#95)
+					local sells = d.flipResale and ns.Market:NetValue(d.flipResale) or r.netValue
 					GameTooltip:AddLine(L["Market value %s, %d%% below it. Sells for about %s after the 5%% cut."]:format(
-						Money(r.marketValue), floor(r.discountPct + 0.5), Money(r.netValue)), 0.88, 0.66, 0.23, true)
+						Money(r.marketValue), floor(r.discountPct + 0.5), Money(sells)), 0.88, 0.66, 0.23, true)
+					if d.flipNext then
+						GameTooltip:AddLine(L["Next price level on the auction house: %s. Counted at %s, the lower of it and the market value."]:format(
+							Money(d.flipNext), Money(d.flipResale or d.flipNext)), 0.88, 0.66, 0.23, true)
+					end
+					local cfg = db.marketSettings or {}
+					GameTooltip:AddLine(L["Kept by: at least %d days of price history, %d%% below the price it sells at, %s net profit per unit."]:format(
+						ns.Market:MinDays(db), cfg.minDiscountPct or 30, Money(cfg.minNetProfit or 5000)), 0.7, 0.7, 0.7, true)
 					if r.source == "Auctionator" then
 						GameTooltip:AddLine(L["Market value from Auctionator (its lowest price of the last scan): VendorFloor has no price history of this item yet."], 0.7, 0.7, 0.7, true)
 					elseif r.source == "AuctionatorHistory" then
