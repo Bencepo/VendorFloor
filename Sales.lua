@@ -58,9 +58,10 @@ local function CleanStr(v)
 	if type(v) == "string" and not Secret(v) then return v end
 end
 
--- The deposit of a post of a Market Flips purchase, for the flip profit when it expires (#96).
-local function FlipDeposit(id, loc, qty, duration, commodity)
-	if not (db.flipBought and db.flipBought[id] and duration and C_AuctionHouse) then return nil end
+-- The deposit of a post: lost when it expires or is cancelled. Shown before a cancel (#97); for a
+-- Market Flips purchase it comes off the flip profit then (#96, #97).
+local function PostDeposit(loc, qty, duration, commodity, id)
+	if not (duration and C_AuctionHouse) then return nil end
 	local AH = C_AuctionHouse
 	local fn = commodity and AH.CalculateCommodityDeposit or AH.CalculateItemDeposit
 	if not fn then return nil end
@@ -84,7 +85,7 @@ local function OnPost(loc, qty, unit, duration, commodity)
 	e.units = e.units + (qty or 1)
 	e.from = e.from or Day(time())
 	db.open = db.open or {}
-	db.open[#db.open + 1] = { id = id, name = name, unit = unitVal, at = time(), deposit = FlipDeposit(id, loc, qty, duration, commodity) }
+	db.open[#db.open + 1] = { id = id, name = name, unit = unitVal, at = time(), deposit = PostDeposit(loc, qty, duration, commodity, id) }
 end
 
 if C_AuctionHouse and hooksecurefunc then
@@ -184,6 +185,33 @@ local function Sold(name, unit, at, qty)
 	end
 	-- a Market Flips purchase sold: into the Market Flips totals (Trade.lua, #96)
 	if ns.RecordFlipSale then ns.RecordFlipSale(o.id, qty or 1, unit) end
+end
+
+-- The open post of an auction of yours (#97): same item, the same unit price first, oldest first;
+-- posts in taken are skipped (already matched to another auction).
+function ns.OpenPostFor(id, unit, taken)
+	local open = db and db.open
+	if not open then return nil end
+	local any
+	for _, o in ipairs(open) do
+		if o.id == id and not (taken and taken[o]) then
+			if unit and o.unit == unit then return o end
+			any = any or o
+		end
+	end
+	return any
+end
+
+-- An auction of yours was cancelled (#97): its post is over. Returns the deposit lost (nil when
+-- unknown); a Market Flips post's deposit comes off the flip profit (7a).
+function ns.CancelledPost(id, unit)
+	local o = ns.OpenPostFor(id, unit)
+	if not o then return nil end
+	for i, x in ipairs(db.open) do
+		if x == o then tremove(db.open, i) break end
+	end
+	if o.deposit and ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit) end
+	return o.deposit
 end
 
 local function Expired(name)

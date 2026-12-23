@@ -229,6 +229,7 @@ function ns.LayoutModern(f)
 	addIcon(f.editWish, "eye")
 	addIcon(f.flipSearch, "search")
 	addIcon(f.sellDur, "clock")
+	addIcon(f.sellView, "gavel")
 	local shared = 0
 	for _, b in ipairs({ f.pct, f.editWish, f.flipSearch, f.sellDur }) do
 		b:ClearAllPoints()
@@ -241,6 +242,11 @@ function ns.LayoutModern(f)
 	end
 	x = x + shared + 8
 	filterRow:SetWidth(x - 8)
+	-- the Sell tab's switch sits right of the duration (#97)
+	f.sellView:ClearAllPoints()
+	f.sellView:SetHeight(24)
+	f.sellView:SetWidth(math.max(120, math.ceil(f.sellView:GetFontString():GetStringWidth() + 44)))
+	f.sellView:SetPoint("LEFT", f.sellDur, "RIGHT", 8, 0)
 
 	-- the progress bar across the width, under the filters
 	f.bar:ClearAllPoints()
@@ -698,6 +704,25 @@ local function BuildUI()
 	f.sellDur:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 	f.sellDur:Update()
 	f.sellDur:Hide()
+	-- Sell tab: your bags or your auctions (#97)
+	f.sellView = FlatButton(body, LEFT_W - 12, 22)
+	f.sellView:SetPoint("TOPLEFT", 6, -306)
+	function f.sellView:Update()
+		self:SetText(ns.SellView() == "auctions" and L["Your bags"] or L["Your auctions"])
+	end
+	f.sellView:SetScript("OnClick", function(self)
+		ns.SetSellView(ns.SellView() == "auctions" and "bags" or "auctions")
+		self:Update()
+	end)
+	f.sellView:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(ns.SellView() == "auctions" and L["Your bags"] or L["Your auctions"])
+		GameTooltip:AddLine(L["Switches the Sell tab between the items in your bags and your auctions. With your auctions, Check finds the undercut ones; the button cancels the selected one."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.sellView:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	f.sellView:Update()
+	f.sellView:Hide()
 
 	-- scroll bar of the result list, like Blizzard's
 	local okSb, sb
