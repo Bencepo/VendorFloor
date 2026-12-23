@@ -298,3 +298,98 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.same({ 10, 4400 }, confirmed)
 	end)
 end)
+
+-- Sell tab (#96, 5a): flip sales from the auction mail go into the Market Flips totals only.
+describe("Sell tab: flip sales in the Market Flips totals (#96)", function()
+	local ns, env, db, S
+
+	local function SaleMail(name, bid, count)
+		return { subject = "Auction successful: " .. name, money = bid, days = 29.9,
+			invoice = { "seller", name, "Buyer", bid, 0, 0, 0, 0, 0, 0, count } }
+	end
+
+	before_each(function()
+		ns, env = wow.Load("VendorFloor",
+			{ "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua" },
+			function(e)
+				e.VendorFloorDB = {}
+				e.Enum = e.Enum or {}
+				rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+			end)
+		ns.test.Init()
+		db = ns.db
+		S = ns.salesTest
+		env.items[7000] = { name = "Silk Cloth", quality = 1, sell = 150, stack = 200 }
+		env.items[7002] = { name = "Linen Cloth", quality = 1, sell = 10, stack = 200 }
+	end)
+
+	it("a flip sale lowers what is held and adds the money after the cut and its cost", function()
+		ns.RecordBuy(7000, 4, 14000, 38000, "flips") -- 3500 each
+		local ledger = { sold = db.total and db.total.sold, soldCost = db.total and db.total.soldCost }
+		S.OnPost({ id = 7000 }, 3, 5000)
+		env.mails = { SaleMail("Silk Cloth", 15000, 3) }
+		S.ScanMail()
+		local f = db.flipBought[7000]
+		assert.equal(1, f.units)
+		assert.equal(3500, f.cost)
+		assert.equal(9500, f.value)
+		local t = db.fliptotal
+		assert.equal(14250, t.sold)    -- 15000 after the 5% cut
+		assert.equal(10500, t.soldCost) -- 3 x 3500
+		assert.equal(3, t.soldUnits)
+		-- the vendor ledger stays as it was
+		assert.same(ledger, { sold = db.total and db.total.sold, soldCost = db.total and db.total.soldCost })
+	end)
+
+	it("only the units bought as flips count when more are sold", function()
+		ns.RecordBuy(7000, 2, 7000, 19000, "flips")
+		S.OnPost({ id = 7000 }, 5, 5000)
+		env.mails = { SaleMail("Silk Cloth", 25000, 5) }
+		S.ScanMail()
+		assert.is_nil(db.flipBought[7000]) -- all sold
+		assert.equal(9500, db.fliptotal.sold) -- 2 x 5000 after the cut
+		assert.equal(7000, db.fliptotal.soldCost)
+		assert.equal(2, db.fliptotal.soldUnits)
+	end)
+
+	it("a sale of something not bought as a flip leaves the Market Flips totals alone", function()
+		S.OnPost({ id = 7002 }, 20, 100)
+		env.mails = { SaleMail("Linen Cloth", 2000, 20) }
+		S.ScanMail()
+		assert.is_nil(db.fliptotal)
+		assert.equal(100, ns.SoldPrice(7002)) -- still in the own-auction statistics
+	end)
+
+	it("an expired flip post loses its deposit, a sold one does not", function()
+		ns.RecordBuy(7000, 4, 14000, 38000, "flips")
+		rawset(env.C_AuctionHouse, "CalculateCommodityDeposit", function(id, dur, qty) return 60 * qty end)
+		rawset(env.C_AuctionHouse, "CalculateItemDeposit", function() return 999 end)
+		S.OnPost({ id = 7000 }, 2, 5000, 2, true)
+		S.OnPost({ id = 7000 }, 2, 5000, 2, true)
+		assert.equal(120, db.open[1].deposit)
+		env.mails = {
+			SaleMail("Silk Cloth", 10000, 2),
+			{ subject = "Auction expired: Silk Cloth", money = 0, days = 29.5 },
+		}
+		S.ScanMail()
+		assert.equal(120, db.fliptotal.deposits)
+		-- a post of something not bought as a flip keeps no deposit
+		S.OnPost({ id = 7002 }, 20, 100, 2, true)
+		assert.is_nil(db.open[#db.open].deposit)
+	end)
+
+	it("the total line shows what flips sold and their profit", function()
+		ns.RecordBuy(7000, 4, 14000, 38000, "flips")
+		local line = ns.TotalLine()
+		assert.truthy(line:find("Market Flips: 1 buys", 1, true))
+		assert.falsy(line:find("profit", line:find("Market Flips", 1, true), true))
+		S.OnPost({ id = 7000 }, 3, 5000)
+		env.mails = { SaleMail("Silk Cloth", 15000, 3) }
+		S.ScanMail()
+		-- sold 14250, cost 10500: profit 3750
+		line = ns.TotalLine()
+		local flips = line:sub((line:find("Market Flips", 1, true)))
+		assert.truthy(flips:find("sold " .. ns.Money(14250), 1, true))
+		assert.truthy(flips:find("profit " .. ns.Money(3750), 1, true))
+	end)
+end)

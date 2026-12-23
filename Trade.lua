@@ -183,6 +183,36 @@ function ns.RecordSale(itemID, qty, income)
 	end
 end
 
+-- A Market Flips sale, read from the auction mail (Sales.lua): qty units of itemID sold at unit
+-- copper each. Into the Market Flips totals (#96, 5a): what it brought after the 5% cut and what
+-- those units cost. Only units bought as flips count; a stack of your own on top does not.
+function ns.RecordFlipSale(itemID, qty, unit)
+	local f = db and db.flipBought and db.flipBought[itemID]
+	if not (f and f.units > 0 and qty and qty > 0 and unit and unit > 0) then return end
+	qty = min(qty, f.units)
+	local income = floor(unit * qty * (ns.AH_CUT or 0.95) + 0.5)
+	local cost = floor(f.cost / f.units * qty + 0.5)
+	local value = floor((f.value or 0) / f.units * qty + 0.5)
+	f.units, f.cost, f.value = f.units - qty, max(f.cost - cost, 0), max((f.value or 0) - value, 0)
+	if f.units <= 0 then db.flipBought[itemID] = nil end
+	db.fliptotal = db.fliptotal or { buys = 0, spent = 0, value = 0 }
+	Add(db.fliptotal, "sold", income)
+	Add(db.fliptotal, "soldCost", cost)
+	Add(db.fliptotal, "soldUnits", qty)
+	if ns.Log then ns.Log("flip sold %s x%d at %d: %d after cut, cost %d", tostring(itemID), qty, unit, income, cost) end
+	Changed()
+end
+
+-- The deposit of a Market Flips post that expired: lost, so it comes off the flip profit.
+-- (A sale returns its deposit with the money.)
+function ns.RecordFlipDeposit(itemID, deposit)
+	if not (db and itemID and deposit and deposit > 0) then return end
+	if not (db.flipBought and db.flipBought[itemID]) then return end
+	db.fliptotal = db.fliptotal or { buys = 0, spent = 0, value = 0 }
+	Add(db.fliptotal, "deposits", deposit)
+	Changed()
+end
+
 -- Units still to sell and what a vendor pays for them.
 function ns.Unsold()
 	local units, value = 0, 0
@@ -233,7 +263,12 @@ function ns.TotalLine()
 	end
 	local fl = db.fliptotal
 	if fl then
-		line = line .. " | " .. L["Market Flips: %d buys, spent %s"]:format(fl.buys or 0, Money(fl.spent or 0))
+		if (fl.sold or 0) > 0 or (fl.deposits or 0) > 0 then
+			line = line .. " | " .. L["Market Flips: %d buys, spent %s, sold %s, profit %s"]:format(fl.buys or 0,
+				Money(fl.spent or 0), Money(fl.sold or 0), Money((fl.sold or 0) - (fl.soldCost or 0) - (fl.deposits or 0)))
+		else
+			line = line .. " | " .. L["Market Flips: %d buys, spent %s"]:format(fl.buys or 0, Money(fl.spent or 0))
+		end
 	end
 	local wl = db.wishtotal
 	if wl then

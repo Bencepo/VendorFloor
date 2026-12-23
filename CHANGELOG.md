@@ -47,6 +47,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
   - Hold, don't dump: below the break-even (what you paid, or the vendor price, plus deposit and the 5% cut) the price shows "hold" in red and the button stays off. The tooltip shows the market value, current low, deposit, break-even, the price and the rule that set it.
   - Right-click an item for your own price. It is kept for that item until you clear it, and it posts even below the break-even.
   - Settings > Sell tab: duration (12, 24 or 48 hours, 24 by default, also on the tab), undercut (one step or a percent) and how far above the current low a flip may go.
+  - Market Flips purchases you sell on the auction house now count in Statistics: "Market Flips" shows what they sold for after the cut and the profit, less the deposits of flip posts that expired. Read from the auction mail, so only after you open the mailbox. The vendor ledger stays as it was.
 - Disenchant values count materials that do not sell at once as posted again: the full price, less the deposits of the extra posts (by your sell rate, at least 30%), instead of the price times your sell rate. The market depth now counts the listings up to the usual price, not only those near the low.
 
 ### Look
