@@ -289,7 +289,7 @@ local function BuildSettings()
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	if mcfg then
-		sec = w:Section("flips", L["Market Flips"], 198, "flame")
+		sec = w:Section("flips", L["Market Flips"], 240, "flame")
 		sec:Check(16, -8, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
 		sec:Check(270, -8, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
@@ -335,6 +335,35 @@ local function BuildSettings()
 				mcfg.minListings = v
 				ns.RefreshWindow()
 			end, L["A listing with fewer auctions by other players is a thin market: no flip. Applies from the next check of a flip."], 190)
+		-- Auctionator's price history into VendorFloor's own (#97)
+		local atrNote = sec:Text(270, -200, "", 230)
+		local function ShowImportNote()
+			local r = db.atrImport
+			if ns.ImportingAuctionator() then
+				atrNote:SetText(L["Importing …"])
+			elseif r then
+				atrNote:SetText(L["Imported %s: %d items, %d days (%s)."]:format(date("%d %b %Y %H:%M", r.at or 0),
+					r.items or 0, r.days or 0, r.realm or "?"))
+			elseif ns.CanImportAuctionator() then
+				atrNote:SetText(L["Not imported yet."])
+			else
+				atrNote:SetText(L["Auctionator is not loaded."])
+			end
+		end
+		local importAtr = sec:Button(L["Import Auctionator history"], 200, function()
+			local ok, why = ns.ImportAuctionator(function()
+				ShowImportNote()
+				ns.RefreshWindow()
+			end)
+			if not ok then
+				atrNote:SetText(why == "off" and L["Market Flips are off."] or why == "running" and L["Importing …"]
+					or L["Auctionator is not loaded."])
+			else
+				ShowImportNote()
+			end
+		end, L["Copies Auctionator's price history of this realm (daily lows and listed amounts) into VendorFloor's own Market Flips history, so it keeps working without Auctionator. Days VendorFloor already has keep its own reading. Auctionator's data is only read. Into your faction auction house's history."])
+		importAtr:SetPoint("TOPLEFT", 16, -196)
+		ShowImportNote()
 	end
 
 	-- the Sell tab (#96): duration, undercut, how far above the current low a flip may go
