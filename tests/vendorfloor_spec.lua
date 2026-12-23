@@ -405,6 +405,35 @@ describe("VendorFloor", function()
 			assert.near(TABLE_VALUE * 0.95, ns.DisenchantValue(5000, nil, 4), 0.01)
 		end)
 
+		it("counts the sell rate as deposits of relisting, not in the price", function()
+			env.items[DUST] = { name = "Strange Dust", sell = 10, classID = 7 } -- deposit 3 per unit (24 h)
+			local dust = 0.75 * 2.5
+			local rate
+			ns.SellRate = function(id) return id == DUST and rate or nil end
+			rate = 0.5 -- two posts per sale: one deposit lost
+			T.ClearCache()
+			assert.near(TABLE_VALUE * 0.95 - dust * 3, ns.DisenchantValue(5000), 0.01)
+			rate = 1 -- everything sells: no deposit lost, full price
+			T.ClearCache()
+			assert.near(TABLE_VALUE * 0.95, ns.DisenchantValue(5000), 0.01)
+			rate = 0.1 -- floored at 30%: 1/0.3 - 1 deposits
+			T.ClearCache()
+			assert.near(TABLE_VALUE * 0.95 - dust * 3 * (1 / 0.3 - 1), ns.DisenchantValue(5000), 0.01)
+		end)
+
+		it("measures the market depth up to the usual price", function()
+			local a = { { 100, 10 }, { 120, 10 }, { 150, 5 }, { 200, 50 }, { 105, 5, true } }
+			assert.equal(25, ns.ListingDepth(a, 100, 150)) -- your own 5 left out
+			assert.equal(10, ns.ListingDepth(a, 100))      -- no usual price: up to 10% above the low
+			assert.equal(10, ns.ListingDepth(a, 100, 90))  -- usual below the low: the same
+			ns.deMatKeys[ns.PlainKey(DUST)] = true
+			local pk = ns.PlainKey(DUST)
+			local today = math.floor(os.time() / 86400)
+			db.prices[pk] = { [today - 2] = 150, [today - 1] = 150 }
+			ns.RecordListing(DUST, a)
+			assert.equal(25, ns.LowDepth(pk))
+		end)
+
 		it("takes the deposits of auctions that expire off the value", function()
 			env.items[DUST] = { name = "Strange Dust", sell = 10, classID = 7 } -- deposit 3 per unit (24 h)
 			local dust = 0.75 * 2.5
@@ -418,7 +447,7 @@ describe("VendorFloor", function()
 		end)
 
 		local function Sum(b)
-			return (b.table + b.own + b.usual + b.sold + b.rate + b.depth) * 0.95 + b.deposit
+			return (b.table + b.own + b.usual + b.sold + b.depth) * 0.95 + b.deposit
 		end
 
 		it("breaks the value into steps that add up to it", function()
@@ -439,7 +468,8 @@ describe("VendorFloor", function()
 			assert.equal(16, b.planned)
 			-- the table at the low: 1.875 dust at 100, 0.3 essence at 300, 0.04 shards at 600
 			assert.near(1.875 * 100 + 0.3 * 300 + 0.04 * 600, b.table, 0.001)
-			for _, k in ipairs({ "usual", "sold", "rate", "depth", "cut", "deposit" }) do
+			assert.is_nil(b.rate) -- the sell rate counts in the deposits (relisting)
+			for _, k in ipairs({ "usual", "sold", "depth", "cut", "deposit" }) do
 				assert.is_true(b[k] < 0, k)
 			end
 			-- dust: usual price 80 below the low of 100, for the blended units
@@ -452,7 +482,7 @@ describe("VendorFloor", function()
 			local b = ns.DeBreakdown(5000)
 			assert.near(ns.DisenchantValue(5000), b.net, 0.001)
 			assert.near(TABLE_VALUE, b.table, 0.001)
-			for _, k in ipairs({ "own", "usual", "sold", "rate", "depth", "deposit" }) do assert.equal(0, b[k], k) end
+			for _, k in ipairs({ "own", "usual", "sold", "depth", "deposit" }) do assert.equal(0, b[k], k) end
 			assert.is_nil(b.n)
 		end)
 
@@ -467,7 +497,7 @@ describe("VendorFloor", function()
 			assert.truthy(text:find("Disenchant table at the current low", 1, true) or text:find("Materials at the current low", 1, true))
 			assert.truthy(text:find("Auction house cut (5%)", 1, true))
 			assert.truthy(text:find("Margin (minimum 20%)", 1, true))
-			assert.falsy(text:find("Sell rate", 1, true)) -- steps that change nothing are left out
+			assert.falsy(text:find("Deposits until", 1, true)) -- steps that change nothing are left out
 		end)
 
 		it("uses the item level, not the required level", function()
