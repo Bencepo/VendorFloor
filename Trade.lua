@@ -120,6 +120,14 @@ function ns.RecordBuy(itemID, qty, cost, value, mode)
 		Add(db.fliptotal, "buys", 1)
 		Add(db.fliptotal, "spent", cost or 0)
 		Add(db.fliptotal, "value", value or 0)
+		-- per item for the Sell tab (#96): units still to sell, what they cost and what they
+		-- were worth after the cut when bought (value), so the price to post them at is known
+		db.flipBought = db.flipBought or {}
+		local f = db.flipBought[itemID] or { units = 0, cost = 0, value = 0 }
+		local now = time()
+		f.ts = floor(((f.ts or now) * f.units + now * qty) / (f.units + qty))
+		f.units, f.cost, f.value = f.units + qty, f.cost + (cost or 0), f.value + (value or 0)
+		db.flipBought[itemID] = f
 		Changed()
 		return
 	end
