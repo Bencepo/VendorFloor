@@ -18,6 +18,7 @@ Market.MAX_DAYS = 14 -- longest market value window (and the default)
 Market.MIN_WINDOW = 7
 Market.RETENTION_DAYS = 21
 Market.AH_CUT = 0.05
+Market.MIN_DAYS_DEFAULT = 5 -- thin markets (#95): days of price history a flip needs (Settings, 3 to 14)
 
 local floor = math.floor
 local max = math.max
@@ -63,6 +64,17 @@ local function ClampRetention(v)
 	return min(max(floor(v), Market.MIN_DAYS), 90)
 end
 
+local function ClampMinDays(v)
+	if not IsFiniteNumber(v) then return Market.MIN_DAYS_DEFAULT end
+	return min(max(floor(v), Market.MIN_DAYS), Market.MAX_DAYS)
+end
+
+-- Days of price history a flip needs (Settings > Market Flips, 3 to 14).
+function Market:MinDays(db)
+	local cfg = type(db) == "table" and db.marketSettings
+	return ClampMinDays(cfg and cfg.minDays)
+end
+
 function Market:GetDayIndex(timestamp)
 	local ts = (IsFiniteNumber(timestamp) and timestamp > 0) and timestamp or time()
 	return floor(ts / 86400)
@@ -80,6 +92,8 @@ function Market:EnsureDB(db)
 	cfg.windowDays = ClampWindow(cfg.windowDays)
 	if cfg.showTooltip == nil then cfg.showTooltip = true end
 	if cfg.enabled == nil then cfg.enabled = true end -- off: no flip checks, no price history, no tab
+	cfg.minDays = ClampMinDays(cfg.minDays)
+	if cfg.greyItems == nil then cfg.greyItems = false end -- poor (grey) items only on request (#95)
 	return db
 end
 
@@ -255,7 +269,10 @@ function Market:NetValue(marketValue)
 	return floor((marketValue or 0) * (1 - Market.AH_CUT))
 end
 
--- Zero-allocation flip check against ready stats: returns qualifying, netValue, netProfit, discountPct.
+-- Zero-allocation flip check against ready stats: returns qualifying, netValue, netProfit, discountPct
+-- and, when it does not qualify, the rule that dropped it: "days", "discount" or "net".
+-- Thin markets (#95): a price history needs the minimum days of Settings > Market Flips.
+-- Auctionator's latest price alone (no history) is left as it was until #95 settles it.
 function Market:JudgeFlipFast(db, stats, buyoutUnitPrice)
 	if not (stats and stats.ready and IsFiniteNumber(stats.marketValue) and stats.marketValue > 0) then return false end
 	if not IsFiniteNumber(buyoutUnitPrice) or buyoutUnitPrice <= 0 then return false end
@@ -265,8 +282,76 @@ function Market:JudgeFlipFast(db, stats, buyoutUnitPrice)
 	local cfg = type(db) == "table" and db.marketSettings
 	local minDisc = (cfg and IsFiniteNumber(cfg.minDiscountPct)) and cfg.minDiscountPct or 30
 	local minNet = (cfg and IsFiniteNumber(cfg.minNetProfit)) and cfg.minNetProfit or 5000
-	local qualifying = discountPct >= minDisc and netProfit >= minNet
-	return qualifying, netValue, netProfit, discountPct
+	local why = nil
+	if stats.source ~= "Auctionator" and (stats.days or 0) < self:MinDays(db) then
+		why = "days"
+	elseif discountPct < minDisc then
+		why = "discount"
+	elseif netProfit < minNet then
+		why = "net"
+	end
+	return why == nil, netValue, netProfit, discountPct, why
+end
+
+local planList, planStats = {}, { ready = true }
+local function ByUnit(p, q) return p[1] < q[1] end
+
+-- The next price level (#95): a flip is bought to post again, and it sells only below the
+-- cheapest auction left once it is bought. So the cheapest auctions of a listing count as a flip
+-- only when they lie clearly (minimum discount and net profit) below the next price level above
+-- them, or below the market value when that is lower. When the whole listing sits at its low,
+-- nothing is left above it: no flip, the market value is out of date.
+-- list: { { unit price, units, own }, ... } of one item, in any order (left as it is).
+-- Returns a plan: ok, why ("days", "discount", "net", "level"), flat (the whole listing at one price), maxUnit (the dearest unit price to
+-- buy), units, cost, next (next price level), resale (the price it sells at), net (per unit after
+-- the cut), marketValue and days.
+function Market:PlanFlip(db, stats, list)
+	local plan = { ok = false, units = 0, cost = 0 }
+	if not (stats and stats.ready and IsFiniteNumber(stats.marketValue) and stats.marketValue > 0) or type(list) ~= "table" then
+		plan.why = "days"
+		return plan
+	end
+	plan.marketValue, plan.days = stats.marketValue, stats.days
+	ClearArray(planList)
+	for _, row in ipairs(list) do
+		if type(row) == "table" and not row[3] and IsValidPrice(row[1]) and IsFiniteNumber(row[2]) and row[2] > 0 then
+			planList[#planList + 1] = row
+		end
+	end
+	local n = #planList
+	if n == 0 then
+		plan.why = "discount"
+		return plan
+	end
+	table.sort(planList, ByUnit)
+	-- the cheapest auction against the market value: the reason when it fails there already
+	local ok, _, _, _, why = self:JudgeFlipFast(db, stats, planList[1][1])
+	if not ok then
+		plan.why = why
+		return plan
+	end
+	plan.why = "level"
+	planStats.days, planStats.scans, planStats.source = stats.days, stats.scans, stats.source
+	-- the most auctions that still lie clearly below the price level left above them
+	for k = n - 1, 1, -1 do
+		local unit, nextUnit = planList[k][1], planList[k + 1][1]
+		if nextUnit > unit then
+			planStats.marketValue = min(stats.marketValue, nextUnit)
+			local fits, net = self:JudgeFlipFast(db, planStats, unit)
+			if fits then
+				plan.ok, plan.why, plan.maxUnit, plan.next, plan.resale, plan.net = true, nil, unit, nextUnit, planStats.marketValue, net
+				for i = 1, k do
+					plan.units = plan.units + planList[i][2]
+					plan.cost = plan.cost + planList[i][1] * planList[i][2]
+				end
+				break
+			end
+		end
+	end
+	-- nothing above the low: the whole listing sits at one price
+	if not plan.ok and planList[n][1] <= planList[1][1] then plan.flat = true end
+	ClearArray(planList)
+	return plan
 end
 
 -- The flip check of a unit price against ready stats (GetStats). Separate from EvaluateFlip so
