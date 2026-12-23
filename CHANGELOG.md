@@ -31,6 +31,9 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - Window look (BencepoUI 24): the round Menu and Close buttons have no discs any more. With a bright background colour the header bar stays dark instead, so the name and the icons stay readable. A new background colour applies at once everywhere (the header bar and the auction house tabs included), no reload needed.
 - Window look (BencepoUI 25): with a background colour of your own the header is near black behind the logo, the name, Menu and Close, and fades into your colour towards the list, without a hard edge.
 - Auction house close button (BencepoUI 26): only the X, light grey and in the accent colour on hover, without the ring around it.
+- Disenchant basket in the game's Edit Mode (BencepoUI 27): it shows there for a character who can disenchant, with a mover named VendorFloor; drag it, and with Snap on it snaps to Edit Mode's grid and to other frames. Afterwards it shows or hides as before.
+- Window header on a bright background colour (BencepoUI 27): the dark gradient behind the name now lies above the window's background, so it shows.
+- Disenchant basket: with Edit Mode's Snap on (Esc > Edit Mode), it now also snaps when you drag it outside Edit Mode: to the grid when it is switched on, the screen's edges and centre lines, and other frames.
 - The VendorFloor tab in the auction house, its menu and the settings window take their colours from the logo: warm black and gold, flat buttons, list and scroll bar. The style "Auction house (Blizzard)" keeps the old look of Blizzard's auction house.
 - The main window in the menu look covers the auction house's frame with a header of its own:
   - logo, name, the tabs as a segmented control, and Menu and Close as round buttons;
