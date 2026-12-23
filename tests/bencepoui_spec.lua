@@ -102,9 +102,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 28", function()
+	it("is minor 29", function()
 		local _, minor = Load()
-		assert.are.equal(28, minor)
+		assert.are.equal(29, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -691,6 +691,48 @@ describe("BencepoUI", function()
 			events["EditMode.Exit"]()
 			assert.is_false(h.panel.shown)
 			assert.are.same({ 0.35, 0.65, 1, 1 }, h.mover.edge)
+		end)
+
+		it("choices are dropdown rows above the sliders; a choice refreshes the sliders (minor 29)", function()
+			local size, preset = 100, "big"
+			local sizes = { small = 60, big = 160 }
+			local f = Frame(100, 300)
+			local h = UI:EditMode(f, { addon = "SwingCast",
+				choices = { { "Preset", { { "small", "Small" }, { "big", "Big" } },
+					function() return preset end,
+					function(v) preset, size = v, sizes[v] end, nil, "Custom" } },
+				sliders = { { "Size", 50, 200, 10, function() return size end, function(v) size, preset = v, nil end } } })
+			events["EditMode.Enter"]()
+			h.mover.scripts.OnMouseUp(h.mover, "LeftButton")
+			assert.is_true(h.panel.shown)
+			-- one dropdown row (48) above the slider (46)
+			assert.are.equal(34 + 14 + 48 + 46, h.panel.h)
+			local drop, slider
+			for _, o in ipairs(frames.all) do
+				if o.parent == h.panel and o.scripts.OnValueChanged then slider = o end
+				if o.parent == h.panel and o.scripts.OnClick and o.made and o.made[1].text == "Big" then drop = o end
+			end
+			assert.is_truthy(drop)
+			-- pick "Small" from the open list: the slider shows the preset's size
+			drop.scripts.OnClick(drop)
+			local row
+			for _, o in ipairs(frames.all) do if o.value == "small" and o.scripts.OnClick then row = o end end
+			row.scripts.OnClick(row)
+			assert.are.equal("small", preset)
+			assert.are.equal("Small", drop.made[1].text)
+			assert.are.equal("60", slider.made[1].text)
+			-- a size of its own matches no preset: the caller's text
+			slider.scripts.OnValueChanged(slider, 120)
+			h.panel:Refresh()
+			assert.are.equal("Custom", drop.made[1].text)
+		end)
+
+		it("without choices the panel is as before: sliders only, same height (minor 29)", function()
+			local h = UI:EditMode(Frame(100, 300), { addon = "ProcFlare", sliders = {
+				{ "Size", 50, 200, 10, function() return 100 end, function() end } } })
+			events["EditMode.Enter"]()
+			h.mover.scripts.OnMouseUp(h.mover, "LeftButton")
+			assert.are.equal(34 + 14 + 46, h.panel.h)
 		end)
 
 		it("without sliders a click selects it, no panel", function()
