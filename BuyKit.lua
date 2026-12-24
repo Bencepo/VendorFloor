@@ -202,6 +202,15 @@ end
 function Kit.IconButton(parent, icon, title, tip, onClick, size)
 	local ui = UI()
 	if ui and ui.RoundButton then
+		-- RoundButton reads the theme and art from its parent: a child frame of the window has
+		-- neither, so lend it the window's (or build them from our colours).
+		if not parent.T then
+			local w = ns.ui
+			local c = C()
+			parent.T = w and w.T or { bg = c.bg, panel = c.panel, line = c.line, well = c.well,
+				text = c.text, muted = c.muted, accent = c.gold }
+			parent.art = parent.art or (w and w.art) or ui:Art("VendorFloor")
+		end
 		local b = ui:RoundButton(parent, icon, size or 22, title, tip, onClick)
 		if b then return b end
 	end
