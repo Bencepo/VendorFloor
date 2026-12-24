@@ -6,6 +6,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### New
 
+- Buy side, category tree: a click on a category only opens or closes it, without a search, so you can close it again at once; a click on a sub-category picks it ("Press Search or Enter"). The search runs on the Search button, Enter or a double-click on a category or sub-category. The path at the bottom shows what is picked; closing a category keeps the sub-category inside it picked.
 - Other addons can use VendorFloor's full scan and prices through `VendorFloorAPI` (see docs/API.md); TransmogSweep, Bonanza and ProfCD do, and update when a new scan or new prices arrive.
 - Cheapest bag items (#100), for full bags: Menu > "Cheapest bag items", a key binding (Key bindings > AddOns > VendorFloor) or the link in the chat line below.
   - Your bag stacks, cheapest first, each valued with VendorFloor's own prices: vendor price, auction value after the 5% cut (not for soulbound items; Auctionator's prices where you use them) and, for characters with Enchanting, the disenchant value of green and blue gear. The highest value you can actually get counts; the row says which one, its tooltip shows all of them.
