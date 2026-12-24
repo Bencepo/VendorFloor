@@ -62,6 +62,7 @@ local OWN = {
 	SLASH_VENDORFLOOR1 = true, SLASH_VENDORFLOOR2 = true, SLASH_VENDORFLOOR3 = true,
 	BINDING_HEADER_VENDORFLOOR = true, BINDING_NAME_VENDORFLOOR_BUYNEXT = true,
 	VendorFloorCharDB = true, VendorFloor_ToggleSide = true, BINDING_NAME_VENDORFLOOR_SIDE = true,
+	VendorFloor_Cheapest = true, BINDING_NAME_VENDORFLOOR_CHEAPEST = true,
 	["BINDING_NAME_CLICK VendorFloorBasketButton:LeftButton"] = true,
 }
 

@@ -870,6 +870,10 @@ function ns.ShowCopy(title, text)
 	copyWin.box:HighlightText()
 end
 
+-- The list window and its button helper, for the cheapest bag items (Cheapest.lua, #100).
+ns.ListWindow = ListWindow
+ns.FitButton = FitButton
+
 -- For the Buy side's tabs: item from a typed text, the suggestion list, Enter in an item field.
 ns.ItemFromText = ItemID
 ns.ItemSuggest = Suggest

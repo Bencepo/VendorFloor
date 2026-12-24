@@ -27,6 +27,16 @@ local function HasEnchanting()
 	end
 	return false
 end
+ns.HasEnchanting = HasEnchanting -- also for the cheapest bag items (Cheapest.lua)
+
+-- The bag slot under the mouse (bag, slot), or nil.
+local function SlotOf(tip)
+	local owner = tip.GetOwner and tip:GetOwner()
+	if not (owner and owner.GetBagID and owner.GetID) then return nil end
+	local ok, bag, slot = pcall(function() return owner:GetBagID(), owner:GetID() end)
+	if not (ok and type(bag) == "number" and type(slot) == "number") then return nil end
+	return bag, slot
+end
 
 -- How many items the bag slot under the mouse holds, or nil.
 local function StackOf(tip)
@@ -71,7 +81,14 @@ local function AddLines(tip, link)
 		if ok and v and v.ready then st = v end
 	end
 	local want = db.wishlist and db.wishlist[id]
-	if not (de or low or st or want or usual or vendor) then return end
+	-- a bag stack: which of its values counts (#100, the cheapest bag items)
+	local best
+	if On(db, "best") and ns.CheapSlot and ns.Cheap then
+		local bag, slot = SlotOf(tip)
+		best = bag and Try(ns.CheapSlot, bag, slot)
+		if not (best and best.value) then best = nil end
+	end
+	if not (de or low or st or want or usual or vendor or best) then return end
 	tip:AddLine("VendorFloor", GOLD[1], GOLD[2], GOLD[3])
 	if usual then tip:AddDoubleLine(L["Auction value"], ns.Money(usual), 0.8, 0.8, 0.8, 1, 1, 1) end
 	if low then tip:AddDoubleLine(L["Auction house (low)"], ns.Money(low), 0.8, 0.8, 0.8, 1, 1, 1) end
@@ -84,6 +101,7 @@ local function AddLines(tip, link)
 		tip:AddDoubleLine(L["Market value"], ns.Money(st.marketValue), 0.8, 0.8, 0.8, 1, 1, 1)
 		tip:AddDoubleLine(L["Price history"], L["%d days, %d readings"]:format(st.days, st.scans), 0.8, 0.8, 0.8, 1, 1, 1)
 	end
+	if best then tip:AddDoubleLine(L["Worth most as"], ns.Cheap.ValueText(best), 0.8, 0.8, 0.8, 1, 1, 1) end
 	if want then tip:AddDoubleLine(L["Watchlist limit"], ns.Money(want.max), 0.8, 0.8, 0.8, 1, 1, 1) end
 end
 
@@ -94,6 +112,7 @@ ns.TOOLTIP_LINES = {
 	{ "stack", L["Stack price"], L["The auction value of the whole stack under the mouse in your bags."] },
 	{ "vendor", L["Vendor price"], L["What a merchant pays for one."] },
 	{ "de", L["Disenchant value"], L["Green and blue gear, only for characters with Enchanting."] },
+	{ "best", L["Worth most as"], L["For a stack in your bags: the highest value you can get for it (vendor, market or disenchant), as in the cheapest bag items."] },
 }
 
 local function OnTooltipItem(tip)

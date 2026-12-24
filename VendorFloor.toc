@@ -48,6 +48,7 @@ Community.lua
 Comm.lua
 Lists.lua
 Tooltip.lua
+Cheapest.lua
 Intro.lua
 BuyKit.lua
 Shopping.lua

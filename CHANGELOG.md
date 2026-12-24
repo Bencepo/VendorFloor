@@ -6,6 +6,12 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### New
 
+- Cheapest bag items (#100), for full bags: Menu > "Cheapest bag items", a key binding (Key bindings > AddOns > VendorFloor) or the link in the chat line below.
+  - Your bag stacks, cheapest first, each valued with VendorFloor's own prices: vendor price, auction value after the 5% cut (not for soulbound items; Auctionator's prices where you use them) and, for characters with Enchanting, the disenchant value of green and blue gear. The highest value you can actually get counts; the row says which one, its tooltip shows all of them.
+  - Sell (one click per stack, only at an open merchant), Delete (always asks first; an extra warning for rare items and better or stacks worth more than a limit you set) and Ignore ("Show ignored again" brings them back).
+  - Quest items and soulbound items without a vendor price are left out (Settings > Bags lists them if you want).
+  - "Inventory is full": a chat line names your cheapest stack, with a link that opens the list (Settings > Bags, on by default).
+  - Tooltip line "Worth most as" for stacks in your bags (Settings > Tooltip).
 - Buy side, Waylaid tab (#101, #119): Waylaid Crates | Craftsman's Writs | Goal planner, VendorFloor's own code and prices.
   - One row per crate or writ: materials, cost, cost per Merchant's Favor (sorted cheapest first) and net cost after cashback and pouches (a switch). A click opens every way to fill it, with listed and needed counts, price per unit, total, the "Best option" and the difference for the others. A click on a material opens its listings.
   - The requirements are read from the game: the crate and writ items' tooltips (once seen, also in your bags) and the delivery quests in your log; the row names the source. Cashback, pouch value, favor and reputation per turn-in are learned from your own turn-ins.
