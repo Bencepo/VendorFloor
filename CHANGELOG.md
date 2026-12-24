@@ -6,6 +6,12 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### New
 
+- Cheapest bag items (#100), for full bags: Menu > "Cheapest bag items", a key binding (Key bindings > AddOns > VendorFloor) or the link in the chat line below.
+  - Your bag stacks, cheapest first, each valued with VendorFloor's own prices: vendor price, auction value after the 5% cut (not for soulbound items; Auctionator's prices where you use them) and, for characters with Enchanting, the disenchant value of green and blue gear. The highest value you can actually get counts; the row says which one, its tooltip shows all of them.
+  - Sell (one click per stack, only at an open merchant), Delete (always asks first; an extra warning for rare items and better or stacks worth more than a limit you set) and Ignore ("Show ignored again" brings them back).
+  - Quest items and soulbound items without a vendor price are left out (Settings > Bags lists them if you want).
+  - "Inventory is full": a chat line names your cheapest stack, with a link that opens the list (Settings > Bags, on by default).
+  - Tooltip line "Worth most as" for stacks in your bags (Settings > Tooltip).
 - Settings in tabs (BencepoUI 33): Buying, Profit, Selling, Flips, Alerts, Sharing and Look. A centred header with the logo next to the name, What's new, Report a bug and Website as round buttons, and Export and Import at the bottom. Sections inside a tab are always open; the window opens on the tab you used last; a tab taller than the screen scrolls.
 - Report a bug (round bug button in the settings header): a window with the link for a new issue and a report to copy: version, game client, language, the errors this addon caught (with how often) and its last steps. "Clear errors" empties the list.
 - When this addon causes a Lua error, a small message says so once per error and session (never in combat); a click opens the report.

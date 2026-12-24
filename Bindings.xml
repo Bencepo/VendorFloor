@@ -5,6 +5,9 @@
 	<Binding name="VENDORFLOOR_SIDE" category="ADDONS">
 		VendorFloor_ToggleSide()
 	</Binding>
+	<Binding name="VENDORFLOOR_CHEAPEST" category="ADDONS">
+		VendorFloor_Cheapest()
+	</Binding>
 	<Binding name="VENDORFLOOR_SIDE_BUY" category="ADDONS">
 		VendorFloor_SideBuy()
 	</Binding>
