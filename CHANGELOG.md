@@ -6,6 +6,14 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### New
 
+- Buy side, Waylaid tab (#101, #119): Waylaid Crates | Craftsman's Writs | Goal planner, VendorFloor's own code and prices.
+  - One row per crate or writ: materials, cost, cost per Merchant's Favor (sorted cheapest first) and net cost after cashback and pouches (a switch). A click opens every way to fill it, with listed and needed counts, price per unit, total, the "Best option" and the difference for the others. A click on a material opens its listings.
+  - The requirements are read from the game: the crate and writ items' tooltips (once seen, also in your bags) and the delivery quests in your log; the row names the source. Cashback, pouch value, favor and reputation per turn-in are learned from your own turn-ins.
+  - Merchant's Favor x / goal with a bar and the cost to the goal, a hint line for new delivery quests, "Fast scan" (one item search per material of the crates shown; it waits while the Profit scan runs) and "Buy materials for best option".
+  - Goal planner: an amount of Merchant's Favor or a reputation rank (Azeroth Commerce Authority / Durotar Supply and Logistics), what you have and what is missing, switches for crates, writs, cashback and the items in your bags, the cheapest steps first from what is listed now, crafting where it is cheaper than buying, Forged Delivery Receipts (15 favor -> 50 rep), total and cost per unit, "Save as shopping list" and "Buy materials". Legacy talents (Performance Bonus, Diplomat, Bartering) are read from the game where it tells, else set with a click; their numbers come from the community guides (estimates).
+- Buy side, Shopping lists tab (#119): named lists of search terms with a price limit, level range, quality, exact name and quantity; search a whole list in one go; recent searches as chips (right-click keeps one as a favourite); import and export as a text of VendorFloor's own (VFSL1).
+- Buy side, Price history tab (#119): a chart of the last 21 days (median as bars, the day's low as a line) and a table of the days, from VendorFloor's own price history. VendorFloor now keeps the lowest price of each day too.
+- Tooltip lines (#119): auction value (usual price), vendor price, disenchant value (only for characters with Enchanting) and the price of the stack under the mouse, on by default; Settings > Tooltip switches each line.
 - Sell tab: right-click an item > "Hide from this list" to hide it there for good. Menu > "Hidden on the Sell tab" shows it again.
 - Your auctions: an auction someone undercut has a red row, so it stands out at a glance.
 - Menu and settings are one window: "Menu" (or /vf menu) opens it. Your buy key, lists and tools (watchlist, ignore list, basket, statistics, your auctions and disenchants, export, purchase log, how it works) are on top and the settings in sections below.

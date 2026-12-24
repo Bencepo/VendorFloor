@@ -63,7 +63,7 @@ local defaults = {
 	maxPrice = 0,         -- copper one purchase may cost at most; finds above it are hidden (0: off)
 	maxUnits = 0,         -- units of stackable goods bought per purchase at most (0: all below the price)
 	sellButton = true,    -- the "Sell purchases" button at merchants
-	tooltip = false,      -- VendorFloor's values in item tooltips
+	tooltip = true,       -- VendorFloor's values in item tooltips (#119, 8a: on by default)
 	useAuctionator = true, -- Auctionator's latest prices where VendorFloor has none of its own (Prices.lua)
 }
 local db

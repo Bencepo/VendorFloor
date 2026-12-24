@@ -128,6 +128,22 @@ local function StoreLow(pk, value, med, a)
 	db.lows = db.lows or {}
 	local depth = a and ns.deMatKeys and ns.deMatKeys[pk] and ListingDepth(a, value, (ns.MarketValue(pk)))
 	db.lows[pk] = { floor(value + 0.5), time(), depth or nil }
+	-- the lowest price of each day, for the Price history tab (History.lua)
+	db.lowDays = db.lowDays or {}
+	local days = db.lowDays[pk]
+	if not days then
+		days = {}
+		db.lowDays[pk] = days
+	end
+	local today = Today()
+	if not days[today] or value < days[today] then
+		if days[today] == nil then
+			for d in pairs(days) do
+				if d <= today - MARKET_DAYS then days[d] = nil end
+			end
+		end
+		days[today] = floor(value + 0.5)
+	end
 	if med and ns.ShareRecord then ns.ShareRecord(pk, med, value) end
 end
 
