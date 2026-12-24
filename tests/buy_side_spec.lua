@@ -78,6 +78,37 @@ describe("Buy | Profit | Sell (#119)", function()
 		assert.equal(1, started)
 	end)
 
+	it("a shopping list is searched term by term, results grouped, price limit applied", function()
+		Load(nil, { tab = "vendor" })
+		ns.ahOpen = true
+		local queries = {}
+		env.C_AuctionHouse.SendBrowseQuery = function(q) queries[#queries + 1] = q end
+		env.C_AuctionHouse.HasFullBrowseResults = function() return true end
+		local recent = {}
+		ns.AddRecentSearch = function(t) recent[#recent + 1] = t end
+		ns.BuySearchList({ { term = "Linen", filters = { maxPrice = 100 } }, { term = "Wool", filters = { exact = true, quality = 2 } } }, "Cloth")
+		assert.equal(1, #queries)
+		assert.equal("Linen", queries[1].searchString)
+		env.C_AuctionHouse.GetBrowseResults = function()
+			return { { itemKey = { itemID = 2589 }, totalQuantity = 5, minPrice = 80 }, { itemKey = { itemID = 2590 }, totalQuantity = 1, minPrice = 500 } }
+		end
+		ns.shop.events.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		env.now = 5
+		ns.shop.Tick(5)
+		assert.equal(2, #queries)
+		assert.equal("Wool", queries[2].searchString)
+		assert.is_true(ns.shop.exact)
+		assert.equal(3, ns.shop.rarity)
+		env.C_AuctionHouse.GetBrowseResults = function() return {} end
+		ns.shop.events.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		local r = ns.shop.results
+		assert.equal("Linen", r[1].header)
+		assert.equal(2589, r[2].id)
+		assert.equal("Wool", r[3].header)
+		assert.equal(3, #r)
+		assert.same({ "Linen", "Wool" }, recent)
+	end)
+
 	it("a Buy search waits for a Profit purchase", function()
 		Load(nil, { tab = "vendor" })
 		ns.ahOpen = true

@@ -28,24 +28,45 @@ local function TW(fs) return fs.GetUnboundedStringWidth and fs:GetUnboundedStrin
 
 -- The Buy side's state; ns.shop for the tests and the other tabs.
 local S = {
-	tab = "search", results = {}, listings = {}, nodes = {}, expanded = {},
+	tab = "Search", results = {}, listings = {}, nodes = {}, expanded = {},
 	sort = { key = "name", desc = false }, treeOffset = 0, listOffset = 0, qty = 1,
 }
 ns.shop = S
 
--- The Buy side's tabs. Search is built here; the others are modules of their own that register
--- in ns.BuyTabs[key] = { Build = fn(parent), Show = fn(), Hide = fn() } (also by their English
--- label). A tab without a module shows "Coming soon".
+-- The Buy side's tabs: Search is built here, then the tabs of ns.BuyTabOrder (BuyKit.lua:
+-- ns.BuyTabs[name] = { label, icon, Build = fn(parent), Show = fn(), Hide = fn() }). A tab of the
+-- approved design without a module shows "Coming soon".
 ns.BuyTabs = ns.BuyTabs or {}
-local TABS = {
-	{ key = "search", label = L["Search"], icon = "search", name = "Search" },
-	{ key = "lists", label = L["Shopping lists"], icon = "list", name = "Shopping lists" },
-	{ key = "history", label = L["Price history"], icon = "chart", name = "Price history" },
-	{ key = "waylaid", label = L["Waylaid"], icon = "basket", name = "Waylaid" },
+ns.BuyTabOrder = ns.BuyTabOrder or {}
+local FALLBACK = {
+	{ key = "Shopping lists", label = L["Shopping lists"], icon = "list" },
+	{ key = "Price history", label = L["Price history"], icon = "chart" },
+	{ key = "Waylaid", label = L["Waylaid"], icon = "basket" },
 }
+-- the short keys of #119's first draft
+local ALIAS = { search = "Search", lists = "Shopping lists", history = "Price history", waylaid = "Waylaid" }
+local TABS = {}
 S.TABS = TABS
 
-local function Module(t) return ns.BuyTabs[t.key] or ns.BuyTabs[t.name] end
+-- The tab list, built with the panel (every tab module has registered by then).
+local function MakeTabs()
+	for i = #TABS, 1, -1 do TABS[i] = nil end
+	TABS[1] = { key = "Search", label = L["Search"], icon = "search" }
+	local seen = {}
+	for _, name in ipairs(ns.BuyTabOrder) do
+		local m = ns.BuyTabs[name]
+		if m and name ~= "Search" and not seen[name] then
+			seen[name] = true
+			TABS[#TABS + 1] = { key = name, label = m.label or name, icon = m.icon or "list" }
+		end
+	end
+	for _, t in ipairs(FALLBACK) do
+		if not seen[t.key] then TABS[#TABS + 1] = t end
+	end
+end
+S.MakeTabs = MakeTabs
+
+local function Module(t) return ns.BuyTabs[t.key] end
 
 local function Status(msg)
 	ns.ShopStatus(msg)
@@ -251,17 +272,22 @@ end
 
 -- Searches the box's text in the category picked. From the Search button, Enter, a chip or a
 -- category click.
-function S.Search(text)
+function S.Search(text, inBatch)
+	if not inBatch then S.batch, S.maxPrice = nil, nil end
 	if text ~= nil then S.text = text end
 	S.text = (S.text or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	if S.text ~= "" then
-		db.recentSearches = db.recentSearches or {}
-		local list = db.recentSearches
-		for i = #list, 1, -1 do
-			if list[i]:lower() == S.text:lower() then table.remove(list, i) end
+		if ns.AddRecentSearch then
+			ns.AddRecentSearch(S.text) -- Shopping.lua keeps the recent searches
+		else
+			db.recentSearches = db.recentSearches or {}
+			local list = db.recentSearches
+			for i = #list, 1, -1 do
+				if list[i]:lower() == S.text:lower() then table.remove(list, i) end
+			end
+			table.insert(list, 1, S.text)
+			for i = #list, RECENT_MAX + 1, -1 do list[i] = nil end
 		end
-		table.insert(list, 1, S.text)
-		for i = #list, RECENT_MAX + 1, -1 do list[i] = nil end
 	end
 	if S.text == "" and not S.node then
 		Status(L["Type a name or pick a category."])
@@ -312,11 +338,36 @@ function S.ReadBrowse()
 			out[#out + 1] = r
 		end
 	end
+	if S.maxPrice then
+		-- a shopping list's price limit: only what costs at most that per unit
+		for i = #out, 1, -1 do
+			if out[i].unit > S.maxPrice then table.remove(out, i) end
+		end
+	end
 	S.results = out
 	S.SortResults()
 	if AH.HasFullBrowseResults then S.full = AH.HasFullBrowseResults() and true or false else S.full = true end
 	S.searching = false
 	S.inflight, S.doneAt = nil, GetTime()
+	local b = S.batch
+	if b then
+		-- a shopping list: one page per term, the results grouped under the term
+		local group = b.terms[b.i]
+		b.out[#b.out + 1] = { header = group.term, n = #out }
+		for _, r in ipairs(out) do b.out[#b.out + 1] = r end
+		S.results = b.out
+		b.i = b.i + 1
+		if b.terms[b.i] then
+			S.ApplyFilters(b.terms[b.i].filters)
+			S.Search(b.terms[b.i].term, true)
+			S.results = b.out
+		else
+			S.searching = false
+			Status(L["Shopping list %s: %d terms searched."]:format(b.name or "", #b.terms))
+			ns.RefreshWindow()
+		end
+		return
+	end
 	if not S.full and #out < MAX_RESULTS and AH.RequestMoreBrowseResults then
 		Ask("more", AH.RequestMoreBrowseResults)
 	end
@@ -332,6 +383,7 @@ local CMP = {
 	unit = function(a, b) return a.unit < b.unit end,
 }
 function S.SortResults()
+	if S.batch and S.results == S.batch.out then return end -- a shopping list keeps its groups
 	local key, desc = S.sort.key, S.sort.desc
 	local cmp = CMP[key] or CMP.name
 	table.sort(S.results, function(a, b)
@@ -646,15 +698,27 @@ S.events = ev
 -- Opening an item or a search from elsewhere (other tabs, the tooltip, Waylaid)
 ---------------------------------------------------------------------------
 
-function ns.ShowBuyTab(key)
+function ns.ShowBuyTab(name)
 	if ns.Side() ~= "shop" then ns.SetSide("shop") end
-	S.SetTab(key)
+	S.SetTab(ALIAS[name] or name)
+end
+
+-- The filters of a shopping list term (Shopping.lua S.Filters): exact, minLevel, maxLevel,
+-- quality (the lowest, 0 = poor), maxPrice (per unit).
+function S.ApplyFilters(f)
+	f = f or {}
+	S.exact = f.exact and true or false
+	S.minLevel = f.minLevel and tostring(f.minLevel) or ""
+	S.maxLevel = f.maxLevel and tostring(f.maxLevel) or ""
+	S.rarity = f.quality and min(max(floor(f.quality) + 1, 1), #RARITY) or 1
+	S.maxPrice = f.maxPrice and f.maxPrice > 0 and f.maxPrice or nil
+	if S.PaintFilters then S.PaintFilters() end
 end
 
 -- Shows an item's auctions on the Search tab.
 function ns.ShopOpenItem(itemID)
 	if not itemID then return end
-	ns.ShowBuyTab("search")
+	ns.ShowBuyTab("Search")
 	local key = AH.MakeItemKey and AH.MakeItemKey(itemID) or { itemID = itemID }
 	local r = { key = key, id = itemID, qty = 0, unit = 0 }
 	if not KeyInfo(r) then r.name = "item:" .. itemID end
@@ -664,10 +728,36 @@ end
 
 -- Searches a name on the Search tab (exact: the exact match filter).
 function ns.ShopSearch(text, exact)
-	ns.ShowBuyTab("search")
+	ns.ShowBuyTab("Search")
 	S.node = nil
 	if exact ~= nil then S.exact = exact and true or false end
 	S.Search(text)
+	if S.box then S.box:SetText(S.text or "") end
+end
+
+-- For the other tabs (BuyKit.lua, Shopping.lua, Waylaid.lua, History.lua):
+ns.BuySearchItem = ns.ShopOpenItem
+-- One term with a shopping list's filters.
+function ns.BuySearchTerm(term, filters)
+	ns.ShowBuyTab("Search")
+	S.node = nil
+	S.ApplyFilters(filters)
+	local maxPrice = S.maxPrice
+	S.Search(term)
+	S.maxPrice = maxPrice
+	if S.box then S.box:SetText(S.text or "") end
+end
+-- A whole list in one go ({ { term, filters }, ... }), the results grouped per term.
+function ns.BuySearchList(terms, name)
+	if type(terms) ~= "table" or not terms[1] then return end
+	ns.ShowBuyTab("Search")
+	S.node = nil
+	S.ApplyFilters(terms[1].filters)
+	local maxPrice = S.maxPrice
+	S.Search(terms[1].term)
+	S.maxPrice = maxPrice
+	S.batch = { name = name, terms = terms, i = 1, out = {} }
+	if S.box then S.box:SetText("") end
 end
 
 ---------------------------------------------------------------------------
@@ -736,6 +826,7 @@ function ns.BuildShop(f)
 	panel:Hide()
 	f.shop = panel
 	S.panel = panel
+	MakeTabs()
 
 	-- tabs: icon and text, the open one gold with a line under it
 	local tabRow = CreateFrame("Frame", nil, panel)
@@ -801,6 +892,7 @@ end
 
 -- Shows a tab of the Buy side; modules of the other tabs are built when first shown.
 function S.SetTab(key)
+	if not S.panel then S.tab = key or "Search" return end
 	local t
 	for _, x in ipairs(TABS) do if x.key == key then t = x end end
 	t = t or TABS[1]
@@ -828,7 +920,7 @@ function S.SetTab(key)
 	if page then page:Show() end
 	if m and m.Show then pcall(m.Show) end
 	for _, b in ipairs(S.tabButtons) do b:Paint() end
-	if t.key == "search" then ns.RefreshShop() end
+	if t.key == "Search" then ns.RefreshShop() end
 end
 
 -- Shows or hides the Buy side's panel (Sides.lua: ns.UpdateSideControls).
@@ -845,7 +937,7 @@ end
 function S.BuildSearch(page)
 	local C = ns.C
 	page:SetAllPoints()
-	S.pages.search = page
+	S.pages.Search = page
 
 	-- row 1: search box, Search, recent searches as chips
 	local row1 = CreateFrame("Frame", nil, page)
@@ -963,6 +1055,11 @@ function S.BuildSearch(page)
 	end)
 	rarity:HookScript("OnLeave", function() GameTooltip:Hide() end)
 	PaintFilters()
+	S.PaintFilters = function()
+		minBox:SetText(S.minLevel or "")
+		maxBox:SetText(S.maxLevel or "")
+		PaintFilters()
+	end
 
 	-- the category tree on the left
 	local tree = CreateFrame("Frame", nil, page, "BackdropTemplate")
@@ -1072,12 +1169,14 @@ function S.BuildSearch(page)
 		local where
 		if S.sel then
 			where = S.sel.name or "?"
+		elseif S.batch then
+			where = L["Shopping list: %s"]:format(S.batch.name or "?")
 		elseif S.node then
 			where = S.Crumb(S.node)
 		elseif S.text and S.text ~= "" then
 			where = ("\"%s\""):format(S.text)
 		end
-		if where and not S.sel and not S.searching then
+		if where and not S.sel and not S.searching and not S.batch then
 			where = where .. " · " .. (#S.results == 1 and L["1 item"] or L["%d items"]:format(#S.results))
 		end
 		crumb:SetText(where or "")
@@ -1338,7 +1437,14 @@ function S.RenderList()
 				r:SetPoint("TOPLEFT", list, "TOPLEFT", 1, -28 - (i - 1) * ROW_H)
 				r:SetPoint("RIGHT", list, "RIGHT", -1, 0)
 				local cells = r.cells
-				if sel then
+				if e.header then
+					-- a shopping list's term above its results
+					r.icon:SetTexture(nil)
+					SetCell(cells[1], cols[1][1] - 28, cols[1][2], e.header, C.gold[1], C.gold[2], C.gold[3])
+					SetCell(cells[2], cols[2][1], cols[2][2], e.n == 0 and L["none on sale"] or "", C.muted[1], C.muted[2], C.muted[3])
+					SetCell(cells[3], cols[3][1], cols[3][2], "")
+					SetCell(cells[4], cols[4][1], cols[4][2], "")
+				elseif sel then
 					r.listing = e
 					r.icon:SetTexture(sel.icon or 134400)
 					local others = e.qty - min(e.own or 0, e.qty)
@@ -1420,7 +1526,7 @@ end
 function ns.RefreshShop()
 	if not (S.panel and S.panel:IsShown()) then return end
 	for _, b in ipairs(S.tabButtons) do b:Paint() end
-	if S.tab ~= "search" then return end
+	if S.tab ~= "Search" then return end
 	if not S.nodes[1] then S.nodes = S.ReadCategories() end
 	RenderChips()
 	S.RenderTree()
