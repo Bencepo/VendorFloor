@@ -372,6 +372,12 @@ ns.Refresh = function()
 	ns.UpdateProgress()
 	ns.cachedSell, ns.cachedStats = nil, nil
 	ns.ShowStats(curTab == "sell" and page == "stats")
+	if curTab == "shop" then
+		-- the Buy side draws its own panel over the list (Search.lua)
+		ns.cachedView, ns.cachedCraft = ns.viewList, false
+		if ns.RefreshShop then ns.RefreshShop() end
+		return
+	end
 
 	if curTab == "craft" then
 		RefreshCraft()

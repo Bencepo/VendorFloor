@@ -8,5 +8,14 @@
 	<Binding name="VENDORFLOOR_CHEAPEST" category="ADDONS">
 		VendorFloor_Cheapest()
 	</Binding>
+	<Binding name="VENDORFLOOR_SIDE_BUY" category="ADDONS">
+		VendorFloor_SideBuy()
+	</Binding>
+	<Binding name="VENDORFLOOR_SIDE_PROFIT" category="ADDONS">
+		VendorFloor_SideProfit()
+	</Binding>
+	<Binding name="VENDORFLOOR_SIDE_SELL" category="ADDONS">
+		VendorFloor_SideSell()
+	</Binding>
 	<Binding name="CLICK VendorFloorBasketButton:LeftButton" category="ADDONS"/>
 </Bindings>

@@ -63,6 +63,8 @@ local OWN = {
 	BINDING_HEADER_VENDORFLOOR = true, BINDING_NAME_VENDORFLOOR_BUYNEXT = true,
 	VendorFloorCharDB = true, VendorFloor_ToggleSide = true, BINDING_NAME_VENDORFLOOR_SIDE = true,
 	VendorFloor_Cheapest = true, BINDING_NAME_VENDORFLOOR_CHEAPEST = true,
+	VendorFloor_SideBuy = true, VendorFloor_SideProfit = true, VendorFloor_SideSell = true,
+	BINDING_NAME_VENDORFLOOR_SIDE_BUY = true, BINDING_NAME_VENDORFLOOR_SIDE_PROFIT = true, BINDING_NAME_VENDORFLOOR_SIDE_SELL = true,
 	["BINDING_NAME_CLICK VendorFloorBasketButton:LeftButton"] = true,
 }
 

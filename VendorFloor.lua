@@ -67,6 +67,8 @@ function ns.Tick()
 		CraftTick(now)
 		return
 	end
+	-- a search of the Buy side under way: the Profit scan and its checks wait (#119 4a, Search.lua)
+	if ns.shop and ns.shop.Tick(now) then return end
 	if ns.PauseTick(now) then return end
 	if scan.active and not scan.paused and ns.sentAt and now - ns.sentAt > SEND_TIMEOUT then
 		if ns.tries < 3 and ns.lastSend then
@@ -244,7 +246,8 @@ local handlers = {}
 
 function handlers.ADDON_LOADED(name)
 	if name ~= ADDON then return end
-	VendorFloorDB = VendorFloorDB or {}
+	ns.freshInstall = type(VendorFloorDB) ~= "table" -- a fresh install opens on the Buy side (#119 2)
+	if ns.freshInstall then VendorFloorDB = {} end
 	ns.SetDB(VendorFloorDB)
 	for key, value in pairs(defaults) do
 		if db[key] == nil then db[key] = value end
@@ -639,8 +642,11 @@ end)
 ---------------------------------------------------------------------------
 
 BINDING_HEADER_VENDORFLOOR = "VendorFloor"
-BINDING_NAME_VENDORFLOOR_BUYNEXT = L["Buy next find"]
-BINDING_NAME_VENDORFLOOR_SIDE = L["Switch Buy / Sell"]
+BINDING_NAME_VENDORFLOOR_BUYNEXT = L["Buy next find (Profit side)"]
+BINDING_NAME_VENDORFLOOR_SIDE = L["Next side (Buy, Profit, Sell)"]
+BINDING_NAME_VENDORFLOOR_SIDE_BUY = L["Show the Buy side"]
+BINDING_NAME_VENDORFLOOR_SIDE_PROFIT = L["Show the Profit side"]
+BINDING_NAME_VENDORFLOOR_SIDE_SELL = L["Show the Sell side"]
 
 local function Help()
 	Print(L["VendorFloor %s: everything is in the auction house tab and its menu."]:format(ns.VERSION))
@@ -658,6 +664,7 @@ SLASH_VENDORFLOOR2 = "/vfloor"
 SLASH_VENDORFLOOR3 = "/vendorfloor"
 SlashCmdList.VENDORFLOOR = function(msg)
 	local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+	_G.LibStub("BencepoUI-1.0"):Trail("VendorFloor", "/vf " .. (msg or ""))
 	local num, money = tonumber(arg), ParseMoney(arg)
 	if cmd == "profit" and money then
 		SetMinProfit(money)

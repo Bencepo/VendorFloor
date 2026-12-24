@@ -34,10 +34,13 @@ local FULL_PER_TICK = 400      -- fallback auctions per tick when debugprofilest
 local MARKET_DAYS = 14         -- days of price history kept per item (one value per day)
 local AH_CUT = 0.95            -- what a sale on the auction house brings after the 5% cut
 local MAX_CHECKS = 150         -- checks per round at most
-local TABS = { "vendor", "de", "flips", "craft", "wish", "sell" }
--- The window's two sides (#113, Sides.lua): Buy with a tab per kind of find, Sell with your bags,
--- your auctions and the statistics. db.tab is the tab shown; every Sell page shows as "sell".
-ns.SIDE_TABS = { buy = { "vendor", "de", "flips", "craft", "wish" }, sell = { "sell", "auctions", "stats" } }
+local TABS = { "vendor", "de", "flips", "craft", "wish", "sell", "shop" }
+-- The window's three sides (#113, #119, Sides.lua). Internal keys: "shop" is the Buy side (the
+-- auction house's search, Search.lua), "buy" is the Profit side (a tab per kind of find; it was
+-- called Buy before #119, so saved data and the Buy* names keep "buy"), "sell" is Sell with your
+-- bags, your auctions and the statistics. db.tab is the tab shown; every Sell page shows as "sell",
+-- every Buy tab as "shop".
+ns.SIDE_TABS = { buy = { "vendor", "de", "flips", "craft", "wish" }, sell = { "sell", "auctions", "stats" }, shop = { "shop" } }
 
 local defaults = {
 	minPercent = 0,       -- minimum profit in percent of the price (0: off)
@@ -65,6 +68,7 @@ local defaults = {
 	sellButton = true,    -- the "Sell purchases" button at merchants
 	tooltip = true,       -- VendorFloor's values in item tooltips (#119, 8a: on by default)
 	useAuctionator = true, -- Auctionator's latest prices where VendorFloor has none of its own (Prices.lua)
+	confirmOver = 50,     -- Buy side (#119 5a): ask first when the unit price is this many percent over the usual price (0: never)
 }
 local db
 -- Every file keeps db as an upvalue of its own; ns.SetDB updates them all at once.
@@ -90,7 +94,7 @@ ns.pendingSend, ns.lastSend, ns.sentAt, ns.tries = nil, nil, nil, 0
 ns.ahOpen = false
 ns.offset = 0
 ns.statusText = ""
-ns.sideStatus = { buy = "", sell = "" } -- the status line of each side (#113, Sides.lua)
+ns.sideStatus = { buy = "", sell = "", shop = "" } -- the status line of each side (#113, Sides.lua)
 ns.refreshSoon = false -- the window is refreshed on the next tick
 
 -- Scratch tables and hoisted comparators (kept in ns to stay under Lua 5.1's 200-local limit).
@@ -345,6 +349,7 @@ ns.Send = Send
 ns.SetStatus = SetStatus
 function ns.BuyStatus(msg) SetStatus(msg, "buy") end   -- the scan, checks and purchases
 function ns.SellStatus(msg) SetStatus(msg, "sell") end -- searches, posts, checks and cancels
+function ns.ShopStatus(msg) SetStatus(msg, "shop") end -- the Buy side's searches and purchases (#119)
 ns.Shown = Shown
 ns.TABS = TABS
 ns.View = View
