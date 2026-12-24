@@ -51,70 +51,50 @@ describe("Sell tab: smart posting (#87)", function()
 		env.items[7004] = { name = "Linen Cloth", quality = 1, sell = 0, stack = 200 }
 	end)
 
-	it("posts what you sell during the duration, from your own sales (1a, 2a)", function()
+	-- round 8 (Ben: with many of an item only a few went up): everything is posted
+	it("posts the whole quantity of a commodity, whatever it sells per day", function()
 		Bag(1, 7001, 200)
-		Bag(2, 7002, 1)
-		local perDay = 12
-		ns.SoldPerDay = function(id) return id == 7001 and perDay or nil end
+		Bag(2, 7001, 150)
+		ns.SoldPerDay = function() return 12 end
 		local r = Row(7001)
 		S.lows[r.key] = { low = 4500 }
 		local p = ns.SellPlan(r)
-		assert.equal(12, p.post) -- 24 h: one day
-		assert.equal(200, p.units)
-		assert.equal("yours", p.perDayFrom)
-		db.sellDuration = 2
-		assert.equal(4, ns.SellPlan(r).post) -- 8 h: a third of a day
-		db.sellDuration = 1
-		assert.equal(1, ns.SellPlan(r).post) -- 2 h: a twelfth of a day
-		db.sellDuration = nil -- 24 h by default
-		perDay = 0.2
-		assert.equal(1, ns.SellPlan(r).post) -- at least one
-		perDay = 0
-		assert.equal(1, ns.SellPlan(r).post)
-		perDay = 500
-		assert.equal(200, ns.SellPlan(r).post) -- at most what is in the bags
-		-- items post one per click as before
-		local sword = Row(7002)
-		S.lows[sword.key] = { low = 20000 }
-		assert.equal(1, ns.SellPlan(sword).post)
-	end)
-
-	it("without your own sales, a quarter of what others list near the low (1a fallback)", function()
-		Bag(1, 7001, 200)
-		local r = Row(7001)
-		S.lows[r.key] = { low = 4500 }
-		assert.is_nil(ns.SellPlan(r).perDay)
-		assert.equal(200, ns.SellPlan(r).post) -- nothing known: the whole stack, as before
-		S.lows[r.key].near = 90
-		local p = ns.SellPlan(r)
-		assert.equal("market", p.perDayFrom)
-		assert.equal(23, p.post) -- 22.5 a day, rounded up
-	end)
-
-	it("the button posts what sells now, Shift-click the whole stack (3a)", function()
-		Bag(1, 7001, 200)
-		ns.SoldPerDay = function() return 40 end
-		local r = Row(7001)
-		S.lows[r.key] = { low = 4500 }
+		assert.equal(350, p.units)
+		assert.equal(350, p.post)
 		S.sel = r
 		local text, enabled = ns.SellActionState()
-		assert.truthy(text:find("^Post 40 of 200 at"))
+		assert.truthy(text:find("^Post 350× at"))
 		assert.is_true(enabled)
 		assert.equal(0, #posts) -- nothing posts on its own
 		ns.SellAction()
-		assert.same({ "commodity", posts[1][2], 3, 40, 4500 }, posts[1])
-		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
-		db.sellPostNext = false
-		S.sel = r
-		S.lows[r.key] = { low = 4500 }
-		shift = true
-		ns.SellAction()
-		assert.same({ "commodity", posts[2][2], 3, 200, 4500 }, posts[2])
+		assert.same({ "commodity", posts[1][2], 3, 350, 4500 }, posts[1])
 	end)
 
-	it("the tooltip says how much goes now and why", function()
+	it("posts every copy of an item, one auction per click, staying on the item until all are up", function()
+		Bag(1, 7002, 1)
+		Bag(2, 7002, 1)
+		Bag(3, 7002, 1)
+		local r = Row(7002)
+		assert.equal(3, r.count)
+		S.lows[r.key] = { low = 20000 }
+		S.sel = r
+		assert.truthy((ns.SellActionState()):find("^Post 1 of 3 at"))
+		for i = 1, 3 do
+			assert.is_true(ns.SellPost(r))
+			assert.equal(i, #posts)
+			assert.equal(1, posts[i][4])
+			ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
+			if i < 3 then
+				assert.equal(r, S.sel) -- still on it, same price, no new search
+				assert.equal(3 - i, r.count)
+				assert.equal(20000, S.lows[r.key].low)
+			end
+		end
+		assert.equal(0, #sent)
+	end)
+
+	it("the tooltip says that everything goes", function()
 		Bag(1, 7001, 200)
-		ns.SoldPerDay = function() return 40 end
 		local r = Row(7001)
 		S.lows[r.key] = { low = 4500 }
 		local lines = {}
@@ -124,9 +104,8 @@ describe("Sell tab: smart posting (#87)", function()
 		}
 		ns.SellTip(tt, r)
 		local all = table.concat(lines, "\n")
-		assert.truthy(all:find("Post now = 40 of 200", 1, true))
-		assert.truthy(all:find("Shift-click the button: post all 200.", 1, true))
-		assert.truthy(all:find("After cut and deposit (40×)", 1, true))
+		assert.truthy(all:find("Posts all 200 in one auction.", 1, true))
+		assert.truthy(all:find("After cut and deposit (200×)", 1, true))
 	end)
 
 	it("the floor: 80% of the market value when that is above the break-even (4a)", function()

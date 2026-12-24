@@ -333,7 +333,7 @@ local function BuildSettings()
 			db.smallTab = v and true or false
 			AHT.SizeTab()
 		end)
-	Check(sec, 16, -32, L["Values in item tooltips"], L["Adds VendorFloor's values to item tooltips: auction value, vendor price, disenchant value, stack price and your watchlist limit. Settings > Tooltip switches each line."],
+	Check(sec, 16, -32, L["Values in item tooltips"], L["Adds VendorFloor's values to item tooltips: vendor price, the latest auction price and the disenchant value, and your watchlist limit. Settings > Tooltip switches each line."],
 		function() return db.tooltip end, function(v) db.tooltip = v and true or false end)
 	Check(sec, 16, -56, L["Minimap button"], L["Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way."],
 		function() return not (db.minimap and db.minimap.hide) end, function(v)
@@ -369,8 +369,6 @@ local function BuildSettings()
 		sec = w:Section("flips", L["Market Flips"], 240, "flame")
 		Check(sec, 16, -8, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
-		Check(sec, 270, -8, L["Market value in item tooltips"], L["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."],
-			function() return mcfg.showTooltip end, function(v) mcfg.showTooltip = v and true or false end)
 		Slider(sec, 16, -36, L["Minimum discount below market value"], 10, 90, 5, function() return mcfg.minDiscountPct end,
 			function(v)
 				mcfg.minDiscountPct = v

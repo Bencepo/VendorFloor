@@ -114,10 +114,10 @@ function ns.LayoutModern(f)
 	menu:SetFrameLevel(head:GetFrameLevel() + 5)
 	f.menuBtn:Hide()
 	f.menuRound = menu -- the first steps point at it (Intro.lua)
-	-- Full scan in the header, between the sharing pill and the gear (Ben, Dec 24, round 6; a pill with
-	-- icon and text since round 7): one click runs the full scan (ns.StartFull, FullScan.lua: throttle
-	-- rule, reading in batches per frame); its percentage and a fill bar while it runs, greyed with the
-	-- time left during the 15 minutes' cooldown; the icon only in a narrow window (LayoutHeader)
+	-- Full scan in the header, between the sharing pill and the gear (Ben, Dec 24; round 8, design A: a
+	-- round button like the gear): one click runs the full scan (ns.StartFull, FullScan.lua: throttle
+	-- rule, reading in batches per frame); a gold ring fills while it runs, a dim ring shows the time
+	-- left of the 15 minutes' cooldown; the tooltip says the state
 	f.fullRound = ns.BuildFullRound(f, UI)
 	f.fullRound:SetPoint("RIGHT", menu, "LEFT", -8, 0)
 	f.fullRound:SetFrameLevel(head:GetFrameLevel() + 5)
@@ -133,19 +133,12 @@ function ns.LayoutModern(f)
 		if w <= 0 then return end
 		local nameW = name:GetStringWidth() or 0
 		local left = 14 + 36 + 10 + nameW + 18
-		-- the round buttons (close, gear: 84) and the Full scan pill; the pill shrinks to its icon
-		-- when less than 300 would be left for the switch, the scan mark and the sharing pill
-		local pill = f.fullRound
-		pill:SetCompact(false)
-		local function Right() return 84 + pill:GetWidth() + 12 end
-		if w - left - Right() < 300 then pill:SetCompact(true) end
-		local room = w - left - Right()
+		-- the round buttons: close, gear and Full scan (round 8: a round button like the gear, 28 + 8)
+		local room = w - left - 84 - (f.fullRound:GetWidth() + 8)
 		name:SetShown(room >= 220)
 		if not name:IsShown() then
 			left = 14 + 36 + 14
-			pill:SetCompact(false)
-			if w - left - Right() < 300 then pill:SetCompact(true) end
-			room = w - left - Right()
+			room = w - left - 84 - (f.fullRound:GetWidth() + 8)
 		end
 		f.side:ClearAllPoints()
 		f.side:SetPoint("LEFT", head, "LEFT", left, 0)
@@ -332,6 +325,10 @@ function ns.LayoutModern(f)
 	f.summary:SetPoint("BOTTOMLEFT", 14, 48)
 	f.ledger:SetPoint("BOTTOMLEFT", 14, 30)
 	f.status:SetPoint("BOTTOMLEFT", 14, 12)
+	-- the list's "8–18 of 19" left of the scroll bar, so the bar does not cover it (round 8)
+	f.count:ClearAllPoints()
+	f.count:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -26, AHT.bottom + 2)
+	f.count:SetJustifyH("RIGHT")
 	-- the auction house's money display is covered: the gold on hand above the buy button
 	f.gold = body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	f.gold:SetPoint("BOTTOMRIGHT", f.action, "TOPRIGHT", 0, 6)

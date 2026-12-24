@@ -98,7 +98,7 @@ function ns.SetSide(side)
 	if charDB then charDB.side = side end
 	ns.statusText = ns.sideStatus[side] or ""
 	if ns.ui then
-		ns.ui.status:SetText(ns.statusText)
+		ns.FitLine(ns.ui.status, ns.statusText)
 		ns.LayoutTabs()
 		ns.UpdateSideControls()
 	end

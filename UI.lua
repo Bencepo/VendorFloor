@@ -298,7 +298,7 @@ local function RefreshCraft()
 	local all = ns.CraftProfessions and ns.CraftProfessions() or {}
 	local on = ns.CraftProfessions and ns.CraftProfessions(true) or all
 	local profText = table.concat(on, ", ")
-	ns.ui.summary:SetText(#list == 0 and "" or profText == "" and L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
+	ns.FitLine(ns.ui.summary, #list == 0 and "" or profText == "" and L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
 		or L[#list == 1 and "1 craft with profit; %s" or "%d crafts with profit; %s"]:format(#list, profText))
 	-- only when the number changes: a refresh must not overwrite other messages (#68)
 	if not craft.active and miss ~= missShown then
@@ -321,7 +321,7 @@ local function RefreshOwnAuctions()
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(ns.own.read and L["You have no auctions on the auction house."] or L["Reading your auctions …"])
 	ns.RenderRows()
-	ns.ui.summary:SetText(#rows == 0 and "" or L["%d auctions, %d of them undercut (someone is cheaper). Check for undercuts searches each item once."]:format(#rows, under))
+	ns.FitLine(ns.ui.summary, #rows == 0 and "" or L["%d auctions, %d of them undercut (someone is cheaper)."]:format(#rows, under))
 	local text, enabled = ns.OwnActionState()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
@@ -337,7 +337,7 @@ function ns.RefreshSellTab()
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(L["Nothing in your bags to post on the auction house. Items you can post appear here, your Market Flips purchases first."])
 	ns.RenderRows()
-	ns.ui.summary:SetText(#rows == 0 and "" or L["%d items to post, %d of them Market Flips. Click one for its current low."]:format(#rows, flips))
+	ns.FitLine(ns.ui.summary, #rows == 0 and "" or L["%d items to post, %d of them Market Flips. Click one for its current low."]:format(#rows, flips))
 	local text, enabled = ns.SellActionState()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
@@ -376,6 +376,7 @@ ns.Refresh = function()
 	ns.UpdateProgress()
 	ns.cachedSell, ns.cachedStats = nil, nil
 	ns.ShowStats(curTab == "sell" and page == "stats")
+	if ns.ShowOwnSummary then ns.ShowOwnSummary(curTab == "sell" and page == "auctions") end
 	if curTab == "shop" then
 		-- the Buy side draws its own panel over the list (Search.lua)
 		ns.cachedView, ns.cachedCraft = ns.viewList, false
@@ -407,7 +408,7 @@ ns.Refresh = function()
 	end
 	-- disenchanting and flips are forecasts: "estimated", so they are not taken for money already made
 	local estimate = curTab == "de" or curTab == "flips"
-	ns.ui.summary:SetText(#view == 0 and "" or estimate and (#view == 1 and L["1 find; cost %s; estimated profit %s"]:format(Money(cost), Money(profit))
+	ns.FitLine(ns.ui.summary, #view == 0 and "" or estimate and (#view == 1 and L["1 find; cost %s; estimated profit %s"]:format(Money(cost), Money(profit))
 		or L["%d finds; cost %s; estimated profit %s"]:format(#view, Money(cost), Money(profit)))
 		or #view == 1 and L["1 find; cost %s; profit %s"]:format(Money(cost), Money(profit))
 		or L["%d finds; cost %s; profit %s"]:format(#view, Money(cost), Money(profit)))
@@ -496,39 +497,45 @@ function ns.FullFraction()
 	return nil
 end
 
--- The Full scan pill in the header (round 7, Ben: the round button was too small and not
--- recognisable): the scan icon and "Full scan", as high as the sharing pill, between the sharing pill
--- and the gear. Ready: in the accent colour. Running: "Full scan 42 %" with a fill bar. Cooldown:
--- greyed, "Full scan 12:34". Busy (a purchase under way): greyed. b:SetCompact(true): the icon only
--- (a narrow window, ns.LayoutHeader).
-local PILL_H = 18
+-- The Full scan button in the header (round 8, Ben chose design A): the same round button as the gear
+-- (UI:RoundButton, 28 px) with the scan icon, between the sharing pill and the gear. No text on it.
+-- Ready: icon in the accent colour. Running: a gold ring fills around it (a Cooldown frame with the
+-- library's ring as swipe, reversed). Cooldown: a dim ring shows the time left. Busy: greyed. The
+-- tooltip gives the state, the share, the last full scan and the time left.
+local ROUND = 28
+local RING_SPAN = 100000 -- the ring is a cooldown this long, set to the share each paint: it stands still
 function ns.BuildFullRound(f, UI)
 	local C = ns.C
 	local art = f.art or (UI and UI.Art and UI:Art("VendorFloor")) or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
-	local b = CreateFrame("Button", nil, f)
-	b:SetHeight(PILL_H)
+	local b
+	if UI and UI.RoundButton then
+		b = UI:RoundButton(f, "scan", ROUND, nil, nil, function() end)
+	else
+		b = CreateFrame("Button", nil, f)
+		b:SetSize(ROUND, ROUND)
+	end
 	if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
-	local bg = b:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetTexture(art .. "pill")
-	local fill = b:CreateTexture(nil, "BORDER")
-	fill:SetPoint("TOPLEFT")
-	fill:SetPoint("BOTTOMLEFT")
-	fill:SetTexture(art .. "pill")
-	fill:Hide()
-	local hl = b:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetAllPoints()
-	hl:SetTexture(art .. "pill")
-	hl:SetVertexColor(1, 1, 1, 0.12)
-	local icon = b:CreateTexture(nil, "ARTWORK")
-	icon:SetSize(12, 12)
-	icon:SetTexture(art .. "scan")
-	local text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	text:SetWordWrap(false)
-	text:SetPoint("LEFT", icon, "RIGHT", 5, 0)
-	b.text, b.icon, b.fill = text, icon, fill
-	b.compact = false
-	-- the text of a state (kept apart for the tests)
+	-- the icon of the round button is its ARTWORK texture: tinted per state below
+	local icon
+	for _, r in ipairs({ b:GetRegions() }) do
+		if r.GetDrawLayer and r:GetDrawLayer() == "ARTWORK" then icon = r end
+	end
+	if not icon then
+		icon = b:CreateTexture(nil, "ARTWORK")
+		icon:SetSize(math.floor(ROUND * 0.55), math.floor(ROUND * 0.55))
+		icon:SetPoint("CENTER")
+		icon:SetTexture(art .. "scan")
+	end
+	local ring = CreateFrame("Cooldown", nil, b)
+	ring:SetAllPoints()
+	if ring.SetDrawEdge then ring:SetDrawEdge(false) end
+	if ring.SetDrawBling then ring:SetDrawBling(false) end
+	if ring.SetHideCountdownNumbers then ring:SetHideCountdownNumbers(true) end
+	if ring.SetSwipeTexture then ring:SetSwipeTexture(art .. "ring", 1, 1, 1, 1) end
+	if ring.SetUseCircularEdge then ring:SetUseCircularEdge(true) end
+	ring:Hide()
+	b.icon, b.ring = icon, ring
+	-- no text on the button; kept for the tests and the tooltip
 	function b:Label(state, v)
 		if state == "run" then
 			return v and L["Full scan %d%%"]:format(floor(v * 100)) or L["Full scan …"]
@@ -537,44 +544,47 @@ function ns.BuildFullRound(f, UI)
 		end
 		return L["Full scan"]
 	end
+	-- the ring's share: the scan's fraction while it runs, the time left of the 15 minutes' wait
+	function b:RingShare(state, v)
+		if state == "run" then return v or 0 end
+		if state == "wait" then return min(max((v or 0) / (ns.FULL_COOLDOWN or 900), 0), 1) end
+		return nil
+	end
 	function b:Paint()
 		local state, v = ns.FullRoundState()
 		local ac = (ns.lookTheme and ns.lookTheme.accent) or C.gold
-		local label = self:Label(state, v)
-		self.state, self.label = state, label
-		text:SetText(label)
-		text:SetShown(not self.compact)
-		icon:ClearAllPoints()
-		if self.compact then icon:SetPoint("CENTER") else icon:SetPoint("LEFT", 9, 0) end
-		local width = self.compact and (PILL_H + 10) or (math.ceil(text:GetStringWidth()) + 9 + 12 + 5 + 10)
-		self:SetWidth(width)
-		if state == "ready" then
-			bg:SetVertexColor(ac[1], ac[2], ac[3], 0.95)
-			text:SetTextColor(0.08, 0.06, 0.03)
-			icon:SetVertexColor(0.08, 0.06, 0.03, 1)
+		self.state, self.label = state, self:Label(state, v)
+		local share = self:RingShare(state, v)
+		if share and share > 0 then
+			if state == "run" then
+				ring:SetSwipeColor(ac[1], ac[2], ac[3], 1)
+				ring:SetReverse(true)
+			else
+				ring:SetSwipeColor(C.muted[1], C.muted[2], C.muted[3], 0.45)
+				ring:SetReverse(false)
+			end
+			-- a cooldown that started share * span ago and stands still for the eye until the next paint
+			ring:SetCooldown(GetTime() - share * RING_SPAN, RING_SPAN)
+			ring:Show()
+			self.ringShare = share
 		else
-			bg:SetVertexColor(C.well[1], C.well[2], C.well[3], 0.9)
-			local tc = state == "run" and C.text or C.muted
-			text:SetTextColor(tc[1], tc[2], tc[3])
-			icon:SetVertexColor(tc[1], tc[2], tc[3], state == "run" and 1 or 0.7)
+			ring:Hide()
+			self.ringShare = nil
 		end
-		fill:SetShown(state == "run" and v ~= nil and v > 0)
-		if state == "run" and v and v > 0 then
-			fill:SetWidth(max(width * min(v, 1), 1))
-			fill:SetVertexColor(ac[1], ac[2], ac[3], 0.45)
+		if not self:IsMouseOver() then
+			if state == "ready" then
+				icon:SetVertexColor(ac[1], ac[2], ac[3], 1)
+			else
+				local tc = state == "run" and C.text or C.muted
+				icon:SetVertexColor(tc[1], tc[2], tc[3], state == "run" and 1 or 0.6)
+			end
 		end
 		self:SetEnabled(state == "ready")
-	end
-	function b:SetCompact(on)
-		on = on and true or false
-		if self.compact == on then return end
-		self.compact = on
-		self:Paint()
 	end
 	b:SetScript("OnClick", function()
 		if ns.FullRoundState() == "ready" then ns.StartFull() end
 	end)
-	b:SetScript("OnEnter", function(self)
+	b:HookScript("OnEnter", function(self)
 		local state, v = ns.FullRoundState()
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(L["Full scan"], 1, 1, 1)
@@ -591,15 +601,16 @@ function ns.BuildFullRound(f, UI)
 		end
 		GameTooltip:Show()
 	end)
-	b:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	b:HookScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+		self:Paint()
+	end)
 	-- the cooldown counts down every second, the running scan's share more often
 	b:SetScript("OnUpdate", function(self, el)
 		self.tick = (self.tick or 0) + el
 		if self.tick < (self.state == "run" and 0.2 or 1) then return end
 		self.tick = 0
-		local before = self:GetWidth()
 		self:Paint()
-		if self:GetWidth() ~= before and ns.LayoutHeader then ns.LayoutHeader() end
 	end)
 	ns.fullRound = b
 	b:Paint()

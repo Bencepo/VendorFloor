@@ -33,6 +33,13 @@ end
 
 local function Est(text, est) return est and ("~" .. text) or text end
 
+-- "NPC, Zone" or the zone alone (round 8: where a crate or writ is handed in).
+local function PlaceText(npc, zone)
+	if not zone then return L["unknown place"] end
+	return npc and (npc .. ", " .. zone) or zone
+end
+local MAP_ICON = "Interface\\Icons\\INV_Misc_Map_01"
+
 local function MatText(mats)
 	local parts = {}
 	for _, m in ipairs(mats or {}) do parts[#parts + 1] = ("%d× %s"):format(m.need, m.name or "?") end
@@ -68,6 +75,12 @@ local function CrateTip(r)
 		lines[#lines + 1] = { L["Merchant's Favor"], ("%.1f"):format(r.favor) .. (favorLearned and "" or " *") }
 	end
 	if r.rep then lines[#lines + 1] = { L["Reputation"], ("%d"):format(floor(r.rep + 0.5)) } end
+	local npc, zone = W.TurnIn(c)
+	if zone then lines[#lines + 1] = { L["Hand in"], PlaceText(npc, zone) } end
+	if c.kind == "writ" then
+		lines[#lines + 1] = W.WritDone(c) and (Kit.Hex(Kit.RED) .. L["Done already: each writ's quest can be done once."] .. "|r")
+			or L["Each writ's quest can be done once: the plan takes it at most once."]
+	end
 	local cash = w.cash[c.key]
 	lines[#lines + 1] = { L["Cashback"], r.cash and (Kit.Money(r.cash) .. " (" .. cash[2] .. "×)") or L["not learned yet"] }
 	lines[#lines + 1] = { L["Pouch"], r.pouch and Kit.Money(r.pouch) or L["not learned yet"] }
@@ -135,6 +148,11 @@ local function BuildRows(kind)
 			favorText = r.favor and Est(L["+%d Merchant's Favor"]:format(floor(r.favor + 0.5)), r.givesEst) or "–"
 		end
 		if c.amountUnknown then favorText = favorText .. " · " .. L["amount unknown"] end
+		-- where it is handed in, and a writ already done (round 8)
+		local _, zone = W.TurnIn(c)
+		if zone and kind == "writ" then favorText = favorText .. " · " .. zone end
+		local done = kind == "writ" and W.WritDone(c)
+		if done then favorText = Kit.Hex(Kit.RED) .. L["done"] .. "|r · " .. favorText end
 		local netText, netSub = "–", ""
 		if w.netCost then
 			netText = r.net and Kit.Money(r.net) or "–"
@@ -203,8 +221,8 @@ local function RefreshList()
 	-- favor progress and the cost to the goal
 	local have = W.Favor()
 	local goal = FavorGoal()
-	local plan = have and have < goal and W.Plan({ kind = "favor", missing = goal - have, crates = true, writs = true, cash = w.netCost,
-		bags = w.use.bags, crateCost = true }) or nil
+	local plan = have and have < goal and W.CachedPlan({ kind = "favor", missing = goal - have, crates = true, writs = true, cash = w.netCost,
+		bags = w.use.bags, places = w.use.places, crateCost = true }) or nil
 	local toGoal = plan and plan.total > 0 and (" · " .. L["to goal ≈ %s"]:format(Kit.Money(plan.total))) or ""
 	Kit.Fit(ui.favor, L["Merchant's Favor"] .. " " .. Kit.Hex(C().gold) .. (have or "?") .. " / " .. goal .. "|r" .. toGoal)
 	ui.bar:SetValue(have and min(have / max(goal, 1), 1) or 0)
@@ -321,7 +339,7 @@ local function GoalOptions()
 	local w = W.DB()
 	local missing, have = W.GoalNeed()
 	return { kind = w.goal.kind, missing = missing, have = have, crates = w.use.crates, writs = w.use.writs,
-		cash = w.use.cash, bags = w.use.bags, haveFavor = W.Favor() or 0, crateCost = true }
+		cash = w.use.cash, bags = w.use.bags, places = w.use.places, haveFavor = W.Favor() or 0, crateCost = true }
 end
 
 -- What the plan does with an item: the turn-ins it is for (tooltip of a buy line).
@@ -336,6 +354,7 @@ local function UseOf(plan, id, kind)
 			end
 			if hit then
 				out[#out + 1] = L["%d× %s: %s each, %d %s"]:format(s.times, s.c.name or "?", MatText(s.opt.mats), floor(s.gives / max(s.times, 1) + 0.5), unit)
+				if s.zone then out[#out + 1] = { L["Hand in"], PlaceText(s.npc, s.zone) } end
 			end
 		end
 	end
@@ -347,7 +366,22 @@ end
 -- a search. Then the receipts and what comes from the bags.
 local function PlanRows(plan, kind)
 	local rows = {}
+	local lastZone ---@type string|nil
 	for _, e in ipairs(plan.buy or {}) do
+		-- one header per turn-in place (round 8), in the order the plan visits them
+		if lastZone == nil or (e.zone or "") ~= lastZone then
+			lastZone = e.zone or ""
+			local npcs = {}
+			for n in pairs(plan.placeNpcs and plan.placeNpcs[lastZone] or {}) do npcs[#npcs + 1] = n end
+			tsort(npcs)
+			rows[#rows + 1] = {
+				cells = { Kit.Hex(C().gold) .. (e.zone or L["unknown place"]) .. "|r", "", "", "", "", "" },
+				subs = { npcs[1] and L["Hand in to %s"]:format(tconcat(npcs, ", ")) or (e.zone and L["Hand in here"] or ""), "", "", "", "", "" },
+				icon = MAP_ICON,
+				header = true,
+				tip = function() return { e.zone or L["unknown place"], npcs[1] and tconcat(npcs, ", ") or nil } end,
+			}
+		end
 		local src = e.src and W.SrcName(e.src) or ""
 		rows[#rows + 1] = {
 			cells = { e.name, tostring(e.count), e.unit and Est(Kit.Money(floor(e.unit + 0.5)), e.est) or "–",
@@ -356,6 +390,7 @@ local function PlanRows(plan, kind)
 			icon = Icon(e.id) or (e.crate and CRATE_ICON or nil),
 			tip = function()
 				local lines = { e.name, { L["Amount"], tostring(e.count) }, { L["Price from"], src } }
+				if e.zone then lines[#lines + 1] = { L["Hand in at"], e.zone } end
 				for _, u in ipairs(UseOf(plan, e.id, kind)) do lines[#lines + 1] = u end
 				lines[#lines + 1] = L["Buy: opens its listings with the amount set; every purchase stays one click."]
 				return lines
@@ -442,8 +477,10 @@ local function RefreshGoal()
 	ui.amount:SetShown(g.kind ~= "rep")
 	ui.amountUnit:SetShown(g.kind ~= "rep")
 	ui.rank:SetShown(g.kind == "rep")
+	ui.rankFaction:SetShown(g.kind == "rep")
 	if not ui.amount:HasFocus() then ui.amount:SetText(tostring(g.amount or 30)) end
-	ui.rank:SetText(RANK_NAMES[g.rank or 3] .. " · " .. W.FactionName())
+	ui.rank:SetText(RANK_NAMES[g.rank or 3])
+	Kit.Fit(ui.rankFaction, W.FactionName())
 	local missing, have, _, known = W.GoalNeed()
 	Kit.Fit(ui.have, known and L["You have %s · %s to go"]:format(floor(have or 0), floor(missing)) or L["Not read from the game yet"])
 	for _, s in ipairs(ui.switches) do s:Update() end
@@ -459,7 +496,7 @@ local function RefreshGoal()
 		Kit.Fit(row.effect, effect:format(pct))
 	end
 	Kit.Fit(ui.talentTitle, anyGame and L["Legacy talents (read from the game)"] or L["Legacy talents (set by you)"])
-	local plan = W.Plan(o)
+	local plan = W.CachedPlan(o)
 	ui.plan = plan
 	ui.planList:SetRows(PlanRows(plan, g.kind))
 	ui.planList:SetEmpty(W.PlanEmptyText(plan, o))
@@ -575,7 +612,9 @@ local function BuildGoal(f)
 	amountUnit:SetPoint("RIGHT", -14, 0)
 	amountUnit:SetText(L["Merchant's Favor"])
 	ui.amountUnit = amountUnit
-	local rank = ns.FlatButton(left, 222, 24)
+	-- compact (round 8, Ben: the reputation box was too big): a rank button as high and wide as the
+	-- favor amount box, the faction's name beside it as the favor unit is
+	local rank = ns.FlatButton(left, 90, amount:GetHeight() > 0 and amount:GetHeight() or 20)
 	rank:SetPoint("TOPLEFT", 14, -86)
 	rank:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	rank:SetScript("OnClick", function(_, button)
@@ -585,6 +624,10 @@ local function BuildGoal(f)
 	end)
 	Kit.Tip(rank, L["Reputation rank"], L["Click: next rank. Right-click: previous rank."])
 	ui.rank = rank
+	local rankFaction = Kit.Text(left, { template = "GameFontHighlight" })
+	rankFaction:SetPoint("LEFT", rank, "RIGHT", 8, 0)
+	rankFaction:SetPoint("RIGHT", -14, 0)
+	ui.rankFaction = rankFaction
 	local have = Kit.Text(left, { color = C().muted })
 	have:SetPoint("TOPLEFT", 14, -116)
 	have:SetPoint("RIGHT", -14, 0)
@@ -598,6 +641,7 @@ local function BuildGoal(f)
 		{ "writs", L["Craftsman's Writs"], L["Plans with the writs VendorFloor knows; crafting or buying, whichever is cheaper."] },
 		{ "cash", L["Count cashback"], L["Takes the learned cashback and pouches off the cost."] },
 		{ "bags", L["Use items in your bags"], L["Materials you already own are used first."] },
+		{ "places", L["Fewer turn-in places"], L["Each extra place to hand in counts as 1 gold more when the plan compares turn-ins, so it does not send you across the world for a tiny saving. The total stays the real cost."] },
 	}
 	for i, o in ipairs(opts) do
 		local key = o[1]
@@ -605,11 +649,11 @@ local function BuildGoal(f)
 			W.DB().use[key] = v and true or false
 			ns.WaylaidRefresh()
 		end, o[3], 222)
-		s:SetPoint("TOPLEFT", 14, -152 - (i - 1) * 26)
+		s:SetPoint("TOPLEFT", 14, -152 - (i - 1) * 23)
 		ui.switches[i] = s
 	end
 	local talentTitle = Kit.Text(left, { color = C().muted })
-	talentTitle:SetPoint("TOPLEFT", 14, -262)
+	talentTitle:SetPoint("TOPLEFT", 14, -152 - #opts * 23 - 6)
 	talentTitle:SetPoint("RIGHT", -14, 0)
 	ui.talentTitle = talentTitle
 	ui.talents = {}
@@ -621,7 +665,7 @@ local function BuildGoal(f)
 	for i, t in ipairs(W.TALENTS) do
 		local row = CreateFrame("Frame", nil, left)
 		row:SetHeight(20)
-		row:SetPoint("TOPLEFT", 14, -280 - (i - 1) * 20)
+		row:SetPoint("TOPLEFT", 14, -152 - #opts * 23 - 24 - (i - 1) * 20)
 		row:SetPoint("RIGHT", -14, 0)
 		local name = Kit.Text(row, {})
 		name:SetPoint("LEFT")

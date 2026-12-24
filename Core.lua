@@ -300,6 +300,27 @@ end
 
 -- The status line. Each side of the window keeps its own (#113): a message of the side not shown
 -- waits there until you switch. Without a side it belongs to the side shown.
+-- A one-line text that never runs out of its room (Ben: texts are never cut): the whole text, the
+-- font made smaller (down to 8) only when it does not fit at its size.
+function ns.FitLine(fs, text)
+	if not fs then return end
+	fs:SetText(text or "")
+	if not (fs.GetFont and fs.GetWidth and fs.GetStringWidth) then return end
+	local font, size, flags = fs:GetFont()
+	if type(size) ~= "number" then return end
+	fs.vfSize = fs.vfSize or size
+	if font and fs.vfSize and size ~= fs.vfSize then
+		fs:SetFont(font, fs.vfSize, flags)
+		size = fs.vfSize
+	end
+	local w = fs:GetWidth()
+	if not (font and type(w) == "number" and w > 0) then return end
+	while fs:GetStringWidth() > w + 0.5 and size > 8 do
+		size = size - 1
+		fs:SetFont(font, size, flags)
+	end
+end
+
 local function SetStatus(msg, side)
 	msg = msg or ""
 	local shown = ns.Side and ns.Side() or "buy"
@@ -307,7 +328,7 @@ local function SetStatus(msg, side)
 	ns.sideStatus[side] = msg
 	if side ~= shown then return end
 	ns.statusText = msg
-	if ns.ui then ns.ui.status:SetText(msg) end
+	if ns.ui then ns.FitLine(ns.ui.status, msg) end
 end
 
 -- The character's key in db.recipes and db.craftOff: "Name-Realm". On Forever GetRealmName()
