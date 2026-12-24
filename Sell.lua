@@ -83,7 +83,16 @@ local function Num(v) if type(v) == "number" and not Secret(v) then return v end
 
 -- Settings of the Sell tab, with their defaults.
 function ns.SellDuration() return min(max(floor(tonumber(db and db.sellDuration) or 3), 1), 3) end
-function ns.SellUndercut() return min(max(floor(tonumber(db and db.sellUndercut) or 0), 0), 10) end
+-- The undercut (#119, WoW Forever: the newest auction at the lowest price sells first, so a post
+-- matches the current low): "off" (the default), "step" (one silver) or a percent from 1 to 10.
+-- The old setting (sellUndercut) is not read: 2.0 is unreleased, so it starts off again.
+function ns.SellUndercut()
+	local v = db and db.sellUnder
+	if v == "step" then return "step" end
+	v = tonumber(v)
+	if v and v >= 1 then return min(floor(v), 10) end
+	return "off"
+end
 function ns.SellFlipCap() return min(max(floor(tonumber(db and db.sellFlipCap) or 10), 0), 50) end
 function ns.SellHours(duration) return DURATIONS[duration or ns.SellDuration()] end
 function ns.SellPostNext() return not (db and db.sellPostNext == false) end
@@ -94,10 +103,12 @@ local function Silver(price, up)
 	return floor(price / SILVER) * SILVER
 end
 
--- Just below the current low: by the undercut in percent, or one step (0 %), in whole silver.
-function ns.Undercut(low)
-	local pct = ns.SellUndercut()
-	local price = pct > 0 and floor(low * (100 - pct) / 100) or low - 1
+-- The price at the current low, in whole silver: the low itself (matched), or with an undercut
+-- set, one step or that percent below it.
+function ns.PriceAtLow(low)
+	local under = ns.SellUndercut()
+	if under == "off" then return max(Silver(low), SILVER) end
+	local price = under == "step" and low - 1 or floor(low * (100 - under) / 100)
 	price = Silver(price)
 	if price >= low then price = Silver(low) - SILVER end
 	return max(price, SILVER)
@@ -140,8 +151,8 @@ end
 
 -- The price a row is posted at and the rule that set it (#96):
 -- flips: their market value at purchase, at most the cap above the current low; with the low
--- above the market value just below the low. Other items: just below the current low, the market
--- value when nothing is listed. Your own price comes first. Below the break-even: held.
+-- above the market value at the low. Other items: at the current low (below it only with an
+-- undercut set), the market value when nothing is listed. Your own price comes first. Below the break-even: held.
 -- The floor (#87): your own floor for the item, else the higher of the break-even and 80% of the
 -- market value. How much one post takes: commodities post what sells during the duration (at
 -- least 1, at most what is in the bags); the rest waits. Without a sales speed: everything.
@@ -171,7 +182,7 @@ function ns.SellPlan(row)
 		if not low then
 			p.price, p.rule = Silver(flipMV), "market"
 		elseif low > flipMV then
-			p.price, p.rule = ns.Undercut(low), "low"
+			p.price, p.rule = ns.PriceAtLow(low), "low"
 		else
 			local cap = Silver(floor(low * (100 + ns.SellFlipCap()) / 100))
 			if flipMV > cap then p.price, p.rule = cap, "cap" else p.price, p.rule = Silver(flipMV), "market" end
@@ -179,7 +190,7 @@ function ns.SellPlan(row)
 	else
 		p.mv = MarketValueOf(row)
 		if low then
-			p.price, p.rule = ns.Undercut(low), "low"
+			p.price, p.rule = ns.PriceAtLow(low), "low"
 		elseif p.mv then
 			p.price, p.rule = Silver(p.mv), "market"
 		end
@@ -204,12 +215,14 @@ end
 local RULE_TEXT = {
 	market = L["the market value"],
 	cap = L["%d%% above the current low (cap)"],
-	low = L["just below the current low"],
+	low = L["the current low"],
+	under = L["below the current low (your undercut setting)"],
 	yours = L["your price"],
 }
 
 function ns.SellRuleText(p)
 	local text = RULE_TEXT[p.rule]
+	if p.rule == "low" and ns.SellUndercut() ~= "off" then text = RULE_TEXT.under end
 	if p.rule == "cap" then return text:format(ns.SellFlipCap()) end
 	return text
 end

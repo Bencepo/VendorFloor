@@ -102,14 +102,14 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.is_true(enabled)
 		assert.equal(0, #posts) -- nothing posts on its own
 		ns.SellAction()
-		assert.same({ "commodity", posts[1][2], 3, 40, 4400 }, posts[1])
+		assert.same({ "commodity", posts[1][2], 3, 40, 4500 }, posts[1])
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
 		db.sellPostNext = false
 		S.sel = r
 		S.lows[r.key] = { low = 4500 }
 		shift = true
 		ns.SellAction()
-		assert.same({ "commodity", posts[2][2], 3, 200, 4400 }, posts[2])
+		assert.same({ "commodity", posts[2][2], 3, 200, 4500 }, posts[2])
 	end)
 
 	it("the tooltip says how much goes now and why", function()
@@ -137,7 +137,7 @@ describe("Sell tab: smart posting (#87)", function()
 		local p = ns.SellPlan(r)
 		assert.equal(4000, p.floor)
 		assert.equal("market", p.floorBy)
-		assert.equal(2900, p.price)
+		assert.equal(3000, p.price)
 		assert.is_true(p.hold)
 		assert.truthy(ns.SellHoldText(p):find("80% of the market value", 1, true))
 		S.sel = r

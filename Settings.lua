@@ -374,7 +374,7 @@ local function BuildSettings()
 		ShowImportNote()
 	end
 
-	-- the Sell tab (#96): duration, undercut, how far above the current low a flip may go
+	-- the Sell tab (#96): duration, undercut (off by default, #119), how far above the current low a flip may go
 	sec = w:Section("sell", L["Sell tab"], 86, "bag")
 	sec:Slider(16, -8, L["Post for (hours)"], 1, 3, 1, function() return ns.SellDuration() end,
 		function(v)
@@ -383,17 +383,20 @@ local function BuildSettings()
 			ns.RefreshWindow()
 		end, L["How long your posts from the Sell tab run: 2, 8 or 24 hours. Longer posts cost a higher deposit."], 190,
 		function(v) return ns.SellHours(v) .. " h" end)
-	sec:Slider(270, -8, L["Undercut the current low"], 0, 10, 1, function() return ns.SellUndercut() end,
+	sec:Dropdown(270, -8, L["Undercut"], 190, {
+		{ "off", L["Off: post at the current low"] },
+		{ "step", L["One step (1 silver)"] },
+		{ 1, "1 %" }, { 2, "2 %" }, { 3, "3 %" }, { 5, "5 %" }, { 10, "10 %" },
+	}, function() return ns.SellUndercut() end,
 		function(v)
-			db.sellUndercut = v
+			db.sellUnder = v
 			ns.RefreshWindow()
-		end, L["How far below the current low the Sell tab suggests a price: a percent, or at 0 one step (the auction house takes whole silver). Never below the break-even."], 190,
-		function(v) return v == 0 and L["1 step"] or (v .. " %") end)
+		end, L["Off by default: on WoW Forever the newest auction at the lowest price sells first, so a post at the current low is enough. With an undercut the Sell tab suggests a price that far below it. Never below the floor."])
 	sec:Slider(16, -48, L["Flips: at most above the current low"], 0, 50, 5, function() return ns.SellFlipCap() end,
 		function(v)
 			db.sellFlipCap = v
 			ns.RefreshWindow()
-		end, L["A Market Flips purchase is suggested at its market value, but at most this far above the current low. With the low above the market value: just below the low."], 190, percent)
+		end, L["A Market Flips purchase is suggested at its market value, but at most this far above the current low. With the low above the market value: at the low."], 190, percent)
 	sec:Check(270, -48, L["Post next"], L["After a post, select the next item in the list that is not held and search its current low. Posting it still takes your click on the button."],
 		function() return ns.SellPostNext() end, function(v) db.sellPostNext = v and true or false end)
 
