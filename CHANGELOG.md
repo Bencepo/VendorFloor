@@ -122,7 +122,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - "Open" under Options > AddOns > VendorFloor no longer closes the game's options from addon code (a taint risk, as with the auction house close button before). The VendorFloor settings open on top; the game's options stay open behind them.
 - A watchlist find follows the watchlist. Removing an item, completing it or adding it again with a lower limit now takes its finds out of the list at once. Before, the next click could still buy every unit below the old limit.
 - "Hide" in the ignore list window takes the item's current finds out of the list, as "Ignore" on a row does.
-- The item name suggestions in the watchlist and ignore list fields also offer the ignore list, purchases and disenchant basket while the watchlist is still empty.
+- The item name suggestions in the watchlist, ignore list and Market Flips "Check an item" fields find every item VendorFloor has a price for, also items the game has not loaded yet: those load in the background while you type, a few at a time, and join the list as they arrive. Names are kept between sessions, and typing a full name (any case) is enough. The suggestions also offer the ignore list, purchases and disenchant basket while the watchlist is still empty.
 - Switching Market Flips off or clearing the flip history lets go of a flip waiting for its Buy click.
 - The ledger books a merchant sale only for the units VendorFloor bought. Selling a stack with some of your own on top no longer counts their income as profit.
 - When several items go to a merchant at once ("Sell purchases" or a junk seller addon) and one is refused, VendorFloor no longer guesses which one and marks a sellable item as refused.
