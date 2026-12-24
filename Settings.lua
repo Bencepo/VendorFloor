@@ -289,13 +289,13 @@ local function BuildSettings()
 		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
 
 	w:Tab("sell")
-	sec = w:Section("ah", L["Auction house"], 80, "gavel")
+	sec = w:Section("ah", L["Auction house"], 128, "gavel")
 	sec:Check(16, -8, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
 		function() return AHT.SmallTab() end, function(v)
 			db.smallTab = v and true or false
 			AHT.SizeTab()
 		end)
-	sec:Check(16, -32, L["Values in item tooltips"], L["Adds disenchant value, latest auction price and your watchlist limit to item tooltips. Off by default: many addons show such values already."],
+	sec:Check(16, -32, L["Values in item tooltips"], L["Adds VendorFloor's values to item tooltips: auction value, vendor price, disenchant value, stack price and your watchlist limit. Settings > Tooltip switches each line."],
 		function() return db.tooltip end, function(v) db.tooltip = v and true or false end)
 	sec:Check(16, -56, L["Minimap button"], L["Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way."],
 		function() return not (db.minimap and db.minimap.hide) end, function(v)
@@ -306,6 +306,23 @@ local function BuildSettings()
 	local forget = sec:Button(L["Forget unsold purchases"], 200, AskForget,
 		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])
 	forget:SetPoint("TOPLEFT", 270, -34)
+	-- the Buy side (#119 5a): a question first when an item costs far more than usual
+	sec:Slider(270, -74, L["Ask before buying far over usual"], 0, 200, 10, function() return db.confirmOver or 50 end,
+		function(v) db.confirmOver = v end,
+		L["On the Buy side a purchase asks first, with a red warning, when the price per unit is this many percent over VendorFloor's usual price. Every other purchase stays one click. 0 never asks."], 190,
+		function(v) return v > 0 and ("+" .. v .. "%") or L["off"] end)
+
+	-- Tooltip lines (#119 item 4): each one can be switched off (Tooltip.lua)
+	sec = w:Section("tooltip", L["Tooltip"], 86, "eye")
+	for i, line in ipairs(ns.TOOLTIP_LINES or {}) do
+		local key = line[1]
+		sec:Check(i % 2 == 1 and 16 or 270, -8 - floor((i - 1) / 2) * 24, line[2], line[3],
+			function() return not (db.tipOff and db.tipOff[key]) end,
+			function(v)
+				db.tipOff = db.tipOff or {}
+				db.tipOff[key] = (not v) or nil
+			end)
+	end
 
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings

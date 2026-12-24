@@ -12,6 +12,9 @@ globals = {
 	"VendorFloorDB",
 	"VendorFloorCharDB",
 	"VendorFloor_ToggleSide",
+	"VendorFloor_SideBuy",
+	"VendorFloor_SideProfit",
+	"VendorFloor_SideSell",
 	"VendorFloor_BuyNext",
 	"VendorFloor_Ledger",
 	"VendorFloor_OnCompartmentClick",
@@ -22,6 +25,9 @@ globals = {
 	"BINDING_HEADER_VENDORFLOOR",
 	"BINDING_NAME_VENDORFLOOR_BUYNEXT",
 	"BINDING_NAME_VENDORFLOOR_SIDE",
+	"BINDING_NAME_VENDORFLOOR_SIDE_BUY",
+	"BINDING_NAME_VENDORFLOOR_SIDE_PROFIT",
+	"BINDING_NAME_VENDORFLOOR_SIDE_SELL",
 }
 
 -- Blizzard tables that addon code must not write to (#115: writes taint the game's own code).

@@ -1,0 +1,454 @@
+-- VendorFloor
+-- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
+--
+-- The Shopping lists tab of the Buy side (#119 item 1 and 2, Ben's answer 7a): named lists of
+-- search terms with filters (price limit, level range, quality, exact name, quantity), one list
+-- searched in one go, recent searches and favourites with one click to repeat, and an own
+-- import/export text with a version tag. Our own code and format; nothing from other addons.
+--
+-- db.shopLists = { { name = "...", items = { { term, exact, minLevel, maxLevel, quality, maxPrice, qty, id } } } }
+-- db.recentSearches = { "term", ... } (newest first), db.favSearches = { [term] = true }
+--
+-- The Search tab (Buy side) runs the searches: ns.BuySearchList(list of { term, filters }) when it
+-- has one, else ns.BuySearchTerm(term, filters) per term. It reports its own searches through
+-- ns.AddRecentSearch(term).
+
+local _, ns = ...
+local floor, max, min = math.floor, math.max, math.min
+local tconcat, tremove, tinsert = table.concat, table.remove, table.insert
+local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
+local Kit = ns.Kit
+
+local S = {}
+ns.Shopping = S
+
+S.TAG = "VFSL1"
+S.MAX_RECENT = 12
+S.QUALITIES = {}
+for i, name in ipairs({ "Poor", "Common", "Uncommon", "Rare", "Epic" }) do
+	S.QUALITIES[i - 1] = _G["ITEM_QUALITY" .. (i - 1) .. "_DESC"] or name -- the client's own names
+end
+
+local ui
+local sel = 1
+
+local function DB()
+	local db = ns.db
+	if not db then return nil end
+	if type(db.shopLists) ~= "table" then db.shopLists = {} end
+	if type(db.recentSearches) ~= "table" then db.recentSearches = {} end
+	if type(db.favSearches) ~= "table" then db.favSearches = {} end
+	return db
+end
+
+function S.Lists() local db = DB() return db and db.shopLists or {} end
+
+-- Saves a list under a name (a list of that name is replaced); returns it.
+function S.Save(name, items)
+	local lists = S.Lists()
+	for i, l in ipairs(lists) do
+		if l.name == name then
+			l.items = items
+			sel = i
+			return l
+		end
+	end
+	local l = { name = name, items = items or {} }
+	lists[#lists + 1] = l
+	sel = #lists
+	if ui and ui.root:IsVisible() then S.Refresh() end
+	return l
+end
+
+-- The filters of an item for the Search tab.
+function S.Filters(it)
+	return { exact = it.exact or nil, minLevel = it.minLevel, maxLevel = it.maxLevel, quality = it.quality,
+		maxPrice = it.maxPrice, qty = it.qty, id = it.id }
+end
+
+-- A short text of an item's filters.
+function S.FilterText(it)
+	local parts = {}
+	if it.exact then parts[#parts + 1] = L["exact"] end
+	if it.minLevel or it.maxLevel then parts[#parts + 1] = L["level %s–%s"]:format(it.minLevel or "1", it.maxLevel or "∞") end
+	if it.quality then parts[#parts + 1] = S.QUALITIES[it.quality] or tostring(it.quality) end
+	return tconcat(parts, " · ")
+end
+
+function ns.AddRecentSearch(term)
+	local db = DB()
+	if not db or type(term) ~= "string" then return end
+	term = term:gsub("^%s+", ""):gsub("%s+$", "")
+	if term == "" then return end
+	local r = db.recentSearches
+	for i = #r, 1, -1 do if r[i] == term then tremove(r, i) end end
+	tinsert(r, 1, term)
+	for i = #r, S.MAX_RECENT + 1, -1 do r[i] = nil end
+	if ui and ui.root:IsVisible() then S.Refresh() end
+end
+
+local function SearchOne(term, filters)
+	ns.AddRecentSearch(term)
+	if ns.BuySearchTerm then
+		ns.BuySearchTerm(term, filters)
+	elseif filters and filters.id and ns.BuySearchItem then
+		ns.BuySearchItem(filters.id)
+	elseif ns.Print then
+		ns.Print(L["Search the auction house for %s."]:format(term))
+	end
+end
+S.SearchOne = SearchOne
+
+-- Searches a whole list in one go (results grouped per term on the Search tab).
+function S.SearchList(l)
+	if not (l and l.items and l.items[1]) then return end
+	if ns.BuySearchList then
+		local terms = {}
+		for _, it in ipairs(l.items) do terms[#terms + 1] = { term = it.term, filters = S.Filters(it) } end
+		ns.BuySearchList(terms, l.name)
+		return
+	end
+	SearchOne(l.items[1].term, S.Filters(l.items[1]))
+	if #l.items > 1 and ns.Print then
+		local rest = {}
+		for i = 2, #l.items do rest[#rest + 1] = l.items[i].term end
+		ns.Print(L["Also on the list: %s"]:format(tconcat(rest, ", ")))
+	end
+end
+
+-- Shows a list on this tab and, with search, searches it.
+function S.Open(l, search)
+	for i, x in ipairs(S.Lists()) do if x == l then sel = i end end
+	if ns.ShowBuyTab then ns.ShowBuyTab("Shopping lists") end
+	if ui and ui.root:IsVisible() then S.Refresh() end
+	if search then S.SearchList(l) end
+end
+
+---------------------------------------------------------------------------
+-- Import and export: one line per list,
+-- VFSL1:<name>^<term>;exact;lvl=10-60;q=2;max=6100;qty=40^<term>...
+-- (^ and ; inside names are dropped; the version tag says how to read the rest)
+---------------------------------------------------------------------------
+
+local function Safe(s) return (tostring(s or ""):gsub("[%^;\n\r|]", " ")) end
+
+function S.Export(l)
+	local parts = { S.TAG .. ":" .. Safe(l.name) }
+	for _, it in ipairs(l.items or {}) do
+		local f = { Safe(it.term) }
+		if it.exact then f[#f + 1] = "exact" end
+		if it.minLevel or it.maxLevel then f[#f + 1] = ("lvl=%s-%s"):format(it.minLevel or "", it.maxLevel or "") end
+		if it.quality then f[#f + 1] = "q=" .. it.quality end
+		if it.maxPrice then f[#f + 1] = "max=" .. floor(it.maxPrice) end
+		if it.qty then f[#f + 1] = "qty=" .. floor(it.qty) end
+		if it.id then f[#f + 1] = "id=" .. it.id end
+		parts[#parts + 1] = tconcat(f, ";")
+	end
+	return tconcat(parts, "^")
+end
+
+-- Returns name, items or nil and an error text.
+function S.Import(text)
+	if type(text) ~= "string" then return nil, L["Nothing to import."] end
+	text = text:gsub("^%s+", ""):gsub("%s+$", "")
+	local tag, rest = text:match("^(VFSL%d+):(.*)$")
+	if not tag then return nil, L["This is not a VendorFloor shopping list."] end
+	if tag ~= S.TAG then return nil, L["This list comes from a newer VendorFloor: please update."] end
+	local fields = {}
+	for part in (rest .. "^"):gmatch("(.-)%^") do fields[#fields + 1] = part end
+	local name = fields[1] ~= "" and fields[1] or L["Imported list"]
+	local items = {}
+	for i = 2, #fields do
+		local f = {}
+		for x in (fields[i] .. ";"):gmatch("(.-);") do f[#f + 1] = x end
+		local term = f[1] and f[1]:gsub("^%s+", ""):gsub("%s+$", "")
+		if term and term ~= "" then
+			local it = { term = term }
+			for j = 2, #f do
+				local k, v = f[j]:match("^(%a+)=?(.*)$")
+				if k == "exact" then
+					it.exact = true
+				elseif k == "lvl" then
+					local a, b = v:match("^(%d*)%-(%d*)$")
+					it.minLevel, it.maxLevel = tonumber(a), tonumber(b)
+				elseif k == "q" then
+					it.quality = tonumber(v)
+				elseif k == "max" then
+					it.maxPrice = tonumber(v)
+				elseif k == "qty" then
+					it.qty = tonumber(v)
+				elseif k == "id" then
+					it.id = tonumber(v)
+				end
+			end
+			items[#items + 1] = it
+		end
+	end
+	if not items[1] then return nil, L["The list has no search terms."] end
+	return name, items
+end
+
+---------------------------------------------------------------------------
+-- The tab
+---------------------------------------------------------------------------
+
+local function Ask(text, default, onAccept)
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Confirm) then return end
+	UI:Confirm(ns.ui and ns.ui.T, { title = "VendorFloor", key = "vfShop", text = text, width = 420,
+		edit = { default = default or "" }, onAccept = function(_, value) onAccept(value) end })
+end
+
+local function Current() return S.Lists()[sel] end
+
+local function ListRows()
+	local rows = {}
+	for i, l in ipairs(S.Lists()) do
+		rows[#rows + 1] = {
+			cells = { l.name }, subs = { L["%d search terms"]:format(#(l.items or {})) },
+			tint = i == sel and { 1, 0.85, 0.4, 0.08 } or nil,
+			colors = { i == sel and ns.C.gold or nil },
+			onClick = function() sel = i S.Refresh() end,
+		}
+	end
+	return rows
+end
+
+local function ItemRows(l)
+	local rows = {}
+	for i, it in ipairs(l and l.items or {}) do
+		rows[#rows + 1] = {
+			cells = { it.term, S.FilterText(it), it.maxPrice and Kit.Money(it.maxPrice) or "–", it.qty and tostring(it.qty) or "–" },
+			icon = it.id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(it.id) or nil,
+			onClick = function(_, button)
+				if button == "RightButton" then
+					tremove(l.items, i)
+					S.Refresh()
+				else
+					SearchOne(it.term, S.Filters(it))
+				end
+			end,
+			tip = function() return { it.term, L["Click: search this term."], L["Right-click: remove it from the list."] } end,
+		}
+	end
+	return rows
+end
+
+function S.Refresh()
+	if not (ui and ui.root:IsVisible() and ns.db) then return end
+	local lists = S.Lists()
+	sel = min(max(sel, 1), max(#lists, 1))
+	ui.lists:SetRows(ListRows())
+	ui.lists:SetEmpty(L["No lists yet: make one with +."])
+	local l = Current()
+	Kit.Fit(ui.name.text, l and l.name or L["Shopping lists"])
+	ui.items:SetRows(ItemRows(l))
+	ui.items:SetEmpty(l and L["Add search terms above: a name, or shift-click an item."] or L["Make a list first."])
+	ui.add:SetEnabled(l ~= nil)
+	ui.search:SetEnabled(l ~= nil and l.items and l.items[1] ~= nil)
+	ui.quality:SetText(ui.q and S.QUALITIES[ui.q] or L["Any quality"])
+	ui.exact:SetChecked(ui.isExact)
+	-- recent searches and favourites as chips: favourites first
+	local db = DB()
+	if not db then return end
+	local terms, seen = {}, {}
+	for term in pairs(db.favSearches) do terms[#terms + 1] = term seen[term] = true end
+	table.sort(terms)
+	for _, term in ipairs(db.recentSearches) do if not seen[term] then terms[#terms + 1] = term end end
+	local x = 0
+	for i, chip in ipairs(ui.chips) do
+		local term = terms[i]
+		if term and x < ui.chipBar:GetWidth() - 60 then
+			chip.term = term
+			local fav = db.favSearches[term]
+			chip:SetText((fav and "|TInterface\\COMMON\\FavoritesIcon:12|t " or "") .. term)
+			local w = min(chip:GetFontString():GetStringWidth() + 20, 160)
+			chip:SetWidth(w)
+			chip:ClearAllPoints()
+			chip:SetPoint("LEFT", ui.chipBar, "LEFT", x, 0)
+			x = x + w + 6
+			chip:Show()
+		else
+			chip:Hide()
+		end
+	end
+	ui.noRecent:SetShown(terms[1] == nil)
+end
+
+local function AddTerm()
+	local l = Current()
+	if not l then return end
+	local text = ui.term:GetText() or ""
+	local id = ns.ItemFromText and ns.ItemFromText(text)
+	local term = text:match("%[(.-)%]") or text
+	term = term:gsub("^%s+", ""):gsub("%s+$", "")
+	if term == "" then return end
+	local it = { term = term, exact = ui.isExact or nil, id = id, quality = ui.q,
+		minLevel = tonumber(ui.minL:GetText()), maxLevel = tonumber(ui.maxL:GetText()),
+		maxPrice = ns.ParseMoney and ns.ParseMoney(ui.price:GetText() or "") or nil, qty = tonumber(ui.qty:GetText()) }
+	if it.maxPrice == 0 then it.maxPrice = nil end
+	l.items[#l.items + 1] = it
+	for _, b in ipairs({ ui.term, ui.minL, ui.maxL, ui.price, ui.qty }) do b:SetText("") end
+	S.Refresh()
+end
+
+local function Labelled(parent, label, width, numeric)
+	local box = Kit.Edit(parent, width, numeric)
+	local fs = Kit.Text(parent, { color = ns.C.muted, width = width })
+	fs:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 2, 2)
+	Kit.Fit(fs, label)
+	return box
+end
+
+local function Build(parent)
+	ui = { root = CreateFrame("Frame", nil, parent) }
+	local root = ui.root
+	root:SetAllPoints()
+	ns.linkBoxes = ns.linkBoxes or {}
+	-- left: the lists
+	local left = Kit.Panel(root, ns.C.panel)
+	left:SetPoint("TOPLEFT", 0, 0)
+	left:SetPoint("BOTTOMLEFT", 0, 40)
+	left:SetWidth(220)
+	local title = Kit.Title(left, L["Lists"], 14)
+	title:SetPoint("TOPLEFT", 0, -8)
+	title:SetPoint("TOPRIGHT", 0, -8)
+	local lists = Kit.Table(left, { { title = L["Name"] } }, 36)
+	lists:SetPoint("TOPLEFT", 6, -34)
+	lists:SetPoint("BOTTOMRIGHT", -6, 40)
+	ui.lists = lists
+	local tools = {
+		{ "list", L["New list"], L["Makes a new, empty list."], function()
+			Ask(L["Name of the new list:"], "", function(name)
+				if name and name ~= "" then S.Save(name, {}) S.Refresh() end
+			end)
+		end },
+		{ "file", L["Rename"], L["Renames the list shown."], function()
+			local l = Current()
+			if l then Ask(L["New name:"], l.name, function(name) if name and name ~= "" then l.name = name S.Refresh() end end) end
+		end },
+		{ "copy", L["Import"], L["Paste a list someone exported (VFSL1:...)."], function()
+			Ask(L["Paste the list:"], "", function(text)
+				local name, items = S.Import(text)
+				if name then S.Save(name, items) S.Refresh() elseif ns.Print then ns.Print(items) end
+			end)
+		end },
+		{ "export", L["Export"], L["Shows the list as a text to copy and share."], function()
+			local l = Current()
+			if l and ns.ShowCopy then ns.ShowCopy(L["Export"] .. ": " .. l.name, S.Export(l)) end
+		end },
+		{ "trash", L["Delete"], L["Deletes the list shown."], function()
+			local l = Current()
+			if not l then return end
+			local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+			if UI and UI.Confirm then
+				UI:Confirm(ns.ui and ns.ui.T, { title = "VendorFloor", key = "vfShopDel", text = L["Delete the list \"%s\"?"]:format(l.name),
+					accept = YES, cancel = NO, onAccept = function() tremove(S.Lists(), sel) S.Refresh() end })
+			end
+		end },
+	}
+	for i, t in ipairs(tools) do
+		local b = Kit.IconButton(left, t[1], t[2], t[3], t[4], 24)
+		b:SetPoint("BOTTOM", left, "BOTTOM", (i - 3) * 34, 8)
+	end
+	-- right: the list's terms
+	local right = CreateFrame("Frame", nil, root)
+	right:SetPoint("TOPLEFT", left, "TOPRIGHT", 12, 0)
+	right:SetPoint("BOTTOMRIGHT", 0, 40)
+	local name = Kit.Title(right, "", 15)
+	name:SetPoint("TOPLEFT", 0, -8)
+	name:SetPoint("TOPRIGHT", 0, -8)
+	ui.name = name
+	local term = Labelled(right, L["Search term or item"], 200)
+	term:SetPoint("TOPLEFT", 0, -52)
+	if ns.ItemSuggest then ns.ItemSuggest(term) end
+	ns.linkBoxes[term] = true
+	ui.term = term
+	local minL = Labelled(right, L["Level"], 44, true)
+	minL:SetPoint("LEFT", term, "RIGHT", 10, 0)
+	local maxL = Kit.Edit(right, 44, true)
+	maxL:SetPoint("LEFT", minL, "RIGHT", 4, 0)
+	local price = Labelled(right, L["Max price"], 90)
+	price:SetPoint("LEFT", maxL, "RIGHT", 10, 0)
+	Kit.Tip(price, L["Max price"], L["Per unit, e.g. 1g 20s. Empty: no limit."])
+	local qty = Labelled(right, L["Quantity"], 54, true)
+	qty:SetPoint("LEFT", price, "RIGHT", 10, 0)
+	ui.minL, ui.maxL, ui.price, ui.qty = minL, maxL, price, qty
+	local quality = ns.FlatButton(right, 104, 24)
+	quality:SetPoint("TOPLEFT", term, "BOTTOMLEFT", 0, -8)
+	quality:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	quality:SetScript("OnClick", function(_, button)
+		if button == "RightButton" then ui.q = nil
+		elseif ui.q == nil then ui.q = 0
+		elseif ui.q >= 4 then ui.q = nil
+		else ui.q = ui.q + 1 end
+		S.Refresh()
+	end)
+	Kit.Tip(quality, L["Quality"], L["Click: next quality. Right-click: any quality."])
+	ui.quality = quality
+	local exact = ns.FlatToggle(right, L["Exact name"], 110)
+	exact:SetPoint("LEFT", quality, "RIGHT", 8, 0)
+	exact:HookScript("OnClick", function(self) ui.isExact = self.GetChecked and self:GetChecked() or nil end)
+	ui.exact = exact
+	local add = ns.FlatButton(right, 90, 24)
+	add:SetPoint("LEFT", exact, "RIGHT", 8, 0)
+	add:SetText(L["Add"])
+	add:SetScript("OnClick", AddTerm)
+	ui.add = add
+	term:SetScript("OnEnterPressed", function(self)
+		if ns.ItemFieldEnter then ns.ItemFieldEnter(self, AddTerm) else AddTerm() end
+	end)
+	local items = Kit.Table(right, {
+		{ title = L["Search term"] },
+		{ title = L["Filters"], width = 160 },
+		{ title = L["Max price"], width = 100, justify = "RIGHT" },
+		{ title = L["Quantity"], width = 70, justify = "RIGHT" },
+	}, 30)
+	items:SetPoint("TOPLEFT", 0, -118)
+	items:SetPoint("BOTTOMRIGHT", 0, 0)
+	ui.items = items
+	-- footer: recent searches and the big button
+	local search = ns.FlatButton(root, 150, 28, "primary")
+	search:SetPoint("BOTTOMRIGHT", 0, 4)
+	search:SetText(L["Search list"])
+	search:SetScript("OnClick", function() S.SearchList(Current()) end)
+	Kit.Tip(search, L["Search list"], L["Searches every term of the list in one go. Every purchase stays one click."])
+	ui.search = search
+	local recent = Kit.Text(root, { color = ns.C.muted })
+	recent:SetPoint("BOTTOMLEFT", 2, 12)
+	recent:SetText(L["Recent:"])
+	local bar = CreateFrame("Frame", nil, root)
+	bar:SetPoint("LEFT", recent, "RIGHT", 8, 0)
+	bar:SetPoint("RIGHT", search, "LEFT", -12, 0)
+	bar:SetHeight(24)
+	ui.chipBar = bar
+	ui.noRecent = Kit.Text(bar, { color = ns.C.muted })
+	ui.noRecent:SetPoint("LEFT")
+	ui.noRecent:SetText(L["none yet"])
+	ui.chips = {}
+	for i = 1, 10 do
+		local chip = ns.FlatButton(bar, 80, 22)
+		chip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		chip:SetScript("OnClick", function(self, button)
+			local db = DB()
+			if not db then return end
+			if button == "RightButton" then
+				db.favSearches[self.term] = not db.favSearches[self.term] or nil
+				S.Refresh()
+			else
+				SearchOne(self.term)
+			end
+		end)
+		Kit.Tip(chip, nil, function(self) return { self.term, L["Click: search again."], L["Right-click: keep as a favourite (or drop it)."] } end)
+		ui.chips[i] = chip
+	end
+	root:SetScript("OnShow", S.Refresh)
+	return root
+end
+
+Kit.Register("Shopping lists", {
+	label = L["Shopping lists"], icon = "list",
+	Build = Build,
+	Show = function() if ui then S.Refresh() end end,
+	Hide = function() end,
+})

@@ -74,6 +74,19 @@ local function Day()
 	return d
 end
 
+-- The statistics page (#119, Stats.lua): what an item brought on this day, net, and in how many
+-- sales; flip = a Market Flips sale (the page says "flips", else "stacks").
+local function DayItem(d, itemID, net, n, flip)
+	d.it = d.it or {}
+	local e = d.it[itemID]
+	if not e then
+		e = { net = 0, n = 0 }
+		d.it[itemID] = e
+	end
+	e.net, e.n = e.net + floor(net + 0.5), e.n + (n or 0)
+	if flip then e.f = 1 end
+end
+
 -- Totals per item, for the best items and their holding time.
 local function Item(itemID)
 	db.items = db.items or {}
@@ -120,6 +133,9 @@ function ns.RecordBuy(itemID, qty, cost, value, mode)
 		Add(db.fliptotal, "buys", 1)
 		Add(db.fliptotal, "spent", cost or 0)
 		Add(db.fliptotal, "value", value or 0)
+		local day = Day() -- per day for the statistics page (#119)
+		Add(day, "fBuys", 1)
+		Add(day, "fSpent", cost or 0)
 		-- per item for the Sell tab (#96): units still to sell, what they cost and what they
 		-- were worth after the cut when bought (value), so the price to post them at is known
 		db.flipBought = db.flipBought or {}
@@ -175,6 +191,8 @@ function ns.RecordSale(itemID, qty, income)
 		Add(t, "sold", income)
 		Add(t, "soldCost", cost)
 	end
+	Add(Day(), "sales", 1)
+	DayItem(Day(), itemID, (income or 0) - cost, 1)
 	local it = Item(itemID)
 	Add(it, "soldUnits", qty)
 	if held then
@@ -199,6 +217,11 @@ function ns.RecordFlipSale(itemID, qty, unit)
 	Add(db.fliptotal, "sold", income)
 	Add(db.fliptotal, "soldCost", cost)
 	Add(db.fliptotal, "soldUnits", qty)
+	local day = Day() -- per day for the statistics page (#119)
+	Add(day, "fSold", income)
+	Add(day, "fCost", cost)
+	Add(day, "fSales", 1)
+	DayItem(day, itemID, income - cost, 1, true)
 	if ns.Log then ns.Log("flip sold %s x%d at %d: %d after cut, cost %d", tostring(itemID), qty, unit, income, cost) end
 	Changed()
 end
@@ -210,6 +233,9 @@ function ns.RecordFlipDeposit(itemID, deposit)
 	if not (db.flipBought and db.flipBought[itemID]) then return end
 	db.fliptotal = db.fliptotal or { buys = 0, spent = 0, value = 0 }
 	Add(db.fliptotal, "deposits", deposit)
+	local day = Day()
+	Add(day, "fDep", deposit)
+	DayItem(day, itemID, -deposit, 0, true)
 	Changed()
 end
 

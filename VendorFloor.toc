@@ -37,6 +37,8 @@ UI.lua
 Window.lua
 Settings.lua
 Sides.lua
+Search.lua
+Stats.lua
 VendorFloor.lua
 Trade.lua
 Basket.lua
@@ -50,3 +52,8 @@ Comm.lua
 Lists.lua
 Tooltip.lua
 Intro.lua
+BuyKit.lua
+Shopping.lua
+History.lua
+WaylaidData.lua
+Waylaid.lua
