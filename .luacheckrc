@@ -11,6 +11,7 @@ ignore = { "113", "212/self" }
 globals = {
 	"VendorFloorDB",
 	"VendorFloorCharDB",
+	"VendorFloorAPI",
 	"VendorFloor_ToggleSide",
 	"VendorFloor_SideBuy",
 	"VendorFloor_SideProfit",

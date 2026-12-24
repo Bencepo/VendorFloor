@@ -34,6 +34,7 @@ Prices.lua
 AtrImport.lua
 Disenchant.lua
 FullScan.lua
+API.lua
 UI.lua
 Window.lua
 Settings.lua
