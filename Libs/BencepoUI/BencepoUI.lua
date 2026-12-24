@@ -2559,7 +2559,7 @@ end
 -- The auction house movable (minor 28) -------------------------------------------------------------
 -- UI:AHMovable(db, key): the whole auction house window can be dragged by its header: the game's
 -- title bar (a handle the toolkit lays over it) and an addon's own header (UI:AHHandle(frame)).
--- With Edit Mode's Snap on it snaps (UI:Snap). Right-click on a handle: back to the game's place.
+-- No snapping (minor 32): it stays where it is dropped. Right-click on a handle: back to the game's place.
 -- The position lives in db[key] of every addon that registers: { x, y, t } (top left in UIParent
 -- units, time of the save) or { reset = true, t }; the newest one counts, so moving the window in
 -- one addon moves it for all of them, also after one was switched off for a while.
@@ -2620,7 +2620,6 @@ function UI:AHStopDrag()
 	-- not into the game's layout cache: the saved spot is ours
 	if f.SetUserPlaced then pcall(f.SetUserPlaced, f, false) end
 	if InCombatLockdown() then return end
-	UI:Snap(f)
 	local l, t = f:GetLeft(), f:GetTop()
 	if not (l and t) then return end
 	local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()

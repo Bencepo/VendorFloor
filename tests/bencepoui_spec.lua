@@ -934,6 +934,19 @@ describe("BencepoUI", function()
 			assert.are.same({ "TOPLEFT", "UIParent", "TOPLEFT", 36, -116 }, f.point)
 		end)
 
+		it("stays where it is dropped, also with Edit Mode's Snap on (minor 32)", function()
+			local f = AH()
+			local vf = {}
+			UI:AHMovable(vf, "ahPos")
+			local snapped = 0
+			UI.Snap = function() snapped = snapped + 1 end
+			UI:AHStartDrag()
+			f.l, f.t = 211, 401
+			UI:AHStopDrag()
+			assert.are.equal(0, snapped)
+			assert.are.same({ x = 211, y = 401, t = 100 }, vf.ahPos)
+		end)
+
 		it("does nothing in combat", function()
 			local f = AH()
 			local vf = { ahPos = { x = 203, y = 397, t = 90 } }
