@@ -716,6 +716,7 @@ local function Build()
 			if it then FillRow(row, it) else row.entry = nil row:Hide() end
 		end
 		self.empty:SetShown(#items == 0)
+		ns.Rehover(self.rows)
 		-- tiles
 		local free, total = Cheap.Slots()
 		local tc = free == 0 and RED or C.text

@@ -114,6 +114,12 @@ function ns.LayoutModern(f)
 	menu:SetFrameLevel(head:GetFrameLevel() + 5)
 	f.menuBtn:Hide()
 	f.menuRound = menu -- the first steps point at it (Intro.lua)
+	-- Full scan in the header, between the sharing pill and the gear (Ben, Dec 24, round 6): one
+	-- click runs the full scan (ns.StartFull, FullScan.lua: throttle rule, reading in batches per
+	-- frame); its percentage on the button while it runs, greyed during the 15 minutes' cooldown
+	f.fullRound = ns.BuildFullRound(f, UI)
+	f.fullRound:SetPoint("RIGHT", menu, "LEFT", -8, 0)
+	f.fullRound:SetFrameLevel(head:GetFrameLevel() + 5)
 	f.close:Hide()
 	f.mhead = head
 	-- Buy | Profit | Sell right of the name (#119), above the header like the round buttons; it and
@@ -126,11 +132,11 @@ function ns.LayoutModern(f)
 		if w <= 0 then return end
 		local nameW = name:GetStringWidth() or 0
 		local left = 14 + 36 + 10 + nameW + 18
-		local room = w - left - 96
+		local room = w - left - 132
 		name:SetShown(room >= 220)
 		if not name:IsShown() then
 			left = 14 + 36 + 14
-			room = w - left - 96
+			room = w - left - 132
 		end
 		f.side:ClearAllPoints()
 		f.side:SetPoint("LEFT", head, "LEFT", left, 0)

@@ -470,6 +470,7 @@ local function ListWindow(name, title, topHeight)
 		self.empty:SetShown(#items == 0)
 		self.count:SetText(#items > ROWS and L["%d–%d of %d"]:format(self.offset + 1, min(self.offset + ROWS, #items), #items)
 			or "")
+		ns.Rehover(self.rows)
 	end
 
 	-- items: { id, text, detail, remove = function }

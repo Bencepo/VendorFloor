@@ -453,6 +453,7 @@ function Kit.Table(parent, cols, rowH)
 			end
 		end
 		if self.empty then self.empty:SetShown(#self.data == 0) end
+		ns.Rehover(self.lines)
 	end
 
 	-- The text shown while the table has no rows.

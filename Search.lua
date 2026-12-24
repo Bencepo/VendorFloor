@@ -1875,7 +1875,7 @@ local function HeadCell(c, x0, x1, label, sorted, desc, justify)
 	c:Show()
 end
 
-function S.RenderList()
+local function RenderListNow()
 	local list = S.list
 	if not list then return end
 	local C = ns.C
@@ -1998,6 +1998,10 @@ function S.RenderList()
 	list.empty:SetText(empty or "")
 	list.empty:SetShown(empty and true or false)
 	if ns.UpdateScroll then ns.UpdateScroll(ns.ROWS) end
+end
+function S.RenderList()
+	RenderListNow()
+	if S.list then ns.Rehover(S.list.rows) end
 end
 
 -- The lowest rarity shown: from the filter button, its list or the results header.

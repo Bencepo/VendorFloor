@@ -215,7 +215,7 @@ function ns.CountText(d)
 end
 
 -- Render only the visible rows from the cached view (for mousewheel and scrollbar drag).
-function ns.RenderRows()
+local function RenderRowsNow()
 	if not ns.ui then return end
 	if ns.cachedStats then return ns.RenderStats() end -- the Sell side's statistics page (Sides.lua)
 	local list = ns.cachedView or ns.viewList
@@ -273,6 +273,10 @@ function ns.RenderRows()
 	end
 	ns.ui.count:SetText(#list > ns.ROWS and L["%d–%d of %d"]:format(ns.offset + 1, min(ns.offset + ns.ROWS, #list), #list) or "")
 	ns.UpdateScroll(#list)
+end
+function ns.RenderRows()
+	RenderRowsNow()
+	if ns.ui then ns.Rehover(ns.ui.rows) end
 end
 
 -- Crafting tab: rows show recipes instead of auctions.
@@ -450,7 +454,84 @@ local function UpdateScanButton()
 end
 
 -- The full scan button: its countdown runs once a second (the scan button's as well).
+-- The round Full scan button in the header (Window.lua): built here, painted with the text button.
+-- Ago text of a time() stamp for its tooltip.
+local function AgoText(at)
+	if not at or at <= 0 then return L["never"] end
+	local s = max(time() - at, 0)
+	if s < 90 then return L["just now"] end
+	if s < 5400 then return L["%d min ago"]:format(floor(s / 60 + 0.5)) end
+	if s < 129600 then return L["%d h ago"]:format(floor(s / 3600 + 0.5)) end
+	return L["%d days ago"]:format(floor(s / 86400 + 0.5))
+end
+
+-- What the round button shows: "run" (with fraction or nil), "ready", "busy" (a purchase under way)
+-- or "wait" (with the seconds left). Kept apart for the tests.
+function ns.FullRoundState()
+	if full.active then
+		local fr = full.phase == "reading" and full.count and full.count > 0 and full.index / full.count
+			or (full.phase == "loading" or full.phase == "finishing") and 1 or nil
+		return "run", fr
+	end
+	if not ns.FullReady() then return "wait", FullWait() end
+	if buy.state and buy.purpose ~= "check" then return "busy" end
+	return "ready"
+end
+
+function ns.BuildFullRound(f, UI)
+	local b = UI:RoundButton(f, "scan", 28, nil, nil, function()
+		if ns.FullRoundState() == "ready" then ns.StartFull() end
+	end)
+	if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+	local icon
+	for _, r in ipairs({ b:GetRegions() }) do
+		if r.GetDrawLayer and r:GetDrawLayer() == "ARTWORK" then icon = r end
+	end
+	local pct = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	pct:SetPoint("CENTER", 0, 0)
+	pct:Hide()
+	b.pct = pct
+	function b:Paint()
+		local state, v = ns.FullRoundState()
+		local running = state == "run"
+		if icon then icon:SetShown(not running) end
+		pct:SetShown(running)
+		if running then pct:SetText(v and ("%d%%"):format(floor(v * 100)) or "…") end
+		self:SetEnabled(state == "ready")
+		self:SetAlpha((state == "ready" or running) and 1 or 0.45)
+	end
+	b:HookScript("OnEnter", function(self)
+		local state, v = ns.FullRoundState()
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:SetText(L["Full scan"], 1, 1, 1)
+		GameTooltip:AddLine(L["Every auction of the auction house at once: prices, variants and Waylaid prices. The auction house allows one every 15 minutes."], nil, nil, nil, true)
+		GameTooltip:AddDoubleLine(L["Last full scan"], AgoText(db and db.lastFull), 0.8, 0.8, 0.8, 1, 1, 1)
+		if state == "wait" then
+			GameTooltip:AddDoubleLine(L["Available again in"], ("%d:%02d"):format(floor(v / 60), v % 60), 0.8, 0.8, 0.8, 1, 1, 1)
+		elseif state == "run" then
+			GameTooltip:AddLine(v and L["Full scan %d%%"]:format(floor(v * 100)) or L["Full scan: waiting for the auction house"], 1, 0.82, 0)
+		elseif state == "busy" then
+			GameTooltip:AddLine(L["Full scan: finish the purchase first."], 1, 0.82, 0, true)
+		else
+			GameTooltip:AddLine(L["Click: start the full scan."], 0.7, 0.7, 0.7, true)
+		end
+		GameTooltip:Show()
+	end)
+	b:HookScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	-- the cooldown counts down: repainted every second while shown
+	b:SetScript("OnUpdate", function(self, el)
+		self.tick = (self.tick or 0) + el
+		if self.tick < 1 then return end
+		self.tick = 0
+		self:Paint()
+	end)
+	ns.fullRound = b
+	b:Paint()
+	return b
+end
+
 function ns.UpdateFullButton()
+	if ns.fullRound then ns.fullRound:Paint() end
 	if not ns.ui then return end
 	UpdateScanButton()
 	if ns.UpdateSideMark then ns.UpdateSideMark() end
