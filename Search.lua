@@ -185,6 +185,23 @@ function S.RarityText(i)
 	return ("|cff%02x%02x%02x%s|r"):format(floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5), step[2])
 end
 
+-- The compact label of the rarity button (Ben, Dec 24: symbols over text): a dot in the colour of
+-- the lowest quality shown and a "+", the full name in the tooltip and the right-click list.
+function S.RarityDot(i, size)
+	local step = RARITY[i] or RARITY[1]
+	local r, g, b = QualityRGB(step[1] - 1)
+	r, g, b = r or 1, g or 1, b or 1
+	size = size or 12
+	return ("|T%scircle:%d:%d:0:0:64:64:0:64:0:64:%d:%d:%d|t"):format(ART, size, size,
+		floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5))
+end
+function S.RarityShort(i)
+	local step = RARITY[i] or RARITY[1]
+	local r, g, b = QualityRGB(step[1] - 1)
+	if not r then return S.RarityDot(i) .. " +" end
+	return S.RarityDot(i) .. ("|cff%02x%02x%02x +|r"):format(floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5))
+end
+
 local function Filters()
 	local list, F = {}, Enum and Enum.AuctionHouseFilter or {}
 	local from = RARITY[S.rarity or 1] and RARITY[S.rarity or 1][1] or 1
@@ -347,10 +364,16 @@ end
 -- Results
 ---------------------------------------------------------------------------
 
+-- The usual price of exactly this variant: its own price key (level and suffix), for a random-suffix
+-- item ("of the Eagle") also the suffix without the level. Never the base item's price for a variant
+-- (Ben, Dec 24: every "of Healing" row showed the plain sword's price); nil shows "–".
 local function Usual(key, id)
+	if not ns.MarketValue then return nil end
 	local pk = ns.DealKey and ns.DealKey(key)
-	local v = pk and ns.MarketValue and ns.MarketValue(pk)
-	if not v and ns.PlainKey and ns.MarketValue then v = ns.MarketValue(ns.PlainKey(id)) end
+	local v = pk and ns.MarketValue(pk)
+	local suffix = type(key) == "table" and tonumber(key.itemSuffix) or 0
+	if not v and suffix ~= 0 then v = ns.MarketValue(id .. ":0:" .. suffix .. ":0") end
+	if not v and suffix == 0 and ns.PlainKey then v = ns.MarketValue(ns.PlainKey(id)) end
 	return v
 end
 S.Usual = Usual
@@ -367,8 +390,9 @@ local function KeyInfo(r)
 	return name ~= nil
 end
 
--- Weapon DPS per item ID (false: the item has none), read once from the game: the item's stats,
--- else the "(%s damage per second)" line of its tooltip.
+-- Weapon DPS per item ID or, for a random-suffix variant, per variant link (false: none), read once
+-- from the game: the item's stats, else the "(%s damage per second)" line of its tooltip. Variants
+-- differ ("of Healing" has much lower DPS), so a variant is read from its own link item:ID::::::suffix.
 local dpsCache = {}
 S.dpsCache = dpsCache
 local function Escape(s) return (s:gsub("[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0")) end
@@ -385,36 +409,53 @@ S.DpsPattern = DpsPattern
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
 
-function S.ReadDps(id, link)
-	local known = dpsCache[id]
+-- The link of a variant: item:ID::::::suffix (nil for an item without a suffix).
+function S.VariantLink(key)
+	local suffix = type(key) == "table" and tonumber(key.itemSuffix) or 0
+	if not (key and key.itemID and suffix and suffix ~= 0) then return nil end
+	return "item:" .. key.itemID .. "::::::" .. suffix
+end
+
+local function DpsFromLines(data)
+	local pattern = DpsPattern()
+	if not pattern then return nil end
+	for _, line in ipairs(type(data) == "table" and type(data.lines) == "table" and data.lines or {}) do
+		local text = type(line) == "table" and line.leftText
+		if type(text) == "string" and not Secret(text) then
+			local n = text:match(pattern)
+			if n then return tonumber((n:gsub(",", "."))) end
+		end
+	end
+	return nil
+end
+
+function S.ReadDps(id, link, variant)
+	local cacheKey = variant or id
+	local known = dpsCache[cacheKey]
 	if known ~= nil then return known or nil end
 	local dps
 	local stats = (type(C_Item) == "table" and rawget(C_Item, "GetItemStats")) or rawget(_G, "GetItemStats")
-	if stats and link then
-		local ok, t = pcall(stats, link)
+	local statLink = variant or link
+	if stats and statLink then
+		local ok, t = pcall(stats, statLink)
 		local v = ok and type(t) == "table" and t.ITEM_MOD_DAMAGE_PER_SECOND_SHORT
 		if v and not Secret(v) then dps = tonumber(v) end
 	end
 	local tips = rawget(_G, "C_TooltipInfo")
-	if not dps and type(tips) == "table" and tips.GetItemByID and DpsPattern() then
-		local ok, data = pcall(tips.GetItemByID, id)
-		for _, line in ipairs(ok and type(data) == "table" and type(data.lines) == "table" and data.lines or {}) do
-			local text = type(line) == "table" and line.leftText
-			local pattern = DpsPattern()
-			if type(text) == "string" and pattern and not Secret(text) then
-				local n = text:match(pattern)
-				if n then
-					dps = tonumber((n:gsub(",", ".")))
-					break
-				end
-			end
+	if not dps and type(tips) == "table" then
+		local ok, data
+		if variant and tips.GetHyperlink then
+			ok, data = pcall(tips.GetHyperlink, variant)
+		elseif not variant and tips.GetItemByID then
+			ok, data = pcall(tips.GetItemByID, id)
 		end
+		if ok then dps = DpsFromLines(data) end
 	end
 	if dps and dps > 0 then
-		dpsCache[id] = dps
+		dpsCache[cacheKey] = dps
 		return dps
 	end
-	if link then dpsCache[id] = false end -- the item is loaded and shows no DPS
+	if link then dpsCache[cacheKey] = false end -- the item is loaded and shows no DPS
 	return nil
 end
 
@@ -424,7 +465,7 @@ local function Facts(r)
 	if not link then return false end
 	r.level = type(minLevel) == "number" and minLevel or 0
 	r.classID = classID
-	r.dps = classID == 2 and S.ReadDps(r.id, link) or nil
+	r.dps = classID == 2 and S.ReadDps(r.id, link, S.VariantLink(r.key)) or nil
 	r.facts = true
 	return true
 end
@@ -914,7 +955,10 @@ local ROW_H, TREE_H, LIST_TOP, FOOT = 26, 24, -80, 56
 -- the result columns, left to right; level and DPS as in the game's auction house (DPS only when a
 -- result is a weapon with a known DPS)
 local COLS = { "name", "level", "dps", "qty", "usual", "unit" }
-local COL_W = { level = 38, dps = 52, qty = 64, usual = 88, unit = 108 }
+-- narrow number columns in the small font, right-aligned, so the name gets one line where the
+-- window allows (Ben, Dec 24: every name wrapped)
+local COL_W = { level = 30, dps = 40, qty = 52, usual = 84, unit = 100 }
+local COL_GAP = 6
 S.COLS = COLS
 
 function ns.BuildShop(f)
@@ -937,7 +981,7 @@ function ns.BuildShop(f)
 	panel:SetScript("OnMouseWheel", function() end)
 	panel:Hide()
 	f.shop = panel
-	S.panel = panel
+	S.panel, S.win = panel, f
 	MakeTabs()
 
 	-- tabs: icon and text, the open one gold with a line under it
@@ -1036,10 +1080,55 @@ function S.SetTab(key)
 end
 
 -- Shows or hides the Buy side's panel (Sides.lua: ns.UpdateSideControls).
+-- The Profit side's own parts in the window body (list, footer buttons, ledger line) are hidden
+-- while the Buy side's panel lies over them: with the window look's opacity they showed through the
+-- panel (Ben, Dec 24: a faded "Share" behind the Buy button). What the Profit side shows or hides
+-- meanwhile is kept and applied when the panel goes.
+local function Cover(on)
+	local panel = S.panel
+	local body = panel and panel:GetParent()
+	-- only in the modern look, where the panel covers the whole body (the old look keeps tabs above it)
+	if not (body and S.win and S.win.modern) then return end
+	local parts = {}
+	for _, o in ipairs({ body:GetChildren() }) do if o ~= panel then parts[#parts + 1] = o end end
+	for _, o in ipairs({ body:GetRegions() }) do parts[#parts + 1] = o end
+	for _, o in ipairs(parts) do
+		if on then
+			if not o.vfCoverHook then
+				o.vfCoverHook = true
+				local function hide(self) self.vfHiding = true self:Hide() self.vfHiding = nil end
+				hooksecurefunc(o, "Show", function(self)
+					if self.vfCovered then self.vfWant = true hide(self) end
+				end)
+				hooksecurefunc(o, "Hide", function(self)
+					if self.vfCovered and not self.vfHiding then self.vfWant = false end
+				end)
+				hooksecurefunc(o, "SetShown", function(self, show)
+					if not self.vfCovered then return end
+					self.vfWant = show and true or false
+					if show then hide(self) end
+				end)
+			end
+			if not o.vfCovered then
+				o.vfWant = o:IsShown() and true or false
+				o.vfCovered = true
+				o.vfHiding = true
+				o:Hide()
+				o.vfHiding = nil
+			end
+		elseif o.vfCovered then
+			o.vfCovered = nil
+			if o.vfWant then o:Show() end
+		end
+	end
+end
+S.Cover = Cover
+
 function ns.ShowShop(on)
 	local panel = S.panel
 	if not panel or (panel:IsShown() and true or false) == on then return end
 	panel:SetShown(on)
+	Cover(on)
 	if on then
 		if not S.nodes[1] then S.nodes = S.ReadCategories() end
 		S.SetTab(S.tab)
@@ -1125,7 +1214,7 @@ function S.BuildSearch(page)
 	end
 	local usable = ns.FlatButton(row2, 100, 26)
 	local exact = ns.FlatButton(row2, 100, 26)
-	local rarity = ns.FlatButton(row2, 150, 26)
+	local rarity = ns.FlatButton(row2, 48, 26)
 	local function Toggle(b, label, get)
 		b:SetText((get() and "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t " or "") .. label)
 		b:SetOn(get())
@@ -1135,14 +1224,9 @@ function S.BuildSearch(page)
 		Toggle(usable, L["Usable only"], function() return S.usable end)
 		Toggle(exact, L["Exact match"], function() return S.exact end)
 		rarity:SetOn((S.rarity or 1) > 1)
-		local widest = 0
-		for _, q in ipairs(RARITY) do
-			rarity:SetText(q[2])
-			widest = max(widest, TW(rarity:GetFontString()))
-		end
-		-- the label in the colour of the lowest quality shown (colour codes win over the button's colours)
-		rarity:SetText(S.RarityText(S.rarity or 1))
-		rarity:SetWidth(ceil(widest + 28))
+		-- a dot in the colour of the lowest quality shown and a "+" (colour codes win over the button's colours)
+		rarity:SetText(S.RarityShort(S.rarity or 1))
+		rarity:SetWidth(max(48, ceil(TW(rarity:GetFontString()) + 24)))
 		local w = lvl:GetStringWidth() + 8 + 44 + 4 + dash:GetStringWidth() + 4 + 44 + 12 + usable:GetWidth() + 8 + exact:GetWidth() + 8 + rarity:GetWidth()
 		row2:SetWidth(ceil(w))
 	end
@@ -1164,6 +1248,7 @@ function S.BuildSearch(page)
 	rarity:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:AddLine(L["Rarity"])
+		GameTooltip:AddLine(S.RarityText(S.rarity or 1))
 		GameTooltip:AddLine(L["Click: next. Right-click: pick the lowest rarity from a list."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
@@ -1284,8 +1369,11 @@ function S.BuildSearch(page)
 	end)
 	qty:HookScript("OnLeave", function() GameTooltip:Hide() end)
 	S.qtyBox = qty
+	-- your gold left of the amount box and the Buy button, on their line (it sat on the button's top
+	-- edge, Ben, Dec 24); the texts on the left get what is left
 	local gold = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	gold:SetPoint("BOTTOMRIGHT", action, "TOPRIGHT", 0, 4)
+	gold:SetJustifyH("RIGHT")
+	gold:SetWordWrap(false)
 	S.gold = gold
 	local crumb = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	crumb:SetPoint("BOTTOMLEFT", 16, 30)
@@ -1297,12 +1385,16 @@ function S.BuildSearch(page)
 	S.crumb, S.status = crumb, status
 	function S.RefreshFooter()
 		if not S.status then return end
-		local w = max((page:GetWidth() or 0) - 16 - 12 - action:GetWidth() - (qty:IsShown() and 64 or 0) - 16, 100)
 		local text, enabled = S.ButtonState()
 		action:SetText(text)
 		action:SetWidth(max(160, ceil(TW(action:GetFontString()) + 32)))
 		action:SetEnabled(enabled)
 		qty:SetShown(S.sel ~= nil and S.sel.commodity == true and not S.loading)
+		local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+		gold:SetText(UI and UI.Coins and UI:Coins(GetMoney and GetMoney() or 0, 12) or Money(GetMoney and GetMoney() or 0))
+		gold:ClearAllPoints()
+		gold:SetPoint("RIGHT", qty:IsShown() and qty or action, "LEFT", -12, 0)
+		local w = max((page:GetWidth() or 0) - 16 - 12 - action:GetWidth() - (qty:IsShown() and 64 or 0) - 12 - TW(gold) - 16, 100)
 		if not qty:HasFocus() then qty:SetText(tostring(S.qty)) end
 		local where
 		if S.sel then
@@ -1321,8 +1413,6 @@ function S.BuildSearch(page)
 		Fit(crumb, w, "GameFontHighlight", "GameFontHighlightSmall")
 		status:SetText(ns.sideStatus.shop or "")
 		Fit(status, w, "GameFontHighlightSmall", "GameFontHighlightSmall")
-		local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
-		gold:SetText(UI and UI.Coins and UI:Coins(GetMoney and GetMoney() or 0, 12) or Money(GetMoney and GetMoney() or 0))
 	end
 end
 
@@ -1452,8 +1542,9 @@ local function ListRow(i)
 	r.icon:SetPoint("LEFT", 8, 0)
 	r.cells = {}
 	for k, key in ipairs(COLS) do
-		local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		local fs = r:CreateFontString(nil, "OVERLAY", k == 1 and "GameFontHighlight" or "GameFontHighlightSmall")
 		fs:SetJustifyH(k == 1 and "LEFT" or "RIGHT")
+		fs:SetWordWrap(false)
 		r.cells[key] = fs
 	end
 	r:SetScript("OnClick", function(self, button) S.RowClick(self, button) end)
@@ -1461,7 +1552,8 @@ local function ListRow(i)
 		self.hover = true
 		S.PaintListRow(self)
 		local id = self.result and self.result.id or (S.sel and S.sel.id)
-		local link = self.listing and self.listing.link
+		-- a random-suffix variant shows its own tooltip (stats and DPS of "of Healing", not the base item)
+		local link = self.listing and self.listing.link or S.VariantLink(self.result and self.result.key or (S.sel and S.sel.key))
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		if link then pcall(GameTooltip.SetHyperlink, GameTooltip, link) elseif id then pcall(GameTooltip.SetItemByID, GameTooltip, id) end
 		GameTooltip:Show()
@@ -1492,7 +1584,7 @@ local function Columns(w, dps, listing)
 		local skip = (key == "dps" and not dps) or (listing and (key == "dps" or key == "level"))
 		if not skip then
 			cols[key] = { r - COL_W[key], r }
-			r = r - COL_W[key] - 8
+			r = r - COL_W[key] - COL_GAP
 		end
 	end
 	cols.name = { 36, r }
@@ -1639,15 +1731,15 @@ function S.RenderList()
 					Put(cells, "dps", "")
 					Put(cells, "qty", tostring(e.qty), C.text[1], C.text[2], C.text[3])
 					if sel.commodity then
-						Put(cells, "usual", Money(e.unit))
+						Put(cells, "usual", ns.MoneyMark(e.unit, S.Over(e.unit) and "over"))
 						local cost = S.CommodityCost(running)
 						Put(cells, "unit", running > 0 and Money(cost) or "–")
 						r.inQty = running - others < S.qty
 					else
 						Put(cells, "usual", Money(e.buyout))
-						local over = S.Over(e.unit)
-						local c = over and RED or GREEN
-						Put(cells, "unit", Money(e.unit), c[1], c[2], c[3])
+						-- coin colours; far over the usual price a small red arrow, below it a green one
+						local u = S.sel and S.sel.usual
+						Put(cells, "unit", ns.MoneyMark(e.unit, S.Over(e.unit) and "over" or (u and e.unit < u and "cheaper")))
 					end
 					Fit(cells.name, cols.name[2] - cols.name[1], "GameFontHighlight", "GameFontHighlightSmall")
 				else
@@ -1658,10 +1750,11 @@ function S.RenderList()
 					Put(cells, "level", (e.level and e.level > 0) and tostring(e.level) or "", C.text[1], C.text[2], C.text[3])
 					Put(cells, "dps", e.dps and ("%.1f"):format(e.dps) or "", C.text[1], C.text[2], C.text[3])
 					Put(cells, "qty", tostring(e.qty), C.text[1], C.text[2], C.text[3])
-					Put(cells, "usual", e.usual and ns.PlainMoney(e.usual) or "–", m[1], m[2], m[3])
-					-- below the usual price green, far over it red, without history no colour (6a)
-					local c = not e.usual and C.text or e.unit < e.usual and GREEN or S.Over(e.unit, e.usual) and RED or C.text
-					Put(cells, "unit", ns.PlainMoney(e.unit), c[1], c[2], c[3])
+					Put(cells, "usual", e.usual and Money(e.usual) or "–", m[1], m[2], m[3])
+					-- coin colours (Ben, Dec 24); below the usual price a small green arrow, far over it a
+					-- small red one, without history none
+					local mark = e.usual and (e.unit < e.usual and "cheaper" or S.Over(e.unit, e.usual) and "over") or nil
+					Put(cells, "unit", ns.MoneyMark(e.unit, mark))
 				end
 				S.PaintListRow(r)
 				r:Show()
@@ -1695,22 +1788,30 @@ function S.RarityMenu(anchor)
 	local C = ns.C
 	local m = S.rarityMenu
 	if not m then
-		m = CreateFrame("Frame", nil, S.panel or UIParent, "BackdropTemplate")
-		m:SetFrameStrata("FULLSCREEN_DIALOG")
-		m:SetFrameLevel(20)
+		-- on UIParent at the top strata, named for Escape: as a child of the panel its level followed
+		-- the auction house's raises and the click-away catcher could lie over the rows, so a left-click
+		-- on an entry did nothing (Ben, Dec 24)
+		m = CreateFrame("Frame", "VendorFloorRarityMenu", UIParent, "BackdropTemplate")
+		m:SetFrameStrata("TOOLTIP")
 		m:SetClampedToScreen(true)
 		m:EnableMouse(true)
 		ns.Flat(m, C.panel, C.gold)
-		-- a click anywhere else closes it
+		if UISpecialFrames then tinsert(UISpecialFrames, "VendorFloorRarityMenu") end
+		-- a click anywhere else closes it; the catcher sits a strata below the menu
 		local catcher = CreateFrame("Button", nil, UIParent)
 		catcher:SetAllPoints(UIParent)
 		catcher:SetFrameStrata("FULLSCREEN_DIALOG")
-		catcher:SetFrameLevel(10)
 		catcher:RegisterForClicks("AnyUp")
 		catcher:SetScript("OnClick", function() m:Hide() end)
 		catcher:Hide()
-		m:SetScript("OnShow", function() catcher:Show() end)
+		m.catcher = catcher
+		m:SetScript("OnShow", function(self)
+			catcher:SetFrameLevel(1)
+			catcher:Show()
+			for _, row in ipairs(self.rows or {}) do row:SetFrameLevel(self:GetFrameLevel() + 2) end
+		end)
 		m:SetScript("OnHide", function() catcher:Hide() end)
+		if S.panel and S.panel.HookScript then S.panel:HookScript("OnHide", function() m:Hide() end) end
 		m.title = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		m.title:SetPoint("TOP", 0, -8)
 		m.title:SetText(L["Lowest rarity"]:upper())
@@ -1728,10 +1829,11 @@ function S.RarityMenu(anchor)
 			b.tick:SetPoint("LEFT", 6, 0)
 			b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 			b.text:SetPoint("LEFT", 24, 0)
-			b.text:SetText(S.RarityText(i))
+			b.text:SetText(S.RarityDot(i, 10) .. " " .. S.RarityText(i))
 			wide = max(wide, TW(b.text) + 30)
 			b:SetScript("OnEnter", function(self) ns.Flat(self, C.goldDim, { 0, 0, 0, 0 }) end)
 			b:SetScript("OnLeave", function(self) ns.Flat(self, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }) end)
+			b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 			b:SetScript("OnClick", function()
 				m:Hide()
 				S.SetRarity(i)
