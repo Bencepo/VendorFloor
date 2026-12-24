@@ -4,6 +4,7 @@ local _, ns = ...
 ns.WhatsNew = {
 	{ "p", "VendorFloor 2.0: a new look for every window, menu and settings in one window, buying with one key, new filters and settings, and fixes for taint, the watchlist, the ledger, the full scan, shared merchant refusals and the crafting tab." },
 	{ "h", "New" },
+	{ 1, "For addon authors: VendorFloorAPI shares VendorFloor's full scan and prices with other addons (one entry per item, prices, callbacks when a new scan is there). See docs/API.md on GitHub." },
 	{ 1, "Cheapest bag items (#100), for full bags: Menu > \"Cheapest bag items\", a key binding (Key bindings > AddOns > VendorFloor) or the link in the chat line below." },
 	{ 2, "Your bag stacks, cheapest first, each valued with VendorFloor's own prices: vendor price, auction value after the 5% cut (not for soulbound items; Auctionator's prices where you use them) and, for characters with Enchanting, the disenchant value of green and blue gear. The highest value you can actually get counts; the row says which one, its tooltip shows all of them." },
 	{ 2, "Sell (one click per stack, only at an open merchant), Delete (always asks first; an extra warning for rare items and better or stacks worth more than a limit you set) and Ignore (\"Show ignored\" brings them back)." },
@@ -201,4 +202,4 @@ ns.WhatsNew = {
 	{ 1, "Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67)." },
 	{ 1, "The style names (Settings > Appearance > Style) can be translated now." },
 }
-ns.WhatsNewSum = "f4f7483f"
+ns.WhatsNewSum = "8e7c8afe"
