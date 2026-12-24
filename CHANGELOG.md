@@ -40,6 +40,12 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - Market Flips follow a falling market. The market value is the lower of the usual median and the median of the last 3 days, so an old price the market has left no longer makes flips. The tooltip says when prices are falling. It applies to Auctionator's price history too.
 - Market Flips skip thin listings: a listing needs at least 3 auctions by other players (Settings > Market Flips > "Minimum auctions by other players", 1 to 10).
 - Market Flips no longer come from Auctionator's latest price alone. Without days of price history (VendorFloor's own or Auctionator's), the minimum days rule keeps the item out; the market value still shows in tooltips.
+- Buy | Sell: a switch in the header shows the buying side (Vendor, Disenchant, Market Flips, Crafting, Watchlist) or the selling side (Sell, Your auctions, Statistics).
+  - Each side keeps its tab, selection, scroll position and status line; switching back and forth changes nothing else.
+  - A Buy scan, continuous mode included, keeps running while Sell is shown; a pulsing gold dot next to the switch says so. A Sell search or check waits until the scan stops, then goes out by itself.
+  - On the Sell side the buy key buys nothing ("Switch to Buy to buy finds."); a purchase waiting for its click is let go when you switch.
+  - Statistics shows the Market Flips totals and your auctions' sales in the window, as in Menu > Statistics.
+  - Key binding "Switch Buy / Sell" (Key bindings > AddOns > VendorFloor). The side is remembered per character; Buy on first use.
 - New Sell tab: post your items on the auction house from VendorFloor.
   - It lists everything in your bags the auction house takes, your Market Flips purchases first (flame icon).
   - Click an item to search its current low. The button then posts it at the suggested price: all units of a stackable good in one post, other items one per click. Nothing is ever posted without your click.
@@ -52,7 +58,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
   - A floor per item: by default the higher of the break-even and 80% of the market value. Below it the item shows "hold" in red with the reason. Shift-right-click an item (or its right-click menu) sets your own floor.
   - Post next (Settings > Sell tab, on by default): after a post, the next item in the list that is not held is selected and its current low searched. Posting it still takes your click.
   - The tooltip of an item shows how many you sell per day (from your sale mails, after 3 days) and, after its search, how many units other players list near the low.
-  - "Your auctions" (the button next to the duration) switches the tab to your running auctions: your price per unit, the lowest price of other players, by how much you are undercut and the time left. "Check" searches each of your items once, one after another, and marks the undercut auctions in red with the seller on mouseover. Your own and your warband's listings do not count.
+  - "Your auctions" (a tab of the Sell side) shows your running auctions: your price per unit, the lowest price of other players, by how much you are undercut and the time left. "Check" searches each of your items once, one after another, and marks the undercut auctions in red with the seller on mouseover. Your own and your warband's listings do not count.
   - Select an auction and the button cancels it, one auction per click, never on its own. It shows the deposit you lose; a cancelled post of a Market Flips purchase takes its deposit off the flip profit.
 - Settings > Market Flips > "Import Auctionator history" copies Auctionator's price history of the realm you are on (daily lows and listed amounts) into VendorFloor's own, so Market Flips keep their days without Auctionator. Days VendorFloor already has keep its own reading; Auctionator's data is only read. The note next to the button shows when it ran and how many items and days it took.
 - Disenchant values count materials that do not sell at once as posted again: the full price, less the deposits of the extra posts (by your sell rate, at least 30%), instead of the price times your sell rate. The market depth now counts the listings up to the usual price, not only those near the low.
