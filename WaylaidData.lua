@@ -46,6 +46,15 @@ W.TALENTS = {
 W.CRATE_WORDS = { "Waylaid", "Writ", "Supplies", "Shipment", "Crate", "Delivery" }
 W.POUCH_WORDS = { "Pouch", "Purse", "Satchel", "Coffer", "Strongbox" }
 W.STALE = 86400 -- a price from data older than a day is shown with "~"
+-- What a turn-in gives when neither the tooltip nor an own turn-in told it yet (round 5: Forever's
+-- crate tooltips name no favor, so every crate was left out of the plan). Community guides
+-- (rankedboost, games.gg, Dec 2026): crates 5/10/15/20 favor by rank, crafted bundles (Fabrics,
+-- Ingots, Parts) twice that; writs 175/225/300 reputation. Shown as estimates ("~").
+W.RANKS_WORDS = { "Apprentice", "Journeyman", "Expert", "Artisan" }
+W.CRATE_FAVOR = { Apprentice = 5, Journeyman = 10, Expert = 15, Artisan = 20 }
+W.CRAFTED_WORDS = { "Fabric", "Ingot", "Parts" }
+W.WRIT_REP = { Journeyman = 175, Expert = 225, Artisan = 300 }
+W.WRIT_PREFIX = "Craftsman's Writ:"
 
 W.listings = {} -- itemID -> { a = { { unit, units } ... } cheapest first, at = time() } (this session)
 W.fast = nil    -- the fast scan under way
@@ -60,7 +69,7 @@ function W.DB()
 		w = {}
 		db.waylaid = w
 	end
-	for _, k in ipairs({ "crates", "cash", "pouch", "pouchOf", "repOf", "favorOf", "seenQuests", "talents", "names" }) do
+	for _, k in ipairs({ "crates", "cash", "pouch", "pouchOf", "repOf", "favorOf", "seenQuests", "talents", "names", "questNeed" }) do
 		if type(w[k]) ~= "table" then w[k] = {} end
 	end
 	w.goal = type(w.goal) == "table" and w.goal or { kind = "favor", amount = 30, rank = 3 }
@@ -79,7 +88,9 @@ local function Secret(v) return issecretvalue and issecretvalue(v) end
 -- A tooltip or quest text without colour codes and textures, × written as x; nil if hidden.
 local function Clean(s)
 	if type(s) ~= "string" or Secret(s) then return nil end
-	s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("\195\151", "x")
+	-- colour codes: |cAARRGGBB and Forever's quality colours by index (|cnIQ1:) or name (|cn...:)
+	s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", ""):gsub("|T.-|t", "")
+		:gsub("|H.-|h", ""):gsub("|h", ""):gsub("\195\151", "x")
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 W.Clean = Clean
@@ -129,6 +140,8 @@ local EXPLICIT = {
 	"^[Rr]equires?:?%s+(%d+)%s*x?%s+(.-)%.?$",
 	"^[Oo]r:?%s+(%d+)%s*x?%s+(.-)%.?$",
 	"^[%-%*]?%s*(%d+)%s*x%s*(.-)%.?$",
+	-- a crate's bundle list (Ben's /vf debug waylaid, Dec 24): "- 40 Runecloth"
+	"^%-%s*(%d+)%s+(.-)%.?$",
 }
 local function Material(text)
 	for _, p in ipairs(EXPLICIT) do
@@ -160,7 +173,18 @@ end
 -- because their materials were not loaded); the item ID is found later by its name.
 function W.ParseLines(lines, lenient)
 	local options, favor, rep, seen = {}, nil, nil, {}
+	-- a crate's "Use:" line holds the whole bundle list with embedded line breaks (Ben, Dec 24:
+	-- "Use: Fill the crate with any bundle from the following list:|cnIQ1:\n - 40 Runecloth\n ..."):
+	-- each line of it is read on its own; every bundle is one way to fill the crate (OR)
+	local split = {}
 	for _, raw in ipairs(lines) do
+		if type(raw) == "string" and not Secret(raw) and raw:find("\n", 1, true) then
+			for part in (raw .. "\n"):gmatch("([^\n]*)\n") do split[#split + 1] = part end
+		else
+			split[#split + 1] = raw
+		end
+	end
+	for _, raw in ipairs(split) do
 		local text = Clean(raw)
 		if text and text ~= "" then
 			local f = text:match("(%d+)%s+" .. W.FAVOR) or text:match(W.FAVOR .. "[:%s]+%+?(%d+)")
@@ -217,8 +241,13 @@ function W.LearnItem(id, name, force)
 	local lines = TooltipLines(id)
 	if not (lines and lines[1]) then return false end -- not loaded yet: tried again next time
 	readAt[id] = now
-	local options, favor, rep = W.ParseLines(lines, true)
-	if not options[1] then
+	local options, favor, rep = W.ParseLines(lines, true) ---@type table|nil, number|nil, number|nil
+	local kind = W.IsWritName(name) and "writ" or "crate"
+	local amountUnknown
+	-- a writ's tooltip names no material: the item to make is in its name (Ben, Dec 24:
+	-- "Craftsman's Writ: Big Bronze Bomb", "This Item Begins a Quest")
+	if not (options and options[1]) and kind == "writ" then options, amountUnknown = W.WritOptions(name) end
+	if not (options and options[1]) then
 		W.unread[id] = { name = name, lines = lines }
 		return false
 	end
@@ -226,10 +255,54 @@ function W.LearnItem(id, name, force)
 	local key = "i:" .. id
 	local c = w.crates[key] or {}
 	c.key, c.id, c.name, c.options, c.source, c.seen = key, id, name, options, "tooltip", Now()
-	c.kind = W.IsWritName(name) and "writ" or "crate"
+	c.kind = kind
+	c.amountUnknown = amountUnknown or nil
+	c.tier = W.Tier(name, lines) or c.tier
 	c.favor, c.rep = favor or c.favor, rep or c.rep
 	w.crates[key] = c
 	return true
+end
+
+-- The rank of a crate or writ: a rank word in its name ("Waylaid Crate: Artisan Textiles") or a
+-- tooltip line of its own ("Journeyman" under a writ's name).
+function W.Tier(name, lines)
+	for _, word in ipairs(W.RANKS_WORDS) do
+		if type(name) == "string" and name:find(word, 1, true) then return word end
+	end
+	for _, raw in ipairs(lines or {}) do
+		local text = Clean(raw)
+		for _, word in ipairs(W.RANKS_WORDS) do
+			if text == word then return word end
+		end
+	end
+	return nil
+end
+
+-- The item a writ asks for, from its name ("Craftsman's Writ: Big Bronze Bomb" -> Big Bronze Bomb).
+function W.WritProduct(name)
+	if type(name) ~= "string" then return nil end
+	local p = name:sub(1, #W.WRIT_PREFIX) == W.WRIT_PREFIX and name:sub(#W.WRIT_PREFIX + 1) or name:match("Writ:%s*(.+)$")
+	p = p and p:gsub("^%s+", ""):gsub("%s+$", "")
+	return p ~= "" and p or nil
+end
+
+-- A writ's one way to fill: its item, as many as an earlier quest of the same item asked for
+-- (db.waylaid.questNeed, from the quest log), else 1 with amountUnknown = true.
+function W.WritOptions(name)
+	local product = W.WritProduct(name)
+	if not product then return nil end
+	local w = W.DB()
+	local need = w and tonumber(w.questNeed[product])
+	return { { mats = { { id = W.Resolve(product), name = product, need = need or 1 } } } }, not need
+end
+
+-- A writ read before its amount was known gets it once a quest of the same item was in the log.
+function W.WritUpdate(c)
+	if not (c and c.amountUnknown and c.kind == "writ") then return end
+	local w = W.DB()
+	local m = c.options and c.options[1] and c.options[1].mats and c.options[1].mats[1]
+	local need = m and w and tonumber(w.questNeed[m.name])
+	if need then m.need, c.amountUnknown = need, nil end
 end
 
 -- Tooltip.lua calls this for every item tooltip: crates and writs are learned on sight.
@@ -396,7 +469,11 @@ function W.ScanQuests()
 				-- the modern client writes "0/20 Copper Bar" (Classic: "Copper Bar: 0/20")
 				if not name and text then need, name = text:match("^%d+%s*/%s*(%d+)%s+(.+)$") end
 				if not name and text then need, name = text:match("^(%d+)%s*x?%s+(.+)$") end
-				if name then mats[#mats + 1] = { id = W.Resolve(name), name = name, need = tonumber(o.need or need) or 1 } end
+				if name then
+					mats[#mats + 1] = { id = W.Resolve(name), name = name, need = tonumber(o.need or need) or 1 }
+					-- the amount a writ of this item asks for, for the writ items read before (round 5)
+					if tonumber(o.need or need) then w.questNeed[name] = tonumber(o.need or need) end
+				end
 			end
 			if mats[1] then
 				local key = "q:" .. questID
@@ -630,16 +707,35 @@ function W.Cashback(c)
 	return cash, pouch
 end
 
--- What a crate gives: favor (learned turn-ins win over the tooltip) and reputation.
+-- The guides' favor and reputation for a crate or writ by its rank (base values), or nil.
+function W.Estimate(c)
+	local tier = c.tier or W.Tier(c.name)
+	if not tier then return nil, nil end
+	if c.kind == "writ" then return nil, W.WRIT_REP[tier] end
+	local favor = W.CRATE_FAVOR[tier]
+	if favor then
+		for _, word in ipairs(W.CRAFTED_WORDS) do
+			if type(c.name) == "string" and c.name:find(word, 1, true) then favor = favor * 2 break end
+		end
+	end
+	return favor, nil
+end
+
+-- What a crate gives: favor (learned turn-ins win over the tooltip, the tooltip over the guides'
+-- estimate) and reputation. The third value is true when an estimate was used.
 function W.Gives(c)
 	local w = W.DB()
 	if not w then return nil, nil end
-	local favor = W.Avg(w.favorOf, c.key) or c.favor
+	local estFavor, estRep = W.Estimate(c)
+	local base = c.favor or estFavor
 	local learnedRep = W.Avg(w.repOf, c.key)
-	local rep = learnedRep or (c.rep and c.rep * W.RepFactor())
+	local baseRep = c.rep or estRep
+	local rep = learnedRep or (baseRep and baseRep * W.RepFactor())
 	-- learned favor already holds the talent's bonus when it fired; the tooltip's is the base
-	local fav = favor and (W.Avg(w.favorOf, c.key) and favor or favor * W.FavorFactor())
-	return fav, rep
+	local learned = W.Avg(w.favorOf, c.key)
+	local fav = learned or (base and base * W.FavorFactor())
+	local est = (not learned and not c.favor and estFavor ~= nil) or (not learnedRep and not c.rep and estRep ~= nil)
+	return fav, rep, est or nil
 end
 
 ---------------------------------------------------------------------------
@@ -766,8 +862,9 @@ function W.Rows(kind)
 	if not w then return out end
 	for _, c in pairs(w.crates) do
 		if c.kind == kind then
-			local favor, rep = W.Gives(c)
-			local r = { c = c, favor = favor, rep = rep, options = {} }
+			W.WritUpdate(c)
+			local favor, rep, givesEst = W.Gives(c)
+			local r = { c = c, favor = favor, rep = rep, givesEst = givesEst, options = {} }
 			for _, opt in ipairs(c.options or {}) do
 				-- an item that was not loaded when the crate was read may be known by now
 				for _, m in ipairs(opt.mats or {}) do
@@ -1214,6 +1311,7 @@ function W.PlanTargets(o)
 	local known, unknown = {}, {}
 	for _, c in pairs(w and w.crates or {}) do
 		if (c.kind == "crate" and o.crates) or (c.kind == "writ" and o.writs) then
+			W.WritUpdate(c)
 			local favor, rep = W.Gives(c)
 			local gives = o.kind == "rep" and ((rep or 0) + (favor or 0) / W.RECEIPT_FAVOR * W.RECEIPT_REP) or favor
 			if gives and gives > 0 and c.options and c.options[1] then
@@ -1298,13 +1396,15 @@ function W.Debug()
 			opts[#opts + 1] = table.concat(parts, " + ")
 		end
 		local p = c.id and W.PriceInfo(c.id)
-		P(("waylaid %s: %s [%s, %s] favor=%s rep=%s price=%s | %s"):format(key, tostring(c.name), tostring(c.kind), tostring(c.source),
-			tostring(c.favor), tostring(c.rep), tostring(p and p.unit), table.concat(opts, " OR ")))
+		local gf, gr, est = W.Gives(c)
+		P(("waylaid %s: %s [%s, %s, %s] favor=%s rep=%s gives=%s/%s%s%s price=%s | %s"):format(key, tostring(c.name), tostring(c.kind), tostring(c.source),
+			tostring(c.tier), tostring(c.favor), tostring(c.rep), gf and ("%.1f"):format(gf) or "-", gr and ("%d"):format(gr) or "-",
+			est and " (estimate)" or "", c.amountUnknown and " amount unknown" or "", tostring(p and p.unit), table.concat(opts, " OR ")))
 	end
 	for id, u in pairs(W.unread) do
 		P(("waylaid unread %d %s:"):format(id, tostring(u.name)))
 		for i, line in ipairs(u.lines or {}) do
-			if i > 12 then break end
+			if i > 20 then break end
 			P("   " .. tostring(line):gsub("|", "||"))
 		end
 	end
@@ -1344,6 +1444,7 @@ function W.Plan(o)
 	local entries = {}
 	for _, c in pairs(w.crates) do
 		if (c.kind == "crate" and o.crates) or (c.kind == "writ" and o.writs) then
+			W.WritUpdate(c)
 			local favor, rep = W.Gives(c)
 			local gives
 			if o.kind == "favor" then

@@ -319,6 +319,7 @@ local function RecordItemPrices(d)
 	local a = {}
 	for i = 1, AH.GetNumItemSearchResults(d.key) do
 		local info = AH.GetItemSearchResultInfo(d.key, i)
+		if i == 1 and info and info.itemLink and ns.Variants then ns.Variants.Learn(d.key, info.itemLink) end
 		if info and info.buyoutAmount and info.buyoutAmount > 0 then
 			local q = max(info.quantity or 1, 1)
 			a[#a + 1] = { info.buyoutAmount / q, q, info.containsOwnerItem or nil }

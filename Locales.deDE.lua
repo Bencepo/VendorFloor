@@ -435,6 +435,9 @@ local de = {
 	["Sharing is off: you neither send nor receive prices."] = "Teilen ist aus: Du sendest und empfängst keine Preise.",
 	["in bags (%d)"] = "in den Taschen (%d)",
 	["Find the cheapest way"] = "Günstigsten Weg finden",
+	["amount unknown"] = "Menge unbekannt",
+	["~ Favor or reputation by its rank from the community guides, until your own turn-in tells it."] = "~ Gunst oder Ruf nach Rang laut Community-Guides, bis deine eigene Abgabe es zeigt.",
+	["Amount unknown: counted as 1 until you take the writ's quest once (the quest log names the amount)."] = "Menge unbekannt: zählt als 1, bis du die Quest des Auftrags einmal annimmst (das Questlog nennt die Menge).",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end
