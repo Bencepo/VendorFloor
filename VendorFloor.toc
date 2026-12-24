@@ -36,6 +36,8 @@ UI.lua
 Window.lua
 Settings.lua
 Sides.lua
+Search.lua
+Stats.lua
 VendorFloor.lua
 Trade.lua
 Basket.lua

@@ -276,7 +276,7 @@ local function BuildSettings()
 		L["Buys at most this many units of stackable goods per click. Off buys every unit below the price. Single auctions are sold whole and stay as they are."], 190,
 		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
 
-	sec = w:Section("ah", L["Auction house"], 80, "gavel")
+	sec = w:Section("ah", L["Auction house"], 128, "gavel")
 	sec:Check(16, -8, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
 		function() return AHT.SmallTab() end, function(v)
 			db.smallTab = v and true or false
@@ -293,6 +293,11 @@ local function BuildSettings()
 	local forget = sec:Button(L["Forget unsold purchases"], 200, AskForget,
 		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])
 	forget:SetPoint("TOPLEFT", 270, -34)
+	-- the Buy side (#119 5a): a question first when an item costs far more than usual
+	sec:Slider(270, -74, L["Ask before buying far over usual"], 0, 200, 10, function() return db.confirmOver or 50 end,
+		function(v) db.confirmOver = v end,
+		L["On the Buy side a purchase asks first, with a red warning, when the price per unit is this many percent over VendorFloor's usual price. Every other purchase stays one click. 0 never asks."], 190,
+		function(v) return v > 0 and ("+" .. v .. "%") or L["off"] end)
 
 	-- Tooltip lines (#119 item 4): each one can be switched off (Tooltip.lua)
 	sec = w:Section("tooltip", L["Tooltip"], 86, "eye")

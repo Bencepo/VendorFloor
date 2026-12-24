@@ -538,9 +538,9 @@ end
 -- Stackable goods need one press more: quote, then confirm.
 function VendorFloor_BuyNext()
 	if not ns.ahOpen or full.active then return end
-	-- the Sell side shows no finds: nothing is bought that you cannot see (#113)
-	if ns.Side and ns.Side() == "sell" then
-		ns.SellStatus(L["Switch to Buy to buy finds."])
+	-- only the Profit side shows finds: nothing is bought that you cannot see (#113, #119)
+	if ns.Side and ns.Side() ~= "buy" then
+		ns.SetStatus(L["Switch to Profit to buy finds."])
 		return
 	end
 	ns.cueClick = GetTime()
