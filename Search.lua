@@ -143,6 +143,35 @@ function S.VisibleNodes()
 	return out
 end
 
+-- A click in the category tree (Ben, Dec 24: a click must not search; sometimes he only wants to close
+-- a category again). A category with children opens or closes, nothing else: the category picked stays
+-- picked, also when it sits inside the one closed. A leaf is picked, and the search waits for the Search
+-- button, Enter or a double-click. Right-click: no category, the search box alone.
+function S.TreeClick(n, button)
+	if not n then return end
+	if button == "RightButton" then
+		S.node, S.picked = nil, nil
+		ns.RefreshShop()
+		return
+	end
+	if n.children then
+		S.expanded[n.path] = not S.expanded[n.path]
+		if S.RenderTree then S.RenderTree() end
+		return
+	end
+	S.node, S.picked = n, true
+	Status(L["Press Search or Enter"])
+	ns.RefreshShop()
+end
+
+-- A double-click on a category or a leaf picks it and searches it (a category stays open).
+function S.TreeDoubleClick(n)
+	if not n then return end
+	if n.children then S.expanded[n.path] = true end
+	S.node = n
+	S.Search(S.box and S.box:GetText() or S.text)
+end
+
 function S.Crumb(node)
 	local parts = {}
 	while node do
@@ -352,7 +381,7 @@ function ns.BuyAnswered()
 end
 
 -- Searches the box's text in the category picked. From the Search button, Enter, a chip or a
--- category click.
+-- double-click in the category tree.
 function S.Search(text, inBatch)
 	if not inBatch then S.batch, S.maxPrice = nil, nil end
 	if text ~= nil then S.text = text end
@@ -374,7 +403,7 @@ function S.Search(text, inBatch)
 		Status(L["Type a name or pick a category."])
 		return
 	end
-	S.sel, S.listings, S.pick = nil, {}, nil
+	S.sel, S.listings, S.pick, S.picked = nil, {}, nil, nil
 	S.results, S.listOffset, S.searching, S.full = {}, 0, true, false
 	local q = S.Query()
 	S.queryAt = GetTime()
@@ -1609,7 +1638,10 @@ function S.BuildSearch(page)
 		local w = max((page:GetWidth() or 0) - 16 - 12 - action:GetWidth() - (qty:IsShown() and 64 or 0) - 12 - TW(gold) - 16, 100)
 		if not qty:HasFocus() then qty:SetText(tostring(S.qty)) end
 		local where
-		if S.sel then
+		if S.picked and S.node then
+			-- picked in the tree, not searched yet: the path alone, no count of the last search
+			where = S.Crumb(S.node)
+		elseif S.sel then
 			where = S.sel.name or "?"
 		elseif S.batch then
 			where = L["Shopping list: %s"]:format(S.batch.name or "?")
@@ -1618,7 +1650,7 @@ function S.BuildSearch(page)
 		elseif S.text and S.text ~= "" then
 			where = ("\"%s\""):format(S.text)
 		end
-		if where and not S.sel and not S.searching and not S.batch then
+		if where and not S.sel and not S.searching and not S.batch and not S.picked then
 			where = where .. " · " .. (#S.results == 1 and L["1 item"] or L["%d items"]:format(#S.results))
 		end
 		crumb:SetText(where or "")
@@ -1646,29 +1678,22 @@ local function TreeRow(i)
 	r.chev:SetPoint("RIGHT", -8, 0)
 	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	r:SetScript("OnClick", function(self, button)
-		local n = self.node
-		if not n then return end
-		if button == "RightButton" then
-			-- right-click: no category, the search box alone
-			S.node = nil
-			ns.RefreshShop()
-			return
-		end
-		if n.children then
-			-- a click on the open category closes it, on another one opens it
-			if S.node == n then S.expanded[n.path] = not S.expanded[n.path] else S.expanded[n.path] = true end
-		end
-		S.node = n
-		S.Search(S.box and S.box:GetText() or S.text)
+		if self.node then S.TreeClick(self.node, button) end
+	end)
+	-- the game sends the second click of a double-click here instead of OnClick
+	r:SetScript("OnDoubleClick", function(self, button)
+		if not self.node then return end
+		if button == "RightButton" then S.TreeClick(self.node, button) else S.TreeDoubleClick(self.node) end
 	end)
 	r:SetScript("OnEnter", function(self)
 		self.hover = true
 		S.PaintTreeRow(self)
-		if S.node then
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:AddLine(L["Right-click: search without a category."], 1, 1, 1, true)
-			GameTooltip:Show()
-		end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine(self.node and self.node.children and L["Click: open or close."]
+			or L["Click: pick this category."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Double-click: search this category."], 1, 1, 1, true)
+		if S.node then GameTooltip:AddLine(L["Right-click: search without a category."], 1, 1, 1, true) end
+		GameTooltip:Show()
 	end)
 	r:SetScript("OnLeave", function(self)
 		self.hover = false
