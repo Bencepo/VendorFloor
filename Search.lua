@@ -703,8 +703,11 @@ local function Fit(fs, w, normal, small)
 end
 
 local function QualityColor(q)
-	local c = q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
-	if c then return c.r, c.g, c.b end
+	local get = C_Item and C_Item.GetItemQualityColor
+	if q and get then
+		local r, g, b = get(q)
+		if r then return r, g, b end
+	end
 	local t = ns.C.text
 	return t[1], t[2], t[3]
 end

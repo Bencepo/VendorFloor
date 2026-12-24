@@ -124,7 +124,7 @@ function Stats.Data(period, now)
 		for i = max(#order - 5, 1), #order do
 			local m = order[i]
 			local y, mo = m:match("(%d+)-(%d+)")
-			local t = time({ year = tonumber(y), month = tonumber(mo), day = 15, hour = 12 })
+			local t = time({ year = tonumber(y) or 2026, month = tonumber(mo) or 1, day = 15, hour = 12 })
 			bars[#bars + 1] = { label = date("%b", t), tip = date("%B %Y", t), net = months[m], now = m == thisMonth }
 		end
 	end
