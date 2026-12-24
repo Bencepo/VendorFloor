@@ -6,7 +6,7 @@ local floor = math.floor
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
-local L, Money, Print, TABS, queue = ns.L, ns.Money, ns.Print, ns.TABS, ns.queue
+local L, Money, Print, queue = ns.L, ns.Money, ns.Print, ns.queue
 local queued, scan = ns.queued, ns.scan
 -- from Finds.lua
 local SetMinProfit = ns.SetMinProfit
@@ -59,12 +59,17 @@ local function AskResetFlips()
 		ns.RefreshWindow()
 	end)
 end
--- The tab list without the Market Flips tab while flips are off.
+-- The tabs of the side shown (#113), without the Market Flips tab while flips are off. The other
+-- side's tabs are only hidden: switching shows them again as they were.
 function ns.LayoutTabs(tabs)
 	tabs = tabs or (ns.ui and ns.ui.tabs)
 	if not tabs then return end
+	local side = ns.Side and ns.Side() or "buy"
+	for key, tab in pairs(tabs) do
+		if (ns.SideOf and ns.SideOf(key) or "buy") ~= side then tab:Hide() end
+	end
 	local i, segment = 0, nil
-	for _, mode in ipairs(TABS) do
+	for _, mode in ipairs(ns.SIDE_TABS[side]) do
 		local tab = tabs[mode]
 		if tab then
 			local show = mode ~= "flips" or ns.FlipsOn()
