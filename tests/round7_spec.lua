@@ -34,7 +34,7 @@ describe("round 7 (Dec 24)", function()
 		return c
 	end
 
-	local WAYLAID = { "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidStatic.lua", "WaylaidData.lua", "Waylaid.lua" }
+	local WAYLAID = { "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidStatic.lua", "WaylaidData.lua", "WaylaidRoute.lua", "Waylaid.lua" }
 
 	-- A low price as a full scan stores it (Prices.lua StoreLow), recorded now.
 	local function Low(id, price)

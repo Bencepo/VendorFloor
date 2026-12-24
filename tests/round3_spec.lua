@@ -85,7 +85,7 @@ describe("round 3 (Dec 24)", function()
 	describe("Waylaid without crates known", function()
 		local W
 		before_each(function()
-			Load({ "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidData.lua", "Waylaid.lua" }, function(e)
+			Load({ "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidData.lua", "WaylaidRoute.lua", "Waylaid.lua" }, function(e)
 				e.items[14047] = { name = "Runecloth", stack = 20 }
 				e.items[90001] = { name = "Waylaid Supplies: Runecloth", stack = 1 }
 				e.C_CurrencyInfo = {}

@@ -18,7 +18,7 @@ describe("round 6 (Dec 24)", function()
 		db = ns.db
 	end
 
-	local WAYLAID = { "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidStatic.lua", "WaylaidData.lua" }
+	local WAYLAID = { "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidStatic.lua", "WaylaidData.lua", "WaylaidRoute.lua" }
 
 	describe("the Wowhead table", function()
 		local S

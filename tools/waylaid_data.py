@@ -30,6 +30,13 @@ def bundle(x):
     return "{ %s, %d }" % (q(name), count)
 
 
+def median(values):
+    """The middle report (the lower middle one of an even count, rounded down): no invented value."""
+    v = sorted(values)
+    n = len(v)
+    return v[(n - 1) // 2] if n % 2 == 0 else v[n // 2]
+
+
 def check_ids(data):
     """Every writ target and every bundle material has its item ID (round 7)."""
     missing = [w["item"] for w in data["writs"] if not w.get("itemID")]
@@ -51,8 +58,10 @@ def build(data):
         "-- shows (tooltips, quest objectives, own turn-ins) wins over these numbers (WaylaidData.lua).",
         "-- WRITS[id] = { item, itemID, count, rep, faction, favor, rank (J/E/A), quest, npc, zone, once, src }",
         "--   once: the quest can be done one time only (Wowhead, Dec 8 hotfix); npc and zone: where it is handed in",
+        "--   pouch: the Coin Pouch's money (copper, the median of pouchN reports in Wowhead's comments; round 9)",
         "-- CRATE_TURNIN = { Alliance = { npc, zone }, Horde = { npc, zone }, repeatable }: the faction camp",
-        "-- CRATES[id] = { name, level, bundles = { { itemID, count, name } }, favor, rep, src }",
+        "-- CRATES[id] = { name, level, bundles = { { itemID, count, name } }, favor, rep, cash, src }",
+        "--   cash: the money a turn-in pays (copper, from Wowhead's comments; round 9), where reported",
         "-- SEALED[id] = rank: random writ containers, no plan",
         "",
         "local _, ns = ...",
@@ -79,14 +88,17 @@ def build(data):
             parts.append("zone = " + q(w["zone"]))
         if w.get("repeatable") is False:
             parts.append("once = true")
+        if w.get("pouch"):
+            parts.append("pouch = %d, pouchN = %d" % (median([x[0] for x in w["pouch"]]), len(w["pouch"])))
         parts.append("src = " + q(w["src"]))
         out.append("\t\t[%d] = { %s }," % (w["id"], ", ".join(parts)))
     out.append("\t},")
     out.append("\tCRATES = {")
     for c in sorted(data["crates"], key=lambda e: e["id"]):
         b = ", ".join(bundle(x) for x in c["bundles"])
-        out.append("\t\t[%d] = { name = %s, level = %d, bundles = { %s }, favor = %d, rep = %d, src = %s },"
-                   % (c["id"], q(c["name"]), c["level"], b, c["favor"], c["rep"], q(c["src"])))
+        cash = (", cash = %d" % c["cash"]) if c.get("cash") else ""
+        out.append("\t\t[%d] = { name = %s, level = %d, bundles = { %s }, favor = %d, rep = %d%s, src = %s },"
+                   % (c["id"], q(c["name"]), c["level"], b, c["favor"], c["rep"], cash, q(c["src"])))
     out.append("\t},")
     ct = data.get("crate_turnin")
     if ct:

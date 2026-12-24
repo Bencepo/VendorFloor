@@ -19,7 +19,7 @@ describe("round 8 (Dec 24)", function()
 		db = ns.db
 	end
 
-	local WAYLAID = { "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidStatic.lua", "WaylaidData.lua", "Waylaid.lua" }
+	local WAYLAID = { "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidStatic.lua", "WaylaidData.lua", "WaylaidRoute.lua", "Waylaid.lua" }
 
 	-- A writ of our own (not in the Wowhead table): item, price, zone.
 	local function Writ(W, key, itemID, zone, extra)
@@ -104,12 +104,15 @@ describe("round 8 (Dec 24)", function()
 			assert.same({ "Duskwood", "Duskwood", "Wetlands" }, zones)
 			-- the rows: one header per place, its items under it
 			local rows = W.uiTest.PlanRows(plan, "rep")
+			-- (round 9: numbered route stops, each writ with its item indented under it)
 			assert.is_true(rows[1].header)
-			assert.truthy(rows[1].cells[1]:find("Duskwood", 1, true))
+			assert.truthy(rows[1].cells[1]:find("1. Duskwood", 1, true))
 			assert.is_nil(rows[2].header)
-			assert.is_nil(rows[3].header)
-			assert.is_true(rows[4].header)
-			assert.truthy(rows[4].cells[1]:find("Wetlands", 1, true))
+			assert.equal("Q", rows[2].cells[1])
+			assert.is_true(rows[3].guide)
+			assert.equal("Y", rows[4].cells[1])
+			assert.is_true(rows[6].header)
+			assert.truthy(rows[6].cells[1]:find("2. Wetlands", 1, true))
 		end)
 
 		it("knows where every writ and crate is handed in", function()

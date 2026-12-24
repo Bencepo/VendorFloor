@@ -62,4 +62,5 @@ Shopping.lua
 History.lua
 WaylaidStatic.lua
 WaylaidData.lua
+WaylaidRoute.lua
 Waylaid.lua
