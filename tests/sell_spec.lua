@@ -249,6 +249,36 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.is_true(enabled)
 	end)
 
+	it("the tooltip shows what you sell per day and what others list near the low (#87)", function()
+		Bag(1, 7001, 10)
+		local r = Row(7001)
+		ns.SellClick({ sell = r }, "LeftButton")
+		-- no market value: near the low means up to 10% above it (4500 → 4950)
+		Answer(7001, { { 4000, 5, 5 }, { 4500, 20 }, { 4900, 7 }, { 5000, 10 } })
+		assert.equal(27, S.lows[r.key].near)
+		local lines = {}
+		local tt = {
+			AddLine = function(_, text) lines[#lines + 1] = text end,
+			AddDoubleLine = function(_, a, b) lines[#lines + 1] = a .. " = " .. b end,
+		}
+		local function Has(text)
+			for _, l in ipairs(lines) do if l == text then return true end end
+			return false
+		end
+		ns.SellTip(tt, r)
+		assert.is_true(Has("You sell per day = not known yet (3 days of sales needed)"))
+		assert.is_true(Has("Listed near the low by others = 27"))
+		ns.SoldPerDay = function(id) return id == 7001 and 4.26 or nil end
+		lines = {}
+		ns.SellTip(tt, r)
+		assert.is_true(Has("You sell per day = about 4.3"))
+		-- before a search nothing is listed near the low
+		S.lows[r.key] = nil
+		lines = {}
+		ns.SellTip(tt, r)
+		for _, l in ipairs(lines) do assert.is_nil(l:find("Listed near the low", 1, true)) end
+	end)
+
 	it("does not search while VendorFloor is busy or the auction house is closed", function()
 		Bag(1, 7001, 10)
 		local r = Row(7001)
