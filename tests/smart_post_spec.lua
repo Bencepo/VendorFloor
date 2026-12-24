@@ -62,10 +62,11 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.equal(12, p.post) -- 24 h: one day
 		assert.equal(200, p.units)
 		assert.equal("yours", p.perDayFrom)
-		db.sellDuration = 3
-		assert.equal(24, ns.SellPlan(r).post) -- 48 h: two days
+		db.sellDuration = 2
+		assert.equal(4, ns.SellPlan(r).post) -- 8 h: a third of a day
 		db.sellDuration = 1
-		assert.equal(6, ns.SellPlan(r).post) -- 12 h: half a day
+		assert.equal(1, ns.SellPlan(r).post) -- 2 h: a twelfth of a day
+		db.sellDuration = nil -- 24 h by default
 		perDay = 0.2
 		assert.equal(1, ns.SellPlan(r).post) -- at least one
 		perDay = 0
@@ -101,14 +102,14 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.is_true(enabled)
 		assert.equal(0, #posts) -- nothing posts on its own
 		ns.SellAction()
-		assert.same({ "commodity", posts[1][2], 2, 40, 4400 }, posts[1])
+		assert.same({ "commodity", posts[1][2], 3, 40, 4400 }, posts[1])
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
 		db.sellPostNext = false
 		S.sel = r
 		S.lows[r.key] = { low = 4500 }
 		shift = true
 		ns.SellAction()
-		assert.same({ "commodity", posts[2][2], 2, 200, 4400 }, posts[2])
+		assert.same({ "commodity", posts[2][2], 3, 200, 4400 }, posts[2])
 	end)
 
 	it("the tooltip says how much goes now and why", function()

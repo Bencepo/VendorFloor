@@ -424,7 +424,7 @@ local function MatDeposit(itemID)
 	if d then return d end
 	local api = C_AuctionHouse and C_AuctionHouse.CalculateCommodityDeposit
 	if api then
-		local ok, v = pcall(api, itemID, 2, 1) -- 2: 24 hours
+		local ok, v = pcall(api, itemID, 3, 1) -- 3: 24 hours on WoW Forever (2, 8, 24 h)
 		if ok and type(v) == "number" and not (issecretvalue and issecretvalue(v)) and v >= 0 then
 			depositCache[itemID] = v
 			return v

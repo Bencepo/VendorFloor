@@ -9,7 +9,15 @@ local GetItemInfo = ns.GetItemInfo
 local select = select
 local ceil, floor, max = math.ceil, math.floor, math.max
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
-ns.ShareDB(function(value) db = value end)
+-- The durations follow WoW Forever (2, 8 or 24 h, #96). A choice saved while they read 12, 24 or
+-- 48 h (the same index 1, 2, 3) moves once to the nearest one: 12 h to 8 h, 24 h and 48 h to 24 h.
+local OLD_DURATION = { 2, 3, 3 }
+ns.ShareDB(function(value)
+	db = value
+	if type(db) ~= "table" or db.sellDurations == "forever" then return end
+	if db.sellDuration then db.sellDuration = OLD_DURATION[db.sellDuration] or 3 end
+	db.sellDurations = "forever"
+end)
 
 local AH_CUT = ns.AH_CUT or 0.95 -- what a sale brings after the 5% cut
 
@@ -58,7 +66,7 @@ local L = ns.L or setmetatable({}, { __index = function(_, key) return key end }
 local Money = ns.Money or tostring
 
 local SILVER = 100            -- the auction house takes whole silver per unit
-local DURATIONS = { 12, 24, 48 } -- hours of the post durations 1, 2, 3
+local DURATIONS = { 2, 8, 24 } -- hours of the post durations 1, 2, 3 on WoW Forever (#96)
 local SEARCH_WAIT = 8         -- seconds without an answer to a search: given up
 local POST_WAIT = 10          -- seconds without a confirmed post: the button is free again
 local FLOOR_SHARE = 0.8       -- default floor: at least 80% of the market value (#87)
@@ -74,7 +82,7 @@ local function Secret(v) return issecretvalue and issecretvalue(v) end
 local function Num(v) if type(v) == "number" and not Secret(v) then return v end end
 
 -- Settings of the Sell tab, with their defaults.
-function ns.SellDuration() return min(max(floor(tonumber(db and db.sellDuration) or 2), 1), 3) end
+function ns.SellDuration() return min(max(floor(tonumber(db and db.sellDuration) or 3), 1), 3) end
 function ns.SellUndercut() return min(max(floor(tonumber(db and db.sellUndercut) or 0), 0), 10) end
 function ns.SellFlipCap() return min(max(floor(tonumber(db and db.sellFlipCap) or 10), 0), 50) end
 function ns.SellHours(duration) return DURATIONS[duration or ns.SellDuration()] end
