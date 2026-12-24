@@ -144,13 +144,13 @@ local function FitColumn(fs, room)
 	end
 end
 local function Check(sec, x, y, ...)
-	local b = Check(sec, x, y, ...)
+	local b = sec:Check(x, y, ...)
 	FitColumn(b.label, COLUMN)
 	if b.label then b:SetHitRectInsets(0, -(math.min(b.label:GetStringWidth(), COLUMN) + 10), -3, -3) end
 	return b
 end
 local function Slider(sec, x, y, ...)
-	local s = Slider(sec, x, y, ...)
+	local s = sec:Slider(x, y, ...)
 	local _, title = s:GetPoint(1)
 	if type(title) == "table" and title.GetObjectType and title:GetObjectType() == "FontString" then
 		FitColumn(title, TITLE)
