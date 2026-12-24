@@ -9,7 +9,7 @@ local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local CharKey, CommodityReady, FULL_COOLDOWN, FULL_PER_TICK, FULL_REUSE, FULL_WAIT, L = ns.CharKey, ns.CommodityReady, ns.FULL_COOLDOWN, ns.FULL_PER_TICK, ns.FULL_REUSE, ns.FULL_WAIT, ns.L
-local Print, SORTS, Send, SetStatus, buy, craft = ns.Print, ns.SORTS, ns.Send, ns.SetStatus, ns.buy, ns.craft
+local Print, SORTS, Send, SetStatus, buy, craft = ns.Print, ns.SORTS, ns.Send, ns.BuyStatus, ns.buy, ns.craft
 local deals, full, order, queue, queued, scan = ns.deals, ns.full, ns.order, ns.queue, ns.queued, ns.scan
 -- from Finds.lua
 local AddVariant, Alert, Confirm, DealKey, GroupKey, IsCommodity = ns.AddVariant, ns.Alert, ns.Confirm, ns.DealKey, ns.GroupKey, ns.IsCommodity

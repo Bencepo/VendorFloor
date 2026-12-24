@@ -34,7 +34,10 @@ local FULL_PER_TICK = 400      -- fallback auctions per tick when debugprofilest
 local MARKET_DAYS = 14         -- days of price history kept per item (one value per day)
 local AH_CUT = 0.95            -- what a sale on the auction house brings after the 5% cut
 local MAX_CHECKS = 150         -- checks per round at most
-local TABS = { "vendor", "de", "flips", "sell", "craft", "wish" }
+local TABS = { "vendor", "de", "flips", "craft", "wish", "sell" }
+-- The window's two sides (#113, Sides.lua): Buy with a tab per kind of find, Sell with your bags,
+-- your auctions and the statistics. db.tab is the tab shown; every Sell page shows as "sell".
+ns.SIDE_TABS = { buy = { "vendor", "de", "flips", "craft", "wish" }, sell = { "sell", "auctions", "stats" } }
 
 local defaults = {
 	minPercent = 0,       -- minimum profit in percent of the price (0: off)
@@ -87,6 +90,7 @@ ns.pendingSend, ns.lastSend, ns.sentAt, ns.tries = nil, nil, nil, 0
 ns.ahOpen = false
 ns.offset = 0
 ns.statusText = ""
+ns.sideStatus = { buy = "", sell = "" } -- the status line of each side (#113, Sides.lua)
 ns.refreshSoon = false -- the window is refreshed on the next tick
 
 -- Scratch tables and hoisted comparators (kept in ns to stay under Lua 5.1's 200-local limit).
@@ -235,9 +239,16 @@ if UIErrorsFrame and hooksecurefunc then
 	hooksecurefunc(UIErrorsFrame, "AddMessage", OnErrorShown)
 end
 
-local function SetStatus(msg)
-	ns.statusText = msg or ""
-	if ns.ui then ns.ui.status:SetText(ns.statusText) end
+-- The status line. Each side of the window keeps its own (#113): a message of the side not shown
+-- waits there until you switch. Without a side it belongs to the side shown.
+local function SetStatus(msg, side)
+	msg = msg or ""
+	local shown = ns.Side and ns.Side() or "buy"
+	side = side or shown
+	ns.sideStatus[side] = msg
+	if side ~= shown then return end
+	ns.statusText = msg
+	if ns.ui then ns.ui.status:SetText(msg) end
 end
 
 -- The character's key in db.recipes and db.craftOff: "Name-Realm". On Forever GetRealmName()
@@ -332,6 +343,8 @@ ns.SEND_TIMEOUT = SEND_TIMEOUT
 ns.SORTS = SORTS
 ns.Send = Send
 ns.SetStatus = SetStatus
+function ns.BuyStatus(msg) SetStatus(msg, "buy") end   -- the scan, checks and purchases
+function ns.SellStatus(msg) SetStatus(msg, "sell") end -- searches, posts, checks and cancels
 ns.Shown = Shown
 ns.TABS = TABS
 ns.View = View

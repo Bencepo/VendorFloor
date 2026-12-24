@@ -338,10 +338,48 @@ local function Busy()
 		or (ns.OwnBusy and ns.OwnBusy())
 end
 
+-- Only the Buy side's scan, checks, full scan or price check hold the auction house: no purchase,
+-- no search or post of the Sell side. A Sell search then waits for it (#113).
+function ns.BuyScanHolds()
+	local buy, full, scan, craft = ns.buy or {}, ns.full or {}, ns.scan or {}, ns.craft or {}
+	if sell.search or sell.posting or (ns.OwnBusy and ns.OwnBusy()) then return false end
+	if buy.state and buy.purpose ~= "check" then return false end
+	return (full.active or scan.active or craft.active or (ns.queue and ns.queue[1]) or buy.purpose == "check") and true or false
+end
+
+-- What the Sell side waits to send: { fn, arg }, one at a time (a newer one takes its place).
+function ns.SellWait(fn, arg, msg)
+	sell.pending = { fn = fn, arg = arg }
+	ns.SellStatus(msg)
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+function ns.SellCancelWait() sell.pending = nil end
+-- Sends what waits once the auction house is free (every tick, VendorFloor.lua).
+function ns.SellPendingTick()
+	local p = sell.pending
+	if not p then return end
+	if not ns.ahOpen then sell.pending = nil return end
+	if Busy() then return end
+	sell.pending = nil
+	p.fn(p.arg)
+end
+-- The Sell side has a search, post, check or cancel under way, or one waiting: continuous mode
+-- holds its next Buy round until it is done.
+function ns.SellBusy()
+	return (sell.search or sell.posting or sell.pending or (ns.OwnBusy and ns.OwnBusy())) and true or false
+end
+
 function ns.SellSearch(row)
 	if not row then return false end
-	if not ns.ahOpen then ns.SetStatus(L["The auction house must be open."]) return false end
-	if Busy() then ns.SetStatus(L["Busy: try again once the scan, the checks or the purchase are done."]) return false end
+	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
+	if Busy() then
+		if ns.BuyScanHolds() then
+			ns.SellWait(ns.SellSearch, row, L["The Buy scan is running: the search waits until it stops."])
+		else
+			ns.SellStatus(L["Busy: try again once the scan, the checks or the purchase are done."])
+		end
+		return false
+	end
 	local loc = FindItem(row)
 	local key
 	if row.commodity then
@@ -349,18 +387,18 @@ function ns.SellSearch(row)
 	elseif loc and AH.GetItemKeyFromItem then
 		key = AH.GetItemKeyFromItem(loc)
 	end
-	if not key then ns.SetStatus(L["Item not found in your bags."]) return false end
+	if not key then ns.SellStatus(L["Item not found in your bags."]) return false end
 	row.itemKey = key
 	row.deposit = Deposit(row, loc)
 	local s = { row = row, id = row.id, key = key, commodity = row.commodity, at = GetTime() }
 	sell.search = s
 	ns.Send(function() AH.SendSearchQuery(key, ns.SORTS, true) end)
-	ns.SetStatus(L["Searching the current low of %s …"]:format(row.link or row.name))
+	ns.SellStatus(L["Searching the current low of %s …"]:format(row.link or row.name))
 	if C_Timer and C_Timer.After then
 		C_Timer.After(SEARCH_WAIT, function()
 			if sell.search == s then
 				sell.search = nil
-				ns.SetStatus(L["No answer from the auction house. Click the item again."])
+				ns.SellStatus(L["No answer from the auction house. Click the item again."])
 				if ns.RefreshWindow then ns.RefreshWindow() end
 			end
 		end)
@@ -414,11 +452,11 @@ local function SearchAnswered(s)
 	sell.lows[row.key].near = a[1] and ns.ListingDepth and ns.ListingDepth(a, a[1][1], flipMV or MarketValueOf(row)) or nil
 	local p = ns.SellPlan(row)
 	if not a[1] then
-		ns.SetStatus(L["%s: no auctions by other players."]:format(row.link or row.name))
+		ns.SellStatus(L["%s: no auctions by other players."]:format(row.link or row.name))
 	elseif p.hold then
-		ns.SetStatus(ns.SellHoldText(p))
+		ns.SellStatus(ns.SellHoldText(p))
 	else
-		ns.SetStatus(L["%s: current low %s."]:format(row.link or row.name, Money(a[1][1])))
+		ns.SellStatus(L["%s: current low %s."]:format(row.link or row.name, Money(a[1][1])))
 	end
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
@@ -452,15 +490,15 @@ end
 function ns.SellPost(row, all)
 	row = row or sell.sel
 	if not row or sell.posting or sell.search then return false end
-	if not ns.ahOpen then ns.SetStatus(L["The auction house must be open."]) return false end
+	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then return ns.SellSearch(row) end
 	if p.hold and p.rule ~= "yours" then
-		ns.SetStatus(ns.SellHoldText(p))
+		ns.SellStatus(ns.SellHoldText(p))
 		return false
 	end
 	local loc = FindItem(row)
-	if not loc then ns.SetStatus(L["Item not found in your bags."]) return false end
+	if not loc then ns.SellStatus(L["Item not found in your bags."]) return false end
 	local dur, units = ns.SellDuration(), all and p.units or p.post
 	if row.commodity and AH.GetAvailablePostCount then
 		local ok, n = pcall(AH.GetAvailablePostCount, loc)
@@ -474,7 +512,7 @@ function ns.SellPost(row, all)
 	else
 		AH.PostItem(loc, dur, 1, nil, p.price)
 	end
-	ns.SetStatus(L["Posting %s ×%d at %s …"]:format(row.link or row.name, units, Money(p.price)))
+	ns.SellStatus(L["Posting %s ×%d at %s …"]:format(row.link or row.name, units, Money(p.price)))
 	if C_Timer and C_Timer.After then
 		C_Timer.After(POST_WAIT, function()
 			if sell.posting == post then
@@ -494,7 +532,7 @@ local function PostWarning()
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if not (UI and UI.Confirm) then
 		sell.posting = nil
-		ns.SetStatus(L["The auction house warns about this price. Not posted."])
+		ns.SellStatus(L["The auction house warns about this price. Not posted."])
 		return
 	end
 	UI:Confirm(ns.ui and ns.ui.T, {
@@ -511,7 +549,7 @@ local function PostWarning()
 		end,
 		onCancel = function()
 			if sell.posting == post then sell.posting = nil end
-			ns.SetStatus(L["Not posted."])
+			ns.SellStatus(L["Not posted."])
 			if ns.RefreshWindow then ns.RefreshWindow() end
 		end,
 	})
@@ -522,7 +560,7 @@ local function Posted()
 	if not post then return end
 	sell.posting = nil
 	local row = post.row
-	ns.SetStatus(L["Posted: %s ×%d at %s."]:format(row.link or row.name, post.units, Money(post.price)))
+	ns.SellStatus(L["Posted: %s ×%d at %s."]:format(row.link or row.name, post.units, Money(post.price)))
 	-- your own auction is now the low: the next search shows it
 	sell.lows[row.key] = nil
 	if ns.SellPostNext() then ns.SellNext(row) end
@@ -578,7 +616,7 @@ local function AskFloor(row)
 		accept = L["Set floor"],
 		onAccept = function(_, text)
 			local v = ns.ParseMoney and ns.ParseMoney(text or "")
-			if v and v > 0 then ns.SellSetFloor(row.id, v) else ns.SetStatus(L["Price not recognised."]) end
+			if v and v > 0 then ns.SellSetFloor(row.id, v) else ns.SellStatus(L["Price not recognised."]) end
 		end,
 	})
 end
@@ -595,7 +633,7 @@ local function AskPrice(row)
 		accept = L["Set price"],
 		onAccept = function(_, text)
 			local v = ns.ParseMoney and ns.ParseMoney(text or "")
-			if v and v > 0 then ns.SellSetPrice(row.id, v) else ns.SetStatus(L["Price not recognised."]) end
+			if v and v > 0 then ns.SellSetPrice(row.id, v) else ns.SellStatus(L["Price not recognised."]) end
 		end,
 	})
 end
@@ -629,7 +667,7 @@ function ns.SellClick(frame, button)
 end
 
 function ns.SellAction()
-	if sell.view == "auctions" then return ns.OwnCancel() end -- one cancel per click (Auctions.lua)
+	if sell.page == "auctions" then return ns.OwnCancel() end -- one cancel per click (Auctions.lua)
 	local row = sell.sel
 	if not row then return end
 	local p = row.plan or ns.SellPlan(row)
@@ -739,7 +777,7 @@ local function OnEvent(_, event, arg)
 	elseif event == "BAG_UPDATE_DELAYED" then
 		if db and db.tab == "sell" and ns.RefreshWindow then ns.RefreshWindow() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
-		sell.search, sell.posting = nil, nil
+		sell.search, sell.posting, sell.pending = nil, nil, nil
 	end
 end
 
