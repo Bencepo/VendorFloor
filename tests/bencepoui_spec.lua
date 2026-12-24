@@ -102,9 +102,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 32", function()
+	it("is minor 33", function()
 		local _, minor = Load()
-		assert.are.equal(32, minor)
+		assert.are.equal(33, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -1329,6 +1329,110 @@ describe("BencepoUI", function()
 			}, UI:SettingsDiff(db, new, keys))
 			assert.are.equal(3, UI:SettingsApply(db, { a = 2, b = 7, list = { 3 }, missing = true, history = {} }, keys))
 			assert.are.same({ a = 2, b = "x", list = { 3 }, history = { 9 }, missing = true }, db)
+		end)
+	end)
+
+	describe("tabs, shared windows and the popup queue (minor 33)", function()
+		local UI, env, frames
+
+		before_each(function()
+			local ui, _, e, fr = Load(true)
+			UI, env, frames = ui, e, fr
+			env.InCombatLockdown = function() return false end
+			env.UnitName = function() return "Ben" end
+			env.GetRealmName = function() return "Forever" end
+			env.C_AddOns = { GetAddOnMetadata = function() return "2.0.0" end }
+		end)
+
+		it("routes sections into tabs, all open, and remembers the shown tab", function()
+			local db = {}
+			local win = UI:CreateWindow({ name = "Tabbed", addon = "VendorFloor", tabs = true, db = db, solid = true })
+			local t1 = win:Tab("a", "Alpha", "bell")
+			local banner = win:Banner(40)
+			local s1 = win:Section("one", "One", 60)
+			local t2 = win:Tab("b", "Beta", "sound")
+			local s2 = t2:Section("two", "Two", 30)
+			assert.truthy(t1 and t2 and banner)
+			assert.is_true(s1.open)
+			assert.is_false(s2.open)
+			assert.are.equal(t1, win.shownTab)
+			win:SelectTab("b")
+			assert.are.equal("b", db.uiTab)
+			assert.is_true(s2.open)
+			assert.is_false(s1.open)
+			assert.are.equal(t1, win:Tab("a"))
+			local footer = win:Footer({ actions = { { "Go", function() end, nil, "play", primary = true } } })
+			assert.truthy(footer)
+			local again = UI:CreateWindow({ name = "Tabbed2", addon = "VendorFloor", tabs = true, db = db })
+			again:Tab("a", "Alpha")
+			local tb = again:Tab("b", "Beta")
+			assert.are.equal(tb, again.shownTab)
+		end)
+
+		it("registers an addon: error toast once, report, what's new queue, export and import", function()
+			local sv = { whatsNewSeen = "1.0.0" }
+			local db = { size = 10, sound = "a", list = { 1 }, optPos = { 1, 2 } }
+			UI:Register("VendorFloor", { sv = sv, bugUrl = "https://example.invalid/new",
+				whatsNew = { { "p", "Intro" }, { "h", "New" }, { 1, "A **thing**" }, { 2, "nested `x`" } },
+				share = { version = 1, db = function() return db end, defaults = { size = 1, sound = "x", list = {}, optPos = {} },
+					after = function() db.applied = true end, reload = false } })
+			-- the queue starts a few seconds after the loading screen
+			local due
+			env.C_Timer = { After = function(_, fn) due = fn end }
+			frames.all[#frames.all] = frames.all[#frames.all]
+			UI.popupQueue.frame.scripts.OnEvent(UI.popupQueue.frame, "PLAYER_ENTERING_WORLD")
+			due()
+			local news = frames.BencepoUINewsVendorFloor
+			assert.truthy(news and news.shown)
+			assert.are.equal("2.0.0", sv.whatsNewSeen)
+			news:Hide()
+			-- report window
+			local bug = UI:ShowBugReport("VendorFloor")
+			assert.truthy(bug.box.text:find("No errors caught", 1, true))
+			-- export, then import the same string into changed settings
+			local ex = UI:ShowExport("VendorFloor")
+			local text = ex.box.text
+			assert.truthy(text:match("^BUI1:VendorFloor:"))
+			db.size, db.list = 20, { 1, 2, 3 }
+			local im = UI:ShowImport("VendorFloor")
+			im.paste.eb:SetText(text)
+			im.parse()
+			assert.are.equal(2, #im.rowsList)
+			assert.are.equal("1 setting changes \194\183 1 list is replaced", im.countText)
+			im.accept()
+			assert.are.equal(10, db.size)
+			assert.is_true(db.applied)
+			assert.are.same({ 1, 2 }, db.optPos)
+			-- refused strings say why
+			im = UI:ShowImport("VendorFloor")
+			im.paste.eb:SetText(text:gsub("VendorFloor", "ProcFlare"))
+			im.parse()
+			assert.truthy(im.errText:find("ProcFlare", 1, true))
+		end)
+
+		it("offers the import on a new character, Skip never asks again", function()
+			local sv = {}
+			local applied
+			local function reg()
+				UI:Register("VendorFloor", { sv = sv, offer = {
+					has = function() return false end,
+					sources = function() return { { "Alt-Forever", "Alt" } } end,
+					data = function(k) return { from = k } end,
+					rows = function(d) return { { label = "Profile", now = "Default", new = d.from } } end,
+					apply = function(d) applied = d end, reload = false } })
+			end
+			reg()
+			env.C_Timer = { After = function(_, fn) fn() end }
+			UI.popupQueue.frame.scripts.OnEvent(UI.popupQueue.frame, "PLAYER_ENTERING_WORLD")
+			local f = frames.BencepoUIImportVendorFloor
+			assert.truthy(f and f.shown and f.offer)
+			assert.are.equal("Alt-Forever", f.source)
+			f.accept()
+			assert.are.same({ from = "Alt-Forever" }, applied)
+			assert.is_nil(sv.offerSkip)
+			f = UI:ShowImport("VendorFloor", { offer = true })
+			f:Hide()
+			assert.is_true(sv.offerSkip["Ben-Forever"])
 		end)
 	end)
 end)

@@ -6,6 +6,12 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### New
 
+- Settings in tabs (BencepoUI 33): Buying, Profit, Selling, Flips, Alerts, Sharing and Look. A centred header with the logo next to the name, What's new, Report a bug and Website as round buttons, and Export and Import at the bottom. Sections inside a tab are always open; the window opens on the tab you used last; a tab taller than the screen scrolls.
+- Report a bug (round bug button in the settings header): a window with the link for a new issue and a report to copy: version, game client, language, the errors this addon caught (with how often) and its last steps. "Clear errors" empties the list.
+- When this addon causes a Lua error, a small message says so once per error and session (never in combat); a click opens the report.
+- What's new: after an update, once per version, a window lists the changes of that version. Switch "Show after an update" in it; the round sparkle button in the settings header opens it any time.
+- Share settings: Export gives your settings as one line of text, Import takes such a line and shows each change ("setting: now -> new") before anything is applied. Window positions, histories and records are not part of it.
+- Shared toolkit updated to BencepoUI 33.
 - Buy side, Waylaid tab (#101, #119): Waylaid Crates | Craftsman's Writs | Goal planner, VendorFloor's own code and prices.
   - One row per crate or writ: materials, cost, cost per Merchant's Favor (sorted cheapest first) and net cost after cashback and pouches (a switch). A click opens every way to fill it, with listed and needed counts, price per unit, total, the "Best option" and the difference for the others. A click on a material opens its listings.
   - The requirements are read from the game: the crate and writ items' tooltips (once seen, also in your bags) and the delivery quests in your log; the row names the source. Cashback, pouch value, favor and reputation per turn-in are learned from your own turn-ins.

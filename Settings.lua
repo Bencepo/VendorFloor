@@ -136,8 +136,16 @@ local function BuildSettings()
 		subtitle = ns.VERSION, width = 520, height = 400, theme = C, accent = C.gold,
 		db = db, posKey = "settingsPoint",
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
+		tabs = true, site = "https://bencepo.github.io/vendorfloor/",
 	})
 	local w = settingsWin
+	-- tabs (BencepoUI 33), in this order; each section below picks its tab with w:Tab(key)
+	for _, t in ipairs({ { "buy", L["Buying"], "coin" }, { "profit", L["Profit"], "chart" }, { "sell", L["Selling"], "bag" },
+		{ "flips", L["Flips"], "flame" }, { "alerts", L["Alerts"], "bell" }, { "share", L["Sharing"], "users" },
+		{ "look", L["Look"], "palette" } }) do
+		w:Tab(t[1], t[2], t[3])
+	end
+	w:Tab("buy")
 	local function silver(v) return v .. " s" end
 	local function percent(v) return v .. " %" end
 
@@ -195,6 +203,7 @@ local function BuildSettings()
 			ns.PlayPick(v, fallback, channel)
 		end, soundTip)
 	end
+	w:Tab("alerts")
 	local sec = w:Section("alerts", L["Alerts"], 146, "bell")
 	sec:Check(16, -8, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
 		function() return db.sound end, function(v) db.sound = v end)
@@ -208,6 +217,7 @@ local function BuildSettings()
 	SoundPick(sec, -52, L["Watchlist sound"], "wishSoundPick", "ALARM_CLOCK_WARNING_3", "Master")
 	SoundPick(sec, -98, L["Ready sound"], "readySoundPick", "READY_CHECK", "Master")
 
+	w:Tab("look")
 	sec = w:Section("style", L["Appearance"], 56, "palette")
 	sec:Dropdown(16, -6, L["Style"], 200, function()
 		local list = {}
@@ -221,6 +231,7 @@ local function BuildSettings()
 	sec:Text(270, -10, L["A new style applies after reloading the interface (/reload)."], 230)
 	sec:WindowLook(UI:Look(db))
 
+	w:Tab("buy")
 	sec = w:Section("scanning", L["Scanning"], 46, "search")
 	sec:Check(16, -14, L["Continuous mode"], L["Scan again automatically after each round."],
 		function() return db.loop end, function(v)
@@ -232,6 +243,7 @@ local function BuildSettings()
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
 
+	w:Tab("profit")
 	sec = w:Section("profit", L["Profit"], 160, "coin")
 	sec:Slider(16, -8, L["Minimum profit per unit (silver)"], 0, 500, 1, function() return db.minProfitSilver end,
 		function(v) SetMinProfit(v * 100) end,
@@ -276,6 +288,7 @@ local function BuildSettings()
 		L["Buys at most this many units of stackable goods per click. Off buys every unit below the price. Single auctions are sold whole and stay as they are."], 190,
 		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
 
+	w:Tab("sell")
 	sec = w:Section("ah", L["Auction house"], 128, "gavel")
 	sec:Check(16, -8, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
 		function() return AHT.SmallTab() end, function(v)
@@ -314,6 +327,7 @@ local function BuildSettings()
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	if mcfg then
+		w:Tab("flips")
 		sec = w:Section("flips", L["Market Flips"], 240, "flame")
 		sec:Check(16, -8, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
@@ -392,6 +406,7 @@ local function BuildSettings()
 	end
 
 	-- the Sell tab (#96): duration, undercut (off by default, #119), how far above the current low a flip may go
+	w:Tab("sell")
 	sec = w:Section("sell", L["Sell tab"], 86, "bag")
 	sec:Slider(16, -8, L["Post for (hours)"], 1, 3, 1, function() return ns.SellDuration() end,
 		function(v)
@@ -417,6 +432,7 @@ local function BuildSettings()
 	sec:Check(270, -48, L["Post next"], L["After a post, select the next item in the list that is not held and search its current low. Posting it still takes your click on the button."],
 		function() return ns.SellPostNext() end, function(v) db.sellPostNext = v and true or false end)
 
+	w:Tab("share")
 	sec = w:Section("community", L["Community prices"], 88, "users")
 	sec:Check(16, -8, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
 		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
@@ -428,6 +444,8 @@ local function BuildSettings()
 			ns.RefreshWindow()
 		end)
 	sec:Text(270, -54, ns.AuctionatorAPI() and L["Auctionator found."] or L["Auctionator is not installed."], 230)
+	-- footer: Export and Import of the settings (BencepoUI 33)
+	w:Footer()
 end
 
 function ns.ToggleSettings()
@@ -435,7 +453,24 @@ function ns.ToggleSettings()
 	settingsWin:Toggle()
 end
 
+-- Report a bug, What's new and settings strings (BencepoUI 33): the options and the lists the player
+-- made (watchlist, ignore lists, hidden items); no histories, ledgers, totals or positions.
+local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "wishSoundPick", "readySoundPick",
+	"loop", "interval", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin",
+	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
+	"marketSettings", "sellDuration", "sellUnder", "sellFlipCap", "sellPostNext", "peerShare", "useAuctionator",
+	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden" }
+local function RegisterShared()
+	local UI = _G.LibStub("BencepoUI-1.0")
+	if not (UI and UI.Register and db) then return end
+	UI:Register("VendorFloor", { sv = db, theme = C, bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
+		site = "https://bencepo.github.io/vendorfloor/", whatsNew = ns.WhatsNew,
+		share = { version = 1, db = function() return db end, keys = SHARED,
+			labels = { wishlist = L["Watchlist"], ignore = L["Ignore list"], look = "Window look" } } })
+end
+
 local function RegisterSettings()
+	pcall(RegisterShared)
 	if not (Settings and Settings.RegisterVerticalLayoutCategory and Settings.RegisterAddOnCategory) then return end
 	local category, layout = Settings.RegisterVerticalLayoutCategory("VendorFloor")
 	if layout and CreateSettingsButtonInitializer then
