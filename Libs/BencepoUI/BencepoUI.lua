@@ -2689,3 +2689,253 @@ function UI:AHMovable(db, key)
 	ahTitle()
 	ahApply(false)
 end
+
+-- Errors (minor 32) ------------------------------------------------------------------------
+-- UI:CatchErrors(addon, sv, o) keeps the Lua errors that come from the addon's own files in sv.errors
+-- (sv: the addon's account-wide saved table), across reloads: the last UI.ERROR_MAX distinct ones,
+-- newest first, the same error counted, not kept twice. One entry: { msg, stack, n (count), t (time of
+-- the last one), first (time of the first one), ver (the addon's version), trail (its last steps) }.
+-- An error is the addon's when its folder (AddOns/<addon>/) is the first registered one named in the
+-- message, then in the stack; a path into Libs/ only counts when no other one follows, so an error in
+-- the shared toolkit goes to the addon that called it. The game's ADDON_ACTION_BLOCKED and
+-- ADDON_ACTION_FORBIDDEN naming the addon are kept too.
+-- How: one handler for all Bencepo addons, in front of the one that was there (geterrorhandler). It only
+-- reads the error and the stack and always passes the error on, so the game's error frame and BugSack
+-- see everything as before. !BugGrabber keeps the handler to itself (it turns seterrorhandler into a
+-- no-op); then the lib listens to its "BugGrabber.BugGrabbed" callback (EventRegistry) instead and reads
+-- the error object (BugGrabber:GetErrorByID). Secret values are never read. More than 10 errors in a
+-- second stop the catching until it calms down.
+-- o.onError(e, first): after an error is kept; first is true the first time this session. Never in
+--   combat: it waits until combat ends (the hint, e.g. a toast, is the addon's).
+-- UI:Trail(addon, text): one step of the addon (a slash command, a click, a key event), the last
+-- UI.TRAIL_MAX per session; every kept error takes a copy.
+-- UI:Errors(addon): the kept list (newest first). UI:ClearErrors(addon) empties it.
+-- UI:ErrorReport(addon, o): the copyable report text: addon and version, client version and build,
+-- locale, then per error its count, times, message, the stack (o.stackLines lines, default 12) and the
+-- steps before it; without errors only the version block and a line asking for a description.
+UI.ERROR_MAX, UI.TRAIL_MAX, UI.ERRORS_PER_SEC = 10, 15, 10
+
+-- kept on the library table, so a later minor takes over the same state and handler
+local errs = UI.errState or { addons = {}, order = {}, trail = {}, seen = {}, queue = {} }
+UI.errState = errs
+
+local function errPlain(v)
+	if v == nil then return nil end
+	if issecretvalue and issecretvalue(v) then return nil end
+	if type(v) ~= "string" then
+		local ok, s = pcall(tostring, v)
+		if not ok or (issecretvalue and issecretvalue(s)) then return nil end
+		v = s
+	end
+	return v
+end
+
+local function errVersion(addon)
+	local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+	if not get then return "?" end
+	local ok, v = pcall(get, addon, "Version")
+	return ok and type(v) == "string" and v or "?"
+end
+
+-- the registered addon an error belongs to; text: message and stack, slashes made forward
+local function errOwner(text)
+	local lib
+	for name, rest in text:gmatch("AddOns/([^/\n]+)/([^\n]*)") do
+		if errs.addons[name] then
+			if rest:sub(1, 5) ~= "Libs/" then return name end
+			lib = lib or name
+		end
+	end
+	return lib
+end
+
+local function errStack(stack, lines)
+	if not stack then return nil end
+	local out, n = {}, 0
+	for line in stack:gmatch("[^\n]+") do
+		n = n + 1
+		if n > (lines or 12) then
+			out[#out + 1] = "..."
+			break
+		end
+		out[#out + 1] = line
+	end
+	return table.concat(out, "\n")
+end
+
+local function errFlush()
+	if InCombatLockdown and InCombatLockdown() then return end
+	local q = errs.queue
+	errs.queue = {}
+	for _, it in ipairs(q) do
+		local a = errs.addons[it[1]]
+		if a and a.o.onError then pcall(a.o.onError, it[2], it[3]) end
+	end
+end
+
+local function errKeep(name, msg, stack)
+	local a = errs.addons[name]
+	if not a then return end
+	local list = a.sv.errors
+	if type(list) ~= "table" then
+		list = {}
+		a.sv.errors = list
+	end
+	local now = time and time() or 0
+	local e
+	for i, x in ipairs(list) do
+		if type(x) == "table" and x.msg == msg then
+			e = table.remove(list, i)
+			break
+		end
+	end
+	if e then
+		e.n, e.t = (tonumber(e.n) or 1) + 1, now
+		e.stack = stack or e.stack
+	else
+		e = { msg = msg, stack = stack, n = 1, t = now, first = now }
+	end
+	e.ver = errVersion(name)
+	local trail = {}
+	for i, s in ipairs(errs.trail[name] or {}) do trail[i] = s end
+	e.trail = trail
+	table.insert(list, 1, e)
+	for i = #list, UI.ERROR_MAX + 1, -1 do list[i] = nil end
+	local key = name .. "\0" .. msg
+	local first = not errs.seen[key]
+	errs.seen[key] = true
+	if a.o.onError then
+		errs.queue[#errs.queue + 1] = { name, e, first }
+		errFlush()
+	end
+end
+
+-- one error from any source; returns nothing and never fails
+function UI.errCatch(msg, stack)
+	local now = GetTime and GetTime() or 0
+	errs.budget = math.min(UI.ERRORS_PER_SEC, (errs.budget or UI.ERRORS_PER_SEC)
+		+ (now - (errs.budgetAt or now)) * UI.ERRORS_PER_SEC)
+	errs.budgetAt = now
+	if errs.budget < 1 then return end
+	errs.budget = errs.budget - 1
+	msg, stack = errPlain(msg), errPlain(stack)
+	if not msg then return end
+	msg = msg:sub(1, 1000)
+	local m, s = msg:gsub("\\", "/"), stack and stack:gsub("\\", "/")
+	local name = errOwner(m) or (s and errOwner(s))
+	if name then errKeep(name, msg, errStack(stack, 30)) end
+end
+
+-- the game's taint messages for our addons (BugGrabber takes these over when it is there)
+local function errBlocked(event, addonName, func)
+	if BugGrabber then return end
+	local name = errPlain(addonName)
+	if not (name and errs.addons[name]) then return end
+	errKeep(name, ("%s: %s tried to call the protected function '%s'."):format(event, name,
+		errPlain(func) or "?"), nil)
+end
+
+local function errInstall()
+	if not errs.frame and CreateFrame then
+		local f = CreateFrame("Frame")
+		errs.frame = f
+		f:RegisterEvent("PLAYER_REGEN_ENABLED")
+		f:RegisterEvent("ADDON_ACTION_BLOCKED")
+		f:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+	end
+	if errs.frame then
+		errs.frame:SetScript("OnEvent", function(_, event, ...)
+			if event == "PLAYER_REGEN_ENABLED" then
+				errFlush()
+			else
+				pcall(errBlocked, event, ...)
+			end
+		end)
+	end
+	if not errs.bugGrabber and EventRegistry and EventRegistry.RegisterCallback then
+		errs.bugGrabber = true
+		EventRegistry:RegisterCallback("BugGrabber.BugGrabbed", function(_, id)
+			local bg = BugGrabber
+			if not (bg and bg.GetErrorByID) then return end
+			local ok, e = pcall(bg.GetErrorByID, bg, id)
+			if ok and type(e) == "table" then pcall(UI.errCatch, e.message, e.stack) end
+		end, errs)
+	end
+	if not errs.handler and geterrorhandler and seterrorhandler and not BugGrabber then
+		local prev = geterrorhandler()
+		errs.handler = function(msg, ...)
+			-- BugGrabber, loaded later, reports through its callback
+			if not BugGrabber then
+				pcall(UI.errCatch, msg, debugstack and errPlain(debugstack(2)))
+			end
+			if prev then return prev(msg, ...) end
+		end
+		seterrorhandler(errs.handler)
+	end
+end
+
+function UI:CatchErrors(addon, sv, o)
+	if type(addon) ~= "string" or type(sv) ~= "table" then return end
+	if type(sv.errors) ~= "table" then sv.errors = {} end
+	if not errs.addons[addon] then errs.order[#errs.order + 1] = addon end
+	errs.addons[addon] = { sv = sv, o = o or {} }
+	errInstall()
+end
+
+function UI:Trail(addon, text)
+	text = errPlain(text)
+	if type(addon) ~= "string" or not text then return end
+	local t = errs.trail[addon]
+	if not t then
+		t = {}
+		errs.trail[addon] = t
+	end
+	local at = date and date("%H:%M:%S") or ""
+	t[#t + 1] = at .. " " .. text:sub(1, 200)
+	while #t > UI.TRAIL_MAX do table.remove(t, 1) end
+end
+
+function UI:Errors(addon)
+	local a = errs.addons[addon]
+	return a and a.sv.errors or {}
+end
+
+function UI:ClearErrors(addon)
+	local a = errs.addons[addon]
+	if a then a.sv.errors = {} end
+	for k in pairs(errs.seen) do
+		if k:sub(1, #addon + 1) == addon .. "\0" then errs.seen[k] = nil end
+	end
+end
+
+function UI:ErrorReport(addon, o)
+	o = o or {}
+	local out = {}
+	local function add(s) out[#out + 1] = s end
+	local ver, build, _, toc = "?", "?", nil, "?"
+	if GetBuildInfo then ver, build, _, toc = GetBuildInfo() end
+	add(("%s %s"):format(addon, errVersion(addon)))
+	add(("WoW %s (%s, %s), %s"):format(tostring(ver), tostring(build), tostring(toc),
+		GetLocale and GetLocale() or "?"))
+	local list = UI:Errors(addon)
+	if #list == 0 then
+		add("")
+		add(o.none or "No errors caught. Please describe what happened.")
+		return table.concat(out, "\n")
+	end
+	for i, e in ipairs(list) do
+		add("")
+		local when = date and e.t and date("%d %b %Y %H:%M", e.t) or ""
+		local n = tonumber(e.n) or 1
+		add(("%d) %s%s, %s %s"):format(i, n > 1 and ("x" .. n .. ", last ") or "", when,
+			addon, tostring(e.ver or "?")))
+		add(tostring(e.msg))
+		local s = errStack(e.stack, o.stackLines or 12)
+		if s and s ~= "" then add(s) end
+		if type(e.trail) == "table" and #e.trail > 0 then
+			add("Steps before it:")
+			for _, step in ipairs(e.trail) do add("  " .. tostring(step)) end
+		end
+	end
+	return table.concat(out, "\n")
+end

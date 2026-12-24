@@ -1112,4 +1112,141 @@ describe("BencepoUI", function()
 			assert.is_false(a:IsShown())
 		end)
 	end)
+
+	describe("errors (minor 32)", function()
+		local UI, env, handler, prev, regs, combat, now
+
+		before_each(function()
+			local ui, _, e = Load(true)
+			UI, env = ui, e
+			handler, prev, regs, combat, now = nil, {}, {}, false, 1000
+			env.issecretvalue = false
+			env.BugGrabber = false
+			env.GetTime = function() return now end
+			env.InCombatLockdown = function() return combat end
+			env.time = function() return 500 end
+			env.C_AddOns = { GetAddOnMetadata = function(a) return a == "VendorFloor" and "2.0.1" or "1.0" end }
+			env.GetBuildInfo = function() return "12.0.7", "65000", "", 120007 end
+			env.GetLocale = function() return "enGB" end
+			env.debugstack = function() return "Interface/AddOns/Other/x.lua:1: in function <x>" end
+			env.geterrorhandler = function() return function(msg) prev[#prev + 1] = msg end end
+			env.seterrorhandler = function(fn) handler = fn end
+			env.EventRegistry = { RegisterCallback = function(_, ev, fn) regs[ev] = fn end }
+		end)
+
+		local VF = "Interface/AddOns/VendorFloor/Sell.lua:12: attempt to index a nil value"
+
+		it("keeps the addon's own errors, counted, and passes every error on", function()
+			local sv = {}
+			UI:CatchErrors("VendorFloor", sv)
+			handler(VF)
+			handler(VF)
+			handler("Interface/AddOns/Other/a.lua:3: boom")
+			assert.are.same({ VF, VF, "Interface/AddOns/Other/a.lua:3: boom" }, prev)
+			assert.are.equal(1, #sv.errors)
+			assert.are.equal(2, sv.errors[1].n)
+			assert.are.equal("2.0.1", sv.errors[1].ver)
+		end)
+
+		it("finds the addon in the stack, and a path into Libs/ only when nothing else follows", function()
+			local vf, pf = {}, {}
+			UI:CatchErrors("VendorFloor", vf)
+			UI:CatchErrors("ProcFlare", pf)
+			env.debugstack = function()
+				return "Interface\\AddOns\\ProcFlare\\Libs\\BencepoUI\\BencepoUI.lua:5: in function <x>\n"
+					.. "Interface\\AddOns\\VendorFloor\\Window.lua:9: in function <y>"
+			end
+			handler("bad argument #1 to 'SetPoint'")
+			assert.are.equal(1, #vf.errors)
+			assert.are.equal(0, #pf.errors)
+			env.debugstack = function() return "Interface/AddOns/ProcFlare/Libs/BencepoUI/BencepoUI.lua:5: in x" end
+			handler("another")
+			assert.are.equal(1, #pf.errors)
+		end)
+
+		it("keeps the last 10 distinct ones, newest first", function()
+			local sv = {}
+			UI:CatchErrors("VendorFloor", sv)
+			for i = 1, 12 do
+				now = now + 1
+				handler("Interface/AddOns/VendorFloor/a.lua:" .. i .. ": e")
+			end
+			assert.are.equal(10, #sv.errors)
+			assert.truthy(sv.errors[1].msg:find(":12:", 1, true))
+			now = now + 1
+			handler("Interface/AddOns/VendorFloor/a.lua:5: e")
+			assert.truthy(sv.errors[1].msg:find(":5:", 1, true))
+			assert.are.equal(10, #sv.errors)
+		end)
+
+		it("stops catching above 10 errors a second, but still passes them on", function()
+			local sv = {}
+			UI:CatchErrors("VendorFloor", sv)
+			for i = 1, 15 do handler("Interface/AddOns/VendorFloor/a.lua:" .. i .. ": e") end
+			assert.are.equal(10, #sv.errors)
+			assert.are.equal(15, #prev)
+		end)
+
+		it("never reads a secret value", function()
+			local sv = {}
+			UI:CatchErrors("VendorFloor", sv)
+			env.issecretvalue = function(v) return v == VF end
+			handler(VF)
+			assert.are.equal(0, #sv.errors)
+			assert.are.same({ VF }, prev)
+		end)
+
+		it("tells the addon once per session, after combat", function()
+			local sv, told = {}, {}
+			UI:CatchErrors("VendorFloor", sv, { onError = function(e, first) told[#told + 1] = { e.msg, first } end })
+			combat = true
+			handler(VF)
+			assert.are.equal(0, #told)
+			combat = false
+			UI.errState.frame.scripts.OnEvent(UI.errState.frame, "PLAYER_REGEN_ENABLED")
+			handler(VF)
+			assert.are.same({ { VF, true }, { VF, false } }, told)
+		end)
+
+		it("with BugGrabber: its callback, not a handler of ours", function()
+			local sv = {}
+			local objs = { ["table: 1"] = { message = VF, stack = "Interface/AddOns/VendorFloor/Sell.lua:12: in x" } }
+			env.BugGrabber = { GetErrorByID = function(_, id) return objs[id] end }
+			UI:CatchErrors("VendorFloor", sv)
+			assert.is_nil(handler)
+			regs["BugGrabber.BugGrabbed"](nil, "table: 1")
+			assert.are.equal(1, #sv.errors)
+			assert.are.equal(VF, sv.errors[1].msg)
+		end)
+
+		it("ADDON_ACTION_BLOCKED for the addon is kept (without BugGrabber)", function()
+			local sv = {}
+			UI:CatchErrors("VendorFloor", sv)
+			local f = UI.errState.frame
+			f.scripts.OnEvent(f, "ADDON_ACTION_BLOCKED", "VendorFloor", "PlaceAuctionBid()")
+			f.scripts.OnEvent(f, "ADDON_ACTION_BLOCKED", "Other", "CastSpell()")
+			assert.are.equal(1, #sv.errors)
+			assert.truthy(sv.errors[1].msg:find("PlaceAuctionBid", 1, true))
+		end)
+
+		it("each error keeps the last 15 steps; the report shows versions, errors and steps", function()
+			local sv = {}
+			UI:CatchErrors("VendorFloor", sv)
+			for i = 1, 17 do UI:Trail("VendorFloor", "step " .. i) end
+			handler(VF)
+			handler(VF)
+			local e = sv.errors[1]
+			assert.are.equal(15, #e.trail)
+			assert.truthy(e.trail[1]:find("step 3$"))
+			local r = UI:ErrorReport("VendorFloor")
+			assert.truthy(r:find("VendorFloor 2.0.1", 1, true))
+			assert.truthy(r:find("WoW 12.0.7 (65000, 120007), enGB", 1, true))
+			assert.truthy(r:find("x2, last", 1, true))
+			assert.truthy(r:find(VF, 1, true))
+			assert.truthy(r:find("step 17", 1, true))
+			UI:ClearErrors("VendorFloor")
+			assert.are.equal(0, #sv.errors)
+			assert.truthy(UI:ErrorReport("VendorFloor"):find("No errors caught", 1, true))
+		end)
+	end)
 end)
