@@ -19,6 +19,128 @@ local GREEN = { 0.42, 0.77, 0.55 }
 
 local function Now() return time and time() or 0 end
 
+---------------------------------------------------------------------------
+-- In the mail (round 9, Ben: 258 g in the mail with 5 g on sale): a sale counts only from the sale
+-- until its mail arrives (sale + 1 h) or is found in the mailbox, whichever comes first. The game
+-- keeps sold auctions in the owned list after their mail arrived; those came back on every visit
+-- of the auction house as new sales.
+---------------------------------------------------------------------------
+
+local KEEP = 2 * 86400 -- records of sales are kept this long (db.ownSold)
+
+local function Records()
+	local db = ns.db
+	if not db then return nil end
+	if type(db.ownSold) ~= "table" then db.ownSold = {} end
+	return db.ownSold
+end
+
+-- The gold of one sold auction before the cut. An owned commodity auction carries its price per unit
+-- while on sale; a sold one may carry the whole sale. ref: the price per unit it had on sale, if known.
+function ns.SoldAmount(buyout, qty, commodity, ref)
+	if not buyout or buyout <= 0 then return 0 end
+	qty = max(qty or 1, 1)
+	if not commodity or qty == 1 then return buyout end
+	if ref and ref > 0 then
+		local asUnit = math.abs(buyout - ref) / ref
+		local asTotal = math.abs(buyout / qty - ref) / ref
+		if asTotal < asUnit then return buyout end
+	end
+	return buyout * qty
+end
+
+-- Records a sold auction of the owned list: when it sold (from its mail countdown, else when it was
+-- first seen) and whether its mail arrived. Returns false when it no longer counts.
+function ns.SoldRecord(x, now)
+	now = now or Now()
+	local recs = Records()
+	for id, r in pairs(recs or {}) do
+		if type(r) ~= "table" or not r.at or now - r.at > KEEP then recs[id] = nil end
+	end
+	local r = recs and recs[x.auctionID]
+	if x.left == 0 then
+		-- the game says the mail went out: nothing on its way any more
+		if recs then recs[x.auctionID] = { at = r and r.at or now - MAIL_DELAY, name = x.name, qty = x.qty, done = true } end
+		return false
+	end
+	local at
+	if x.left and x.left > 0 then at = now + x.left - MAIL_DELAY end
+	at = at or (r and r.at) or x.seen or now
+	if r and r.at and r.at < at then at = r.at end
+	if recs then
+		r = r or {}
+		r.at, r.name, r.qty = at, x.name, x.qty
+		recs[x.auctionID] = r
+	end
+	x.soldAt = at
+	if r and r.done then return false end
+	return now < at + MAIL_DELAY
+end
+
+-- When a sold auction's mail arrives (epoch), or nil when it no longer counts.
+function ns.SoldDue(x, now)
+	now = now or Now()
+	if x.done then return nil end
+	local recs = ns.db and type(ns.db.ownSold) == "table" and ns.db.ownSold
+	local r = recs and x.auctionID and recs[x.auctionID]
+	if r and r.done then return nil end
+	local due
+	if x.soldAt then
+		due = x.soldAt + MAIL_DELAY
+	elseif x.left and x.left > 0 then
+		due = now + x.left
+	elseif x.left == 0 then
+		return nil
+	else
+		due = (x.seen or now) + MAIL_DELAY
+	end
+	if now >= due then return nil end
+	return due
+end
+
+-- The mailbox: an auction-sold mail ("seller" invoice) that arrived after a sale is that sale's
+-- gold: the sale is done. Matched by item name, the same quantity first, the oldest sale first.
+-- inbox: a list of { name, count, arrived } (for the tests), else read from the game.
+function ns.SoldFromMail(inbox, now)
+	now = now or Now()
+	local recs = Records()
+	if not recs then return 0 end
+	if not inbox then
+		inbox = {}
+		local num = GetInboxNumItems and GetInboxNumItems() or 0
+		for i = 1, num do
+			local kind, itemName, count
+			if GetInboxInvoiceInfo then kind, itemName, _, _, _, _, _, _, _, count = GetInboxInvoiceInfo(i) end
+			if kind == "seller" and type(itemName) == "string" then
+				local daysLeft = GetInboxHeaderInfo and select(7, GetInboxHeaderInfo(i))
+				local arrived = type(daysLeft) == "number" and now - max(30 - daysLeft, 0) * 86400 or now
+				inbox[#inbox + 1] = { name = itemName, count = tonumber(count), arrived = arrived }
+			end
+		end
+	end
+	local used, marked = {}, 0
+	for _, m in ipairs(inbox) do
+		local best, bestID
+		for id, r in pairs(recs) do
+			if not r.done and not used[id] and r.name == m.name and r.at and r.at <= (m.arrived or now) + 60 then
+				local better = not best
+					or ((r.qty == m.count) and best.qty ~= m.count)
+					or (((r.qty == m.count) == (best.qty == m.count)) and r.at < best.at)
+				if better then best, bestID = r, id end
+			end
+		end
+		if best then
+			best.done, used[bestID] = true, true
+			marked = marked + 1
+		end
+	end
+	for _, x in ipairs(ns.own and ns.own.sold or {}) do
+		local r = recs[x.auctionID]
+		if r and r.done then x.done = true end
+	end
+	return marked
+end
+
 -- The sums of the summary bar: sale, mail, total (copper), saleN (auctions), expiring (within 1 h),
 -- mailN (sales), mailIn (seconds until the next mail, or nil), saleItems and mailItems
 -- ({ text, amount }, the largest first).
@@ -35,12 +157,15 @@ function ns.OwnSums(own)
 	end
 	local now = Now()
 	for _, x in ipairs(own.sold or {}) do
-		local amount = floor((x.amount or 0) * CUT + 0.5)
-		out.mail = out.mail + amount
-		out.mailN = out.mailN + 1
-		local left = (x.left and x.left > 0) and x.left or max((x.seen or now) + MAIL_DELAY - now, 0)
-		out.mailIn = out.mailIn and min(out.mailIn, left) or left
-		out.mailItems[#out.mailItems + 1] = { text = ("%s ×%d"):format(x.link or x.name or "?", x.qty or 1), amount = amount }
+		local due = ns.SoldDue(x, now)
+		if due then
+			local amount = floor((x.amount or 0) * CUT + 0.5)
+			out.mail = out.mail + amount
+			out.mailN = out.mailN + 1
+			local left = max(due - now, 0)
+			out.mailIn = out.mailIn and min(out.mailIn, left) or left
+			out.mailItems[#out.mailItems + 1] = { text = ("%s ×%d"):format(x.link or x.name or "?", x.qty or 1), amount = amount }
+		end
 	end
 	out.total = out.sale + out.mail
 	local function big(a, b) return a.amount > b.amount end
@@ -182,7 +307,8 @@ end
 if CreateFrame then
 	local ev = CreateFrame("Frame")
 	for _, e in ipairs({ "OWNED_AUCTIONS_UPDATED", "MAIL_INBOX_UPDATE", "UPDATE_PENDING_MAIL" }) do pcall(ev.RegisterEvent, ev, e) end
-	ev:SetScript("OnEvent", function()
+	ev:SetScript("OnEvent", function(_, event)
+		if event == "MAIL_INBOX_UPDATE" then pcall(ns.SoldFromMail) end
 		if C_Timer and C_Timer.After then C_Timer.After(0, ns.RefreshOwnSummary) else ns.RefreshOwnSummary() end
 	end)
 	-- the mail countdown and the expiring count once a minute while it shows

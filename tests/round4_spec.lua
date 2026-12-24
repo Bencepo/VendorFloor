@@ -102,7 +102,7 @@ describe("round 4 (Dec 24)", function()
 	describe("Waylaid goal planner", function()
 		local W
 		before_each(function()
-			Load({ "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidData.lua", "Waylaid.lua" }, function(e)
+			Load({ "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidData.lua", "WaylaidRoute.lua", "Waylaid.lua" }, function(e)
 				e.items[14047] = { name = "Runecloth", stack = 20 }
 				e.items[8170] = { name = "Rugged Leather", stack = 20 }
 				e.C_CurrencyInfo = {}

@@ -81,9 +81,18 @@ local function CrateTip(r)
 		lines[#lines + 1] = W.WritDone(c) and (Kit.Hex(Kit.RED) .. L["Done already: each writ's quest can be done once."] .. "|r")
 			or L["Each writ's quest can be done once: the plan takes it at most once."]
 	end
+	local _, _, _, cashSrc, pouchSrc = W.Cashback(c)
 	local cash = w.cash[c.key]
-	lines[#lines + 1] = { L["Cashback"], r.cash and (Kit.Money(r.cash) .. " (" .. cash[2] .. "×)") or L["not learned yet"] }
-	lines[#lines + 1] = { L["Pouch"], r.pouch and Kit.Money(r.pouch) or L["not learned yet"] }
+	local function From(src, n)
+		if src == "learned" then return n and (" (" .. L["%d turn-ins"]:format(n) .. ")") or "" end
+		if src == "wowhead" then return " (" .. L["Wowhead"] .. ")" end
+		return ""
+	end
+	lines[#lines + 1] = { L["Cashback"], r.cash and (Kit.Money(floor(r.cash + 0.5)) .. From(cashSrc, cash and cash[2])) or L["not known yet"] }
+	lines[#lines + 1] = { L["Pouch"], r.pouch and (Kit.Money(floor(r.pouch + 0.5)) .. From(pouchSrc)) or L["not known yet"] }
+	if pouchSrc == "wowhead" and c.wowPouchN then
+		lines[#lines + 1] = L["Coin Pouch: the middle of %d amounts players reported on Wowhead; it varies with your level. Your own turn-in replaces it."]:format(c.wowPouchN)
+	end
 	if not favorLearned and r.favor then
 		lines[#lines + 1] = L["* With Performance Bonus as its expected value (rank × 5% chance of double favor)."]
 	end
@@ -93,7 +102,7 @@ local function CrateTip(r)
 	if c.amountUnknown then
 		lines[#lines + 1] = L["Amount unknown: counted as 1 until you take the writ's quest once (the quest log names the amount)."]
 	end
-	lines[#lines + 1] = L["Cashback and pouches are learned from your own turn-ins."]
+	lines[#lines + 1] = L["Cashback and pouches: learned from your own turn-ins, else Wowhead's reports where there are any."]
 	lines[#lines + 1] = L["Click: show every way to fill it."]
 	return lines
 end
@@ -122,11 +131,29 @@ local SORTS = {
 	net = function(a, b) return (a.net or math.huge) < (b.net or math.huge) end,
 }
 
+-- Writs show their cost per 100 reputation (round 9: per point it was below a copper, "0c").
+local PER_REP = 100
+
+-- Where a row's cost comes from, in a few words under the cost (round 9, Ben: "did you guess the
+-- values?"): crafted (your recipe, reagents at their prices), full scan, fast scan, vendor, ...
+local function CostSource(best)
+	local m = best and best.mats and best.mats[1]
+	if not m then return "" end
+	if m.craft then return L["crafted"] end
+	if (m.fromBags or 0) > 0 and (m.cost or 0) == 0 then return L["in your bags"] end
+	local p = m.id and W.PriceInfo(m.id)
+	if not p then return "" end
+	local src = p.browse and L["fast scan"] or W.SrcName(p.src)
+	return p.at and (src .. " · " .. Ago(p.at)) or src
+end
+W.CostSource = CostSource
+
 local function BuildRows(kind)
 	local data = W.Rows(kind)
 	for _, r in ipairs(data) do
 		local gain = kind == "writ" and r.rep or r.favor
 		r.perGain = r.cost and gain and gain > 0 and r.cost / gain or nil
+		if kind == "writ" and r.perGain then r.perGain = r.perGain * PER_REP end
 	end
 	local cmp = SORTS[view.sort] or SORTS.per
 	tsort(data, function(a, b)
@@ -155,13 +182,19 @@ local function BuildRows(kind)
 		if done then favorText = Kit.Hex(Kit.RED) .. L["done"] .. "|r · " .. favorText end
 		local netText, netSub = "–", ""
 		if w.netCost then
-			netText = r.net and Kit.Money(r.net) or "–"
-			netSub = r.cash and (L["Cashback %s"]:format(Kit.Money(r.cash + (r.pouch or 0))) .. " " .. ns.MARK.gain) or L["learned on turn-in"]
+			netText = r.net and Est(Kit.Money(floor(r.net + 0.5)), r.cashEst or r.est) or "–"
+			local back = (r.cash or 0) + (r.pouch or 0)
+			if r.cash or r.pouch then
+				local what = (r.pouch and not r.cash) and L["Pouch %s"] or L["Cashback %s"]
+				netSub = Est(what:format(Kit.Money(floor(back + 0.5))), r.cashEst) .. " " .. ns.MARK.gain
+			else
+				netSub = L["learned on turn-in"]
+			end
 		end
 		rows[#rows + 1] = {
-			cells = { c.name or "?", best and MatText(best.opt.mats) or L["no price yet"], r.cost and Est(Kit.Money(r.cost), r.est) or "–",
-				r.perGain and Kit.Money(r.perGain) or "–", netText },
-			subs = { favorText, "", "", "", netSub },
+			cells = { c.name or "?", best and MatText(best.opt.mats) or L["no price yet"], r.cost and Est(Kit.Money(floor(r.cost + 0.5)), r.est) or "–",
+				r.perGain and Kit.Money(floor(r.perGain + 0.5)) or "–", netText },
+			subs = { favorText, "", CostSource(best), "", netSub },
 			-- amounts in coin colours (Ben, Dec 24): no colour over them
 			colors = { nil, nil, nil, nil, nil },
 			icon = Icon(c.id) or CRATE_ICON, open = open, tint = open and { 1, 0.85, 0.4, 0.05 } or nil,
@@ -176,7 +209,7 @@ local function BuildRows(kind)
 				local first = o.mats and o.mats[1] or o.opt.mats[1]
 				local isBest = i == r.best
 				local gain = kind == "writ" and r.rep or r.favor
-				local per = o.cost and gain and gain > 0 and o.cost / gain
+				local per = o.cost and gain and gain > 0 and o.cost / gain * (kind == "writ" and PER_REP or 1)
 				local diff = o.cost and r.cost and o.cost - r.cost
 				local needText = first and ((first.listed and L["%d listed"]:format(first.listed) or L["not scanned"])
 					.. " · " .. L["%d needed"]:format(first.need)) or ""
@@ -212,7 +245,7 @@ local function RefreshList()
 	local rows, data = BuildRows(kind)
 	ui.data = data
 	-- the per column: per favor for crates, per reputation for writs
-	ui.list.cols[4].title = kind == "writ" and L["Per rep"] or L["Per favor"]
+	ui.list.cols[4].title = kind == "writ" and L["Per 100 rep"] or L["Per favor"]
 	ui.list.cols[1].title = kind == "writ" and L["Writ"] or L["Crate"]
 	ui.list:SetSort(view.sort, view.desc)
 	ui.list:SetRows(rows)
@@ -268,7 +301,7 @@ local function BuildList(f)
 	local sw = Kit.Switch(lists, L["Cashback & pouches"], function() return W.DB().netCost end, function(v)
 		W.DB().netCost = v and true or false
 		ns.WaylaidRefresh()
-	end, L["Net cost: the cost minus the cashback and the pouch of a turn-in, both learned from your own turn-ins."], 190)
+	end, L["Net cost: the cost minus the money a turn-in gives back (cashback and the Coin Pouch). Learned from your own turn-ins, else Wowhead's reports; ~ marks Wowhead's."], 190)
 	sw:SetPoint("TOPLEFT", ui.pill, "TOPRIGHT", 24, -2)
 	local fast = ns.FlatButton(lists, 96, 26)
 	fast:SetPoint("TOPRIGHT", 0, -4)
@@ -335,11 +368,19 @@ end
 
 local RANK_NAMES = { L["Friendly"], L["Honored"], L["Revered"], L["Exalted"] }
 
+-- "Gold per extra zone" (round 9): copper, 0 to 5 gold in steps of 50 silver, default 1 gold.
+W.ZONE_GOLD_MAX = 50000
+function W.ZoneGold()
+	local v = tonumber(W.DB().use.zoneGold)
+	if not v then return W.ZONE_GOLD or 10000 end
+	return min(max(v, 0), W.ZONE_GOLD_MAX)
+end
+
 local function GoalOptions()
 	local w = W.DB()
 	local missing, have = W.GoalNeed()
 	return { kind = w.goal.kind, missing = missing, have = have, crates = w.use.crates, writs = w.use.writs,
-		cash = w.use.cash, bags = w.use.bags, places = w.use.places, haveFavor = W.Favor() or 0, crateCost = true }
+		cash = w.use.cash, bags = w.use.bags, route = w.use.places, zoneGold = W.ZoneGold(), haveFavor = W.Favor() or 0, crateCost = true }
 end
 
 -- What the plan does with an item: the turn-ins it is for (tooltip of a buy line).
@@ -364,40 +405,82 @@ end
 -- The buy list (round 7, Ben: "es kommt nichts zum kaufen raus"): one line per item with count, unit
 -- price, total, where the price comes from and a Buy button; items without a price say so and open
 -- a search. Then the receipts and what comes from the bags.
+local MAT_INDENT = 22
+
+local function PlanItemRow(plan, it, kind)
+	local sub = it.c.kind == "writ" and L["Craftsman's Writ"] or (it.c.quest and L["Delivery quest"] or L["Waylaid Crate"])
+	if it.id and it.bought < it.count then
+		sub = sub .. " · " .. L["%d from your bags"]:format(it.count - it.bought)
+	end
+	local src = it.src and W.SrcName(it.src) or ""
+	local buyN = it.bought
+	return {
+		cells = { it.short or it.name or "?", tostring(it.count), it.unit and Est(Kit.Money(floor(it.unit + 0.5)), it.est) or "–",
+			it.total and Est(Kit.Money(floor(it.total + 0.5)), it.est) or "–", src, "" },
+		subs = { sub, "", "", "", "", "" },
+		icon = Icon(it.id) or CRATE_ICON,
+		tip = function()
+			local lines = { it.name or "?", { L["Amount"], tostring(it.count) } }
+			if src ~= "" then lines[#lines + 1] = { L["Price from"], src } end
+			if it.zone and it.c.kind == "writ" then lines[#lines + 1] = { L["Hand in at"], PlaceText(it.npc, it.zone) } end
+			for _, u in ipairs(UseOf(plan, it.id, kind)) do
+				if type(u) == "string" then lines[#lines + 1] = u end
+			end
+			if it.id and buyN > 0 then lines[#lines + 1] = L["Buy: opens its listings with the amount set; every purchase stays one click."] end
+			return lines
+		end,
+		button = (it.id and buyN > 0) and { text = L["Buy"], onClick = function() Kit.OpenListings(it.id, it.name, buyN) end,
+			tip = { L["Buy"], L["Opens the listings of %s with %d set. Every purchase stays one click."]:format(it.name or "?", buyN) } } or nil,
+	}
+end
+
+local function PlanMatRow(it, m)
+	local src = m.src and W.SrcName(m.src) or ""
+	local craft = m.src == "craft"
+	return {
+		indent = MAT_INDENT, small = true, guide = true,
+		cells = { m.name, tostring(m.count), m.unit and Est(Kit.Money(floor(m.unit + 0.5)), m.est) or "–",
+			m.total and Est(Kit.Money(floor(m.total + 0.5)), m.est) or "–", src, "" },
+		icon = Icon(m.id),
+		tip = function()
+			local lines = { m.name, { L["Amount"], tostring(m.count) }, L["For %d× %s."]:format(it.count, it.short or it.name or "?") }
+			if src ~= "" then lines[#lines + 1] = { L["Price from"], src } end
+			if craft then lines[#lines + 1] = L["Crafting it is cheaper than buying it."] end
+			if not m.total then lines[#lines + 1] = L["No price known yet: the plan goes on without it. Search: opens its listings."] end
+			return lines
+		end,
+		button = (m.id or m.name) and { text = m.total and L["Buy"] or L["Search"], onClick = function() Kit.OpenListings(m.id, m.name, m.count) end,
+			tip = { L["Buy"], L["Opens the listings of %s with %d set. Every purchase stays one click."]:format(m.name, m.count) } } or nil,
+	}
+end
+
+-- The buy list (round 9, Ben's layout): each crate or writ with its materials indented under it (a
+-- thin guide line, a smaller font, the count for the planned number of it). Writs under the stops of
+-- the route, in order; crates without a place header (always the faction camp). Then what has no
+-- price, the receipts and what comes from the bags. Every purchase stays one click.
 local function PlanRows(plan, kind)
 	local rows = {}
-	local lastZone ---@type string|nil
-	for _, e in ipairs(plan.buy or {}) do
-		-- one header per turn-in place (round 8), in the order the plan visits them
-		if lastZone == nil or (e.zone or "") ~= lastZone then
-			lastZone = e.zone or ""
-			local npcs = {}
-			for n in pairs(plan.placeNpcs and plan.placeNpcs[lastZone] or {}) do npcs[#npcs + 1] = n end
-			tsort(npcs)
+	for _, g in ipairs(plan.groups or {}) do
+		if g.stop then
+			local title = L["%d. %s"]:format(g.stop, g.zone or L["unknown place"])
 			rows[#rows + 1] = {
-				cells = { Kit.Hex(C().gold) .. (e.zone or L["unknown place"]) .. "|r", "", "", "", "", "" },
-				subs = { npcs[1] and L["Hand in to %s"]:format(tconcat(npcs, ", ")) or (e.zone and L["Hand in here"] or ""), "", "", "", "", "" },
+				cells = { Kit.Hex(C().gold) .. title .. "|r", "", "", "", "", "" },
+				subs = { g.npcs[1] and L["Hand in to %s"]:format(tconcat(g.npcs, ", ")) or (g.zone and L["Hand in here"] or ""), "", "", "", "", "" },
 				icon = MAP_ICON,
 				header = true,
-				tip = function() return { e.zone or L["unknown place"], npcs[1] and tconcat(npcs, ", ") or nil } end,
+				tip = function()
+					local lines = { title, g.npcs[1] and tconcat(g.npcs, ", ") or nil }
+					if plan.route then
+						lines[#lines + 1] = L["Stop %d of %d on the route, from where you stand, nearest first."]:format(g.stop, #plan.route)
+					end
+					return lines
+				end,
 			}
 		end
-		local src = e.src and W.SrcName(e.src) or ""
-		rows[#rows + 1] = {
-			cells = { e.name, tostring(e.count), e.unit and Est(Kit.Money(floor(e.unit + 0.5)), e.est) or "–",
-				e.total and Est(Kit.Money(floor(e.total + 0.5)), e.est) or "–", src, "" },
-			subs = { e.crate and (kind == "rep" and L["Craftsman's Writ"] or L["Waylaid Crate"]) or L["Material"], "", "", "", "", "" },
-			icon = Icon(e.id) or (e.crate and CRATE_ICON or nil),
-			tip = function()
-				local lines = { e.name, { L["Amount"], tostring(e.count) }, { L["Price from"], src } }
-				if e.zone then lines[#lines + 1] = { L["Hand in at"], e.zone } end
-				for _, u in ipairs(UseOf(plan, e.id, kind)) do lines[#lines + 1] = u end
-				lines[#lines + 1] = L["Buy: opens its listings with the amount set; every purchase stays one click."]
-				return lines
-			end,
-			button = { text = L["Buy"], onClick = function() Kit.OpenListings(e.id, e.name, e.count) end,
-				tip = { L["Buy"], L["Opens the listings of %s with %d set. Every purchase stays one click."]:format(e.name, e.count) } },
-		}
+		for _, it in ipairs(g.items) do
+			rows[#rows + 1] = PlanItemRow(plan, it, kind)
+			for _, m in ipairs(it.mats) do rows[#rows + 1] = PlanMatRow(it, m) end
+		end
 	end
 	for _, e in ipairs(plan.noPrice or {}) do
 		local name = e.name or (e.id and GetItemInfo(e.id)) or "?"
@@ -484,6 +567,7 @@ local function RefreshGoal()
 	local missing, have, _, known = W.GoalNeed()
 	Kit.Fit(ui.have, known and L["You have %s · %s to go"]:format(floor(have or 0), floor(missing)) or L["Not read from the game yet"])
 	for _, s in ipairs(ui.switches) do s:Update() end
+	if ui.zoneRow then ui.zoneRow:Update() end
 	local anyGame = false
 	for i, t in ipairs(W.TALENTS) do
 		local rank, src = W.Talent(t.key)
@@ -501,10 +585,14 @@ local function RefreshGoal()
 	ui.planList:SetRows(PlanRows(plan, g.kind))
 	ui.planList:SetEmpty(W.PlanEmptyText(plan, o))
 	ui.total:SetText(Kit.Money(plan.total))
-	local unit = g.kind == "rep" and L["per rep"] or L["per favor"]
-	Kit.Fit(ui.per, plan.achieved > 0 and (Kit.Money(plan.total / plan.achieved) .. " " .. unit) or "")
+	local unit = g.kind == "rep" and L["per 100 rep"] or L["per favor"]
+	local perN = g.kind == "rep" and PER_REP or 1
+	Kit.Fit(ui.per, plan.achieved > 0 and (Kit.Money(floor(plan.total / plan.achieved * perN + 0.5)) .. " " .. unit) or "")
 	local note = L["Favor from Waylaid Crates, cheapest per favor first, crate and materials counted, talents too."]
 	if g.kind == "rep" then note = L["Reputation from Craftsman's Writs, cheapest per reputation first, writ and item counted, Forged Delivery Receipts and talents too."] end
+	if plan.route and plan.route[2] then
+		note = note .. " " .. L["Route: %s."]:format(tconcat(plan.route, " → "))
+	end
 	if not plan.steps[1] and plan.reason then note = W.PlanEmptyText(plan, o) end
 	if plan.short then note = note .. " " .. Kit.Hex(Kit.RED) .. L["%d still missing: not enough known crates or prices."]:format(floor(plan.short + 0.5)) .. "|r" end
 	ui.note:SetText(note)
@@ -641,19 +729,24 @@ local function BuildGoal(f)
 		{ "writs", L["Craftsman's Writs"], L["Plans with the writs VendorFloor knows; crafting or buying, whichever is cheaper."] },
 		{ "cash", L["Count cashback"], L["Takes the learned cashback and pouches off the cost."] },
 		{ "bags", L["Use items in your bags"], L["Materials you already own are used first."] },
-		{ "places", L["Fewer turn-in places"], L["Each extra place to hand in counts as 1 gold more when the plan compares turn-ins, so it does not send you across the world for a tiny saving. The total stays the real cost."] },
+		{ "places", L["Plan a short route"], L["Reputation: picks writs whose turn-ins lie close together and orders the stops as a route from where you stand (nearest first, then shortened). A zone not on the route yet counts as the gold per extra zone below for each neighbouring zone's distance (another continent: about five zones), so a small saving does not send you across the world. Only for choosing: the total stays the real cost. Crates all go to the faction camp."] },
 	}
+	local SW = 21 -- switch rows (round 9: tighter, room for the zone gold slider)
 	for i, o in ipairs(opts) do
 		local key = o[1]
 		local s = Kit.Switch(left, o[2], function() return W.DB().use[key] end, function(v)
 			W.DB().use[key] = v and true or false
 			ns.WaylaidRefresh()
 		end, o[3], 222)
-		s:SetPoint("TOPLEFT", 14, -152 - (i - 1) * 23)
+		s:SetPoint("TOPLEFT", 14, -152 - (i - 1) * SW)
 		ui.switches[i] = s
 	end
+	-- "Gold per extra zone" (round 9): how much travel weighs against gold in the route
+	local zoneRow = ns.WaylaidZoneSlider(left, -152 - #opts * SW)
+	ui.zoneRow = zoneRow
+	local below = -152 - #opts * SW - 24
 	local talentTitle = Kit.Text(left, { color = C().muted })
-	talentTitle:SetPoint("TOPLEFT", 14, -152 - #opts * 23 - 6)
+	talentTitle:SetPoint("TOPLEFT", 14, below - 4)
 	talentTitle:SetPoint("RIGHT", -14, 0)
 	ui.talentTitle = talentTitle
 	ui.talents = {}
@@ -664,8 +757,8 @@ local function BuildGoal(f)
 	}
 	for i, t in ipairs(W.TALENTS) do
 		local row = CreateFrame("Frame", nil, left)
-		row:SetHeight(20)
-		row:SetPoint("TOPLEFT", 14, -152 - #opts * 23 - 24 - (i - 1) * 20)
+		row:SetHeight(19)
+		row:SetPoint("TOPLEFT", 14, below - 20 - (i - 1) * 19)
 		row:SetPoint("RIGHT", -14, 0)
 		local name = Kit.Text(row, {})
 		name:SetPoint("LEFT")
@@ -691,10 +784,10 @@ local function BuildGoal(f)
 	right:SetPoint("BOTTOMRIGHT", 0, 44)
 	local planList = Kit.Table(right, {
 		{ title = L["Item"] },
-		{ title = L["Count"], width = 52, justify = "RIGHT" },
-		{ title = L["Each"], width = 84, justify = "RIGHT" },
-		{ title = L["Total"], width = 92, justify = "RIGHT" },
-		{ title = L["Source"], width = 92 },
+		{ title = L["Count"], width = 44, justify = "RIGHT" },
+		{ title = L["Each"], width = 78, justify = "RIGHT" },
+		{ title = L["Total"], width = 86, justify = "RIGHT" },
+		{ title = L["Source"], width = 76 },
 		{ title = "", width = 68 },
 	}, 40)
 	planList:SetPoint("TOPLEFT", 0, 0)
@@ -749,6 +842,64 @@ local function BuildGoal(f)
 	needed:SetPoint("RIGHT", find, "LEFT", -12, 0)
 	ui.needed = needed
 	local _ = w
+end
+
+-- The "Gold per extra zone" row: a label, a thin slider (0 to 5 gold in 50 silver steps) and the
+-- amount, in the left panel under the switches. Dimmed while "Plan a short route" is off.
+function ns.WaylaidZoneSlider(parent, y)
+	local row = CreateFrame("Frame", nil, parent)
+	row:SetHeight(22)
+	row:SetPoint("TOPLEFT", 14, y)
+	row:SetPoint("RIGHT", -14, 0)
+	local label = Kit.Text(row, {})
+	label:SetPoint("LEFT")
+	label:SetWidth(96)
+	Kit.Fit(label, L["Gold per extra zone"])
+	local value = Kit.Text(row, { justify = "RIGHT" })
+	value:SetPoint("RIGHT")
+	value:SetWidth(44)
+	local sl = CreateFrame("Slider", nil, row)
+	sl:SetOrientation("HORIZONTAL")
+	sl:SetHeight(14)
+	sl:SetPoint("LEFT", label, "RIGHT", 6, 0)
+	sl:SetPoint("RIGHT", value, "LEFT", -6, 0)
+	local track = sl:CreateTexture(nil, "BACKGROUND")
+	track:SetTexture("Interface\\Buttons\\WHITE8X8")
+	track:SetHeight(3)
+	track:SetPoint("LEFT")
+	track:SetPoint("RIGHT")
+	track:SetVertexColor(C().well[1], C().well[2], C().well[3], 1)
+	local thumb = sl:CreateTexture(nil, "OVERLAY")
+	thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
+	thumb:SetSize(8, 12)
+	thumb:SetVertexColor(C().gold[1], C().gold[2], C().gold[3], 1)
+	sl:SetThumbTexture(thumb)
+	sl:SetMinMaxValues(0, W.ZONE_GOLD_MAX / 5000)
+	sl:SetValueStep(1)
+	if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+	local function Show(v) Kit.Fit(value, v > 0 and Kit.Money(v) or L["off"]) end
+	sl:SetScript("OnValueChanged", function(_, v)
+		v = floor(v + 0.5) * 5000
+		Show(v)
+		if row.updating then return end
+		W.DB().use.zoneGold = v
+		ns.WaylaidRefresh()
+	end)
+	sl:SetScript("OnMouseWheel", function(self, delta) self:SetValue(self:GetValue() + delta) end)
+	sl:EnableMouseWheel(true)
+	row:EnableMouse(true)
+	Kit.Tip(row, L["Gold per extra zone"], L["How much a neighbouring zone not on the route yet counts when the plan picks writs; farther zones count more by their distance. More: fewer, closer stops. Off: the cheapest writs wherever they are. Only for choosing, the total stays the real cost."])
+	function row:Update()
+		local on = W.DB().use.places
+		row.updating = true
+		local v = W.ZoneGold()
+		sl:SetValue(v / 5000)
+		Show(v)
+		row.updating = false
+		row:SetAlpha(on and 1 or 0.45)
+		sl:EnableMouse(on and true or false)
+	end
+	return row
 end
 
 -- A thin gold bar for the run under way (W.Progress): over the footer text (under), or over the

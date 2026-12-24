@@ -136,7 +136,7 @@ describe("round 5 (Dec 24)", function()
 		local W
 		local CRATE_USE = "Use: Fill the crate with any bundle from the following list:|cnIQ1:\n - 40 Runecloth\n - 20 Thick Leather\n - 20 Rugged Leather|r"
 		before_each(function()
-			Load({ "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidData.lua", "Waylaid.lua" }, function(e)
+			Load({ "Lists.lua", "Tooltip.lua", "BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidData.lua", "WaylaidRoute.lua", "Waylaid.lua" }, function(e)
 				e.items[14047] = { name = "Runecloth", stack = 20 }
 				e.items[4304] = { name = "Thick Leather", stack = 20 }
 				e.items[8170] = { name = "Rugged Leather", stack = 20 }

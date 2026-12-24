@@ -131,6 +131,37 @@ function ns.InitSide()
 	db.tab = side == "buy" and ns.BuyTab() or side
 end
 
+-- Where the auction house opens (Settings > Sell > Auction house, "Start on", db.startTab; Ben,
+-- Dec 24: Sell > Sell to sell quickly). "last" (or nothing) keeps the side and page used last.
+ns.START_TABS = {
+	{ "last", L["Last used"] },
+	{ "search", L["Buy > Search"] },
+	{ "profit", L["Profit"] },
+	{ "sell", L["Sell > Sell"] },
+	{ "auctions", L["Sell > Your auctions"] },
+}
+local START_KNOWN = {}
+for _, e in ipairs(ns.START_TABS) do START_KNOWN[e[1]] = true end
+
+function ns.StartTab()
+	local v = db and db.startTab
+	return START_KNOWN[v] and v or "last"
+end
+
+-- At AUCTION_HOUSE_SHOW, once, before the window is drawn.
+function ns.ApplyStartTab()
+	local v = ns.StartTab()
+	if v == "last" then return end
+	if v == "search" then
+		if ns.ShowBuyTab then ns.ShowBuyTab("Search") else ns.SetSide("shop") end
+	elseif v == "profit" then
+		ns.SetSide("buy")
+	else
+		ns.SetSide("sell")
+		if ns.SetSellPage then ns.SetSellPage(v == "auctions" and "auctions" or "sell") end
+	end
+end
+
 ---------------------------------------------------------------------------
 -- Controls of each side
 ---------------------------------------------------------------------------

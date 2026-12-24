@@ -9,7 +9,9 @@
   "wowhead-renamed": "Items Forever renamed or added (the Classic name differs or is missing): item ID from the Wowhead Forever page named in 'idref' (quest=<writ quest>: the required item's link; item=<id>: the page's title).",
   "wowhead-routes": "Wowhead Forever guide 'Craftsman's Writs: Recipes, Rewards & Routes' (updated 2026-12-21), table 'Every Craftsman's Writ by Profession': Hand In NPC and Hand In Zone per writ ('-' = NPC not named yet, zone only). The same guide: 'As of December 8th each quest can only be completed once' (repeatable = false for every writ).",
   "wowhead-camp": "Wowhead Forever guides 'Durotar Supply and Logistics' / 'Azeroth Commerce Authority' (updated 2026-12-09): crates are handed in at the faction camp, Alliance at Three Corners (Redridge Mountains), Horde outside Crossroads (The Barrens); the basic loop repeats (crates are repeatable).",
-  "wowhead-questlist": "Quest IDs: Wowhead Forever quest list 'Craftsman's Writ:' (Dec 24): writ item ID - 169800 for the writs checked (94212, 94213, 94214, 94217, 94220, 94222, 94223, ..., 94352, 94357); Elixir of Ogre's Strength is quest 94004 (its item page links quest=94004, quest=94211 does not exist). The game learns the real ID from your own turn-ins as well."
+  "wowhead-questlist": "Quest IDs: Wowhead Forever quest list 'Craftsman's Writ:' (Dec 24): writ item ID - 169800 for the writs checked (94212, 94213, 94214, 94217, 94220, 94222, 94223, ..., 94352, 94357); Elixir of Ogre's Strength is quest 94004 (its item page links quest=94004, quest=94211 does not exist). The game learns the real ID from your own turn-ins as well.",
+  "wowhead-pouch": "Wowhead Forever Coin Pouch (item=284584, the reward of every Craftsman's Writ, money only) and quest 94004: the money players reported from the pouch per writ in the comments (copper, character level when named, commenter). The amount varies (21 s to 5 g 86 s; commenters say it depends on the level and the writ), so the median of a writ's reports is an estimate until your own turn-in tells it. Writs without a report have no value.",
+  "wowhead-crate-cash": "Wowhead Forever crate item pages (248682, 248683, 248686, 248697): the money a turn-in pays, from the comments (Ssateneth, mindgrind). Other crates: no report, learned on your own turn-in."
  },
  "writ_rep": {
   "Journeyman": 175,
@@ -32,7 +34,20 @@
    "zone": "Alterac Mountains",
    "locsrc": "wowhead-routes",
    "repeatable": false,
-   "questsrc": "wowhead-questlist"
+   "questsrc": "wowhead-questlist",
+   "pouch": [
+    [
+     2412,
+     null,
+     "DakMonkeyz (quest 94004)"
+    ],
+    [
+     3103,
+     31,
+     "shadowkitty21"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264012,
@@ -47,7 +62,25 @@
    "npc": "Muggol Breezebeard",
    "zone": "Arathi Highlands",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     2561,
+     30,
+     "swotam"
+    ],
+    [
+     3903,
+     null,
+     "AWildFemale"
+    ],
+    [
+     19125,
+     33,
+     "nowaydude"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264013,
@@ -77,7 +110,15 @@
    "npc": "Kzixx",
    "zone": "Duskwood",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     8340,
+     33,
+     "nowaydude"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264015,
@@ -92,7 +133,15 @@
    "npc": "Webbed Mudsnout Gnoll",
    "zone": "Hillsbrad Foothills",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     3404,
+     31,
+     "Lopie90"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264016,
@@ -138,7 +187,15 @@
    "npc": "Rizzle Brassbolts",
    "zone": "Thousand Needles",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     2670,
+     30,
+     "Dorgnan"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264019,
@@ -185,7 +242,15 @@
    "npc": "Muggol Breezebeard",
    "zone": "Arathi Highlands",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     4210,
+     33,
+     "sorbet7882"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264022,
@@ -230,7 +295,15 @@
    "npc": "Gorgrash",
    "zone": "Hillsbrad Foothills",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     4034,
+     29,
+     "Thalmane"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264025,
@@ -365,7 +438,15 @@
    "npc": "Gorgrash",
    "zone": "Hillsbrad Foothills",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     2242,
+     26,
+     "Bearageddon"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264034,
@@ -380,7 +461,15 @@
    "npc": "Ziz Fizziks",
    "zone": "Stonetalon Mountains",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     3925,
+     31,
+     "swotam"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264035,
@@ -470,7 +559,15 @@
    "npc": "Murache",
    "zone": "Ashenvale",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     2800,
+     null,
+     "tylight"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264041,
@@ -500,7 +597,15 @@
    "npc": "Kris Legace",
    "zone": "Hillsbrad Foothills",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     4084,
+     30,
+     "Nyloaf"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264043,
@@ -515,7 +620,25 @@
    "npc": "Ziz Fizziks",
    "zone": "Stonetalon Mountains",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     2236,
+     32,
+     "Ignamist"
+    ],
+    [
+     4486,
+     33,
+     "sorbet7882"
+    ],
+    [
+     8465,
+     32,
+     "nowaydude"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264044,
@@ -530,7 +653,15 @@
    "npc": "Narkk",
    "zone": "Stranglethorn Vale",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     2196,
+     31,
+     "Kilsek"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264045,
@@ -590,7 +721,15 @@
    "npc": "Alyce",
    "zone": "Arathi Highlands",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     3385,
+     null,
+     "BTheM"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264049,
@@ -605,7 +744,20 @@
    "npc": "Cowardly Peon",
    "zone": "Ashenvale",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     3600,
+     null,
+     "doubleB"
+    ],
+    [
+     4725,
+     null,
+     "Kuromipsy"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264050,
@@ -620,7 +772,20 @@
    "npc": "Kzixx",
    "zone": "Duskwood",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     4305,
+     24,
+     "Ironshire"
+    ],
+    [
+     9695,
+     27,
+     "Tharelos"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264051,
@@ -635,7 +800,15 @@
    "npc": "Bath'rah the Windwatcher",
    "zone": "Alterac Mountains",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     4903,
+     33,
+     "Axale"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264052,
@@ -710,7 +883,15 @@
    "npc": "Lotwil Veriatus",
    "zone": "Badlands",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     9305,
+     null,
+     "Noviella"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264057,
@@ -1130,7 +1311,15 @@
    "npc": "Scout Raroul",
    "zone": "Feralas",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     22609,
+     32,
+     "nowaydude"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264085,
@@ -1354,7 +1543,15 @@
    "npc": "Evonice Sootsmoker",
    "zone": "Searing Gorge",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     18783,
+     33,
+     "nowaydude"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264100,
@@ -1413,7 +1610,15 @@
    "npc": "Nergal",
    "zone": "Un'Goro Crater",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     21634,
+     32,
+     "nowaydude"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264104,
@@ -1592,7 +1797,15 @@
    "npc": "Petra Grossen",
    "zone": "Un'Goro Crater",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     19768,
+     60,
+     "MilkyPawz"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264116,
@@ -1668,7 +1881,15 @@
    "npc": "Adon",
    "zone": "Eastern Plaguelands",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     50803,
+     null,
+     "PurpleDrip"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264121,
@@ -2143,7 +2364,15 @@
    "npc": "Kum'isha the Collector",
    "zone": "Blasted Lands",
    "locsrc": "wowhead-routes",
-   "repeatable": false
+   "repeatable": false,
+   "pouch": [
+    [
+     58676,
+     null,
+     "ShawnSr00"
+    ]
+   ],
+   "pouchsrc": "wowhead-pouch"
   },
   {
    "id": 264154,
@@ -2282,7 +2511,10 @@
    "favor": 5,
    "rep": 0,
    "src": "wowhead-item",
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "cash": 250,
+   "cashsrc": "wowhead-crate-cash",
+   "cashby": "Ssateneth"
   },
   {
    "id": 248683,
@@ -2303,7 +2535,10 @@
    "favor": 5,
    "rep": 0,
    "src": "wowhead-item",
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "cash": 250,
+   "cashsrc": "wowhead-crate-cash",
+   "cashby": "Ssateneth"
   },
   {
    "id": 248684,
@@ -2391,7 +2626,10 @@
    "favor": 10,
    "rep": 0,
    "src": "wowhead-item",
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "cash": 500,
+   "cashsrc": "wowhead-crate-cash",
+   "cashby": "Ssateneth"
   },
   {
    "id": 248687,
@@ -2697,7 +2935,10 @@
    "favor": 20,
    "rep": 0,
    "src": "wowhead-item",
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "cash": 1000,
+   "cashsrc": "wowhead-crate-cash",
+   "cashby": "mindgrind"
   },
   {
    "id": 248698,
@@ -3078,7 +3319,8 @@
  ],
  "notes": [
   "The quest page of Solid Sharpening Stone (94275, stored copy of Dec 11) still showed 125 reputation, the value before the Dec 8 hotfix; the guide's 225 is used.",
-  "248700 and 248701 could not be fetched from Wowhead and are not in the game's list Ben sent: left out."
+  "248700 and 248701 could not be fetched from Wowhead and are not in the game's list Ben sent: left out.",
+  "Money on turn-in (round 9, Dec 24): Coin Pouch values exist for 24 of 150 writs (Wowhead comments on item 284584), crate money for 4 of 30 crates. The four crate reports are 50 copper per Merchant's Favor, but that pattern is not used for the other crates. Forged Delivery Receipts (15 Merchant's Favor at Dianne Softstep / Kurvelk Shadowhoof, +50 reputation with an empty crate) pay no money (kami-labs.fr guide, wow.gg guide). No money effect of Merchant's Favor itself was found."
  ],
  "crate_turnin": {
   "Alliance": {

@@ -343,6 +343,13 @@ function Kit.Table(parent, cols, rowH)
 		r.hl:SetVertexColor(1, 0.85, 0.4, 0.06)
 		r.icon = r:CreateTexture(nil, "ARTWORK")
 		r.icon:SetSize(rowH - 12, rowH - 12)
+		-- a thin guide line left of an indented row (round 9: crate materials under their crate)
+		r.guide = r:CreateTexture(nil, "BORDER")
+		r.guide:SetTexture(WHITE)
+		r.guide:SetWidth(1)
+		r.guideTick = r:CreateTexture(nil, "BORDER")
+		r.guideTick:SetTexture(WHITE)
+		r.guideTick:SetHeight(1)
 		r.chev = r:CreateTexture(nil, "ARTWORK")
 		r.chev:SetSize(10, 10)
 		r.cells, r.subs = {}, {}
@@ -423,12 +430,30 @@ function Kit.Table(parent, cols, rowH)
 						r.chev:SetPoint("LEFT", pos[1].x - 2, 0)
 					end
 					local ix = pos[1].x + 12 + indent
+					-- row.guide: a vertical line through the row and a short tick to its icon
+					local gx = pos[1].x + 12 + floor(indent / 2)
+					r.guide:SetShown(row.guide and true or false)
+					r.guideTick:SetShown(row.guide and true or false)
+					if row.guide then
+						local gc = C().goldDim or C().muted or lc
+						r.guide:ClearAllPoints()
+						r.guide:SetPoint("TOPLEFT", r, "TOPLEFT", gx, 0)
+						r.guide:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", gx, 0)
+						r.guide:SetVertexColor(gc[1], gc[2], gc[3], 0.8)
+						r.guideTick:ClearAllPoints()
+						r.guideTick:SetPoint("LEFT", r, "LEFT", gx, 0)
+						r.guideTick:SetWidth(max(ix - gx - 3, 2))
+						r.guideTick:SetVertexColor(gc[1], gc[2], gc[3], 0.8)
+					end
+					local small = row.small and true or false
+					local iconSize = small and rowH - 18 or rowH - 12
+					r.icon:SetSize(iconSize, iconSize)
 					r.icon:SetShown(row.icon ~= nil)
 					if row.icon then
 						r.icon:SetTexture(row.icon)
 						r.icon:ClearAllPoints()
 						r.icon:SetPoint("LEFT", ix, 0)
-						ix = ix + rowH - 6
+						ix = ix + iconSize + 6
 					end
 					for j = 1, #cols do
 						local fs, sub = r.cells[j], r.subs[j]
@@ -441,6 +466,12 @@ function Kit.Table(parent, cols, rowH)
 						fs:SetWidth(max(w, 10))
 						sub:SetPoint("LEFT", r, "LEFT", x, -7)
 						sub:SetWidth(max(w, 10))
+						-- row.small: the font two points smaller (Kit.Fit starts from vfSize)
+						if not fs.vfBase then
+							local _, size = fs:GetFont()
+							fs.vfBase = fs.vfSize or size
+						end
+						if fs.vfBase then fs.vfSize = small and fs.vfBase - 2 or fs.vfBase end
 						Kit.Fit(fs, row.cells[j] or "")
 						Kit.Color(fs, row.colors and row.colors[j] or C().text)
 						Kit.Fit(sub, hasSub and row.subs[j] or "", 7)

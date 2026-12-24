@@ -6,7 +6,7 @@ describe("Buy side tabs (#119)", function()
 
 	local function Load()
 		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Lists.lua", "Tooltip.lua",
-			"BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidData.lua" },
+			"BuyKit.lua", "Shopping.lua", "History.lua", "WaylaidData.lua", "WaylaidRoute.lua" },
 			function(e)
 				e.VendorFloorDB = {}
 				e.VendorFloorCharDB = {}

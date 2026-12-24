@@ -81,28 +81,46 @@ local function ReadOwned()
 	local rows, keep = own.rows, {}
 	for _, r in ipairs(rows) do keep[r.auctionID] = r end
 	wipe(rows)
-	-- sold auctions: their gold is in the mail (the summary bar, round 8); first seen kept per ID
+	-- sold auctions: their gold is in the mail (the summary bar, round 8; round 9: only from the sale
+	-- until its mail arrives, ns.SoldRecord in AuctionsSum.lua)
 	local soldSeen = {}
 	for _, x in ipairs(own.sold) do soldSeen[x.auctionID] = x.seen end
 	wipe(own.sold)
+	local soldIDs = {}
 	local taken = {}
-	for i = 1, (AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0) do
+	local n = AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0
+	for i = 1, n do
 		local info = AH.GetOwnedAuctionInfo(i) or {}
 		local auctionID = Num(info.auctionID)
 		local key = info.itemKey
 		local id = type(key) == "table" and Num(key.itemID)
 		local status = Num(info.status)
-		if auctionID and id and status == SOLD then
+		if auctionID and id and status == SOLD and not soldIDs[auctionID] then
+			soldIDs[auctionID] = true
 			local qty = max(Num(info.quantity) or 1, 1)
 			local buyout = Num(info.buyoutAmount)
 			local commodity = IsCommodity(id)
-			own.sold[#own.sold + 1] = {
+			-- the price per unit the auction had while on sale tells whether the sold one's buyout is per
+			-- unit or the whole sale (round 9: a stack's total times its quantity was counted)
+			local ref = keep[auctionID] and keep[auctionID].unit
+			if not ref then
+				for _, r in pairs(keep) do if r.id == id and r.unit then ref = r.unit break end end
+			end
+			local x = {
 				auctionID = auctionID, id = id, qty = qty,
-				amount = buyout and (commodity and buyout * qty or buyout) or 0,
+				amount = ns.SoldAmount and ns.SoldAmount(buyout, qty, commodity, ref) or (buyout or 0),
 				link = Str(info.itemLink) or select(2, GetItemInfo(id)), name = GetItemInfo(id) or ("item:" .. id),
 				left = Num(info.timeLeftSeconds), seen = soldSeen[auctionID] or time(),
 			}
+			if not ns.SoldRecord or ns.SoldRecord(x) then own.sold[#own.sold + 1] = x end
 		end
+	end
+	for i = 1, n do
+		local info = AH.GetOwnedAuctionInfo(i) or {}
+		local auctionID = Num(info.auctionID)
+		local key = info.itemKey
+		local id = type(key) == "table" and Num(key.itemID)
+		local status = Num(info.status)
 		if auctionID and id and status ~= SOLD then
 			local r = keep[auctionID] or {}
 			local qty = max(Num(info.quantity) or 1, 1)
