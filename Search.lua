@@ -1102,9 +1102,16 @@ local function TreeRow(i)
 	r.chev = r:CreateTexture(nil, "OVERLAY")
 	r.chev:SetSize(10, 10)
 	r.chev:SetPoint("RIGHT", -8, 0)
-	r:SetScript("OnClick", function(self)
+	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	r:SetScript("OnClick", function(self, button)
 		local n = self.node
 		if not n then return end
+		if button == "RightButton" then
+			-- right-click: no category, the search box alone
+			S.node = nil
+			ns.RefreshShop()
+			return
+		end
 		if n.children then
 			-- a click on the open category closes it, on another one opens it
 			if S.node == n then S.expanded[n.path] = not S.expanded[n.path] else S.expanded[n.path] = true end
@@ -1112,8 +1119,20 @@ local function TreeRow(i)
 		S.node = n
 		S.Search(S.box and S.box:GetText() or S.text)
 	end)
-	r:SetScript("OnEnter", function(self) self.hover = true S.PaintTreeRow(self) end)
-	r:SetScript("OnLeave", function(self) self.hover = false S.PaintTreeRow(self) end)
+	r:SetScript("OnEnter", function(self)
+		self.hover = true
+		S.PaintTreeRow(self)
+		if S.node then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:AddLine(L["Right-click: search without a category."], 1, 1, 1, true)
+			GameTooltip:Show()
+		end
+	end)
+	r:SetScript("OnLeave", function(self)
+		self.hover = false
+		S.PaintTreeRow(self)
+		GameTooltip:Hide()
+	end)
 	r.C = C
 	tree.rows[i] = r
 	return r
