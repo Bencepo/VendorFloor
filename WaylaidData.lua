@@ -64,7 +64,12 @@ function W.DB()
 		if type(w[k]) ~= "table" then w[k] = {} end
 	end
 	w.goal = type(w.goal) == "table" and w.goal or { kind = "favor", amount = 30, rank = 3 }
-	w.use = type(w.use) == "table" and w.use or { crates = true, writs = true, cash = true, bags = true }
+	-- each switch on unless the player switched it off (a table saved by an older version could lack
+	-- a key, and a missing key read as off: Crates or Writs were off for no reason)
+	w.use = type(w.use) == "table" and w.use or {}
+	for _, k in ipairs({ "crates", "writs", "cash", "bags" }) do
+		if w.use[k] == nil then w.use[k] = true end
+	end
 	if w.netCost == nil then w.netCost = true end
 	return w
 end
@@ -191,11 +196,11 @@ function W.LearnItem(id, name)
 	if not (w and id) then return false end
 	local now = GetTime and GetTime() or 0
 	if readAt[id] and now - readAt[id] < 30 then return false end
-	readAt[id] = now
 	name = name or GetItemInfo(id)
 	if not W.IsCrateName(name) then return false end
 	local lines = TooltipLines(id)
-	if not lines then return false end
+	if not (lines and lines[1]) then return false end -- not loaded yet: tried again next time
+	readAt[id] = now
 	local options, favor, rep = W.ParseLines(lines)
 	if not options[1] then return false end
 	local key = "i:" .. id
@@ -235,6 +240,51 @@ function W.ScanBags()
 		end
 	end
 	W.bagCounts = counts
+end
+
+-- Crates and writs VendorFloor has seen before by name (db.itemNames: names kept from earlier
+-- sessions, filled from auction prices, purchases and lists): each is read from its tooltip, so a
+-- crate seen once in the auction house is known without being in the bags.
+function W.SeedFromNames()
+	local db = ns.db
+	local c = db and db.itemNames
+	local names = type(c) == "table" and type(c.names) == "table" and c.names or nil
+	local w = W.DB()
+	if not (names and w) then return end
+	for id, name in pairs(names) do
+		id = tonumber(id)
+		if id and not w.crates["i:" .. id] and W.IsCrateName(name) then W.LearnItem(id, name) end
+	end
+end
+
+-- An item seen in the Buy side's search results (Search.lua): a crate or writ is learned at once.
+function ns.WaylaidSeen(id, name)
+	if id and ns.db and W.IsCrateName(name) and not (W.DB().crates["i:" .. id]) then W.LearnItem(id, name) end
+end
+
+-- Everything VendorFloor can learn now: the bags, the quest log, the names seen before. Every
+-- Waylaid page and "Search for this goal" call it (the Goal page used to read nothing, so a player
+-- who went straight to it had no crates at all); at most every 2 s unless forced.
+local learnedAt
+function W.LearnAll(force)
+	local now = GetTime and GetTime() or 0
+	if not force and learnedAt and now - learnedAt < 2 then return W.lastFresh or {} end
+	learnedAt = now
+	W.ScanBags()
+	W.SeedFromNames()
+	W.lastFresh = W.ScanQuests()
+	return W.lastFresh
+end
+
+-- How many crates and writs are known, and of the kinds switched on.
+function W.KnownCount(o)
+	local w = W.DB()
+	local all, on = 0, 0
+	for _, c in pairs(w and w.crates or {}) do
+		all = all + 1
+		if (c.kind == "crate" and o.crates) or (c.kind == "writ" and o.writs) then on = on + 1 end
+	end
+	return all, on
 end
 
 local function QuestTitle(i)
@@ -288,7 +338,7 @@ function W.ScanQuests()
 	local n = (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries())
 		or (Legacy("GetNumQuestLogEntries") and Legacy("GetNumQuestLogEntries")()) or 0
 	local header, fresh, inLog = nil, {}, {}
-	for i = 1, n do
+	for i = 1, tonumber(n) or 0 do
 		local title, isHeader, questID = QuestTitle(i)
 		if isHeader then
 			header = title
@@ -298,6 +348,8 @@ function W.ScanQuests()
 				local text = Clean(o.text)
 				local name, need
 				if text then name, need = text:match("^(.-):%s*%d+%s*/%s*(%d+)") end
+				-- the modern client writes "0/20 Copper Bar" (Classic: "Copper Bar: 0/20")
+				if not name and text then need, name = text:match("^%d+%s*/%s*(%d+)%s+(.+)$") end
 				if not name and text then need, name = text:match("^(%d+)%s*x?%s+(.+)$") end
 				if name then mats[#mats + 1] = { id = W.Resolve(name), name = name, need = tonumber(o.need or need) or 1 } end
 			end

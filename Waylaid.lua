@@ -138,7 +138,7 @@ local function BuildRows(kind)
 				rows[#rows + 1] = {
 					indent = 22,
 					cells = { MatText(o.opt.mats), #o.opt.mats == 1 and unitText or "", o.cost and Est(Kit.Money(o.cost), o.est) or "–",
-						per and Kit.Money(per) or "–", isBest and L["Best option"] or (diff and ("+ " .. Kit.Money(diff) .. " " .. ns.MARK.over) or "–") },
+						per and Kit.Money(per) or "–", isBest and L["Best option"] or (diff and ("+ " .. Kit.Money(diff) .. " " .. ns.MARK.dearer) or "–") },
 					subs = { #o.opt.mats == 1 and needText or "", "", "", "", "" },
 					colors = { isBest and green or nil, C().muted, nil, nil, isBest and green or nil },
 					icon = first and Icon(first.id) or nil,
@@ -162,14 +162,13 @@ end
 local function RefreshList()
 	local w = W.DB()
 	local kind = view.mode == 2 and "writ" or "crate"
-	W.ScanBags()
-	local fresh = W.ScanQuests()
+	local fresh = W.LearnAll()
 	local rows, data = BuildRows(kind)
 	ui.data = data
 	ui.list:SetSort(view.sort, view.desc)
 	ui.list:SetRows(rows)
-	ui.list:SetEmpty(kind == "writ" and L["No writs known yet: look at a Craftsman's Writ's tooltip once, or pick up its quest."]
-		or L["No crates known yet: pick up a delivery quest or look at a crate's tooltip once."])
+	ui.list:SetEmpty(kind == "writ" and L["No writs known yet. VendorFloor learns them from the game: have a Craftsman's Writ in your bags, accept its quest, or search \"Writ\" on the Search tab."]
+		or L["No crates known yet. VendorFloor learns them from the game: have a Waylaid crate in your bags, accept its delivery quest, or search \"Waylaid\" on the Search tab."])
 	-- favor progress and the cost to the goal
 	local have = W.Favor()
 	local goal = FavorGoal()
@@ -318,6 +317,7 @@ local function PlanRows(plan, kind)
 end
 
 local function RefreshGoal()
+	W.LearnAll()
 	local w = W.DB()
 	local g = w.goal
 	local o = GoalOptions()
@@ -345,7 +345,11 @@ local function RefreshGoal()
 	local plan = W.Plan(o)
 	ui.plan = plan
 	ui.planList:SetRows(PlanRows(plan, g.kind))
-	ui.planList:SetEmpty(missing <= 0 and L["Goal reached."] or L["No crates or writs with a known reward and price yet: open the Crates tab and run the fast scan."])
+	local _, on = W.KnownCount(o)
+	ui.planList:SetEmpty(missing <= 0 and L["Goal reached."]
+		or not (o.crates or o.writs) and L["Crates and Writs are both switched off above: switch on at least one."]
+		or on == 0 and L["No crates or writs known yet: open the auction house and click Search for this goal. VendorFloor learns them from the listings."]
+		or L["No crates or writs with a known reward and price yet: open the Crates tab and run the fast scan."])
 	ui.total:SetText(Kit.Money(plan.total))
 	local unit = g.kind == "rep" and L["per rep"] or L["per favor"]
 	Kit.Fit(ui.per, plan.achieved > 0 and (Kit.Money(plan.total / plan.achieved) .. " " .. unit) or "")
@@ -388,14 +392,34 @@ function W.SearchGoal() return SearchGoal() end
 SearchGoal = function()
 	-- the plan of the goal as it is now (the amount may have just been typed: the refresh is deferred)
 	local o = GoalOptions()
-	local plan = W.Plan(o)
-	if ui then ui.plan = plan end
 	local function Say(msg)
 		W.status = msg
 		if ns.Print then ns.Print(msg) end
 		ns.WaylaidRefresh()
 	end
 	if (o.missing or 0) <= 0 then return Say(L["Goal reached: nothing to search."]) end
+	W.LearnAll(true)
+	local plan = W.Plan(o)
+	if ui then ui.plan = plan end
+	if not (o.crates or o.writs) then
+		return Say(L["Crates and Writs are both switched off above: switch on at least one."])
+	end
+	local all, on = W.KnownCount(o)
+	if on == 0 then
+		-- nothing known yet: search the auction house for crates and writs; every one listed is
+		-- learned from its tooltip as the results come in (ns.WaylaidSeen)
+		if all > 0 then return Say(L["Only crates or writs of the kind switched off are known: switch the other one on above."]) end
+		if not ns.ahOpen then
+			return Say(L["No crates or writs known yet. Open the auction house and click Search for this goal again: VendorFloor then looks up the Waylaid crates and Craftsman's Writs on sale and learns them."])
+		end
+		local learn = {}
+		if o.crates then learn[#learn + 1] = { term = "Waylaid", filters = {} } end
+		if o.writs then learn[#learn + 1] = { term = "Craftsman's Writ", filters = {} } end
+		W.status = L["No crates or writs known yet: searching the auction house for them. Click Search for this goal again when the results are in."]
+		if ns.Print then ns.Print(W.status) end
+		if ns.BuySearchList then ns.BuySearchList(learn, L["Waylaid crates and writs"]) end
+		return
+	end
 	local terms, seen = {}, {}
 	local function Add(name, qty, id)
 		if name and not seen[name] then
@@ -428,7 +452,7 @@ SearchGoal = function()
 		end
 		if not terms[1] then
 			return Say(any and L["The crates and writs of this goal list no materials yet: look at their tooltips once."]
-				or L["No crates or writs known yet: pick up a delivery quest or look at a crate's tooltip once. Switch on Crates or Writs above."])
+				or L["Crates and Writs are both switched off above: switch on at least one."])
 		end
 		W.status = L["No prices for this goal yet: searching every material of its crates and writs. The plan fills in from what is listed."]
 		if ns.Print then ns.Print(W.status) end
