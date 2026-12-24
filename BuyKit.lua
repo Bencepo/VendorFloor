@@ -276,6 +276,11 @@ function Kit.Table(parent, cols, rowH)
 		local fs = Kit.Text(b, { template = "GameFontNormalSmall", justify = c.justify or "LEFT", color = C().muted })
 		fs:SetAllPoints()
 		b.fs = fs
+		-- the sort arrow is a texture: the font has no arrow glyphs (they showed as an empty box)
+		b.arrow = b:CreateTexture(nil, "OVERLAY")
+		b.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+		b.arrow:SetSize(9, 8)
+		b.arrow:Hide()
 		if c.sort then
 			b:SetScript("OnClick", function() if t.onSort then t.onSort(c.sort) end end)
 			b:SetScript("OnEnter", function() Kit.Color(fs, C().gold) end)
@@ -293,9 +298,23 @@ function Kit.Table(parent, cols, rowH)
 		for i, c in ipairs(cols) do
 			local b = self.heads[i]
 			local on = c.sort and c.sort == self.sortKey
-			local arrow = on and (self.sortDesc and " ▲" or " ▼") or ""
-			Kit.Fit(b.fs, (c.title or ""):upper() .. arrow)
+			Kit.Fit(b.fs, (c.title or ""):upper())
 			Kit.Color(b.fs, on and C().gold or C().muted)
+			b.arrow:ClearAllPoints()
+			b.arrow:SetShown(on and true or false)
+			if on then
+				local tw = math.min(b.fs:GetStringWidth() or 0, math.max((b:GetWidth() or 0) - 12, 0))
+				-- the texture points down: flipped for an ascending sort
+				b.arrow:SetTexCoord(0, 0.5625, self.sortDesc and 0 or 1, self.sortDesc and 1 or 0)
+				b.arrow:SetVertexColor(C().gold[1], C().gold[2], C().gold[3], 1)
+				if (c.justify or "LEFT") == "RIGHT" then
+					b.arrow:SetPoint("RIGHT", b, "RIGHT", -tw - 4, 0)
+				elseif c.justify == "CENTER" then
+					b.arrow:SetPoint("LEFT", b, "CENTER", tw / 2 + 4, 0)
+				else
+					b.arrow:SetPoint("LEFT", b, "LEFT", tw + 4, 0)
+				end
+			end
 		end
 	end
 
@@ -445,10 +464,13 @@ function Kit.Table(parent, cols, rowH)
 	return t
 end
 
--- Opens an item's listings on the Search tab (the Buy side), else names it in the chat.
+-- Opens an item's listings on the Search tab (the Buy side), else names it in the chat. Without an
+-- item ID (an item the client has not loaded yet) the Search tab searches its exact name.
 function Kit.OpenListings(id, name)
-	if ns.BuySearchItem then
+	if id and ns.BuySearchItem then
 		ns.BuySearchItem(id)
+	elseif name and ns.BuySearchTerm then
+		ns.BuySearchTerm(name, { exact = true })
 	elseif ns.Print then
 		ns.Print(L["Search the auction house for %s."]:format(name or (id and ns.ItemLink and ns.ItemLink(id)) or "?"))
 	end

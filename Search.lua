@@ -162,6 +162,29 @@ local QUALITIES = { "PoorQuality", "CommonQuality", "UncommonQuality", "RareQual
 local RARITY = { { 1, L["Any rarity"] }, { 2, L["Common and better"] }, { 3, L["Uncommon and better"] }, { 4, L["Rare and better"] }, { 5, L["Epic and better"] } }
 S.RARITY = RARITY
 
+-- An item quality's colour (0 poor ... 5 legendary) from the game, or nil.
+local function QualityRGB(q)
+	if type(q) ~= "number" then return nil end
+	local get = C_Item and C_Item.GetItemQualityColor
+	if get then
+		local ok, r, g, b = pcall(get, q)
+		if ok and type(r) == "number" then return r, g, b end
+	end
+	local t = rawget(_G, "ITEM_QUALITY_COLORS")
+	t = type(t) == "table" and t[q]
+	if type(t) == "table" and type(t.r) == "number" then return t.r, t.g, t.b end
+	return nil
+end
+S.QualityRGB = QualityRGB
+
+-- A rarity filter step's label in the colour of its lowest quality (step 1 = poor and better).
+function S.RarityText(i)
+	local step = RARITY[i] or RARITY[1]
+	local r, g, b = QualityRGB(step[1] - 1)
+	if not r then return step[2] end
+	return ("|cff%02x%02x%02x%s|r"):format(floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5), step[2])
+end
+
 local function Filters()
 	local list, F = {}, Enum and Enum.AuctionHouseFilter or {}
 	local from = RARITY[S.rarity or 1] and RARITY[S.rarity or 1][1] or 1
@@ -221,7 +244,7 @@ function S.Tick(now)
 		ns.RefreshWindow()
 	end
 	if S.inflight then
-		local age = now - S.sentAt
+		local age = now - (S.sentAt or now)
 		if (S.inflight == "listing") and age > HELD_WAIT and S.ReadListings(true) then return true end
 		if age > ANSWER_WAIT then
 			local kind = S.inflight
@@ -229,6 +252,8 @@ function S.Tick(now)
 			if kind == "listing" then
 				S.loading = false
 				S.ReadListings(false)
+			elseif kind == "ext" then
+				return false -- another tab's query (Waylaid): that tab handles its own timeout
 			else
 				Status(L["No answer from the auction house. Search again."])
 			end
@@ -268,6 +293,22 @@ function S.Tick(now)
 	end
 	-- the checks of a Profit scan wait while the Buy side has something waiting
 	return false
+end
+
+-- Another tab's query (Waylaid's fast scan) through the same queue: it waits for a Profit check,
+-- the full scan, the crafting check and the Sell side, and a running Profit scan pauses for it and
+-- starts again afterwards, as for a search here. fn is called when the query goes out. That tab calls
+-- ns.BuyAnswered() once its answer is read (or given up). false: the auction house is closed.
+function ns.BuyAsk(fn)
+	if not ns.ahOpen then return false end
+	S.pending = { kind = "ext", fn = fn }
+	S.pendingAt = GetTime()
+	S.Tick(GetTime())
+	return true
+end
+
+function ns.BuyAnswered()
+	if S.inflight == "ext" then S.inflight, S.doneAt = nil, GetTime() end
 end
 
 -- Searches the box's text in the category picked. From the Search button, Enter, a chip or a
@@ -326,6 +367,69 @@ local function KeyInfo(r)
 	return name ~= nil
 end
 
+-- Weapon DPS per item ID (false: the item has none), read once from the game: the item's stats,
+-- else the "(%s damage per second)" line of its tooltip.
+local dpsCache = {}
+S.dpsCache = dpsCache
+local function Escape(s) return (s:gsub("[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0")) end
+local dpsPattern
+local function DpsPattern()
+	if dpsPattern ~= nil then return dpsPattern or nil end
+	local t = rawget(_G, "DPS_TEMPLATE")
+	local a, b
+	if type(t) == "string" then a, b = t:match("^(.-)%%s(.*)$") end
+	dpsPattern = a and (Escape(a) .. "([%d%.,]+)" .. Escape(b)) or false
+	return dpsPattern or nil
+end
+S.DpsPattern = DpsPattern
+
+local function Secret(v) return issecretvalue and issecretvalue(v) end
+
+function S.ReadDps(id, link)
+	local known = dpsCache[id]
+	if known ~= nil then return known or nil end
+	local dps
+	local stats = (type(C_Item) == "table" and rawget(C_Item, "GetItemStats")) or rawget(_G, "GetItemStats")
+	if stats and link then
+		local ok, t = pcall(stats, link)
+		local v = ok and type(t) == "table" and t.ITEM_MOD_DAMAGE_PER_SECOND_SHORT
+		if v and not Secret(v) then dps = tonumber(v) end
+	end
+	local tips = rawget(_G, "C_TooltipInfo")
+	if not dps and type(tips) == "table" and tips.GetItemByID and DpsPattern() then
+		local ok, data = pcall(tips.GetItemByID, id)
+		for _, line in ipairs(ok and type(data) == "table" and type(data.lines) == "table" and data.lines or {}) do
+			local text = type(line) == "table" and line.leftText
+			local pattern = DpsPattern()
+			if type(text) == "string" and pattern and not Secret(text) then
+				local n = text:match(pattern)
+				if n then
+					dps = tonumber((n:gsub(",", ".")))
+					break
+				end
+			end
+		end
+	end
+	if dps and dps > 0 then
+		dpsCache[id] = dps
+		return dps
+	end
+	if link then dpsCache[id] = false end -- the item is loaded and shows no DPS
+	return nil
+end
+
+-- Required level, item class and (weapons) DPS from the item's data. false while not loaded.
+local function Facts(r)
+	local _, link, _, _, minLevel, _, _, _, _, _, _, classID = ns.GetItemInfo(r.id)
+	if not link then return false end
+	r.level = type(minLevel) == "number" and minLevel or 0
+	r.classID = classID
+	r.dps = classID == 2 and S.ReadDps(r.id, link) or nil
+	r.facts = true
+	return true
+end
+S.Facts = Facts
+
 function S.ReadBrowse()
 	local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
 	local out = {}
@@ -334,6 +438,7 @@ function S.ReadBrowse()
 		if type(key) == "table" and key.itemID then
 			local r = { key = key, id = key.itemID, qty = b.totalQuantity or 0, unit = b.minPrice or 0 }
 			if not KeyInfo(r) then r.name, S.missing = "item:" .. r.id, true end
+			if not Facts(r) then S.missing = true end
 			r.usual = Usual(key, r.id)
 			out[#out + 1] = r
 		end
@@ -381,6 +486,8 @@ local CMP = {
 	qty = function(a, b) return a.qty < b.qty end,
 	usual = function(a, b) return (a.usual or -1) < (b.usual or -1) end,
 	unit = function(a, b) return a.unit < b.unit end,
+	level = function(a, b) return (a.level or -1) < (b.level or -1) end,
+	dps = function(a, b) return (a.dps or -1) < (b.dps or -1) end,
 }
 function S.SortResults()
 	if S.batch and S.results == S.batch.out then return end -- a shopping list keeps its groups
@@ -681,7 +788,10 @@ function ev.ITEM_KEY_ITEM_INFO_RECEIVED()
 		if r.name and r.name:find("^item:") then
 			if not KeyInfo(r) then S.missing = true end
 		end
+		if r.id and not r.header and not r.facts and not Facts(r) then S.missing = true end
 	end
+	-- a sort by level or DPS takes the values that came in
+	if S.sort.key == "level" or S.sort.key == "dps" then S.SortResults() end
 	ns.RefreshWindow()
 end
 ev.GET_ITEM_INFO_RECEIVED = ev.ITEM_KEY_ITEM_INFO_RECEIVED
@@ -793,17 +903,19 @@ local function Fit(fs, w, normal, small)
 end
 
 local function QualityColor(q)
-	local get = C_Item and C_Item.GetItemQualityColor
-	if q and get then
-		local r, g, b = get(q)
-		if r then return r, g, b end
-	end
+	local r, g, b = QualityRGB(q)
+	if r then return r, g, b end
 	local t = ns.C.text
 	return t[1], t[2], t[3]
 end
 
 local GREEN = { 0.424, 0.773, 0.549 }
 local ROW_H, TREE_H, LIST_TOP, FOOT = 26, 24, -80, 56
+-- the result columns, left to right; level and DPS as in the game's auction house (DPS only when a
+-- result is a weapon with a known DPS)
+local COLS = { "name", "level", "dps", "qty", "usual", "unit" }
+local COL_W = { level = 38, dps = 52, qty = 64, usual = 88, unit = 108 }
+S.COLS = COLS
 
 function ns.BuildShop(f)
 	if f.shop then return end
@@ -1022,14 +1134,14 @@ function S.BuildSearch(page)
 	local function PaintFilters()
 		Toggle(usable, L["Usable only"], function() return S.usable end)
 		Toggle(exact, L["Exact match"], function() return S.exact end)
-		rarity:SetText(RARITY[S.rarity or 1][2])
 		rarity:SetOn((S.rarity or 1) > 1)
 		local widest = 0
 		for _, q in ipairs(RARITY) do
 			rarity:SetText(q[2])
 			widest = max(widest, TW(rarity:GetFontString()))
 		end
-		rarity:SetText(RARITY[S.rarity or 1][2])
+		-- the label in the colour of the lowest quality shown (colour codes win over the button's colours)
+		rarity:SetText(S.RarityText(S.rarity or 1))
 		rarity:SetWidth(ceil(widest + 28))
 		local w = lvl:GetStringWidth() + 8 + 44 + 4 + dash:GetStringWidth() + 4 + 44 + 12 + usable:GetWidth() + 8 + exact:GetWidth() + 8 + rarity:GetWidth()
 		row2:SetWidth(ceil(w))
@@ -1040,19 +1152,22 @@ function S.BuildSearch(page)
 	usable:SetScript("OnClick", function() S.usable = not S.usable PaintFilters() end)
 	exact:SetScript("OnClick", function() S.exact = not S.exact PaintFilters() end)
 	rarity:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	rarity:SetScript("OnClick", function(_, button)
-		local i = S.rarity or 1
-		if button == "RightButton" then i = i - 1 else i = i + 1 end
-		if i < 1 then i = #RARITY elseif i > #RARITY then i = 1 end
-		S.rarity = i
-		PaintFilters()
+	rarity:SetScript("OnClick", function(self, button)
+		if button == "RightButton" then
+			S.RarityMenu(self)
+			return
+		end
+		local i = (S.rarity or 1) + 1
+		if i > #RARITY then i = 1 end
+		S.SetRarity(i)
 	end)
 	rarity:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:AddLine(L["Rarity"])
-		GameTooltip:AddLine(L["Click: next. Right-click: back. Applies to the next search."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Click: next. Right-click: pick the lowest rarity from a list."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
+	S.rarityButton = rarity
 	rarity:HookScript("OnLeave", function() GameTooltip:Hide() end)
 	PaintFilters()
 	S.PaintFilters = function()
@@ -1097,13 +1212,36 @@ function S.BuildSearch(page)
 	hl:SetPoint("BOTTOMRIGHT")
 	hl:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
 	hdr.cells = {}
-	for i = 1, 4 do
+	-- right-click on the header: the lowest rarity from a list (like the filter button)
+	hdr:EnableMouse(true)
+	hdr:SetScript("OnMouseUp", function(self, button) if button == "RightButton" and not S.sel then S.RarityMenu(self) end end)
+	for i, key in ipairs(COLS) do
 		local c = CreateFrame("Button", nil, hdr)
 		c:SetHeight(26)
+		c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		c.text = c:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		c.text:SetAllPoints()
 		c.text:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-		c:SetScript("OnClick", function(self) if self.sortKey and not S.sel then S.SortBy(self.sortKey) end end)
+		c.text:SetWordWrap(false)
+		-- the sort arrow is a texture: the font has no arrow glyphs (they showed as an empty box)
+		c.arrow = c:CreateTexture(nil, "OVERLAY")
+		c.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+		c.arrow:SetSize(9, 8)
+		c.arrow:Hide()
+		c.key = key
+		c:SetScript("OnClick", function(self, button)
+			if S.sel then return end
+			if button == "RightButton" then S.RarityMenu(self) return end
+			if self.sortKey then S.SortBy(self.sortKey) end
+		end)
+		c:SetScript("OnEnter", function(self)
+			if S.sel then return end
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(self.text:GetText() or "")
+			GameTooltip:AddLine(L["Click: sort. Right-click: lowest rarity."], 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		c:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		hdr.cells[i] = c
 	end
 	local back = ns.FlatButton(hdr, 90, 22)
@@ -1313,10 +1451,10 @@ local function ListRow(i)
 	r.icon:SetSize(20, 20)
 	r.icon:SetPoint("LEFT", 8, 0)
 	r.cells = {}
-	for k = 1, 4 do
+	for k, key in ipairs(COLS) do
 		local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		fs:SetJustifyH(k == 1 and "LEFT" or "RIGHT")
-		r.cells[k] = fs
+		r.cells[key] = fs
 	end
 	r:SetScript("OnClick", function(self, button) S.RowClick(self, button) end)
 	r:SetScript("OnEnter", function(self)
@@ -1345,16 +1483,29 @@ function S.PaintListRow(r)
 	ns.Flat(r, bg, { 0, 0, 0, 0 })
 end
 
--- Column spans { left, right } for the list's width: three number columns on the right, the
--- name gets what is left.
-local function Columns(w)
-	local r4 = w - 14
-	local l4 = r4 - 120
-	local r3 = l4 - 8
-	local l3 = r3 - 100
-	local r2 = l3 - 8
-	local l2 = r2 - 110
-	return { { 36, l2 - 8 }, { l2, r2 }, { l3, r3 }, { l4, r4 } }
+-- Column spans { left, right } per key for the list's width: the number columns on the right (DPS
+-- only with dps), the name gets what is left. Columns left out have no span.
+local function Columns(w, dps, listing)
+	local cols, r = {}, w - 14
+	for i = #COLS, 2, -1 do
+		local key = COLS[i]
+		local skip = (key == "dps" and not dps) or (listing and (key == "dps" or key == "level"))
+		if not skip then
+			cols[key] = { r - COL_W[key], r }
+			r = r - COL_W[key] - 8
+		end
+	end
+	cols.name = { 36, r }
+	return cols
+end
+S.Columns = Columns
+
+-- Does any result show a DPS? (the column is shown only then)
+local function AnyDps(items)
+	for _, e in ipairs(items) do
+		if e.dps then return true end
+	end
+	return false
 end
 
 function S.RowClick(r, button)
@@ -1388,44 +1539,74 @@ local function SetCell(fs, x0, x1, text, r, g, b)
 	if r then fs:SetTextColor(r, g, b) end
 end
 
+-- Sets a header cell: its text, and the texture arrow next to it when the list is sorted by it.
+local function HeadCell(c, x0, x1, label, sorted, desc, justify)
+	c:ClearAllPoints()
+	c:SetPoint("LEFT", c:GetParent(), "LEFT", x0, 0)
+	local w = max(x1 - x0, 10)
+	c:SetWidth(w)
+	c.text:SetJustifyH(justify)
+	c.text:SetText(label)
+	c.arrow:ClearAllPoints()
+	c.arrow:SetShown(sorted and true or false)
+	if sorted then
+		local tw = min(TW(c.text), w - 12)
+		-- the texture points down: flipped for an ascending sort
+		c.arrow:SetTexCoord(0, 0.5625, desc and 0 or 1, desc and 1 or 0)
+		if justify == "LEFT" then
+			c.arrow:SetPoint("LEFT", c, "LEFT", tw + 4, 0)
+		else
+			c.arrow:SetPoint("RIGHT", c, "RIGHT", -tw - 4, 0)
+		end
+	end
+	c:Show()
+end
+
 function S.RenderList()
 	local list = S.list
 	if not list then return end
 	local C = ns.C
 	local w = list:GetWidth() or 0
 	if w <= 0 then return end
-	local cols = Columns(w)
 	local hdr = list.hdr
 	local sel = S.sel
-	local labels, keys
+	local items = sel and S.listings or S.results
+	local cols = Columns(w, not sel and AnyDps(items), sel ~= nil)
+	local labels
 	if sel then
-		labels = { "", L["Available"], sel.commodity and L["Price each"] or L["Buyout"], sel.commodity and L["Cheapest total"] or L["Price each"] }
+		labels = { name = sel.name or "?", qty = L["Available"], usual = sel.commodity and L["Price each"] or L["Buyout"],
+			unit = sel.commodity and L["Cheapest total"] or L["Price each"] }
 		hdr.back:Show()
 	else
-		labels = { L["Item"], L["On sale"], L["Usual"], L["Cheapest each"] }
-		keys = { "name", "qty", "usual", "unit" }
+		labels = { name = L["Item"], level = L["Lvl"], dps = L["DPS"], qty = L["On sale"], usual = L["Usual"], unit = L["Cheapest each"] }
 		hdr.back:Hide()
 	end
 	for k, c in ipairs(hdr.cells) do
-		local x0 = k == 1 and (sel and (hdr.back:GetWidth() + 14) or 36) or cols[k][1]
-		local x1 = cols[k][2]
-		c:ClearAllPoints()
-		c:SetPoint("LEFT", hdr, "LEFT", x0, 0)
-		c:SetWidth(max(x1 - x0, 10))
-		c.text:SetJustifyH(k == 1 and "LEFT" or "RIGHT")
-		local label = labels[k]:upper()
-		if keys and S.sort.key == keys[k] then label = label .. (S.sort.desc and " ▾" or " ▴") end
-		if sel and k == 1 then label = (sel.name or "?") end
-		c.text:SetText(label)
-		c.sortKey = keys and keys[k]
+		local key = c.key
+		local span = cols[key]
+		if span then
+			local x0 = key == "name" and (sel and (hdr.back:GetWidth() + 14) or 36) or span[1]
+			local label = (sel and key == "name") and labels.name or (labels[key] or ""):upper()
+			local sorted = not sel and S.sort.key == key
+			HeadCell(c, x0, span[2], label, sorted, S.sort.desc, k == 1 and "LEFT" or "RIGHT")
+			c.sortKey = not sel and key or nil
+		else
+			c:Hide()
+			c.sortKey = nil
+		end
 	end
-	local items = sel and S.listings or S.results
 	local fit = max(floor(((list:GetHeight() or 0) - 32) / ROW_H), 1)
 	S.listOffset = max(min(S.listOffset, #items - fit), 0)
 	local running = 0
 	for i = 1, S.listOffset do
 		local a = items[i]
 		if sel and a then running = running + a.qty - min(a.own or 0, a.qty) end
+	end
+	local function Put(cells, key, text, r, g, b)
+		local fs, span = cells[key], cols[key]
+		if not span then fs:Hide() return end
+		fs:Show()
+		SetCell(fs, span[1], span[2], text, r, g, b)
 	end
 	for i = 1, max(fit, #list.rows) do
 		local e = i <= fit and items[i + S.listOffset]
@@ -1437,43 +1618,50 @@ function S.RenderList()
 				r:SetPoint("TOPLEFT", list, "TOPLEFT", 1, -28 - (i - 1) * ROW_H)
 				r:SetPoint("RIGHT", list, "RIGHT", -1, 0)
 				local cells = r.cells
+				local m = C.muted
 				if e.header then
 					-- a shopping list's term above its results
 					r.icon:SetTexture(nil)
-					SetCell(cells[1], cols[1][1] - 28, cols[1][2], e.header, C.gold[1], C.gold[2], C.gold[3])
-					SetCell(cells[2], cols[2][1], cols[2][2], e.n == 0 and L["none on sale"] or "", C.muted[1], C.muted[2], C.muted[3])
-					SetCell(cells[3], cols[3][1], cols[3][2], "")
-					SetCell(cells[4], cols[4][1], cols[4][2], "")
+					SetCell(cells.name, cols.name[1] - 28, cols.name[2], e.header, C.gold[1], C.gold[2], C.gold[3])
+					Put(cells, "level", "")
+					Put(cells, "dps", "")
+					Put(cells, "qty", e.n == 0 and L["none on sale"] or "", m[1], m[2], m[3])
+					Put(cells, "usual", "")
+					Put(cells, "unit", "")
 				elseif sel then
 					r.listing = e
 					r.icon:SetTexture(sel.icon or 134400)
 					local others = e.qty - min(e.own or 0, e.qty)
 					running = running + others
 					local mine = (e.own or 0) > 0 and (" |cff9c8f78" .. L["(yours)"] .. "|r") or ""
-					SetCell(cells[1], cols[1][1], cols[1][2], (e.link or sel.name or "?") .. mine)
-					SetCell(cells[2], cols[2][1], cols[2][2], tostring(e.qty), C.text[1], C.text[2], C.text[3])
+					SetCell(cells.name, cols.name[1], cols.name[2], (e.link or sel.name or "?") .. mine)
+					Put(cells, "level", "")
+					Put(cells, "dps", "")
+					Put(cells, "qty", tostring(e.qty), C.text[1], C.text[2], C.text[3])
 					if sel.commodity then
-						SetCell(cells[3], cols[3][1], cols[3][2], Money(e.unit))
+						Put(cells, "usual", Money(e.unit))
 						local cost = S.CommodityCost(running)
-						SetCell(cells[4], cols[4][1], cols[4][2], running > 0 and Money(cost) or "–")
+						Put(cells, "unit", running > 0 and Money(cost) or "–")
 						r.inQty = running - others < S.qty
 					else
-						SetCell(cells[3], cols[3][1], cols[3][2], Money(e.buyout))
+						Put(cells, "usual", Money(e.buyout))
 						local over = S.Over(e.unit)
 						local c = over and RED or GREEN
-						SetCell(cells[4], cols[4][1], cols[4][2], Money(e.unit), c[1], c[2], c[3])
+						Put(cells, "unit", Money(e.unit), c[1], c[2], c[3])
 					end
-					Fit(cells[1], cols[1][2] - cols[1][1], "GameFontHighlight", "GameFontHighlightSmall")
+					Fit(cells.name, cols.name[2] - cols.name[1], "GameFontHighlight", "GameFontHighlightSmall")
 				else
 					r.result = e
 					r.icon:SetTexture(e.icon or 134400)
-					SetCell(cells[1], cols[1][1], cols[1][2], e.name or "?", QualityColor(e.quality))
-					Fit(cells[1], cols[1][2] - cols[1][1], "GameFontHighlight", "GameFontHighlightSmall")
-					SetCell(cells[2], cols[2][1], cols[2][2], L["%d available"]:format(e.qty), C.text[1], C.text[2], C.text[3])
-					SetCell(cells[3], cols[3][1], cols[3][2], e.usual and ns.PlainMoney(e.usual) or "–", C.muted[1], C.muted[2], C.muted[3])
+					SetCell(cells.name, cols.name[1], cols.name[2], e.name or "?", QualityColor(e.quality))
+					Fit(cells.name, cols.name[2] - cols.name[1], "GameFontHighlight", "GameFontHighlightSmall")
+					Put(cells, "level", (e.level and e.level > 0) and tostring(e.level) or "", C.text[1], C.text[2], C.text[3])
+					Put(cells, "dps", e.dps and ("%.1f"):format(e.dps) or "", C.text[1], C.text[2], C.text[3])
+					Put(cells, "qty", tostring(e.qty), C.text[1], C.text[2], C.text[3])
+					Put(cells, "usual", e.usual and ns.PlainMoney(e.usual) or "–", m[1], m[2], m[3])
 					-- below the usual price green, far over it red, without history no colour (6a)
 					local c = not e.usual and C.text or e.unit < e.usual and GREEN or S.Over(e.unit, e.usual) and RED or C.text
-					SetCell(cells[4], cols[4][1], cols[4][2], ns.PlainMoney(e.unit), c[1], c[2], c[3])
+					Put(cells, "unit", ns.PlainMoney(e.unit), c[1], c[2], c[3])
 				end
 				S.PaintListRow(r)
 				r:Show()
@@ -1492,6 +1680,73 @@ function S.RenderList()
 	list.empty:SetText(empty or "")
 	list.empty:SetShown(empty and true or false)
 	if ns.UpdateScroll then ns.UpdateScroll(ns.ROWS) end
+end
+
+-- The lowest rarity shown: from the filter button, its list or the results header.
+function S.SetRarity(i)
+	S.rarity = min(max(floor(tonumber(i) or 1), 1), #RARITY)
+	if S.PaintFilters then S.PaintFilters() end
+	-- a search shown is run again with it
+	if S.queryAt and not S.sel and not S.batch and ((S.text or "") ~= "" or S.node) then S.Search() end
+end
+
+-- The list of rarities, each in its quality colour, the current one ticked.
+function S.RarityMenu(anchor)
+	local C = ns.C
+	local m = S.rarityMenu
+	if not m then
+		m = CreateFrame("Frame", nil, S.panel or UIParent, "BackdropTemplate")
+		m:SetFrameStrata("FULLSCREEN_DIALOG")
+		m:SetFrameLevel(20)
+		m:SetClampedToScreen(true)
+		m:EnableMouse(true)
+		ns.Flat(m, C.panel, C.gold)
+		-- a click anywhere else closes it
+		local catcher = CreateFrame("Button", nil, UIParent)
+		catcher:SetAllPoints(UIParent)
+		catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+		catcher:SetFrameLevel(10)
+		catcher:RegisterForClicks("AnyUp")
+		catcher:SetScript("OnClick", function() m:Hide() end)
+		catcher:Hide()
+		m:SetScript("OnShow", function() catcher:Show() end)
+		m:SetScript("OnHide", function() catcher:Hide() end)
+		m.title = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		m.title:SetPoint("TOP", 0, -8)
+		m.title:SetText(L["Lowest rarity"]:upper())
+		m.title:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+		m.rows = {}
+		local wide = TW(m.title)
+		for i in ipairs(RARITY) do
+			local b = CreateFrame("Button", nil, m, "BackdropTemplate")
+			b:SetHeight(22)
+			b:SetPoint("TOPLEFT", 6, -26 - (i - 1) * 22)
+			b:SetPoint("TOPRIGHT", -6, -26 - (i - 1) * 22)
+			b.tick = b:CreateTexture(nil, "OVERLAY")
+			b.tick:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+			b.tick:SetSize(12, 12)
+			b.tick:SetPoint("LEFT", 6, 0)
+			b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+			b.text:SetPoint("LEFT", 24, 0)
+			b.text:SetText(S.RarityText(i))
+			wide = max(wide, TW(b.text) + 30)
+			b:SetScript("OnEnter", function(self) ns.Flat(self, C.goldDim, { 0, 0, 0, 0 }) end)
+			b:SetScript("OnLeave", function(self) ns.Flat(self, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }) end)
+			b:SetScript("OnClick", function()
+				m:Hide()
+				S.SetRarity(i)
+			end)
+			ns.Flat(b, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
+			m.rows[i] = b
+		end
+		m:SetSize(ceil(wide + 24), 26 + #RARITY * 22 + 8)
+		m:Hide()
+		S.rarityMenu = m
+	end
+	for i, b in ipairs(m.rows) do b.tick:SetShown(i == (S.rarity or 1)) end
+	m:ClearAllPoints()
+	m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+	m:Show()
 end
 
 -- The chips with recent searches as far as there is room on the row.
