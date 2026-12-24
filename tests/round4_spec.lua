@@ -88,7 +88,9 @@ describe("round 4 (Dec 24)", function()
 			ns.shop.sel = { key = key, id = 2075, classID = 2, name = "Sword of Healing", dpsUnknown = true }
 			ns.shop.listings = {}
 			env.SlashCmdList.VENDORFLOOR("debug dps")
-			local all = table.concat(out, "\n")
+			-- round 5: the full output goes to the copy window and the saved log, the chat gets one line
+			assert.equal(1, #out)
+			local all = table.concat(ns.debugLast.lines, "\n")
 			assert.truthy(all:find("itemSuffix=14311", 1, true))
 			assert.truthy(all:find("item:2075::::::14311", 1, true))
 			assert.truthy(all:find("item key tooltip DPS: 9.1", 1, true))

@@ -64,6 +64,12 @@ local function CrateTip(r)
 	if not favorLearned and r.favor then
 		lines[#lines + 1] = L["* With Performance Bonus as its expected value (rank × 5% chance of double favor)."]
 	end
+	if r.givesEst then
+		lines[#lines + 1] = L["~ Favor or reputation by its rank from the community guides, until your own turn-in tells it."]
+	end
+	if c.amountUnknown then
+		lines[#lines + 1] = L["Amount unknown: counted as 1 until you take the writ's quest once (the quest log names the amount)."]
+	end
 	lines[#lines + 1] = L["Cashback and pouches are learned from your own turn-ins."]
 	lines[#lines + 1] = L["Click: show every way to fill it."]
 	return lines
@@ -107,7 +113,8 @@ local function BuildRows(kind)
 		local c = r.c
 		local best = r.best and r.options[r.best]
 		local open = view.open[c.key] and true or false
-		local favorText = r.favor and L["+%d Merchant's Favor"]:format(floor(r.favor + 0.5)) or L["favor unknown"]
+		local favorText = r.favor and Est(L["+%d Merchant's Favor"]:format(floor(r.favor + 0.5)), r.givesEst) or L["favor unknown"]
+		if c.amountUnknown then favorText = favorText .. " · " .. L["amount unknown"] end
 		local netText, netSub = "–", ""
 		if w.netCost then
 			netText = r.net and Kit.Money(r.net) or "–"
@@ -307,7 +314,9 @@ local function PlanRows(plan, kind)
 			end
 			if W.Talent("perf") > 0 and kind ~= "rep" then detail = detail .. " · " .. L["with Performance Bonus"] end
 			local c = s.c
-			rows[#rows + 1] = { cells = { c.name or "?", tostring(s.times), ("%d %s"):format(floor(s.gives + 0.5), unit), Est(Kit.Money(s.cost), s.est) },
+			if c.amountUnknown then detail = detail .. " · " .. L["amount unknown"] end
+			local _, _, givesEst = W.Gives(c)
+			rows[#rows + 1] = { cells = { c.name or "?", tostring(s.times), Est(("%d %s"):format(floor(s.gives + 0.5), unit), givesEst), Est(Kit.Money(s.cost), s.est) },
 				subs = { detail, "", "", "" }, icon = Icon(c.id) or CRATE_ICON,
 				tip = function() return { c.name or "?", SourceText(c), detail } end }
 		end

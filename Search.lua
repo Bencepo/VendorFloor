@@ -505,9 +505,24 @@ function S.KeepVariantDps(key, link)
 	return d
 end
 
--- id, link: the item; variant: S.VariantLink(key) (non-nil for a random-suffix variant).
-function S.ReadDps(id, link, variant, key)
-	if variant then return S.VariantDps(key) end
+-- The DPS of a variant from the link Variants.lua builds out of the learned bonus IDs (round 5:
+-- Forever writes the suffix as a bonus ID, item:2078::::::::13:1488::1:1:12920:1:28:5254 for
+-- "of Healing"), kept like an auction's own read. nil while the suffix is not learned.
+S.builtLinks = {} -- item key string -> the link built for it, and how the entry was found
+function S.BuiltDps(key, name)
+	local V = ns.Variants
+	if not V then return nil end
+	local link, how = V.Link(key, name)
+	if not link then return nil end
+	local ks = S.KeyString(key)
+	if ks then S.builtLinks[ks] = { link = link, how = how } end
+	return S.KeepVariantDps(key, link)
+end
+
+-- id, link: the item; variant: S.VariantLink(key) (non-nil for a random-suffix variant); name: the
+-- variant's full name (the full scan's name map).
+function S.ReadDps(id, link, variant, key, name)
+	if variant then return S.VariantDps(key) or S.BuiltDps(key, name) end
 	local known = dpsCache[id]
 	if known ~= nil then return known or nil end
 	local dps
@@ -538,7 +553,7 @@ local function Facts(r)
 	r.level = type(minLevel) == "number" and minLevel or 0
 	r.classID = classID
 	local variant = S.VariantLink(r.key)
-	r.dps = classID == 2 and S.ReadDps(r.id, link, variant, r.key) or nil
+	r.dps = classID == 2 and S.ReadDps(r.id, link, variant, r.key, r.name) or nil
 	r.dpsUnknown = (classID == 2 and variant and not r.dps) and true or nil
 	r.facts = true
 	return true
@@ -730,6 +745,20 @@ function S.ReadListings(held)
 	-- an auction's own link is the one sure read of a variant's DPS (see S.ReadDps): kept per item
 	-- key, and the search result of the same key shows it from now on
 	if r.classID == 2 and S.VariantLink(r.key) then
+		-- every auction link teaches its suffix's bonus IDs: other variants in the results may show
+		-- their DPS now (Variants.lua)
+		local V = ns.Variants
+		if V then
+			for _, a in ipairs(out) do
+				if a.link and V.Learn(r.key, a.link) then break end
+			end
+			for _, e in ipairs(S.results or {}) do
+				if e.dpsUnknown and e.key then
+					local d = S.BuiltDps(e.key, e.name)
+					if d then e.dps, e.dpsUnknown = d, nil end
+				end
+			end
+		end
 		for _, a in ipairs(out) do
 			local d = a.link and S.KeepVariantDps(r.key, a.link)
 			if d then
@@ -1074,6 +1103,12 @@ function ns.ShopDebugDps()
 		tostring(key.itemLevel), tostring(key.itemSuffix), tostring(key.battlePetSpeciesID), tostring(r.classID)))
 	local built = S.VariantLink(key)
 	P(("  built link: %s  tooltip DPS: %s"):format(tostring(built), built and TipDps("GetHyperlink", built) or "-"))
+	local V = ns.Variants
+	local vlink, how
+	if V then vlink, how = V.Link(key, r.name) end
+	P(("  variant link (learned bonus IDs): %s  via %s  tooltip DPS: %s"):format(vlink and vlink or "none (suffix not learned yet: open one of its auctions or run a full scan)",
+		tostring(how), vlink and TipDps("GetHyperlink", vlink) or "-"))
+	if V then for _, line in ipairs(V.DebugLines(key, r.name)) do P(line) end end
 	P(("  item key tooltip DPS: %s"):format(TipDps("GetItemKey", key.itemID, key.itemLevel or 0, key.itemSuffix or 0)))
 	local link = (ks and dpsLinks[ks]) or (S.sel == r and S.listings[1] and S.listings[1].link) or nil
 	P(("  auction link: %s  tooltip DPS: %s"):format(link and link:gsub("|", "||") or "none (open its auctions)", link and TipDps("GetHyperlink", link) or "-"))

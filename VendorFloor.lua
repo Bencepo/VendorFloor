@@ -659,6 +659,52 @@ local function Help()
 	end
 end
 
+-- Every /vf debug command (round 5, Ben: the chat lines could not be copied): its lines go to
+-- VendorFloorDB.debugLog (the last DEBUG_MAX lines, with the time) and into a copyable window
+-- (Lists.lua ns.ShowCopy: Ctrl+A, Ctrl+C); the chat gets one line.
+local DEBUG_MAX = 500
+function ns.DebugCapture(title, fn)
+	local lines, orig = {}, ns.Print
+	ns.Print = function(msg) lines[#lines + 1] = tostring(msg) end
+	local ok, err = pcall(fn)
+	ns.Print = orig
+	if not ok then lines[#lines + 1] = "error: " .. tostring(err) end
+	local log = type(db.debugLog) == "table" and db.debugLog or {}
+	local stamp = date and date("%H:%M:%S") or ""
+	log[#log + 1] = stamp .. " /vf " .. title
+	for _, line in ipairs(lines) do log[#log + 1] = stamp .. " " .. line end
+	if #log > DEBUG_MAX then
+		local keep = {}
+		for i = #log - DEBUG_MAX + 1, #log do keep[#keep + 1] = log[i] end
+		log = keep
+	end
+	db.debugLog = log
+	ns.debugLast = { title = title, lines = lines }
+	if ns.ShowCopy then ns.ShowCopy("VendorFloor /vf " .. title, table.concat(lines, "\n")) end
+	local first = (lines[1] or title):gsub("\n.*", "")
+	if #first > 90 then first = first:sub(1, 87) .. "..." end
+	;(orig or Print)(("%s (%d lines, full output in the window; /vf debug log shows the saved log)"):format(first, #lines))
+	return lines
+end
+
+-- /vf debug log: the saved debug lines of this and earlier sessions in the copy window.
+function ns.ShowDebugLog()
+	local log = type(db.debugLog) == "table" and db.debugLog or {}
+	if ns.ShowCopy then ns.ShowCopy("VendorFloor debug log", log[1] and table.concat(log, "\n") or "No debug output yet. Type /vf debug dps or /vf debug waylaid.") end
+end
+
+-- /vf debug: the state of the scans and the query sending.
+local function DebugState()
+	ns.Print(("scan.active=%s round=%d seen=%d queue=%d checkTotal=%s buy.state=%s purpose=%s pending=%s throttleReady=%s full.active=%s phase=%s nextAt=%s ah=%s"):format(
+		tostring(scan.active), scan.round or 0, scan.seen or 0, #queue, tostring(scan.checkTotal), tostring(buy.state),
+		tostring(buy.purpose), tostring(ns.pendingSend ~= nil), tostring(AH.IsThrottledMessageSystemReady()),
+		tostring(full.active), tostring(full.phase), tostring(scan.nextAt and floor(scan.nextAt - GetTime())), tostring(ns.ahOpen)))
+	-- waiting: only while a full scan runs ("-" after it ended or the auction house closed)
+	ns.Print(("full: sends=%s waiting=%s replicate=%s lastFull=%ss ago"):format(tostring(full.sends),
+		full.active and full.t0 and (floor(GetTime() - full.t0) .. "s") or "-", tostring(AH.GetNumReplicateItems and AH.GetNumReplicateItems()),
+		tostring(db.lastFull and time() - db.lastFull)))
+end
+
 SLASH_VENDORFLOOR1 = "/vf"
 SLASH_VENDORFLOOR2 = "/vfloor"
 SLASH_VENDORFLOOR3 = "/vendorfloor"
@@ -711,19 +757,14 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		for _, line in ipairs(ns.DeLines(15)) do Print(line) end
 	elseif cmd == "quick" then
 		if not StartQuick() then Print(L["The watch list needs at least 5 items. They come from finds below vendor price."]) end
+	elseif cmd == "debug" and arg == "log" then
+		ns.ShowDebugLog()
 	elseif cmd == "debug" and arg == "dps" then
-		if ns.ShopDebugDps then ns.ShopDebugDps() end
+		ns.DebugCapture("debug dps", function() if ns.ShopDebugDps then ns.ShopDebugDps() end end)
 	elseif cmd == "debug" and arg == "waylaid" then
-		if ns.Waylaid and ns.Waylaid.Debug then ns.Waylaid.Debug() end
+		ns.DebugCapture("debug waylaid", function() if ns.Waylaid and ns.Waylaid.Debug then ns.Waylaid.Debug() end end)
 	elseif cmd == "debug" then
-		Print(("scan.active=%s round=%d seen=%d queue=%d checkTotal=%s buy.state=%s purpose=%s pending=%s throttleReady=%s full.active=%s phase=%s nextAt=%s ah=%s"):format(
-			tostring(scan.active), scan.round or 0, scan.seen or 0, #queue, tostring(scan.checkTotal), tostring(buy.state),
-			tostring(buy.purpose), tostring(ns.pendingSend ~= nil), tostring(AH.IsThrottledMessageSystemReady()),
-			tostring(full.active), tostring(full.phase), tostring(scan.nextAt and floor(scan.nextAt - GetTime())), tostring(ns.ahOpen)))
-		-- waiting: only while a full scan runs ("-" after it ended or the auction house closed)
-		Print(("full: sends=%s waiting=%s replicate=%s lastFull=%ss ago"):format(tostring(full.sends),
-			full.active and full.t0 and (floor(GetTime() - full.t0) .. "s") or "-", tostring(AH.GetNumReplicateItems and AH.GetNumReplicateItems()),
-			tostring(db.lastFull and time() - db.lastFull)))
+		ns.DebugCapture("debug", DebugState)
 	elseif cmd == "minimap" then
 		Print(ns.ToggleMinimap() and L["Minimap button shown."] or L["Minimap button hidden."])
 	elseif cmd == "full" then

@@ -133,6 +133,8 @@ local function FullRecord(index, lenient)
 	else
 		key, plain = KeyFor(itemID, link, equipLoc)
 		pk = DealKey(key)
+		-- a random-suffix variant's link teaches its bonus IDs (Variants.lua: DPS in the Buy side)
+		if gear and ns.Variants then ns.Variants.Harvest(itemID, link, key and key.itemLevel) end
 		if not gear and full.keys then full.keys[itemID] = { key, plain, pk } end
 	end
 	local it = full.items[pk]
@@ -407,6 +409,7 @@ local function ReadCraftPrice(id)
 	if not a[1] and key then
 		for i = 1, (AH.GetNumItemSearchResults(key) or 0) do
 			local info = AH.GetItemSearchResultInfo(key, i)
+			if i == 1 and info and info.itemLink and ns.Variants then ns.Variants.Learn(key, info.itemLink) end
 			if info and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem then
 				local q = max(info.quantity or 1, 1)
 				a[#a + 1] = { info.buyoutAmount / q, q }
