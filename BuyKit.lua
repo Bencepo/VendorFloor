@@ -1,0 +1,455 @@
+-- VendorFloor
+-- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
+--
+-- Small widgets for the Buy side's tabs (Waylaid, Shopping lists, Price history, #119): centred
+-- Cinzel titles with fading lines, pills, switches, a flat edit box, a table with an icon column,
+-- sortable headers and a mouse wheel, and a text that never gets cut (it shrinks instead).
+-- Everything in VendorFloor's colours (ns.C) through ns.Flat and ns.FlatButton.
+--
+-- The tabs register through ns.BuyTabs[name] = { Build = fn(parent), Show = fn, Hide = fn }; the
+-- Buy side (Window.lua / Sides.lua) gives each Build an empty frame filling the list area.
+
+local _, ns = ...
+local floor, max, min = math.floor, math.max, math.min
+local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
+
+ns.BuyTabs = ns.BuyTabs or {}
+ns.BuyTabOrder = ns.BuyTabOrder or {}
+
+local Kit = {}
+ns.Kit = Kit
+
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local function C() return ns.C or {} end
+local function UI() return _G.LibStub and _G.LibStub("BencepoUI-1.0", true) end
+
+function Kit.Register(name, tab)
+	if not ns.BuyTabs[name] then ns.BuyTabOrder[#ns.BuyTabOrder + 1] = name end
+	ns.BuyTabs[name] = tab
+end
+
+function Kit.Color(fs, c)
+	if c then fs:SetTextColor(c[1], c[2], c[3], c[4] or 1) end
+end
+
+-- A text; o: template, color, justify, width, size, title (Cinzel), wrap.
+function Kit.Text(parent, o)
+	o = o or {}
+	local fs = parent:CreateFontString(nil, "OVERLAY", o.template or "GameFontHighlightSmall")
+	if o.title then
+		local ui = UI()
+		if ui and ui.TitleFont then ui:TitleFont(fs, "VendorFloor", o.size or 13, "GameFontNormal") end
+	elseif o.size then
+		local font = fs:GetFont()
+		if font then fs:SetFont(font, o.size, "") end
+	end
+	fs:SetJustifyH(o.justify or "LEFT")
+	fs:SetWordWrap(o.wrap and true or false)
+	if o.width then fs:SetWidth(o.width) end
+	Kit.Color(fs, o.color or C().text)
+	return fs
+end
+
+-- Sets a text and shrinks the font until it fits its width (texts are never cut, Ben's rule).
+function Kit.Fit(fs, text, minSize)
+	fs:SetText(text or "")
+	local font, size, flags = fs:GetFont()
+	fs.vfSize = fs.vfSize or size
+	if font and fs.vfSize and size ~= fs.vfSize then fs:SetFont(font, fs.vfSize, flags) size = fs.vfSize end
+	local w = fs:GetWidth()
+	if not (font and size and w and w > 0) then return end
+	while fs:GetStringWidth() > w + 0.5 and size > (minSize or 8) do
+		size = size - 1
+		fs:SetFont(font, size, flags)
+	end
+end
+
+local function Fade(tex, toRight, c)
+	tex:SetTexture(WHITE)
+	local a, b = CreateColor and CreateColor(c[1], c[2], c[3], 0), CreateColor and CreateColor(c[1], c[2], c[3], 0.7)
+	if a and tex.SetGradient then
+		pcall(tex.SetGradient, tex, "HORIZONTAL", toRight and a or b, toRight and b or a)
+	else
+		tex:SetColorTexture(c[1], c[2], c[3], 0.5)
+	end
+end
+
+-- A centred section title in Cinzel with a fading line on each side.
+function Kit.Title(parent, text, size)
+	local f = CreateFrame("Frame", nil, parent)
+	f:SetHeight(20)
+	local fs = Kit.Text(f, { title = true, size = size or 13, justify = "CENTER", color = C().gold })
+	fs:SetPoint("CENTER")
+	fs:SetText(text)
+	local left, right = f:CreateTexture(nil, "ARTWORK"), f:CreateTexture(nil, "ARTWORK")
+	left:SetHeight(1)
+	right:SetHeight(1)
+	left:SetPoint("LEFT", 8, 0)
+	left:SetPoint("RIGHT", fs, "LEFT", -10, 0)
+	right:SetPoint("LEFT", fs, "RIGHT", 10, 0)
+	right:SetPoint("RIGHT", -8, 0)
+	Fade(left, true, C().gold or { 1, 1, 1 })
+	Fade(right, false, C().gold or { 1, 1, 1 })
+	f.text = fs
+	return f
+end
+
+-- A flat panel.
+function Kit.Panel(parent, bg)
+	local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+	ns.Flat(f, bg or C().panel, C().line)
+	return f
+end
+
+-- A pill of choices: Kit.Pill(parent, { "A", "B" }, function(i) end); :Select(i), .sel.
+function Kit.Pill(parent, labels, onSelect, height)
+	local f = Kit.Panel(parent, C().well)
+	height = height or 26
+	f:SetHeight(height)
+	f.buttons = {}
+	local x = 3
+	for i, label in ipairs(labels) do
+		local b = CreateFrame("Button", nil, f, "BackdropTemplate")
+		local fs = Kit.Text(b, { template = "GameFontHighlight", justify = "CENTER" })
+		fs:SetPoint("CENTER")
+		fs:SetText(label)
+		local w = floor(fs:GetStringWidth() + 28)
+		b:SetSize(w, height - 6)
+		b:SetPoint("LEFT", x, 0)
+		x = x + w + 2
+		b.fs = fs
+		b:SetScript("OnClick", function() f:Select(i, true) end)
+		b:SetScript("OnEnter", function() if f.sel ~= i then Kit.Color(fs, C().gold) end end)
+		b:SetScript("OnLeave", function() if f.sel ~= i then Kit.Color(fs, C().text) end end)
+		f.buttons[i] = b
+	end
+	f:SetWidth(x + 1)
+	function f:Select(i, user)
+		self.sel = i
+		for j, b in ipairs(self.buttons) do
+			ns.Flat(b, j == i and C().gold or C().well, j == i and C().gold or C().well)
+			Kit.Color(b.fs, j == i and C().dark or C().text)
+		end
+		if user and onSelect then onSelect(i) end
+	end
+	f:Select(1)
+	return f
+end
+
+-- A switch with its label on the left: Kit.Switch(parent, label, get, set, tip, width).
+function Kit.Switch(parent, label, get, set, tip, width)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(width or 200, 22)
+	local track = CreateFrame("Frame", nil, b, "BackdropTemplate")
+	track:SetSize(34, 18)
+	track:SetPoint("RIGHT")
+	local knob = track:CreateTexture(nil, "OVERLAY")
+	knob:SetSize(14, 14)
+	knob:SetTexture(WHITE)
+	local fs = Kit.Text(b, { template = "GameFontHighlight" })
+	fs:SetPoint("LEFT")
+	fs:SetPoint("RIGHT", track, "LEFT", -8, 0)
+	b.label = fs
+	function b:Update()
+		local on = get() and true or false
+		ns.Flat(track, on and C().gold or C().well, on and C().gold or C().line)
+		knob:ClearAllPoints()
+		knob:SetPoint(on and "RIGHT" or "LEFT", on and -2 or 2, 0)
+		local c = on and { 1, 0.97, 0.9 } or C().muted
+		knob:SetVertexColor(c[1], c[2], c[3], 1)
+		Kit.Fit(fs, label)
+	end
+	b:SetScript("OnClick", function(self)
+		set(not get())
+		self:Update()
+	end)
+	if tip then Kit.Tip(b, label, tip) end
+	b:SetScript("OnShow", b.Update)
+	b:Update()
+	return b
+end
+
+-- A tooltip on a frame: lines is a string, a list or a function returning a list.
+function Kit.Tip(frame, title, lines)
+	frame:HookScript("OnEnter", function(self)
+		local list = type(lines) == "function" and lines(self) or lines
+		if not (title or list) then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		if title then GameTooltip:SetText(title, 1, 1, 1) end
+		if type(list) == "string" then list = { list } end
+		for _, line in ipairs(list or {}) do GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true) end
+		GameTooltip:Show()
+	end)
+	frame:HookScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- A flat edit box.
+function Kit.Edit(parent, width, numeric)
+	local box = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
+	box:SetSize(width or 160, 24)
+	box:SetAutoFocus(false)
+	box:SetFontObject("GameFontHighlight")
+	box:SetTextInsets(8, 8, 0, 0)
+	if numeric then box:SetNumeric(true) end
+	ns.Flat(box, C().well, C().line)
+	box:SetScript("OnEscapePressed", box.ClearFocus)
+	box:SetScript("OnEditFocusGained", function(self) ns.Flat(self, C().well, C().gold) end)
+	box:HookScript("OnEditFocusLost", function(self) ns.Flat(self, C().well, C().line) end)
+	return box
+end
+
+-- An icon button with the BencepoUI art (falls back to a text button).
+function Kit.IconButton(parent, icon, title, tip, onClick, size)
+	local ui = UI()
+	if ui and ui.RoundButton then
+		local b = ui:RoundButton(parent, icon, size or 22, title, tip, onClick)
+		if b then return b end
+	end
+	local b = ns.FlatButton(parent, size or 22, size or 22)
+	b:SetText(title and title:sub(1, 1) or "?")
+	b:SetScript("OnClick", onClick)
+	return b
+end
+
+-- A colour code for a text.
+function Kit.Hex(c)
+	return ("|cff%02x%02x%02x"):format(floor(c[1] * 255), floor(c[2] * 255), floor(c[3] * 255))
+end
+Kit.GREEN = { 0.45, 0.85, 0.45, 1 }
+Kit.RED = { 0.85, 0.42, 0.38, 1 } -- muted red: differences, warnings
+
+function Kit.Money(copper)
+	if not copper then return "–" end
+	return ns.Money and ns.Money(floor(copper + 0.5)) or tostring(floor(copper))
+end
+
+-- Money without the colour codes of ns.Money, for coloured texts.
+function Kit.Plain(copper)
+	if not copper then return "–" end
+	return ns.PlainMoney and ns.PlainMoney(floor(copper + 0.5)) or Kit.Money(copper)
+end
+
+---------------------------------------------------------------------------
+-- A table: Kit.Table(parent, cols, rowH). cols: { title, width (nil: the rest), justify, sort }.
+-- t:SetRows(rows): each row { cells = { text, ... }, subs = { small text, ... }, icon, indent,
+-- colors = { [i] = color }, subColors, tint (background), onClick(row, button), tip(row) }.
+-- t.onSort(key) is called by a click on a column with a sort key; t:SetSort(key, desc).
+---------------------------------------------------------------------------
+
+function Kit.Table(parent, cols, rowH)
+	local t = Kit.Panel(parent, C().panel)
+	rowH = rowH or 34
+	t.cols, t.rowH, t.offset, t.data, t.lines = cols, rowH, 0, {}, {}
+	local head = CreateFrame("Frame", nil, t)
+	head:SetPoint("TOPLEFT", 1, -1)
+	head:SetPoint("TOPRIGHT", -1, -1)
+	head:SetHeight(24)
+	local hline = head:CreateTexture(nil, "ARTWORK")
+	hline:SetTexture(WHITE)
+	hline:SetHeight(1)
+	hline:SetPoint("BOTTOMLEFT")
+	hline:SetPoint("BOTTOMRIGHT")
+	local lc = C().line or { 0.3, 0.3, 0.3, 1 }
+	hline:SetVertexColor(lc[1], lc[2], lc[3], 1)
+	t.head, t.heads = head, {}
+
+	-- column x positions from the widths (one column without width takes the rest)
+	function t:Columns()
+		local width = self:GetWidth() - 2
+		local fixed, flex = 0, 0
+		for _, c in ipairs(cols) do
+			if c.width then fixed = fixed + c.width else flex = flex + 1 end
+		end
+		local rest = max(width - fixed - 16, 60) / max(flex, 1)
+		local x, out = 8, {}
+		for i, c in ipairs(cols) do
+			local w = c.width or rest
+			out[i] = { x = x, w = w - 8 }
+			x = x + w
+		end
+		return out
+	end
+
+	for i, c in ipairs(cols) do
+		local b = CreateFrame("Button", nil, head)
+		b:SetHeight(24)
+		local fs = Kit.Text(b, { template = "GameFontNormalSmall", justify = c.justify or "LEFT", color = C().muted })
+		fs:SetAllPoints()
+		b.fs = fs
+		if c.sort then
+			b:SetScript("OnClick", function() if t.onSort then t.onSort(c.sort) end end)
+			b:SetScript("OnEnter", function() Kit.Color(fs, C().gold) end)
+			b:SetScript("OnLeave", function() t:PaintHeads() end)
+		end
+		t.heads[i] = b
+	end
+
+	function t:SetSort(key, desc)
+		self.sortKey, self.sortDesc = key, desc
+		self:PaintHeads()
+	end
+
+	function t:PaintHeads()
+		for i, c in ipairs(cols) do
+			local b = self.heads[i]
+			local on = c.sort and c.sort == self.sortKey
+			local arrow = on and (self.sortDesc and " ▲" or " ▼") or ""
+			Kit.Fit(b.fs, (c.title or ""):upper() .. arrow)
+			Kit.Color(b.fs, on and C().gold or C().muted)
+		end
+	end
+
+	local function Line(i)
+		local r = CreateFrame("Button", nil, t)
+		r:SetHeight(rowH)
+		r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		r.bg = r:CreateTexture(nil, "BACKGROUND")
+		r.bg:SetAllPoints()
+		r.bg:SetTexture(WHITE)
+		r.sep = r:CreateTexture(nil, "BORDER")
+		r.sep:SetTexture(WHITE)
+		r.sep:SetHeight(1)
+		r.sep:SetPoint("BOTTOMLEFT")
+		r.sep:SetPoint("BOTTOMRIGHT")
+		r.sep:SetVertexColor(lc[1], lc[2], lc[3], 0.6)
+		r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+		r.hl:SetAllPoints()
+		r.hl:SetTexture(WHITE)
+		r.hl:SetVertexColor(1, 0.85, 0.4, 0.06)
+		r.icon = r:CreateTexture(nil, "ARTWORK")
+		r.icon:SetSize(rowH - 12, rowH - 12)
+		r.chev = r:CreateTexture(nil, "ARTWORK")
+		r.chev:SetSize(10, 10)
+		r.cells, r.subs = {}, {}
+		for j, c in ipairs(cols) do
+			local fs = Kit.Text(r, { template = "GameFontHighlight", justify = c.justify or "LEFT" })
+			local sub = Kit.Text(r, { template = "GameFontHighlightSmall", justify = c.justify or "LEFT", color = C().muted })
+			r.cells[j], r.subs[j] = fs, sub
+		end
+		r:SetScript("OnClick", function(self, button)
+			if self.row and self.row.onClick then self.row.onClick(self.row, button) end
+		end)
+		r:SetScript("OnEnter", function(self)
+			local row = self.row
+			local lines = row and row.tip and row.tip(row)
+			if not lines then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			for k, line in ipairs(lines) do
+				if type(line) == "table" then
+					GameTooltip:AddDoubleLine(line[1], line[2], 0.8, 0.8, 0.8, 1, 1, 1)
+				elseif k == 1 then
+					GameTooltip:SetText(line, 1, 1, 1)
+				else
+					GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true)
+				end
+			end
+			GameTooltip:Show()
+		end)
+		r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		r:SetScript("OnMouseWheel", function(_, delta) t:Scroll(delta) end)
+		t.lines[i] = r
+		return r
+	end
+
+	function t:Visible() return max(floor((self:GetHeight() - 26) / rowH), 1) end
+
+	function t:Scroll(delta)
+		local maxOff = max(#self.data - self:Visible(), 0)
+		self.offset = min(max(self.offset - delta * 2, 0), maxOff)
+		self:Render()
+	end
+	t:EnableMouseWheel(true)
+	t:SetScript("OnMouseWheel", function(self, delta) self:Scroll(delta) end)
+
+	function t:SetRows(rows)
+		self.data = rows or {}
+		self.offset = min(self.offset, max(#self.data - self:Visible(), 0))
+		self:Render()
+	end
+
+	function t:Render()
+		local pos = self:Columns()
+		for i, b in ipairs(self.heads) do
+			b:ClearAllPoints()
+			b:SetPoint("LEFT", head, "LEFT", pos[i].x, 0)
+			b:SetWidth(pos[i].w)
+		end
+		self:PaintHeads()
+		local n = self:Visible()
+		local lineW = self:GetWidth() - 2
+		for i = 1, max(n, #self.lines) do
+			local row = i <= n and self.data[self.offset + i]
+			local r = self.lines[i] or (row and Line(i))
+			if r then
+				r.row = row or nil
+				if row then
+					r:ClearAllPoints()
+					r:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -25 - (i - 1) * rowH)
+					r:SetWidth(lineW)
+					local tint = row.tint
+					r.bg:SetVertexColor(tint and tint[1] or 0, tint and tint[2] or 0, tint and tint[3] or 0, tint and (tint[4] or 1) or 0)
+					local indent = row.indent or 0
+					r.chev:SetShown(row.open ~= nil)
+					if row.open ~= nil then
+						local ui = UI()
+						r.chev:SetTexture(ui and (ui:Art("VendorFloor") .. (row.open and "chevron_down" or "chevron_right")) or nil)
+						r.chev:SetVertexColor(C().muted[1], C().muted[2], C().muted[3], 1)
+						r.chev:ClearAllPoints()
+						r.chev:SetPoint("LEFT", pos[1].x - 2, 0)
+					end
+					local ix = pos[1].x + 12 + indent
+					r.icon:SetShown(row.icon ~= nil)
+					if row.icon then
+						r.icon:SetTexture(row.icon)
+						r.icon:ClearAllPoints()
+						r.icon:SetPoint("LEFT", ix, 0)
+						ix = ix + rowH - 6
+					end
+					for j = 1, #cols do
+						local fs, sub = r.cells[j], r.subs[j]
+						local x, w = pos[j].x, pos[j].w
+						if j == 1 then w, x = w - (ix - x), ix end
+						local hasSub = row.subs and row.subs[j] and row.subs[j] ~= ""
+						fs:ClearAllPoints()
+						sub:ClearAllPoints()
+						fs:SetPoint("LEFT", r, "LEFT", x, hasSub and 6 or 0)
+						fs:SetWidth(max(w, 10))
+						sub:SetPoint("LEFT", r, "LEFT", x, -7)
+						sub:SetWidth(max(w, 10))
+						Kit.Fit(fs, row.cells[j] or "")
+						Kit.Color(fs, row.colors and row.colors[j] or C().text)
+						Kit.Fit(sub, hasSub and row.subs[j] or "", 7)
+						Kit.Color(sub, row.subColors and row.subColors[j] or C().muted)
+					end
+					r:Show()
+				else
+					r:Hide()
+				end
+			end
+		end
+		if self.empty then self.empty:SetShown(#self.data == 0) end
+	end
+
+	-- The text shown while the table has no rows.
+	function t:SetEmpty(text)
+		if not self.empty then
+			self.empty = Kit.Text(self, { template = "GameFontHighlight", justify = "CENTER", color = C().muted, wrap = true })
+			self.empty:SetPoint("LEFT", 30, 0)
+			self.empty:SetPoint("RIGHT", -30, 0)
+		end
+		self.empty:SetText(text)
+		self.empty:SetShown(#self.data == 0)
+	end
+
+	t:SetScript("OnSizeChanged", function(self) self:Render() end)
+	return t
+end
+
+-- Opens an item's listings on the Search tab (the Buy side), else names it in the chat.
+function Kit.OpenListings(id, name)
+	if ns.BuySearchItem then
+		ns.BuySearchItem(id)
+	elseif ns.Print then
+		ns.Print(L["Search the auction house for %s."]:format(name or (id and ns.ItemLink and ns.ItemLink(id)) or "?"))
+	end
+end

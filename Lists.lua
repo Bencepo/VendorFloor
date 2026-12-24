@@ -642,6 +642,13 @@ end
 local itemBox
 local function InsertLink(link)
 	if not link then return end
+	-- item fields of the Buy side's tabs (Shopping.lua, History.lua)
+	for box in pairs(ns.linkBoxes or {}) do
+		if box:HasFocus() then
+			box:SetText(link)
+			return true
+		end
+	end
 	if itemBox and itemBox:HasFocus() then
 		itemBox:SetText(link)
 		return true
@@ -862,6 +869,11 @@ function ns.ShowCopy(title, text)
 	copyWin.box:SetFocus()
 	copyWin.box:HighlightText()
 end
+
+-- For the Buy side's tabs: item from a typed text, the suggestion list, Enter in an item field.
+ns.ItemFromText = ItemID
+ns.ItemSuggest = Suggest
+ns.ItemFieldEnter = OnEnter
 
 -- For the automated tests; unused in the game.
 ns.listsTest = { BuildIndex = BuildIndex, ItemID = ItemID, Matches = Matches, Arrived = Arrived,

@@ -282,7 +282,7 @@ local function BuildSettings()
 			db.smallTab = v and true or false
 			AHT.SizeTab()
 		end)
-	sec:Check(16, -32, L["Values in item tooltips"], L["Adds disenchant value, latest auction price and your watchlist limit to item tooltips. Off by default: many addons show such values already."],
+	sec:Check(16, -32, L["Values in item tooltips"], L["Adds VendorFloor's values to item tooltips: auction value, vendor price, disenchant value, stack price and your watchlist limit. Settings > Tooltip switches each line."],
 		function() return db.tooltip end, function(v) db.tooltip = v and true or false end)
 	sec:Check(16, -56, L["Minimap button"], L["Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way."],
 		function() return not (db.minimap and db.minimap.hide) end, function(v)
@@ -293,6 +293,18 @@ local function BuildSettings()
 	local forget = sec:Button(L["Forget unsold purchases"], 200, AskForget,
 		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])
 	forget:SetPoint("TOPLEFT", 270, -34)
+
+	-- Tooltip lines (#119 item 4): each one can be switched off (Tooltip.lua)
+	sec = w:Section("tooltip", L["Tooltip"], 86, "eye")
+	for i, line in ipairs(ns.TOOLTIP_LINES or {}) do
+		local key = line[1]
+		sec:Check(i % 2 == 1 and 16 or 270, -8 - floor((i - 1) / 2) * 24, line[2], line[3],
+			function() return not (db.tipOff and db.tipOff[key]) end,
+			function(v)
+				db.tipOff = db.tipOff or {}
+				db.tipOff[key] = (not v) or nil
+			end)
+	end
 
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
