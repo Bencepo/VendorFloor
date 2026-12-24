@@ -25,26 +25,23 @@ local function Print(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99VendorFloor:|r " .. msg)
 end
 
--- Item ID from a link, a number or the name of an item the client knows.
-local function ItemID(text)
-	text = strtrim(text or "")
-	if text == "" then return nil end
-	local id = tonumber(text:match("item:(%d+)") or text)
-	if id then return id end
-	local _, link = GetItemInfo(text)
-	return link and tonumber(link:match("item:(%d+)"))
-end
-
 ---------------------------------------------------------------------------
--- Name suggestions while typing: items VendorFloor has seen (auction prices, purchases,
--- lists) and items in your bags. The game cannot search all items by name, so the
--- index holds what the client knows; an item seen once in the auction house is in it.
+-- Name suggestions while typing: items VendorFloor has seen (auction prices and their history,
+-- purchases, lists) and items in your bags. The game cannot search items by name and knows the
+-- name of an item only once its data is loaded, so (#120):
+-- - names of items not loaded yet come from db.itemNames (names kept from earlier sessions, in the
+--   client's language), so they are found right after login;
+-- - the rest are loaded in the background while an item field has the focus, a few per tick, and
+--   each goes into the index (and db.itemNames) as its data arrives; an open list follows.
 ---------------------------------------------------------------------------
 
-local index, indexAt = {}, 0
+local index, byId, indexAt = {}, {}, 0
 local MAX_SUGGEST, MIN_CHARS = 8, 3
 local DEFAULT_BAGS = { 0, 1, 2, 3, 4 }
+local LOAD_PER_TICK, LOAD_TICK = 20, 0.25 -- item data asked for at most 20 per quarter second
 local building -- ids still to add while the index is built, a slice per frame
+local missing, asked = {}, {} -- ids without a name yet (a queue) and the ones asked for
+local focused, arrived = {}, nil -- item fields with the focus; refresh of open lists pending
 local seenIds = {}
 local innerScratch = {}
 
@@ -52,10 +49,92 @@ local innerScratch = {}
 ---@param b table
 local function ByLower(a, b) return a.lower < b.lower end
 
+-- Names kept from earlier sessions, for this client language only.
+local function NameCache()
+	local db = ns.db
+	if not db then return nil end
+	local loc = GetLocale and GetLocale() or "enUS"
+	local c = db.itemNames
+	if type(c) ~= "table" or c.locale ~= loc or type(c.names) ~= "table" then
+		c = { locale = loc, names = {} }
+		db.itemNames = c
+	end
+	return c.names
+end
+
+local function AddToIndex(id, name, link, icon)
+	if byId[id] or type(name) ~= "string" or name == "" then return false end
+	if not icon and C_Item and C_Item.GetItemIconByID then icon = C_Item.GetItemIconByID(id) end
+	local it = { id = id, name = name, lower = name:lower(), link = link, icon = icon }
+	index[#index + 1] = it
+	byId[id] = it
+	return true
+end
+
+local function AnyFocus()
+	for box in pairs(focused) do
+		if box:HasFocus() then return true end
+		focused[box] = nil
+	end
+	return false
+end
+
+local loader
+-- Asks for the data of the items still without a name, a few per tick, while an item field has
+-- the focus; stops when none is focused or nothing is missing.
+local function LoadMissing()
+	if loader or not (C_Item and C_Item.RequestLoadItemDataByID and C_Timer and C_Timer.NewTicker) then return end
+	loader = C_Timer.NewTicker(LOAD_TICK, function()
+		if not missing[1] or not AnyFocus() then
+			loader:Cancel()
+			loader = nil
+			return
+		end
+		for _ = 1, LOAD_PER_TICK do
+			local id = table.remove(missing)
+			if not id then break end
+			if not byId[id] and not asked[id] then
+				asked[id] = true
+				C_Item.RequestLoadItemDataByID(id)
+			end
+		end
+	end)
+end
+
+-- An item's data arrived: into the index and the name cache; open lists refresh once.
+local function Arrived(id, success)
+	id = tonumber(id)
+	if not (id and asked[id]) then return end
+	asked[id] = nil
+	if success == false then return end
+	local name, link, _, _, _, _, _, _, _, icon = GetItemInfo(id)
+	if not AddToIndex(id, name, link, icon) then return end
+	local cache = NameCache()
+	if cache then cache[id] = name end
+	if arrived or not (C_Timer and C_Timer.After) then return end
+	arrived = true
+	C_Timer.After(0.3, function()
+		arrived = nil
+		for box, list in pairs(focused) do
+			if type(list) == "table" and box:HasFocus() then list:Update() end
+		end
+	end)
+end
+
+if CreateFrame then
+	local events = CreateFrame("Frame")
+	pcall(events.RegisterEvent, events, "ITEM_DATA_LOAD_RESULT")
+	pcall(events.RegisterEvent, events, "GET_ITEM_INFO_RECEIVED")
+	events:SetScript("OnEvent", function(_, _, id, success) Arrived(id, success) end)
+end
+
 -- Built once and kept for a few minutes, a slice per frame: thousands of auction prices
 -- at once made the game stutter while typing.
 local function BuildIndex(onDone)
-	if building or (#index > 0 and GetTime() - indexAt < 300) then return end
+	if building or (#index > 0 and GetTime() - indexAt < 300) then
+		if not building then LoadMissing() end
+		return
+	end
 	local db, ids = ns.db, {}
 	wipe(seenIds)
 	local function add(id) id = tonumber(id) if id and not seenIds[id] then seenIds[id] = true ids[#ids + 1] = id end end
@@ -75,36 +154,69 @@ local function BuildIndex(onDone)
 			for slot = 1, slots(bag) or 0 do add(getItemID(bag, slot)) end
 		end
 	end
-	if db and db.lows then
-		for pk in pairs(db.lows) do
-			add((type(pk) == "string" and pk or tostring(pk)):match("(%d+):"))
+	-- every item with a price: the scanned lows, the usual prices and the Market Flips history
+	if db then
+		for _, key in ipairs({ "lows", "prices", "marketHistory" }) do
+			local t = db[key]
+			if type(t) == "table" then
+				for pk in pairs(t) do add((type(pk) == "string" and pk or tostring(pk)):match("(%d+):")) end
+			end
 		end
+	end
+	-- names of items no longer seen anywhere leave the cache
+	local cache = NameCache()
+	for id in pairs(cache or {}) do
+		if not seenIds[id] then cache[id] = nil end
 	end
 	wipe(seenIds)
 	wipe(index)
-	building = { ids = ids, at = 1, requests = 0 }
+	wipe(byId)
+	wipe(missing)
+	building = { ids = ids, at = 1 }
 	local ticker
 	ticker = C_Timer.NewTicker(0, function()
 		local b = building
 		if not b then ticker:Cancel() return end
-		local requestLoad = C_Item and C_Item.RequestLoadItemDataByID
 		for i = b.at, min(b.at + 199, #b.ids) do
 			local id = b.ids[i]
 			local name, link, _, _, _, _, _, _, _, icon = GetItemInfo(id)
 			if name then
-				index[#index + 1] = { id = id, name = name, lower = name:lower(), link = link, icon = icon }
-			elseif b.requests < 30 and requestLoad then
-				b.requests = b.requests + 1
-				requestLoad(id)
+				AddToIndex(id, name, link, icon)
+				if cache and cache[id] ~= name then cache[id] = name end
+			elseif cache and cache[id] then
+				AddToIndex(id, cache[id])
+			else
+				missing[#missing + 1] = id
 			end
 		end
 		b.at = b.at + 200
 		if b.at > #b.ids then
 			ticker:Cancel()
 			building, indexAt = nil, GetTime()
+			LoadMissing()
 			if onDone then onDone() end
 		end
 	end)
+end
+
+-- Item ID from a link, a number or a name: the client's own, else the index (any case).
+local function ItemID(text)
+	text = strtrim(text or "")
+	if text == "" then return nil end
+	local id = tonumber(text:match("item:(%d+)") or text)
+	if id then return id end
+	local _, link = GetItemInfo(text)
+	id = link and tonumber(link:match("item:(%d+)"))
+	if id then return id end
+	local lower = text:lower()
+	for _, it in ipairs(index) do
+		if it.lower == lower then return it.id end
+	end
+	local cache = NameCache()
+	for cid, name in pairs(cache or {}) do
+		if type(name) == "string" and name:lower() == lower then return tonumber(cid) end
+	end
+	return nil
 end
 
 -- Matches for the typed text: names starting with it first, then names containing it.
@@ -208,7 +320,10 @@ local function Suggest(box)
 		local n = list.pending
 		C_Timer.After(0.2, function() if n == list.pending and box:HasFocus() then list:Update() end end)
 	end)
-	box:HookScript("OnEditFocusGained", function() BuildIndex(function() if box:HasFocus() then list:Update() end end) end)
+	box:HookScript("OnEditFocusGained", function()
+		focused[box] = list
+		BuildIndex(function() if box:HasFocus() then list:Update() end end)
+	end)
 	box:HookScript("OnEditFocusLost", function() C_Timer.After(0.2, function() if not box:HasFocus() then list:Hide() end end) end)
 	box:HookScript("OnTabPressed", function() if list:IsShown() then list:Take() end end)
 	box:HookScript("OnArrowPressed", function(_, key)
@@ -708,3 +823,7 @@ function ns.ShowCopy(title, text)
 	copyWin.box:SetFocus()
 	copyWin.box:HighlightText()
 end
+
+-- For the automated tests; unused in the game.
+ns.listsTest = { BuildIndex = BuildIndex, ItemID = ItemID, Matches = Matches, Arrived = Arrived,
+	Focus = function(box, list) focused[box] = list or true end, missing = missing, index = index }
