@@ -89,7 +89,9 @@ function Info.Read(recipeID)
 	for _, slot in ipairs(sch.reagentSlotSchematics or {}) do
 		local first = slot.reagents and slot.reagents[1]
 		local basic = slot.reagentType == nil or (basicType ~= nil and slot.reagentType == basicType)
-		if first and first.itemID and basic and slot.required ~= false then
+		-- every slot the recipe needs: a basic slot, or any slot not marked optional (a client that
+		-- types a basic reagent differently must not lose it); optional and finishing slots stay out
+		if first and first.itemID and (basic or slot.required ~= false) then
 			local need = slot.quantityRequired or 1
 			local e = { id = first.itemID, need = need, have = Count(first.itemID) }
 			e.unit, e.src = Info.Unit(first.itemID)
@@ -105,12 +107,36 @@ function Info.Read(recipeID)
 	return r
 end
 
--- The search terms for the reagents still missing: exact names, the amount missing.
+-- A reagent's name: the client, else the names VendorFloor kept from earlier sessions (its data is
+-- asked for, so the next read has it).
+local function ReagentName(id)
+	local name = ns.GetItemInfo and ns.GetItemInfo(id)
+	if not name and C_Item and C_Item.GetItemNameByID then
+		local ok, n = pcall(C_Item.GetItemNameByID, id)
+		if ok and type(n) == "string" and n ~= "" then name = n end
+	end
+	if not name then
+		local c = ns.db and ns.db.itemNames
+		name = type(c) == "table" and type(c.names) == "table" and c.names[id] or nil
+		if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+	end
+	return name
+end
+Info.ReagentName = ReagentName
+
+-- The search terms for every reagent of the recipe, in its order (Ben, Dec 24: a reagent in the bags,
+-- Soul Dust, was left out): exact names, the amount still missing; a reagent you have enough of is
+-- searched too and its group says "in bags (n)".
 function Info.Terms(r)
 	local terms = {}
-	for _, m in ipairs(r and r.missing or {}) do
-		local name = ns.GetItemInfo and ns.GetItemInfo(m.id)
-		if name then terms[#terms + 1] = { term = name, filters = { exact = true, qty = m.n, id = m.id } } end
+	for _, e in ipairs(r and r.reagents or {}) do
+		local name = ReagentName(e.id)
+		if name then
+			local short = max((e.need or 1) - (e.have or 0), 0)
+			local f = { exact = true, qty = short > 0 and short or nil, id = e.id }
+			if short == 0 then f.note = L["in bags (%d)"]:format(e.have or 0) end
+			terms[#terms + 1] = { term = name, filters = f }
+		end
 	end
 	return terms
 end
@@ -296,7 +322,7 @@ function Info.Update()
 	panel.profit:SetWidth(panel:GetWidth())
 	Fit(panel.cost, L["To Craft:"] .. " " .. (r.priced and Money(floor(r.cost + 0.5)) or L["(no price data)"]))
 	Fit(panel.profit, L["Profit:"] .. " " .. (r.profit and (ns.Gain and ns.Gain(r.profit) or Money(r.profit)) or L["(no price data)"]))
-	local canSearch = ns.ahOpen and r.missing[1] ~= nil
+	local canSearch = ns.ahOpen and r.reagents[1] ~= nil
 	panel.search:SetEnabled(canSearch and true or false)
 	Info.Marks()
 end
@@ -315,12 +341,18 @@ local function Tip(self)
 	GameTooltip:AddLine(L["Search"])
 	if not ns.ahOpen then
 		GameTooltip:AddLine(L["Open the auction house to search for the missing reagents."], 1, 0.82, 0, true)
-	elseif not (r and r.missing[1]) then
-		GameTooltip:AddLine(L["You have every reagent of this recipe in your bags."], 1, 1, 1, true)
+	elseif not (r and r.reagents[1]) then
+		GameTooltip:AddLine(L["This recipe needs no reagents."], 1, 1, 1, true)
 	else
-		GameTooltip:AddLine(L["Opens VendorFloor's Buy side with the reagents you are missing:"], 1, 1, 1, true)
-		for _, m in ipairs(r.missing) do
-			GameTooltip:AddLine(("%d× %s"):format(m.n, (ns.GetItemInfo and ns.GetItemInfo(m.id)) or ("#" .. m.id)), 0.8, 0.8, 0.8)
+		GameTooltip:AddLine(L["Opens VendorFloor's Buy side with every reagent of this recipe, one group each:"], 1, 1, 1, true)
+		for _, e in ipairs(r.reagents) do
+			local name = ReagentName(e.id) or ("#" .. e.id)
+			local short = max((e.need or 1) - (e.have or 0), 0)
+			if short > 0 then
+				GameTooltip:AddLine(("%d× %s"):format(short, name), 0.8, 0.8, 0.8)
+			else
+				GameTooltip:AddLine(("%s · %s"):format(name, L["in bags (%d)"]:format(e.have or 0)), 0.55, 0.55, 0.55)
+			end
 		end
 	end
 	GameTooltip:Show()

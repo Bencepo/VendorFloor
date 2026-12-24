@@ -229,7 +229,7 @@ describe("Buy | Profit | Sell (#119)", function()
 	it("the rarity steps are drawn in their quality colour", function()
 		Load(nil, { tab = "vendor" })
 		rawset(env.C_Item, "GetItemQualityColor", function(q) if q == 2 then return 0.12, 1, 0 end return 1, 1, 1 end)
-		assert.equal("|cff1fff00Uncommon and better|r", ns.shop.RarityText(3))
+		assert.equal("|cff1fff00Uncommon or better|r", ns.shop.RarityText(3))
 	end)
 
 	it("another tab's query goes through the Buy queue: the Profit scan pauses and resumes", function()

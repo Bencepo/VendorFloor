@@ -313,6 +313,70 @@ function ns.Segmented(parent, items, get, set, tip)
 	return sw
 end
 
+-- The sharing pill in the header (Ben's option 1, Dec 24): a soft green dot and "<n> sharing", n the
+-- players whose prices came in today through price sharing (Comm.lua ns.ShareToday). Sharing off: a
+-- grey dot and "Sharing off". A click opens Settings > Sharing; the tooltip has the numbers.
+local SOFT_GREEN = { 0.45, 0.85, 0.45 }
+function ns.BuildSharePill(parent, art)
+	local C = ns.C
+	local pill = CreateFrame("Button", nil, parent)
+	pill:SetHeight(18)
+	local bg = pill:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetTexture(art .. "pill")
+	bg:SetVertexColor(C.well[1], C.well[2], C.well[3], 0.9)
+	local dot = pill:CreateTexture(nil, "OVERLAY")
+	dot:SetSize(7, 7)
+	dot:SetPoint("LEFT", 9, 0)
+	dot:SetTexture(art .. "circle")
+	local text = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	text:SetPoint("LEFT", dot, "RIGHT", 5, 0)
+	text:SetWordWrap(false)
+	pill.text = text
+	local fits = true
+	function pill:Paint()
+		local on, players = false, 0
+		if ns.ShareToday then on, players = ns.ShareToday() end
+		local c = on and SOFT_GREEN or C.muted
+		dot:SetVertexColor(c[1], c[2], c[3], on and 0.9 or 0.6)
+		text:SetText(on and L["%d sharing"]:format(players) or L["Sharing off"])
+		local tc = on and C.text or C.muted
+		text:SetTextColor(tc[1], tc[2], tc[3])
+		self:SetWidth(ceil(text:GetStringWidth()) + 30)
+	end
+	function pill:Place(anchor, room)
+		fits = room and true or false
+		self:ClearAllPoints()
+		self:SetPoint("LEFT", anchor, "RIGHT", 10, 0)
+		self:SetShown(fits)
+	end
+	pill:SetScript("OnClick", function() if ns.ShowSettingsTab then ns.ShowSettingsTab("share") end end)
+	pill:SetScript("OnEnter", function(self)
+		local on, players, prices, sentAt = false, 0, 0, nil
+		if ns.ShareToday then on, players, prices, sentAt = ns.ShareToday() end
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine(L["Price sharing"])
+		if on then
+			GameTooltip:AddDoubleLine(L["Players today"], tostring(players), 1, 1, 1, 1, 1, 1)
+			GameTooltip:AddDoubleLine(L["Prices received today"], tostring(prices), 1, 1, 1, 1, 1, 1)
+			local ago = sentAt and math.max(time() - sentAt, 0)
+			local when = not ago and L["not yet"] or ago < 90 and L["just now"] or ago < 5400 and L["%d min ago"]:format(floor(ago / 60 + 0.5))
+				or L["%d h ago"]:format(floor(ago / 3600 + 0.5))
+			GameTooltip:AddDoubleLine(L["Your last send"], when, 1, 1, 1, 1, 1, 1)
+		else
+			GameTooltip:AddLine(L["Sharing is off: you neither send nor receive prices."], 1, 1, 1, true)
+		end
+		GameTooltip:AddLine(L["Click: Settings > Sharing."], 0.7, 0.7, 0.7, true)
+		GameTooltip:Show()
+	end)
+	pill:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	-- the count changes as prices come in (Comm.lua calls this) and with the day; a slow ticker too
+	function ns.UpdateSharePill() pill:Paint() end
+	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(30, function() if pill:IsVisible() then pill:Paint() end end) end
+	pill:Paint()
+	return pill
+end
+
 -- Buy | Profit | Sell, built once with the window. Placed in the left column (Blizzard's look) or
 -- in the header next to the name (the menu look, ns.LayoutModern).
 function ns.BuildSides(f)
@@ -355,11 +419,17 @@ function ns.BuildSides(f)
 	mark:SetScript("OnShow", function() pulse:Play() end)
 	mark:SetScript("OnHide", function() pulse:Stop() end)
 	mark:Hide()
-	-- the text shows only where it fits (the menu look gives the room it has: ns.LayoutHeader)
+	local pill = ns.BuildSharePill(sw, art)
+	-- the text shows only where it fits (the menu look gives the room it has: ns.LayoutHeader); the
+	-- sharing pill after it, where there is room for it too
+	local lastRoom
 	function sw:MarkRoom(room)
+		lastRoom = room
 		local w = ceil(label:GetStringWidth()) + 14
 		label:SetShown(room == nil or room >= w + 10)
 		mark:SetWidth(label:IsShown() and w or 8)
+		local used = mark:IsShown() and (mark:GetWidth() + 10) or 0
+		pill:Place(mark:IsShown() and mark or sw, room == nil or room - used >= pill:GetWidth() + 14)
 	end
 	local update = sw.Update
 	function sw:Update()
@@ -368,6 +438,7 @@ function ns.BuildSides(f)
 	end
 	function ns.UpdateSideMark()
 		mark:SetShown(ns.Side() ~= "buy" and ns.BuyRunning())
+		sw:MarkRoom(lastRoom)
 	end
 	sw:Fit(24, 138) -- Blizzard's left column; the menu look fits it again in its header
 	sw:MarkRoom(0)

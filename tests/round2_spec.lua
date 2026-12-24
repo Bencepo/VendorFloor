@@ -51,23 +51,16 @@ describe("round 2 (Dec 24)", function()
 			assert.is_nil(ns.shop.VariantLink({ itemID = 2075, itemSuffix = 0 }))
 		end)
 
-		it("reads the DPS of each variant from its own tooltip and caches it per link", function()
+		it("a variant's DPS comes only from an auction's own link, never from the built link (round 4)", function()
 			rawset(env, "DPS_TEMPLATE", "(%s damage per second)")
 			rawset(env.C_Item, "GetItemStats", function() return {} end)
-			local asked = {}
 			rawset(env, "C_TooltipInfo", {
 				GetItemByID = function() return { lines = { { leftText = "(9.1 damage per second)" } } } end,
-				GetHyperlink = function(link)
-					asked[#asked + 1] = link
-					local dps = link:find("1234$") and "5.2" or "9.0"
-					return { lines = { { leftText = "(" .. dps .. " damage per second)" } } }
-				end,
+				GetHyperlink = function() return { lines = { { leftText = "(9.0 damage per second)" } } } end,
 			})
 			assert.equal(9.1, ns.shop.ReadDps(2075, "item:2075"))
-			assert.equal(5.2, ns.shop.ReadDps(2075, "item:2075", "item:2075::::::1234"))
-			assert.equal(9.0, ns.shop.ReadDps(2075, "item:2075", "item:2075::::::99"))
-			assert.equal(5.2, ns.shop.ReadDps(2075, "item:2075", "item:2075::::::1234"))
-			assert.equal(2, #asked)
+			local key = { itemID = 2075, itemLevel = 20, itemSuffix = 1234 }
+			assert.is_nil(ns.shop.ReadDps(2075, "item:2075", ns.shop.VariantLink(key), key))
 		end)
 
 		it("the usual price of a variant is its own, never the base item's", function()
@@ -81,12 +74,9 @@ describe("round 2 (Dec 24)", function()
 			assert.is_nil(ns.shop.Usual({ itemID = 2075, itemLevel = 0, itemSuffix = 1234, battlePetSpeciesID = 0 }, 2075))
 		end)
 
-		it("the rarity button is a dot in the quality colour and a plus", function()
-			rawset(env.C_Item, "GetItemQualityColor", function(q) if q == 2 then return 0.12, 1, 0 end return 1, 1, 1 end)
-			local short = ns.shop.RarityShort(3)
-			assert.truthy(short:find("circle", 1, true))
-			assert.truthy(short:find("|cff1fff00 +|r", 1, true))
-			assert.is_nil(short:find("Uncommon", 1, true))
+		it("the rarity steps read as \"<Quality> or better\"", function()
+			rawset(env, "ITEM_QUALITY2_DESC", "Uncommon")
+			assert.truthy(ns.shop.RarityText(3):find("Uncommon or better", 1, true))
 		end)
 	end)
 
@@ -151,29 +141,15 @@ describe("round 2 (Dec 24)", function()
 			ns.ahOpen = true
 		end)
 
-		it("searches the materials of the crates when no step has a price yet", function()
+		it("plans from the prices known when the auction house is closed, with no other tab opened", function()
 			local w = W.DB()
 			w.goal = { kind = "favor", amount = 100 }
-			w.crates.c1 = { key = "c1", kind = "crate", name = "Waylaid Crate", favor = 10,
-				options = { { mats = { { id = 14047, name = "Runecloth", need = 40 } } } } }
-			local got
-			ns.BuySearchList = function(terms) got = terms end
-			W.SearchGoal()
-			assert.truthy(got)
-			local found = false
-			for _, t in ipairs(got) do if t.term == "Runecloth" then found = true end end
-			assert.is_true(found)
-		end)
-
-		it("explains in plain words when there is nothing to search", function()
-			local w = W.DB()
-			w.goal = { kind = "favor", amount = 100 }
-			ns.ahOpen = false -- round 3: with the auction house open it searches for crates and writs
+			ns.ahOpen = false
 			local called = false
 			ns.BuySearchList = function() called = true end
 			W.SearchGoal()
 			assert.is_false(called)
-			assert.truthy(W.status:find("No crates or writs known yet", 1, true))
+			assert.truthy(W.status:find("auction house must be open", 1, true))
 		end)
 	end)
 

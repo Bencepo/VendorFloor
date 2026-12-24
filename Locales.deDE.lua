@@ -421,6 +421,20 @@ local de = {
 	["Open the auction house to search for the missing reagents."] = "Öffne das Auktionshaus, um nach den fehlenden Reagenzien zu suchen.",
 	["You have every reagent of this recipe in your bags."] = "Du hast alle Reagenzien dieses Rezepts in den Taschen.",
 	["Opens VendorFloor's Buy side with the reagents you are missing:"] = "Öffnet die Kaufen-Seite von VendorFloor mit den Reagenzien, die dir fehlen:",
+	-- round 4 (Dec 24): rarity gem, sharing pill, reagent search, goal planner
+	["%s or better"] = "%s oder besser",
+	["Click: next rarity. Right-click: the list."] = "Klick: nächste Seltenheit. Rechtsklick: die Liste.",
+	["%d sharing"] = "%d teilen",
+	["Sharing off"] = "Teilen aus",
+	["Price sharing"] = "Preise teilen",
+	["Players today"] = "Spieler heute",
+	["Prices received today"] = "Preise heute erhalten",
+	["Your last send"] = "Dein letztes Senden",
+	["not yet"] = "noch nicht",
+	["Click: Settings > Sharing."] = "Klick: Einstellungen > Teilen.",
+	["Sharing is off: you neither send nor receive prices."] = "Teilen ist aus: Du sendest und empfängst keine Preise.",
+	["in bags (%d)"] = "in den Taschen (%d)",
+	["Find the cheapest way"] = "Günstigsten Weg finden",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

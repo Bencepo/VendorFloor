@@ -711,6 +711,10 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		for _, line in ipairs(ns.DeLines(15)) do Print(line) end
 	elseif cmd == "quick" then
 		if not StartQuick() then Print(L["The watch list needs at least 5 items. They come from finds below vendor price."]) end
+	elseif cmd == "debug" and arg == "dps" then
+		if ns.ShopDebugDps then ns.ShopDebugDps() end
+	elseif cmd == "debug" and arg == "waylaid" then
+		if ns.Waylaid and ns.Waylaid.Debug then ns.Waylaid.Debug() end
 	elseif cmd == "debug" then
 		Print(("scan.active=%s round=%d seen=%d queue=%d checkTotal=%s buy.state=%s purpose=%s pending=%s throttleReady=%s full.active=%s phase=%s nextAt=%s ah=%s"):format(
 			tostring(scan.active), scan.round or 0, scan.seen or 0, #queue, tostring(scan.checkTotal), tostring(buy.state),
