@@ -810,6 +810,11 @@ local function BuildUI()
 		end
 		local hl = row:CreateTexture(nil, "HIGHLIGHT")
 		hl:SetAllPoints()
+		-- red wash for an auction of yours that someone undercut (Your auctions, Ben Dec 2026)
+		row.alert = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+		row.alert:SetAllPoints()
+		row.alert:SetColorTexture(0.85, 0.2, 0.2, 0.22)
+		row.alert:Hide()
 		row.mark = row:CreateTexture(nil, "BACKGROUND")
 		row.mark:SetAllPoints()
 		if blizz then

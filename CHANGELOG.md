@@ -6,6 +6,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### New
 
+- Your auctions: an auction someone undercut has a red row, so it stands out at a glance.
 - Menu and settings are one window: "Menu" (or /vf menu) opens it. Your buy key, lists and tools (watchlist, ignore list, basket, statistics, your auctions and disenchants, export, purchase log, how it works) are on top and the settings in sections below.
 - Buy with one key: the top of that window shows your key for "Buy next find" (or that none is set yet), a button that says where to set it and "Create buy macro". That makes a "VF Buy" macro (/vf buy) and puts it on your cursor for an action bar. Each press checks or buys the next find.
 - /vf as a short command:

@@ -232,6 +232,7 @@ function ns.RenderRows()
 				row.name:SetText(name)
 				ns.RowColumns(row, price, low, breakEven, net, qty)
 				row.mark:SetShown(s == ns.sell.sel or (ns.own ~= nil and s == ns.own.sel))
+				row.alert:SetShown(s.auctionID ~= nil and ns.OwnState(s) == "under")
 				row:Show()
 			else
 				row:Hide()
@@ -247,6 +248,7 @@ function ns.RenderRows()
 				ns.RowColumns(row, Money(c.cost), Money(c.revenue), Gain(ns.UnitProfit(c)), Gain(c.profit),
 					c.route == "ah" and L["AH"] or L["merchant"])
 				row.mark:Hide()
+				row.alert:Hide()
 				row:Show()
 			else
 				row:Hide()
@@ -262,6 +264,7 @@ function ns.RenderRows()
 				ns.RowColumns(row, Money(d.price), ((d.mode == "de" or d.mode == "flips") and "~" or "") .. Money(d.vendor),
 					Gain(ns.UnitProfit(d)), Gain(d.profit or 0), ns.CountText(d))
 				row.mark:SetShown(d == ns.selected)
+				row.alert:Hide()
 				row:Show()
 			else
 				row:Hide()
