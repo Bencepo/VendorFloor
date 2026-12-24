@@ -658,6 +658,7 @@ SLASH_VENDORFLOOR2 = "/vfloor"
 SLASH_VENDORFLOOR3 = "/vendorfloor"
 SlashCmdList.VENDORFLOOR = function(msg)
 	local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+	_G.LibStub("BencepoUI-1.0"):Trail("VendorFloor", "/vf " .. (msg or ""))
 	local num, money = tonumber(arg), ParseMoney(arg)
 	if cmd == "profit" and money then
 		SetMinProfit(money)

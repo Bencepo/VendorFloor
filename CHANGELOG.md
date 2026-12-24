@@ -6,6 +6,12 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### New
 
+- Settings in tabs (BencepoUI 33): Buying, Profit, Selling, Flips, Alerts, Sharing and Look. A centred header with the logo next to the name, What's new, Report a bug and Website as round buttons, and Export and Import at the bottom. Sections inside a tab are always open; the window opens on the tab you used last; a tab taller than the screen scrolls.
+- Report a bug (round bug button in the settings header): a window with the link for a new issue and a report to copy: version, game client, language, the errors this addon caught (with how often) and its last steps. "Clear errors" empties the list.
+- When this addon causes a Lua error, a small message says so once per error and session (never in combat); a click opens the report.
+- What's new: after an update, once per version, a window lists the changes of that version. Switch "Show after an update" in it; the round sparkle button in the settings header opens it any time.
+- Share settings: Export gives your settings as one line of text, Import takes such a line and shows each change ("setting: now -> new") before anything is applied. Window positions, histories and records are not part of it.
+- Shared toolkit updated to BencepoUI 33.
 - Sell tab: right-click an item > "Hide from this list" to hide it there for good. Menu > "Hidden on the Sell tab" shows it again.
 - Your auctions: an auction someone undercut has a red row, so it stands out at a glance.
 - Menu and settings are one window: "Menu" (or /vf menu) opens it. Your buy key, lists and tools (watchlist, ignore list, basket, statistics, your auctions and disenchants, export, purchase log, how it works) are on top and the settings in sections below.

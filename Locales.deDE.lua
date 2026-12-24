@@ -8,6 +8,12 @@ if not ns or type(ns.L) ~= "table" or GetLocale() ~= "deDE" then return end
 ns.GOLD, ns.SILVER, ns.COPPER = "g", "s", "k"
 
 local de = {
+	-- settings tabs (BencepoUI 33)
+	["Buying"] = "Kaufen",
+	["Selling"] = "Verkaufen",
+	["Flips"] = "Flips",
+	["Sharing"] = "Teilen",
+	["Look"] = "Aussehen",
 	["Price sharing off"] = "Preis-Teilen aus",
 	["Sharing prices: %d players online"] = "Preise teilen: %d Spieler online",
 	["Sharing prices: 1 player online"] = "Preise teilen: 1 Spieler online",
