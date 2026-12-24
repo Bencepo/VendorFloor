@@ -147,7 +147,7 @@ describe("Sell tab: your auctions (#97)", function()
 		ns.salesTest.OnPost({ id = 7000 }, 20, 1500, 2, true) -- deposit 400
 		Owned(11, 7000, 20, 1500)
 		Show()
-		assert.is_false(select(2, ns.OwnActionState())) -- nothing selected
+		assert.equal("Check for undercuts", (ns.OwnActionState())) -- nothing selected, nothing checked
 		assert.equal(0, #cancels)
 		ns.SellClick({ sell = Row(11) }, "LeftButton")
 		assert.equal(0, #cancels) -- selecting cancels nothing
@@ -164,6 +164,68 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.equal(0, #db.open) -- the post is over
 		assert.equal(400, db.fliptotal.deposits) -- off the flip profit (7a)
 		assert.equal(2, queried) -- your auctions are read again
+	end)
+
+	it("the big button checks, then cancels the next undercut auction, one per click (#119)", function()
+		Owned(11, 7000, 20, 1500)
+		Owned(12, 7000, 10, 1400)
+		Owned(14, 7004, 5, 300)
+		Show()
+		local text, enabled = ns.OwnActionState()
+		assert.equal("Check for undercuts", text)
+		assert.is_true(enabled)
+		ns.SellAction() -- runs Check
+		assert.is_true(ns.OwnChecking())
+		assert.equal("Stop the check (1 of 2)", (ns.OwnActionState()))
+		Answer(7004, {})
+		RunTimers()
+		Answer(7000, { { 1450, 30, 0, "Rival" } })
+		RunTimers()
+		assert.is_false(ns.OwnChecking())
+		assert.equal("Cancel next undercut (1)", (ns.OwnActionState()))
+		-- a selected auction goes first; a second click on it deselects
+		ns.SellClick({ sell = Row(14) }, "LeftButton")
+		assert.truthy((ns.OwnActionState()):find("^Cancel %("))
+		ns.SellClick({ sell = Row(14) }, "LeftButton")
+		assert.is_nil(O.sel)
+		ns.SellAction()
+		assert.same({ 11 }, cancels) -- the undercut one, not the matched or lowest ones
+		ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
+		assert.equal("Check for undercuts", (ns.OwnActionState()))
+	end)
+
+	it("the same price is matched, not undercut; single auctions tell how many others are newer (#119)", function()
+		Owned(11, 7000, 20, 1500)
+		Owned(15, 7002, 1, 90000) -- 5 h left
+		Show()
+		ns.OwnCheck() -- the sword first (by name)
+		-- the sword: three others at your price, one of them posted later (more time left)
+		local results = {
+			{ buyoutAmount = 90000, quantity = 1, timeLeftSeconds = 20 * 3600 },
+			{ buyoutAmount = 90000, quantity = 1, timeLeftSeconds = 2 * 3600 },
+			{ buyoutAmount = 90000, quantity = 1, timeLeftSeconds = 5 * 3600 },
+			{ buyoutAmount = 95000, quantity = 1, timeLeftSeconds = 23 * 3600 },
+		}
+		rawset(AH, "GetNumItemSearchResults", function() return #results end)
+		rawset(AH, "GetItemSearchResultInfo", function(_, i) return results[i] end)
+		ns.ownTest.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7002 })
+		RunTimers()
+		Answer(7000, { { 1500, 30, 0, "Rival" }, { 1600, 5 } })
+		RunTimers()
+		local state, low, gap, _, n, newer = ns.OwnState(Row(11))
+		assert.equal("matched", state)
+		assert.equal(1500, low)
+		assert.equal(0, gap)
+		assert.equal(30, n) -- units of a commodity
+		assert.is_nil(newer) -- the game does not say for commodities
+		state, _, _, _, n, newer = ns.OwnState(Row(15))
+		assert.equal("matched", state)
+		assert.equal(3, n)
+		assert.equal(1, newer)
+		assert.truthy(select(4, ns.SellColumns(Row(15))):find("matched, 1 newer", 1, true))
+		local _, under = ns.OwnRefresh()
+		assert.equal(0, under)
+		assert.equal("Check for undercuts", (ns.OwnActionState()))
 	end)
 
 	it("a cancelled post of something not bought as a flip leaves the Market Flips totals alone", function()

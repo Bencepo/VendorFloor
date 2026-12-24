@@ -141,15 +141,23 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.equal(2, swords)
 	end)
 
-	it("undercuts in whole silver, by one step or a percent", function()
-		assert.equal(9900, ns.Undercut(10000))
-		assert.equal(9900, ns.Undercut(9950))
-		db.sellUndercut = 5
-		assert.equal(9500, ns.Undercut(10000))
-		assert.equal(100, ns.Undercut(50)) -- never below one silver
+	it("posts at the current low by default; an undercut only when set (#119)", function()
+		assert.equal("off", ns.SellUndercut())
+		assert.equal(10000, ns.PriceAtLow(10000)) -- matched
+		assert.equal(9900, ns.PriceAtLow(9950)) -- whole silver, not above the low
+		db.sellUndercut = 5 -- the old setting is not read: still off
+		assert.equal(10000, ns.PriceAtLow(10000))
+		db.sellUnder = "step"
+		assert.equal(9900, ns.PriceAtLow(10000))
+		assert.equal(9900, ns.PriceAtLow(9950))
+		db.sellUnder = 5
+		assert.equal(9500, ns.PriceAtLow(10000))
+		assert.equal(100, ns.PriceAtLow(50)) -- never below one silver
+		db.sellUnder = 40
+		assert.equal(10, ns.SellUndercut()) -- at most 10%
 	end)
 
-	it("a flip: market value, at most 10% above the current low, just below a low above it (2a + d)", function()
+	it("a flip: market value, at most 10% above the current low, at a low above it (2a + d, #119)", function()
 		Bag(1, 7000, 4)
 		ns.RecordBuy(7000, 4, 14000, 38000, "flips") -- market value 10000, paid 3500
 		local r = Row(7000)
@@ -164,12 +172,12 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.equal(10000, ns.SellPlan(r).price) -- within the cap: the market value
 		S.lows[r.key] = { low = 12000 }
 		p = ns.SellPlan(r)
-		assert.equal(11900, p.price) -- the low above the market value: just below the low
+		assert.equal(12000, p.price) -- the low above the market value: at the low (matched)
 		assert.equal("low", p.rule)
 		assert.is_false(p.hold)
 	end)
 
-	it("other items: just below the current low, the market value when nothing is listed (1a)", function()
+	it("other items: at the current low, the market value when nothing is listed (1a, #119)", function()
 		Bag(1, 7001, 10)
 		local r = Row(7001)
 		assert.is_nil(ns.SellPlan(r).price) -- nothing known: no price, a search first
@@ -179,11 +187,11 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.equal("market", p.rule)
 		db.lows = { [ns.PlainKey(7001)] = { 4800, env.time() } }
 		p = ns.SellPlan(r)
-		assert.equal(4700, p.price) -- the last scanned low
+		assert.equal(4800, p.price) -- the last scanned low
 		assert.is_true(p.lowOld)
 		S.lows[r.key] = { low = 6000 }
 		p = ns.SellPlan(r)
-		assert.equal(5900, p.price) -- the searched low counts over the scanned one
+		assert.equal(6000, p.price) -- the searched low counts over the scanned one
 		assert.is_false(p.lowOld)
 	end)
 
@@ -244,7 +252,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.equal(4000, s.ownLow)
 		assert.equal(30, s.units)
 		local p = ns.SellPlan(r)
-		assert.equal(4400, p.price)
+		assert.equal(4500, p.price)
 		local text, enabled = ns.SellActionState()
 		-- nobody's own sales yet: a quarter of the 20 units listed near the low sell a day, 5 go now
 		assert.truthy(text:find("^Post 5 of 10 at"))
@@ -302,7 +310,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		S.sel = r
 		ns.SellAction()
 		assert.equal(1, #posts)
-		assert.same({ "commodity", posts[1][2], 3, 15, 4400 }, posts[1]) -- 24 h by default
+		assert.same({ "commodity", posts[1][2], 3, 15, 4500 }, posts[1]) -- 24 h by default
 		-- one post at a time
 		assert.is_false(ns.SellPost(r))
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
@@ -312,7 +320,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		S.lows[sword.key] = { low = 20000 }
 		db.sellDuration = 3
 		assert.is_true(ns.SellPost(sword))
-		assert.same({ "item", posts[2][2], 3, 1, nil, 19900 }, posts[2])
+		assert.same({ "item", posts[2][2], 3, 1, nil, 20000 }, posts[2])
 	end)
 
 	it("asks before posting when the auction house warns about the price", function()
@@ -327,7 +335,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.truthy(asked)
 		assert.is_nil(confirmed)
 		asked.onAccept()
-		assert.same({ 10, 4400 }, confirmed)
+		assert.same({ 10, 4500 }, confirmed)
 	end)
 end)
 
