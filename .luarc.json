@@ -57,6 +57,7 @@
     "TradeSkillFrame",
     "UIErrorsFrame",
     "UISpecialFrames",
+    "VendorFloorAPI",
     "YES"
   ]
 }

@@ -57,7 +57,7 @@ local FORBIDDEN = {
 
 -- globals the addon may define (the .toc, Bindings.xml and the slash command need them)
 local OWN = {
-	VendorFloorDB = true, VendorFloor_BuyNext = true, VendorFloor_Ledger = true,
+	VendorFloorDB = true, VendorFloorAPI = true, VendorFloor_BuyNext = true, VendorFloor_Ledger = true,
 	VendorFloor_OnCompartmentClick = true,
 	SLASH_VENDORFLOOR1 = true, SLASH_VENDORFLOOR2 = true, SLASH_VENDORFLOOR3 = true,
 	BINDING_HEADER_VENDORFLOOR = true, BINDING_NAME_VENDORFLOOR_BUYNEXT = true,

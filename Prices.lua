@@ -99,6 +99,7 @@ local function StorePrice(pk, value)
 	local today = Today()
 	local isNew = h[today] == nil
 	h[today] = floor(value + 0.5)
+	if ns.API then ns.API.PricesChanged() end
 	if isNew then
 		local keys = ns.pScratch
 		wipe(keys)

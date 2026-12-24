@@ -358,6 +358,7 @@ function Comm.Received(tok, n)
 	t.players[tok] = true
 	t.prices = (t.prices or 0) + (n or 0)
 	if ns.UpdateSharePill then ns.UpdateSharePill() end
+	if ns.API then ns.API.PricesChanged() end
 end
 
 -- on: sharing switched on; players: distinct players with prices today; prices: prices received

@@ -56,6 +56,7 @@ local function BeginFull(phase)
 	full.pend, full.pendIds, full.pendN, full.ready = {}, {}, 0, {}
 	full.prevLast = db.lastFull
 	db.lastFull = time()
+	if ns.API then ns.API.Begin() end
 end
 
 -- Ask the auction house for every auction (counts the tries: a dropped one is sent again).
@@ -150,6 +151,7 @@ local function FullRecord(index, lenient)
 		if ns.NoVendor(itemID) then it.vendor = 0 end
 	end
 	it.a[#it.a + 1] = { unit, count, owner and owner == full.player or nil }
+	if ns.API then ns.API.Record(pk, key, itemID, link or itemLink, unit, count, owner and owner == full.player) end
 	return true
 end
 
@@ -346,6 +348,7 @@ local function FinishLists()
 	end
 	if db.loop then scan.nextAt = GetTime() + 5 end
 	ns.Refresh()
+	if ns.API then ns.API.Done(full.count) end
 end
 
 local function FinishFull(failed)
