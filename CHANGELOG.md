@@ -7,7 +7,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 ### New
 
 - Menu and settings are one window: "Menu" (or /vf menu) opens it. Your buy key, lists and tools (watchlist, ignore list, basket, statistics, your auctions and disenchants, export, purchase log, how it works) are on top and the settings in sections below.
-- Buy with one key: the top of that window shows your key for "Buy next find" (or that none is set yet), a button to the key bindings and "Create buy macro". That makes a "VF Buy" macro (/vf buy) and puts it on your cursor for an action bar. Each press checks or buys the next find.
+- Buy with one key: the top of that window shows your key for "Buy next find" (or that none is set yet), a button that says where to set it and "Create buy macro". That makes a "VF Buy" macro (/vf buy) and puts it on your cursor for an action bar. Each press checks or buys the next find.
 - /vf as a short command:
   - /vf alone shows or hides VendorFloor at the auction house.
   - /vf menu (or /vf settings) opens the menu.
@@ -110,6 +110,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - Fix: the Menu button in the window header works again (the header, which drags the auction house, lay over it).
 - Closing the auction house with VendorFloor's own close button tainted the game's panels. Esc was blocked with "tried to call the protected function SpellStopCasting()", and the character window showed a Lua error. The auction house's own close button now stays, drawn in VendorFloor's round look.
 - The settings toolkit no longer taints the game's popups and Escape menu, which caused blocked actions such as stopping a cast or opening the spellbook.
+- Esc was again blocked with "tried to call the protected function SpellStopCasting()", and opening the character window showed a Lua error from its health and power bars, both blamed on VendorFloor (#115). VendorFloor's three yes/no questions (share prices, forget purchases, reset flip history) used the game's shared popups, and "Set key binding" opened the game's options from addon code; both tainted the game's own code for the rest of the session. The questions now use VendorFloor's own popup (closing the price sharing question without an answer counts as No), and "Set key binding" says where to set the key in the game's options instead of opening them.
 - "Open" under Options > AddOns > VendorFloor no longer closes the game's options from addon code (a taint risk, as with the auction house close button before). The VendorFloor settings open on top; the game's options stay open behind them.
 - A watchlist find follows the watchlist. Removing an item, completing it or adding it again with a lower limit now takes its finds out of the list at once. Before, the next click could still buy every unit below the old limit.
 - "Hide" in the ignore list window takes the item's current finds out of the list, as "Ignore" on a row does.
