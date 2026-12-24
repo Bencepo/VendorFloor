@@ -6,7 +6,10 @@
   "wowhead-guide": "Wowhead Forever guide 'Craftsman's Writs: Recipes, Rewards & Routes' (reputation 175/225/300 by rank after the Dec 8 hotfix); item and count from the writ's in-game tooltip (Ben's /vf debug waylaid, Dec 24: '1x <item>' on all 150); quest = writ item ID - 169800.",
   "wowhead-quest": "As wowhead-guide, plus the quest page wowhead.com/forever/quest=<quest> checked: 1x the item (its item ID), Coin Pouch, reputation with Azeroth Commerce Authority and Durotar Supply and Logistics.",
   "questiedb-name": "Item ID by exact name in QuestieDB's Forever item table (github.com/Questie/QuestieDB data/Forever/foreverItemDB.lua, Dec 24), spot-checked on wowhead.com/forever/item=<id> (Red Whelp Gloves 7284, Runecloth Bag 14046) and against the six IDs the game named in Ben's /vf debug waylaid (4380, 3827, 4852, 7964, 10050, 21340).",
-  "wowhead-renamed": "Items Forever renamed or added (the Classic name differs or is missing): item ID from the Wowhead Forever page named in 'idref' (quest=<writ quest>: the required item's link; item=<id>: the page's title)."
+  "wowhead-renamed": "Items Forever renamed or added (the Classic name differs or is missing): item ID from the Wowhead Forever page named in 'idref' (quest=<writ quest>: the required item's link; item=<id>: the page's title).",
+  "wowhead-routes": "Wowhead Forever guide 'Craftsman's Writs: Recipes, Rewards & Routes' (updated 2026-12-21), table 'Every Craftsman's Writ by Profession': Hand In NPC and Hand In Zone per writ ('-' = NPC not named yet, zone only). The same guide: 'As of December 8th each quest can only be completed once' (repeatable = false for every writ).",
+  "wowhead-camp": "Wowhead Forever guides 'Durotar Supply and Logistics' / 'Azeroth Commerce Authority' (updated 2026-12-09): crates are handed in at the faction camp, Alliance at Three Corners (Redridge Mountains), Horde outside Crossroads (The Barrens); the basic loop repeats (crates are repeatable).",
+  "wowhead-questlist": "Quest IDs: Wowhead Forever quest list 'Craftsman's Writ:' (Dec 24): writ item ID - 169800 for the writs checked (94212, 94213, 94214, 94217, 94220, 94222, 94223, ..., 94352, 94357); Elixir of Ogre's Strength is quest 94004 (its item page links quest=94004, quest=94211 does not exist). The game learns the real ID from your own turn-ins as well."
  },
  "writ_rep": {
   "Journeyman": 175,
@@ -21,10 +24,15 @@
    "rank": "Journeyman",
    "item": "Elixir of Ogre's Strength",
    "count": 1,
-   "quest": 94211,
+   "quest": 94004,
    "src": "wowhead-guide",
    "itemID": 3391,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Sos'mol",
+   "zone": "Alterac Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false,
+   "questsrc": "wowhead-questlist"
   },
   {
    "id": 264012,
@@ -35,7 +43,11 @@
    "quest": 94212,
    "src": "wowhead-guide",
    "itemID": 3383,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Muggol Breezebeard",
+   "zone": "Arathi Highlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264013,
@@ -46,7 +58,11 @@
    "quest": 94213,
    "src": "wowhead-guide",
    "itemID": 3385,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Ash'alari",
+   "zone": "Ashenvale",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264014,
@@ -57,7 +73,11 @@
    "quest": 94214,
    "src": "wowhead-guide",
    "itemID": 6048,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kzixx",
+   "zone": "Duskwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264015,
@@ -68,7 +88,11 @@
    "quest": 94215,
    "src": "wowhead-guide",
    "itemID": 5634,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Webbed Mudsnout Gnoll",
+   "zone": "Hillsbrad Foothills",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264016,
@@ -79,7 +103,11 @@
    "quest": 94216,
    "src": "wowhead-guide",
    "itemID": 3390,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Ziz Fizziks",
+   "zone": "Stonetalon Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264017,
@@ -91,7 +119,11 @@
    "src": "wowhead-guide",
    "itemID": 3388,
    "idsrc": "wowhead-renamed",
-   "idref": "quest=94217"
+   "idref": "quest=94217",
+   "npc": "Short John Mithril",
+   "zone": "Stranglethorn Vale",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264018,
@@ -102,7 +134,11 @@
    "quest": 94218,
    "src": "wowhead-guide",
    "itemID": 3389,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Rizzle Brassbolts",
+   "zone": "Thousand Needles",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264019,
@@ -114,7 +150,11 @@
    "src": "wowhead-guide",
    "itemID": 5996,
    "idsrc": "wowhead-renamed",
-   "idref": "item=5996"
+   "idref": "item=5996",
+   "npc": "Kixxle",
+   "zone": "Wetlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264020,
@@ -126,7 +166,11 @@
    "src": "wowhead-guide",
    "itemID": 5540,
    "idsrc": "wowhead-renamed",
-   "idref": "quest=94220"
+   "idref": "quest=94220",
+   "npc": "Alan Sneeks",
+   "zone": "Alterac Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264021,
@@ -137,7 +181,11 @@
    "quest": 94221,
    "src": "wowhead-guide",
    "itemID": 11128,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Muggol Breezebeard",
+   "zone": "Arathi Highlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264022,
@@ -148,7 +196,11 @@
    "quest": 94222,
    "src": "wowhead-guide",
    "itemID": 5541,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Cowardly Peon",
+   "zone": "Ashenvale",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264023,
@@ -159,7 +211,11 @@
    "quest": 94223,
    "src": "wowhead-guide",
    "itemID": 15869,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Battered Trunk",
+   "zone": "Duskwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264024,
@@ -170,7 +226,11 @@
    "quest": 94224,
    "src": "wowhead-guide",
    "itemID": 3491,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Gorgrash",
+   "zone": "Hillsbrad Foothills",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264025,
@@ -181,7 +241,11 @@
    "quest": 94225,
    "src": "wowhead-guide",
    "itemID": 2865,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Ziz Fizziks",
+   "zone": "Stonetalon Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264026,
@@ -192,7 +256,11 @@
    "quest": 94226,
    "src": "wowhead-guide",
    "itemID": 3485,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "\"Sea Wolf\" MacKinley",
+   "zone": "Stranglethorn Vale",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264027,
@@ -203,7 +271,11 @@
    "quest": 94227,
    "src": "wowhead-guide",
    "itemID": 3848,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "\"Plucky\" Johnson",
+   "zone": "Thousand Needles",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264028,
@@ -214,7 +286,11 @@
    "quest": 94228,
    "src": "wowhead-guide",
    "itemID": 3484,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kixxle",
+   "zone": "Wetlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264029,
@@ -225,7 +301,11 @@
    "quest": 94229,
    "src": "wowhead-guide",
    "itemID": 5507,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Alan Sneeks",
+   "zone": "Alterac Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264030,
@@ -236,7 +316,11 @@
    "quest": 94230,
    "src": "wowhead-guide",
    "itemID": 4384,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Alyce",
+   "zone": "Arathi Highlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264031,
@@ -247,7 +331,11 @@
    "quest": 94231,
    "src": "wowhead-guide",
    "itemID": 4383,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Grembly",
+   "zone": "Ashenvale",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264032,
@@ -258,7 +346,11 @@
    "quest": 94232,
    "src": "wowhead-guide",
    "itemID": 4381,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kzixx",
+   "zone": "Duskwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264033,
@@ -269,7 +361,11 @@
    "quest": 94233,
    "src": "wowhead-guide",
    "itemID": 6712,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Gorgrash",
+   "zone": "Hillsbrad Foothills",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264034,
@@ -280,7 +376,11 @@
    "quest": 94234,
    "src": "wowhead-guide",
    "itemID": 4373,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Ziz Fizziks",
+   "zone": "Stonetalon Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264035,
@@ -291,7 +391,11 @@
    "quest": 94235,
    "src": "wowhead-guide",
    "itemID": 7506,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Scooty",
+   "zone": "Stranglethorn Vale",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264036,
@@ -302,7 +406,11 @@
    "quest": 94236,
    "itemID": 4380,
    "src": "wowhead-quest",
-   "idsrc": "wowhead-quest"
+   "idsrc": "wowhead-quest",
+   "npc": "Razzeric",
+   "zone": "Thousand Needles",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264037,
@@ -313,7 +421,11 @@
    "quest": 94237,
    "src": "wowhead-guide",
    "itemID": 8069,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kixxle",
+   "zone": "Wetlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264038,
@@ -324,7 +436,11 @@
    "quest": 94238,
    "src": "wowhead-guide",
    "itemID": 18662,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Sos'mol",
+   "zone": "Alterac Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264039,
@@ -335,7 +451,11 @@
    "quest": 94239,
    "src": "wowhead-guide",
    "itemID": 5958,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Alyce",
+   "zone": "Arathi Highlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264040,
@@ -346,7 +466,11 @@
    "quest": 94240,
    "src": "wowhead-guide",
    "itemID": 7349,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Murache",
+   "zone": "Ashenvale",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264041,
@@ -357,7 +481,11 @@
    "quest": 94241,
    "src": "wowhead-guide",
    "itemID": 2317,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kzixx",
+   "zone": "Duskwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264042,
@@ -368,7 +496,11 @@
    "quest": 94242,
    "src": "wowhead-guide",
    "itemID": 7358,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kris Legace",
+   "zone": "Hillsbrad Foothills",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264043,
@@ -379,7 +511,11 @@
    "quest": 94243,
    "src": "wowhead-guide",
    "itemID": 7371,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Ziz Fizziks",
+   "zone": "Stonetalon Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264044,
@@ -390,7 +526,11 @@
    "quest": 94244,
    "src": "wowhead-guide",
    "itemID": 4252,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Narkk",
+   "zone": "Stranglethorn Vale",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264045,
@@ -401,7 +541,11 @@
    "quest": 94245,
    "src": "wowhead-guide",
    "itemID": 4254,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Goblin Pit Boss",
+   "zone": "Thousand Needles",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264046,
@@ -412,7 +556,11 @@
    "quest": 94246,
    "src": "wowhead-guide",
    "itemID": 7284,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kixxle",
+   "zone": "Wetlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264047,
@@ -423,7 +571,11 @@
    "quest": 94247,
    "src": "wowhead-guide",
    "itemID": 5766,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Alan Sneeks",
+   "zone": "Alterac Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264048,
@@ -434,7 +586,11 @@
    "quest": 94248,
    "src": "wowhead-guide",
    "itemID": 6263,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Alyce",
+   "zone": "Arathi Highlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264049,
@@ -445,7 +601,11 @@
    "quest": 94249,
    "src": "wowhead-guide",
    "itemID": 7048,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Cowardly Peon",
+   "zone": "Ashenvale",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264050,
@@ -456,7 +616,11 @@
    "quest": 94250,
    "src": "wowhead-guide",
    "itemID": 4245,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kzixx",
+   "zone": "Duskwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264051,
@@ -467,7 +631,11 @@
    "quest": 94251,
    "src": "wowhead-guide",
    "itemID": 4317,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Bath'rah the Windwatcher",
+   "zone": "Alterac Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264052,
@@ -478,7 +646,11 @@
    "quest": 94252,
    "src": "wowhead-guide",
    "itemID": 4313,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Ziz Fizziks",
+   "zone": "Stonetalon Mountains",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264053,
@@ -489,7 +661,11 @@
    "quest": 94253,
    "src": "wowhead-guide",
    "itemID": 10048,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Hekshi",
+   "zone": "Stranglethorn Vale",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264054,
@@ -500,7 +676,11 @@
    "quest": 94254,
    "src": "wowhead-guide",
    "itemID": 6264,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Magus Tirth",
+   "zone": "Thousand Needles",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264055,
@@ -511,7 +691,11 @@
    "quest": 94255,
    "src": "wowhead-guide",
    "itemID": 4321,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kixxle",
+   "zone": "Wetlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264056,
@@ -522,7 +706,11 @@
    "quest": 94256,
    "src": "wowhead-guide",
    "itemID": 6050,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Lotwil Veriatus",
+   "zone": "Badlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264057,
@@ -533,7 +721,11 @@
    "quest": 94257,
    "src": "wowhead-guide",
    "itemID": 3823,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Centaur Pariah",
+   "zone": "Desolace",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264058,
@@ -544,7 +736,11 @@
    "quest": 94258,
    "src": "wowhead-guide",
    "itemID": 4623,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Mudcrush Durtfeet",
+   "zone": "Dustwallow Marsh",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264059,
@@ -555,7 +751,11 @@
    "quest": 94259,
    "src": "wowhead-guide",
    "itemID": 6052,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Greta Mosshoof",
+   "zone": "Felwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264060,
@@ -567,7 +767,11 @@
    "src": "wowhead-guide",
    "itemID": 10592,
    "idsrc": "wowhead-renamed",
-   "idref": "item=10592"
+   "idref": "item=10592",
+   "npc": "Scout Raroul",
+   "zone": "Feralas",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264061,
@@ -578,7 +782,11 @@
    "quest": 94261,
    "src": "wowhead-guide",
    "itemID": 5633,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Dendrite Starblaze",
+   "zone": "Moonglade",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264062,
@@ -589,7 +797,11 @@
    "quest": 94262,
    "itemID": 3827,
    "src": "wowhead-quest",
-   "idsrc": "wowhead-quest"
+   "idsrc": "wowhead-quest",
+   "npc": "Spek",
+   "zone": "Riverglades",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264063,
@@ -600,7 +812,11 @@
    "quest": 94263,
    "src": "wowhead-guide",
    "itemID": 6049,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Durganon",
+   "zone": "Searing Gorge",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264064,
@@ -611,7 +827,11 @@
    "quest": 94264,
    "src": "wowhead-guide",
    "itemID": 3824,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Mukomonji",
+   "zone": "Swamp of Sorrows",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264065,
@@ -622,7 +842,11 @@
    "quest": 94265,
    "src": "wowhead-guide",
    "itemID": 9061,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Alchemist Pestlezugg",
+   "zone": "Tanaris",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264066,
@@ -633,7 +857,11 @@
    "quest": 94266,
    "src": "wowhead-guide",
    "itemID": 8949,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Juo",
+   "zone": "The Hinterlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264067,
@@ -644,7 +872,11 @@
    "quest": 94267,
    "src": "wowhead-guide",
    "itemID": 9144,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Spark Nilminer",
+   "zone": "Un'Goro Crater",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264068,
@@ -655,7 +887,11 @@
    "quest": 94268,
    "src": "wowhead-guide",
    "itemID": 7922,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Furious Shadowforge Digger",
+   "zone": "Badlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264069,
@@ -666,7 +902,11 @@
    "quest": 94269,
    "src": "wowhead-guide",
    "itemID": 9060,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Bibbly F'utzbuckle",
+   "zone": "Desolace",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264070,
@@ -677,7 +917,11 @@
    "quest": 94270,
    "src": "wowhead-guide",
    "itemID": 6041,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Ugbert",
+   "zone": "Dustwallow Marsh",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264071,
@@ -689,7 +933,11 @@
    "src": "wowhead-guide",
    "itemID": 7928,
    "idsrc": "wowhead-renamed",
-   "idref": "quest=94271"
+   "idref": "quest=94271",
+   "npc": "Taronn Redfeather",
+   "zone": "Felwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264072,
@@ -700,7 +948,11 @@
    "quest": 94272,
    "src": "wowhead-guide",
    "itemID": 7942,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Scout Raroul",
+   "zone": "Feralas",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264073,
@@ -711,7 +963,11 @@
    "quest": 94273,
    "src": "wowhead-guide",
    "itemID": 3853,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Meliri",
+   "zone": "Moonglade",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264074,
@@ -722,7 +978,11 @@
    "quest": 94274,
    "src": "wowhead-guide",
    "itemID": 3837,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Spek",
+   "zone": "Riverglades",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264075,
@@ -733,7 +993,11 @@
    "quest": 94275,
    "itemID": 7964,
    "src": "wowhead-quest",
-   "idsrc": "wowhead-quest"
+   "idsrc": "wowhead-quest",
+   "npc": "Master Smith Burninate",
+   "zone": "Searing Gorge",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264076,
@@ -744,7 +1008,10 @@
    "quest": 94276,
    "src": "wowhead-guide",
    "itemID": 7943,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Swamp of Sorrows",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264077,
@@ -755,7 +1022,11 @@
    "quest": 94277,
    "src": "wowhead-guide",
    "itemID": 11144,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Spigot Operator Luglunket",
+   "zone": "Tanaris",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264078,
@@ -766,7 +1037,11 @@
    "quest": 94278,
    "src": "wowhead-guide",
    "itemID": 9366,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Gilveradin Sunchaser",
+   "zone": "The Hinterlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264079,
@@ -777,7 +1052,11 @@
    "quest": 94279,
    "src": "wowhead-guide",
    "itemID": 7941,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Torwa Pathfinder",
+   "zone": "Un'Goro Crater",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264080,
@@ -788,7 +1067,10 @@
    "quest": 94280,
    "src": "wowhead-guide",
    "itemID": 4396,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Badlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264081,
@@ -799,7 +1081,11 @@
    "quest": 94281,
    "src": "wowhead-guide",
    "itemID": 4392,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Bibbly F'utzbuckle",
+   "zone": "Desolace",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264082,
@@ -810,7 +1096,11 @@
    "quest": 94282,
    "src": "wowhead-guide",
    "itemID": 4393,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "The Ravenous",
+   "zone": "Dustwallow Marsh",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264083,
@@ -821,7 +1111,11 @@
    "quest": 94283,
    "src": "wowhead-guide",
    "itemID": 4395,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Jessir Moonbow",
+   "zone": "Felwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264084,
@@ -832,7 +1126,11 @@
    "quest": 94284,
    "src": "wowhead-guide",
    "itemID": 10501,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Scout Raroul",
+   "zone": "Feralas",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264085,
@@ -843,7 +1141,11 @@
    "quest": 94285,
    "src": "wowhead-guide",
    "itemID": 10560,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Narianna",
+   "zone": "Moonglade",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264086,
@@ -854,7 +1156,11 @@
    "quest": 94286,
    "itemID": 4852,
    "src": "wowhead-quest",
-   "idsrc": "wowhead-quest"
+   "idsrc": "wowhead-quest",
+   "npc": "Spek",
+   "zone": "Riverglades",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264087,
@@ -865,7 +1171,10 @@
    "quest": 94287,
    "src": "wowhead-guide",
    "itemID": 10500,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Searing Gorge",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264088,
@@ -876,7 +1185,11 @@
    "quest": 94288,
    "src": "wowhead-guide",
    "itemID": 10514,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Bullets Bigblast",
+   "zone": "Swamp of Sorrows",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264089,
@@ -888,7 +1201,11 @@
    "src": "wowhead-guide",
    "itemID": 10498,
    "idsrc": "wowhead-renamed",
-   "idref": "quest=94289"
+   "idref": "quest=94289",
+   "npc": "Jhordy Lapforge",
+   "zone": "Tanaris",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264090,
@@ -899,7 +1216,11 @@
    "quest": 94290,
    "src": "wowhead-guide",
    "itemID": 11590,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Rhapsody Shindigger",
+   "zone": "The Hinterlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264091,
@@ -910,7 +1231,10 @@
    "quest": 94291,
    "src": "wowhead-guide",
    "itemID": 16005,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Un'Goro Crater",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264092,
@@ -921,7 +1245,11 @@
    "quest": 94292,
    "src": "wowhead-guide",
    "itemID": 8174,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Garek",
+   "zone": "Badlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264093,
@@ -932,7 +1260,11 @@
    "quest": 94293,
    "src": "wowhead-guide",
    "itemID": 5965,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Azore Aldamort",
+   "zone": "Desolace",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264094,
@@ -943,7 +1275,11 @@
    "quest": 94294,
    "src": "wowhead-guide",
    "itemID": 7378,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "The Ravenous",
+   "zone": "Dustwallow Marsh",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264095,
@@ -954,7 +1290,11 @@
    "quest": 94295,
    "src": "wowhead-guide",
    "itemID": 8214,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Ivy Leafrunner",
+   "zone": "Felwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264096,
@@ -965,7 +1305,11 @@
    "quest": 94296,
    "src": "wowhead-guide",
    "itemID": 8210,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Scout Raroul",
+   "zone": "Feralas",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264097,
@@ -976,7 +1320,11 @@
    "quest": 94297,
    "src": "wowhead-guide",
    "itemID": 8217,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Narianna",
+   "zone": "Moonglade",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264098,
@@ -987,7 +1335,11 @@
    "quest": 94298,
    "src": "wowhead-guide",
    "itemID": 7391,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Spek",
+   "zone": "Riverglades",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264099,
@@ -998,7 +1350,11 @@
    "quest": 94299,
    "src": "wowhead-guide",
    "itemID": 8192,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Evonice Sootsmoker",
+   "zone": "Searing Gorge",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264100,
@@ -1009,7 +1365,11 @@
    "quest": 94300,
    "src": "wowhead-guide",
    "itemID": 8201,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Mukomonji",
+   "zone": "Swamp of Sorrows",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264101,
@@ -1020,7 +1380,11 @@
    "quest": 94301,
    "src": "wowhead-guide",
    "itemID": 8200,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Yeh'kinya",
+   "zone": "Tanaris",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264102,
@@ -1031,7 +1395,10 @@
    "quest": 94302,
    "src": "wowhead-guide",
    "itemID": 8189,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "The Hinterlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264103,
@@ -1042,7 +1409,11 @@
    "quest": 94303,
    "src": "wowhead-guide",
    "itemID": 8218,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Nergal",
+   "zone": "Un'Goro Crater",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264104,
@@ -1053,7 +1424,11 @@
    "quest": 94304,
    "itemID": 10050,
    "src": "wowhead-quest",
-   "idsrc": "wowhead-quest"
+   "idsrc": "wowhead-quest",
+   "npc": "Rigglefuzz",
+   "zone": "Badlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264105,
@@ -1064,7 +1439,11 @@
    "quest": 94305,
    "src": "wowhead-guide",
    "itemID": 10023,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Willow",
+   "zone": "Desolace",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264106,
@@ -1075,7 +1454,11 @@
    "quest": 94306,
    "src": "wowhead-guide",
    "itemID": 7063,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Tabetha",
+   "zone": "Dustwallow Marsh",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264107,
@@ -1086,7 +1469,11 @@
    "quest": 94307,
    "src": "wowhead-guide",
    "itemID": 10004,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Eridan Bluewind",
+   "zone": "Felwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264108,
@@ -1097,7 +1484,11 @@
    "quest": 94308,
    "src": "wowhead-guide",
    "itemID": 22246,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Impsy",
+   "zone": "Felwood",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264109,
@@ -1108,7 +1499,11 @@
    "quest": 94309,
    "src": "wowhead-guide",
    "itemID": 4329,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Mylentha Riverbend",
+   "zone": "Moonglade",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264110,
@@ -1119,7 +1514,11 @@
    "quest": 94310,
    "src": "wowhead-guide",
    "itemID": 9998,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Spek",
+   "zone": "Riverglades",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264111,
@@ -1130,7 +1529,11 @@
    "quest": 94311,
    "src": "wowhead-guide",
    "itemID": 10009,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Lookout Captain Lolo Longstriker",
+   "zone": "Searing Gorge",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264112,
@@ -1141,7 +1544,11 @@
    "quest": 94312,
    "src": "wowhead-guide",
    "itemID": 10052,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Bullets Bigblast",
+   "zone": "Swamp of Sorrows",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264113,
@@ -1152,7 +1559,11 @@
    "quest": 94313,
    "src": "wowhead-guide",
    "itemID": 10008,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Vizzklick",
+   "zone": "Tanaris",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264114,
@@ -1163,7 +1574,10 @@
    "quest": 94314,
    "src": "wowhead-guide",
    "itemID": 10042,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "The Hinterlands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264115,
@@ -1174,7 +1588,11 @@
    "quest": 94315,
    "src": "wowhead-guide",
    "itemID": 7061,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Petra Grossen",
+   "zone": "Un'Goro Crater",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264116,
@@ -1186,7 +1604,11 @@
    "src": "wowhead-guide",
    "itemID": 9224,
    "idsrc": "wowhead-renamed",
-   "idref": "quest=94316"
+   "idref": "quest=94316",
+   "npc": "Archmage Xylem",
+   "zone": "Azshara",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264117,
@@ -1197,7 +1619,11 @@
    "quest": 94317,
    "src": "wowhead-guide",
    "itemID": 12190,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kum'isha the Collector",
+   "zone": "Blasted Lands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264118,
@@ -1208,7 +1634,10 @@
    "quest": 94318,
    "src": "wowhead-guide",
    "itemID": 13457,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Burning Steppes",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264119,
@@ -1220,7 +1649,11 @@
    "src": "wowhead-guide",
    "itemID": 9233,
    "idsrc": "wowhead-renamed",
-   "idref": "quest=94319"
+   "idref": "quest=94319",
+   "npc": "Hastings",
+   "zone": "Deadwind Pass",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264120,
@@ -1231,7 +1664,11 @@
    "quest": 94320,
    "src": "wowhead-guide",
    "itemID": 9088,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Adon",
+   "zone": "Eastern Plaguelands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264121,
@@ -1242,7 +1679,10 @@
    "quest": 94321,
    "src": "wowhead-guide",
    "itemID": 13513,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Winterspring",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264122,
@@ -1253,7 +1693,11 @@
    "quest": 94322,
    "src": "wowhead-guide",
    "itemID": 3387,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Jarund Stoutstrider",
+   "zone": "Silithus",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264123,
@@ -1264,7 +1708,10 @@
    "quest": 94323,
    "src": "wowhead-guide",
    "itemID": 18253,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Western Plaguelands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264124,
@@ -1276,7 +1723,11 @@
    "src": "wowhead-guide",
    "itemID": 246948,
    "idsrc": "wowhead-renamed",
-   "idref": "quest=94324"
+   "idref": "quest=94324",
+   "npc": "Bor'dorc",
+   "zone": "Winterspring",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264125,
@@ -1287,7 +1738,10 @@
    "quest": 94325,
    "src": "wowhead-guide",
    "itemID": 12417,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Azshara",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264126,
@@ -1298,7 +1752,11 @@
    "quest": 94326,
    "src": "wowhead-guide",
    "itemID": 12416,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kum'isha the Collector",
+   "zone": "Blasted Lands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264127,
@@ -1309,7 +1767,10 @@
    "quest": 94327,
    "src": "wowhead-guide",
    "itemID": 7929,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Burning Steppes",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264128,
@@ -1320,7 +1781,11 @@
    "quest": 94328,
    "src": "wowhead-guide",
    "itemID": 7969,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Calliard",
+   "zone": "Deadwind Pass",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264129,
@@ -1331,7 +1796,10 @@
    "quest": 94329,
    "src": "wowhead-guide",
    "itemID": 12422,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Eastern Plaguelands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264130,
@@ -1342,7 +1810,10 @@
    "quest": 94330,
    "src": "wowhead-guide",
    "itemID": 20549,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Winterspring",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264131,
@@ -1353,7 +1824,10 @@
    "quest": 94331,
    "src": "wowhead-guide",
    "itemID": 12775,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Silithus",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264132,
@@ -1364,7 +1838,10 @@
    "quest": 94332,
    "src": "wowhead-guide",
    "itemID": 15872,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Western Plaguelands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264133,
@@ -1375,7 +1852,11 @@
    "quest": 94333,
    "src": "wowhead-guide",
    "itemID": 7947,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Xizzer Fizzbolt",
+   "zone": "Winterspring",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264134,
@@ -1386,7 +1867,11 @@
    "quest": 94334,
    "src": "wowhead-guide",
    "itemID": 16023,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Rayan Dawnrisen",
+   "zone": "Azshara",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264135,
@@ -1397,7 +1882,10 @@
    "quest": 94335,
    "src": "wowhead-guide",
    "itemID": 10504,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Blasted Lands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264136,
@@ -1408,7 +1896,10 @@
    "quest": 94336,
    "src": "wowhead-guide",
    "itemID": 15996,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Burning Steppes",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264137,
@@ -1420,7 +1911,11 @@
    "src": "wowhead-guide",
    "itemID": 18645,
    "idsrc": "wowhead-renamed",
-   "idref": "item=18645"
+   "idref": "item=18645",
+   "npc": "Hastings",
+   "zone": "Deadwind Pass",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264138,
@@ -1431,7 +1926,10 @@
    "quest": 94338,
    "src": "wowhead-guide",
    "itemID": 18587,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Eastern Plaguelands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264139,
@@ -1442,7 +1940,10 @@
    "quest": 94339,
    "src": "wowhead-guide",
    "itemID": 18232,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Mount Hyjal",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264140,
@@ -1453,7 +1954,10 @@
    "quest": 94340,
    "src": "wowhead-guide",
    "itemID": 18631,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Silithus",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264141,
@@ -1464,7 +1968,10 @@
    "quest": 94341,
    "src": "wowhead-guide",
    "itemID": 10548,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Western Plaguelands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264142,
@@ -1475,7 +1982,10 @@
    "quest": 94342,
    "src": "wowhead-guide",
    "itemID": 21277,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Winterspring",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264143,
@@ -1486,7 +1996,10 @@
    "quest": 94343,
    "src": "wowhead-guide",
    "itemID": 15087,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Azshara",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264144,
@@ -1497,7 +2010,10 @@
    "quest": 94344,
    "src": "wowhead-guide",
    "itemID": 18258,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Blasted Lands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264145,
@@ -1508,7 +2024,10 @@
    "quest": 94345,
    "src": "wowhead-guide",
    "itemID": 15053,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Burning Steppes",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264146,
@@ -1519,7 +2038,11 @@
    "quest": 94346,
    "src": "wowhead-guide",
    "itemID": 15094,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Hastings",
+   "zone": "Deadwind Pass",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264147,
@@ -1530,7 +2053,10 @@
    "quest": 94347,
    "src": "wowhead-guide",
    "itemID": 15084,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Eastern Plaguelands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264148,
@@ -1541,7 +2067,11 @@
    "quest": 94348,
    "src": "wowhead-guide",
    "itemID": 15075,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Earthcaller Franzahl",
+   "zone": "Winterspring",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264149,
@@ -1552,7 +2082,10 @@
    "quest": 94349,
    "src": "wowhead-guide",
    "itemID": 15080,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Silithus",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264150,
@@ -1563,7 +2096,11 @@
    "quest": 94350,
    "src": "wowhead-guide",
    "itemID": 15092,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Fallen Adventurer",
+   "zone": "Western Plaguelands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264151,
@@ -1574,7 +2111,10 @@
    "quest": 94351,
    "src": "wowhead-guide",
    "itemID": 15071,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Winterspring",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264152,
@@ -1585,7 +2125,10 @@
    "quest": 94352,
    "src": "wowhead-guide",
    "itemID": 14130,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Azshara",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264153,
@@ -1596,7 +2139,11 @@
    "quest": 94353,
    "src": "wowhead-guide",
    "itemID": 14046,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Kum'isha the Collector",
+   "zone": "Blasted Lands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264154,
@@ -1607,7 +2154,11 @@
    "quest": 94354,
    "src": "wowhead-guide",
    "itemID": 13864,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Gorzeeki Wildeyes",
+   "zone": "Burning Steppes",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264155,
@@ -1618,7 +2169,11 @@
    "quest": 94355,
    "src": "wowhead-guide",
    "itemID": 10036,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Hastings",
+   "zone": "Deadwind Pass",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264156,
@@ -1629,7 +2184,10 @@
    "quest": 94356,
    "src": "wowhead-guide",
    "itemID": 14108,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Eastern Plaguelands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264157,
@@ -1640,7 +2198,10 @@
    "quest": 94357,
    "src": "wowhead-guide",
    "itemID": 22251,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Mount Hyjal",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264158,
@@ -1651,7 +2212,11 @@
    "quest": 94358,
    "src": "wowhead-guide",
    "itemID": 10025,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "npc": "Hermit Ortell",
+   "zone": "Silithus",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264159,
@@ -1662,7 +2227,10 @@
    "quest": 94359,
    "src": "wowhead-guide",
    "itemID": 14141,
-   "idsrc": "questiedb-name"
+   "idsrc": "questiedb-name",
+   "zone": "Western Plaguelands",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   },
   {
    "id": 264160,
@@ -1673,7 +2241,10 @@
    "quest": 94360,
    "itemID": 21340,
    "src": "wowhead-quest",
-   "idsrc": "wowhead-quest"
+   "idsrc": "wowhead-quest",
+   "zone": "Winterspring",
+   "locsrc": "wowhead-routes",
+   "repeatable": false
   }
  ],
  "crates": [
@@ -2508,5 +3079,17 @@
  "notes": [
   "The quest page of Solid Sharpening Stone (94275, stored copy of Dec 11) still showed 125 reputation, the value before the Dec 8 hotfix; the guide's 225 is used.",
   "248700 and 248701 could not be fetched from Wowhead and are not in the game's list Ben sent: left out."
- ]
+ ],
+ "crate_turnin": {
+  "Alliance": {
+   "npc": "Three Corners camp",
+   "zone": "Redridge Mountains"
+  },
+  "Horde": {
+   "npc": "Crossroads camp",
+   "zone": "The Barrens"
+  },
+  "src": "wowhead-camp",
+  "repeatable": true
+ }
 }

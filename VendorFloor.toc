@@ -49,6 +49,7 @@ CraftInfo.lua
 Sales.lua
 Sell.lua
 Auctions.lua
+AuctionsSum.lua
 Export.lua
 Community.lua
 Comm.lua

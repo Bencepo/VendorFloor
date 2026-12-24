@@ -28,7 +28,7 @@ local SOLD = Enum and Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
 
 -- rows: your active auctions; results: per item the lowest price of other players and who;
 -- check: the check that runs; cancelling: the cancel sent and not confirmed yet
-local own = { rows = {}, results = {}, sel = nil, check = nil, cancelling = nil, read = false }
+local own = { rows = {}, sold = {}, results = {}, sel = nil, check = nil, cancelling = nil, read = false }
 ns.own = own
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
@@ -81,6 +81,10 @@ local function ReadOwned()
 	local rows, keep = own.rows, {}
 	for _, r in ipairs(rows) do keep[r.auctionID] = r end
 	wipe(rows)
+	-- sold auctions: their gold is in the mail (the summary bar, round 8); first seen kept per ID
+	local soldSeen = {}
+	for _, x in ipairs(own.sold) do soldSeen[x.auctionID] = x.seen end
+	wipe(own.sold)
 	local taken = {}
 	for i = 1, (AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0) do
 		local info = AH.GetOwnedAuctionInfo(i) or {}
@@ -88,6 +92,17 @@ local function ReadOwned()
 		local key = info.itemKey
 		local id = type(key) == "table" and Num(key.itemID)
 		local status = Num(info.status)
+		if auctionID and id and status == SOLD then
+			local qty = max(Num(info.quantity) or 1, 1)
+			local buyout = Num(info.buyoutAmount)
+			local commodity = IsCommodity(id)
+			own.sold[#own.sold + 1] = {
+				auctionID = auctionID, id = id, qty = qty,
+				amount = buyout and (commodity and buyout * qty or buyout) or 0,
+				link = Str(info.itemLink) or select(2, GetItemInfo(id)), name = GetItemInfo(id) or ("item:" .. id),
+				left = Num(info.timeLeftSeconds), seen = soldSeen[auctionID] or time(),
+			}
+		end
 		if auctionID and id and status ~= SOLD then
 			local r = keep[auctionID] or {}
 			local qty = max(Num(info.quantity) or 1, 1)
@@ -331,8 +346,9 @@ local function Cancelled(auctionID)
 		if r == row then table.remove(own.rows, i) break end
 	end
 	if own.sel == row then own.sel = nil end
-	ns.SellStatus(lost and lost > 0 and L["Cancelled: %s. Deposit lost: %s. Post it again from your bags."]:format(row.link or row.name, Money(lost))
-		or L["Cancelled: %s. Post it again from your bags."]:format(row.link or row.name))
+	-- short, so the status line keeps it whole (round 8: it was cut); posting again is in the row's tooltip
+	ns.SellStatus(lost and lost > 0 and L["Cancelled: %s. Deposit lost: %s."]:format(row.link or row.name, Money(lost))
+		or L["Cancelled: %s."]:format(row.link or row.name))
 	ns.OwnQuery()
 	Refresh()
 end
@@ -485,6 +501,7 @@ local function OnEvent(_, event, arg)
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		own.check, own.cancelling, own.read = nil, nil, false
 		wipe(own.rows)
+		wipe(own.sold)
 		own.sel = nil
 	end
 end

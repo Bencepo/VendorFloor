@@ -37,7 +37,10 @@ describe("round 6 (Dec 24)", function()
 				assert.is_string(d.item)
 				assert.is_true(d.count >= 1)
 				assert.equal(repOf[d.rank], d.rep)
-				assert.equal(id - 169800, d.quest)
+				-- round 8: Elixir of Ogre's Strength is quest 94004 (Wowhead), the rest item ID - 169800
+				assert.equal(id == 264011 and 94004 or id - 169800, d.quest)
+				assert.is_string(d.zone)
+				assert.is_true(d.once)
 				assert.is_string(S.sources[d.src])
 				assert.is_nil(d.favor)
 			end
@@ -124,9 +127,10 @@ describe("round 6 (Dec 24)", function()
 			W.listings[264036] = { a = { { 100, 2 } }, at = os.time() } -- the writ itself
 			local plan = W.Plan({ kind = "rep", missing = 300, writs = true, crateCost = true })
 			assert.equal("Craftsman's Writ: Big Bronze Bomb", plan.steps[1].c.name)
-			assert.equal(2, plan.steps[1].times)
-			assert.equal(2 * 600, plan.total)
-			assert.equal(350, plan.achieved)
+			-- round 8: each writ's quest can be done once
+			assert.equal(1, plan.steps[1].times)
+			assert.equal(600, plan.total)
+			assert.equal(175, plan.achieved)
 			W.listings[14047] = { a = { { 10, 1000 } }, at = os.time() }
 			W.listings[248698] = { a = { { 50, 5 } }, at = os.time() }
 			plan = W.Plan({ kind = "favor", missing = 40, crates = true, crateCost = true })

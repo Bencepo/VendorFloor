@@ -254,8 +254,8 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		local p = ns.SellPlan(r)
 		assert.equal(4500, p.price)
 		local text, enabled = ns.SellActionState()
-		-- nobody's own sales yet: a quarter of the 20 units listed near the low sell a day, 5 go now
-		assert.truthy(text:find("^Post 5 of 10 at"))
+		-- round 8: everything goes up in one post
+		assert.truthy(text:find("^Post 10× at"))
 		assert.is_true(enabled)
 	end)
 

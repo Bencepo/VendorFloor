@@ -2,9 +2,9 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
 -- VendorFloor's values in item tooltips (#119 item 4, Ben's answer 8a: on by default, each line can
--- be switched off in Settings > Tooltip): the auction value (usual price), the vendor price, the
--- disenchant value (only for characters with Enchanting) and the price of the stack under the
--- mouse; also the latest low auction price, the Market Flips market value and your watchlist limit.
+-- be switched off in Settings > Tooltip): vendor price, the most recent auction price with its age
+-- and the disenchant value (only for characters with Enchanting), in this order (round 8); also the
+-- best value of a bag stack and your watchlist limit.
 -- Hooked only through TooltipDataProcessor (or HookScript on older clients), never by replacing.
 
 local _, ns = ...
@@ -38,16 +38,6 @@ local function SlotOf(tip)
 	return bag, slot
 end
 
--- How many items the bag slot under the mouse holds, or nil.
-local function StackOf(tip)
-	local owner = tip.GetOwner and tip:GetOwner()
-	if not (owner and owner.GetBagID and owner.GetID and C_Container and C_Container.GetContainerItemInfo) then return nil end
-	local ok, info = pcall(function() return C_Container.GetContainerItemInfo(owner:GetBagID(), owner:GetID()) end)
-	local n = ok and info and info.stackCount
-	if type(n) ~= "number" or (issecretvalue and issecretvalue(n)) then return nil end
-	return n
-end
-
 local function Try(fn, ...)
 	if not fn then return nil end
 	local ok, v = pcall(fn, ...)
@@ -55,6 +45,30 @@ local function Try(fn, ...)
 	return nil
 end
 
+-- "2 h" / "12 min" / "3 d": the age of the auction value.
+local function Age(at)
+	local sec = math.max((time() - (at or time())), 0)
+	if sec < 90 then return L["just now"] end
+	if sec < 5400 then return L["%d min ago"]:format(math.floor(sec / 60 + 0.5)) end
+	if sec < 129600 then return L["%d h ago"]:format(math.floor(sec / 3600 + 0.5)) end
+	return L["%d days ago"]:format(math.floor(sec / 86400 + 0.5))
+end
+
+-- The most recent auction price of an item and when it was seen: this session's full scan
+-- (API.lua), else the latest low of a full scan or a search (db.lows). Nil when none was seen.
+local function LatestScan(pk)
+	local c = ns.API and ns.API.current
+	local e = c and c.entries and c.entries[pk]
+	local l = ns.db and ns.db.lows and ns.db.lows[pk]
+	if e and e.minBuyout and not (l and l[2] and l[2] > (c.time or 0)) then return e.minBuyout, c.time end
+	if l and l[1] then return l[1], l[2] end
+	return nil
+end
+ns.TooltipLatest = LatestScan
+
+-- Round 8 (Ben: "the rest only confuses"): Vendor, then Auction (only the most recent scan value,
+-- with its age), then Disenchant (characters with Enchanting). The bag stack's best value and the
+-- watchlist limit follow. The usual price, the stack price and the market value are no longer shown.
 local function AddLines(tip, link)
 	local db = ns.db
 	if not (db and db.tooltip and ns.Money) then return end
@@ -63,23 +77,14 @@ local function AddLines(tip, link)
 	local id = tonumber(link:match("item:(%d+)"))
 	if not id then return end
 	local pk = ns.PlainKey and ns.PlainKey(id)
-	local de = On(db, "de") and HasEnchanting() and Try(ns.DisenchantValue, link) or nil -- green and blue gear
-	local low = pk and On(db, "low") and Try(ns.LowValue, pk) or nil
-	local usual = pk and On(db, "usual") and Try(ns.MarketValue, pk) or nil
 	local vendor
 	if On(db, "vendor") then
 		local sell = select(11, GetItemInfo(link))
 		if type(sell) == "number" and sell > 0 then vendor = sell end
 	end
-	local stack = On(db, "stack") and StackOf(tip)
-	if not (stack and stack > 1 and (usual or low)) then stack = nil end
-	-- Market Flips: the market value once its history is ready (3 days, 3 readings)
-	local st
-	local market = ns.Market
-	if market and pk and db.marketSettings and db.marketSettings.showTooltip and ns.FlipsOn() then
-		local ok, v = pcall(market.GetStats, market, db, pk)
-		if ok and v and v.ready then st = v end
-	end
+	local auction, auctionAt
+	if pk and On(db, "auction") then auction, auctionAt = LatestScan(pk) end
+	local de = On(db, "de") and HasEnchanting() and Try(ns.DisenchantValue, link) or nil -- green and blue gear
 	local want = db.wishlist and db.wishlist[id]
 	-- a bag stack: which of its values counts (#100, the cheapest bag items)
 	local best
@@ -88,31 +93,24 @@ local function AddLines(tip, link)
 		best = bag and Try(ns.CheapSlot, bag, slot)
 		if not (best and best.value) then best = nil end
 	end
-	if not (de or low or st or want or usual or vendor or best) then return end
+	if not (vendor or auction or de or want or best) then return end
 	tip:AddLine("VendorFloor", GOLD[1], GOLD[2], GOLD[3])
-	if usual then tip:AddDoubleLine(L["Auction value"], ns.Money(usual), 0.8, 0.8, 0.8, 1, 1, 1) end
-	-- coin colours; below the usual price a green up arrow, over it (plus the tolerance) a red down one
-	if low then tip:AddDoubleLine(L["Auction house (low)"], ns.MoneyMark(low, ns.PriceMark(low, usual)), 0.8, 0.8, 0.8, 1, 1, 1) end
-	if stack then
-		tip:AddDoubleLine(L["Stack of %d"]:format(stack), ns.Money((usual or low) * stack), 0.8, 0.8, 0.8, 1, 1, 1)
+	if vendor then tip:AddDoubleLine(L["Vendor"], ns.Money(vendor), 0.8, 0.8, 0.8, 1, 1, 1) end
+	if auction then
+		tip:AddDoubleLine(L["Auction"] .. " |cff999999(" .. Age(auctionAt) .. ")|r", ns.Money(auction), 0.8, 0.8, 0.8, 1, 1, 1)
 	end
-	if vendor then tip:AddDoubleLine(L["Vendor price"], ns.Money(vendor), 0.8, 0.8, 0.8, 1, 1, 1) end
-	if de then tip:AddDoubleLine(L["Disenchant value"], "~" .. ns.Money(de), 0.8, 0.8, 0.8, 1, 1, 1) end
-	if st then
-		tip:AddDoubleLine(L["Market value"], ns.Money(st.marketValue), 0.8, 0.8, 0.8, 1, 1, 1)
-		tip:AddDoubleLine(L["Price history"], L["%d days, %d readings"]:format(st.days, st.scans), 0.8, 0.8, 0.8, 1, 1, 1)
-	end
+	if de then tip:AddDoubleLine(L["Disenchant"], "~" .. ns.Money(de), 0.8, 0.8, 0.8, 1, 1, 1) end
 	if best then tip:AddDoubleLine(L["Worth most as"], ns.Cheap.ValueText(best), 0.8, 0.8, 0.8, 1, 1, 1) end
 	if want then tip:AddDoubleLine(L["Watchlist limit"], ns.Money(want.max), 0.8, 0.8, 0.8, 1, 1, 1) end
 end
+ns.TooltipAddLines = AddLines -- for the tests
 
--- The lines Settings > Tooltip switches: { key, label, help }.
+-- The lines Settings > Tooltip switches: { key, label, help }. Switches of lines that went in round 8
+-- (usual, low, stack) stay in db.tipOff unused.
 ns.TOOLTIP_LINES = {
-	{ "usual", L["Auction value"], L["The usual price: the median of VendorFloor's daily prices."] },
-	{ "low", L["Auction house (low)"], L["The latest low price VendorFloor saw (last 3 days)."] },
-	{ "stack", L["Stack price"], L["The auction value of the whole stack under the mouse in your bags."] },
-	{ "vendor", L["Vendor price"], L["What a merchant pays for one."] },
-	{ "de", L["Disenchant value"], L["Green and blue gear, only for characters with Enchanting."] },
+	{ "vendor", L["Vendor"], L["What a merchant pays for one."] },
+	{ "auction", L["Auction"], L["The most recent auction price VendorFloor saw (your last full scan or search) and how old it is."] },
+	{ "de", L["Disenchant"], L["Green and blue gear, only for characters with Enchanting."] },
 	{ "best", L["Worth most as"], L["For a stack in your bags: the highest value you can get for it (vendor, market or disenchant), as in the cheapest bag items."] },
 }
 

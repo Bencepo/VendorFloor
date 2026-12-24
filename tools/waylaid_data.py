@@ -33,6 +33,7 @@ def bundle(x):
 def check_ids(data):
     """Every writ target and every bundle material has its item ID (round 7)."""
     missing = [w["item"] for w in data["writs"] if not w.get("itemID")]
+    missing += [w["item"] + " (zone)" for w in data["writs"] if not w.get("zone")]
     for c in data["crates"]:
         missing += [str(x[1]) for x in c["bundles"] if not (len(x) > 2 and x[2]) and not isinstance(x[1], int)]
     return missing
@@ -48,7 +49,9 @@ def build(data):
         "-- The Waylaid writs and crates from Wowhead (Ben, Dec 24: allowed for these tables only, the player",
         "-- has to know them before accepting the quest). Retrieved " + data["retrieved"] + ". What the game",
         "-- shows (tooltips, quest objectives, own turn-ins) wins over these numbers (WaylaidData.lua).",
-        "-- WRITS[id] = { item, itemID, count, rep, faction, favor, rank (J/E/A), quest, src }",
+        "-- WRITS[id] = { item, itemID, count, rep, faction, favor, rank (J/E/A), quest, npc, zone, once, src }",
+        "--   once: the quest can be done one time only (Wowhead, Dec 8 hotfix); npc and zone: where it is handed in",
+        "-- CRATE_TURNIN = { Alliance = { npc, zone }, Horde = { npc, zone }, repeatable }: the faction camp",
         "-- CRATES[id] = { name, level, bundles = { { itemID, count, name } }, favor, rep, src }",
         "-- SEALED[id] = rank: random writ containers, no plan",
         "",
@@ -69,7 +72,14 @@ def build(data):
         parts += ["count = %d" % w["count"], "rep = %d" % r, "faction = " + q(data["faction"])]
         if w.get("favor"):
             parts.append("favor = %d" % w["favor"])
-        parts += ["rank = " + q(RANK[w["rank"]]), "quest = %d" % w["quest"], "src = " + q(w["src"])]
+        parts += ["rank = " + q(RANK[w["rank"]]), "quest = %d" % w["quest"]]
+        if w.get("npc"):
+            parts.append("npc = " + q(w["npc"]))
+        if w.get("zone"):
+            parts.append("zone = " + q(w["zone"]))
+        if w.get("repeatable") is False:
+            parts.append("once = true")
+        parts.append("src = " + q(w["src"]))
         out.append("\t\t[%d] = { %s }," % (w["id"], ", ".join(parts)))
     out.append("\t},")
     out.append("\tCRATES = {")
@@ -78,6 +88,13 @@ def build(data):
         out.append("\t\t[%d] = { name = %s, level = %d, bundles = { %s }, favor = %d, rep = %d, src = %s },"
                    % (c["id"], q(c["name"]), c["level"], b, c["favor"], c["rep"], q(c["src"])))
     out.append("\t},")
+    ct = data.get("crate_turnin")
+    if ct:
+        out.append("\tCRATE_TURNIN = {")
+        for side in ("Alliance", "Horde"):
+            out.append("\t\t%s = { npc = %s, zone = %s }," % (side, q(ct[side]["npc"]), q(ct[side]["zone"])))
+        out.append("\t\trepeatable = %s," % ("true" if ct.get("repeatable") else "false"))
+        out.append("\t},")
     out.append("\tSEALED = {")
     for s in sorted(data["sealed"], key=lambda e: e["id"]):
         out.append("\t\t[%d] = %s," % (s["id"], q(s["rank"])))

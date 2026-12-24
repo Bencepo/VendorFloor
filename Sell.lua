@@ -167,10 +167,10 @@ function ns.SellPlan(row)
 	p.breakEven, p.basis = ns.BreakEven(row.id, p.deposit, units)
 	p.breakEven = Silver(p.breakEven, true)
 	p.perDay, p.perDayFrom = PerDay(row)
+	-- everything goes up (round 8, Ben: with many of an item only a few were posted): a commodity in
+	-- one auction of the whole quantity, other items one auction per click until none is left
 	p.post = units
-	if row.commodity and p.perDay then
-		p.post = min(max(ceil(p.perDay * ns.SellHours() / 24), 1), units)
-	end
+	p.copies = row.count or 1
 	p.postDeposit = units > 0 and floor(p.deposit * p.post / units + 0.5) or p.deposit
 	local _, paid, flipMV = ns.FlipHolding(row.id)
 	p.paid = paid
@@ -491,10 +491,10 @@ function ns.SellActionState()
 	end
 	local hours = ns.SellHours()
 	if row.commodity then
-		if p.post < p.units then -- Shift-click posts them all (the row's tooltip says so)
-			return L["Post %d of %d at %s (%d h)"]:format(p.post, p.units, Money(p.price), hours), true
-		end
 		return L["Post %d× at %s (%d h)"]:format(p.units, Money(p.price), hours), true
+	end
+	if (row.count or 1) > 1 then
+		return L["Post 1 of %d at %s (%d h)"]:format(row.count, Money(p.price), hours), true
 	end
 	return L["Post 1 at %s (%d h)"]:format(Money(p.price), hours), true
 end
@@ -573,6 +573,18 @@ local function Posted()
 	if not post then return end
 	sell.posting = nil
 	local row = post.row
+	-- more of the same item left in the bags (more stacks of a commodity than one post took, or more
+	-- copies of an item): the button stays on it at the same price, the next click posts the next
+	-- (round 8, Ben: with many of an item only a few went up)
+	-- counted from the post, not from the bags: their update can come after this event
+	local left = (row.count or 1) - (post.units or 1)
+	if left > 0 then
+		row.count = left
+		sell.sel = row
+		ns.SellStatus(L["Posted: %s ×%d at %s. %d left: click the button for the next."]:format(row.link or row.name, post.units, Money(post.price), left))
+		if ns.RefreshWindow then ns.RefreshWindow() end
+		return
+	end
 	ns.SellStatus(L["Posted: %s ×%d at %s."]:format(row.link or row.name, post.units, Money(post.price)))
 	-- your own auction is now the low: the next search shows it
 	sell.lows[row.key] = nil
@@ -697,7 +709,7 @@ function ns.SellAction()
 	if not row then return end
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then ns.SellSearch(row) return end
-	ns.SellPost(row, IsShiftKeyDown and IsShiftKeyDown() or false) -- Shift-click: the whole stack
+	ns.SellPost(row, true) -- everything (round 8): a commodity's whole quantity
 end
 
 -- The tooltip of a row: the price and how it comes about (#92 style).
@@ -732,15 +744,11 @@ function ns.SellTip(tt, row)
 	if s and s.near then
 		tt:AddDoubleLine(L["Listed near the low by others"], tostring(s.near), 0.7, 0.7, 0.7, 1, 1, 1)
 	end
-	-- how much this post takes (#87): what sells during the duration, the rest waits
-	if row.commodity and p.post < p.units then
-		tt:AddDoubleLine(L["Post now"], L["%d of %d"]:format(p.post, p.units), 0.7, 0.7, 0.7, 1, 1, 1)
-		if p.perDayFrom == "yours" then
-			tt:AddLine(L["What you sell in %d h goes now, the rest waits for later posts."]:format(ns.SellHours()), 0.7, 0.7, 0.7, true)
-		else
-			tt:AddLine(L["No sales of your own yet: a quarter of what others list near the low counts as a day's sales. What sells in %d h goes now, the rest waits."]:format(ns.SellHours()), 0.7, 0.7, 0.7, true)
-		end
-		tt:AddLine(L["Shift-click the button: post all %d."]:format(p.units), 0.7, 0.7, 0.7, true)
+	-- how much this post takes (round 8): everything you have of it
+	if row.commodity and p.units > 1 then
+		tt:AddLine(L["Posts all %d in one auction."]:format(p.units), 0.7, 0.7, 0.7, true)
+	elseif not row.commodity and (row.count or 1) > 1 then
+		tt:AddLine(L["%d in your bags: one auction per click; the button stays on this item until all are posted."]:format(row.count), 0.7, 0.7, 0.7, true)
 	end
 	Line(L["Deposit (%d h)"]:format(ns.SellHours()), p.postDeposit > 0 and p.postDeposit or nil)
 	Line(L["Break-even per unit"], p.breakEven)
