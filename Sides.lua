@@ -52,6 +52,25 @@ function ns.BuyRunning()
 	return (scan.active or scan.nextAt or full.active or craft.active or queue[1] or buy.state) and true or false
 end
 
+-- What the header's "Scan running" mark shows (round 7, Ben: it stayed after the full scan had
+-- finished): true only while something reads the auction house now: the full scan, a Profit scan
+-- round, its checks of finds, the crafting price check, the Waylaid fast scan or a search of the Buy
+-- side. Not while continuous mode only waits for its next round, nor for a find that waits for its
+-- click, nor with the auction house closed. Second value: what runs.
+function ns.ScanActive()
+	if not ns.ahOpen then return false end
+	if full.active then return true, "full" end
+	if scan.active then return true, "scan" end
+	if craft.active then return true, "craft" end
+	if buy.state and buy.purpose == "check" then return true, "check" end
+	if queue[1] and not buy.state then return true, "check" end
+	local W = ns.Waylaid
+	if W and W.fast then return true, "waylaid" end
+	local S = ns.shop
+	if S and (S.inflight or S.pending) then return true, "buy" end
+	return false
+end
+
 local SWITCHED = {
 	shop = "Switched to Buy: the purchase waiting for its click was let go.",
 	sell = "Switched to Sell: the purchase waiting for its click was let go.",
@@ -396,7 +415,7 @@ function ns.BuildSides(f)
 	end)
 	sw:SetPoint("TOPLEFT", 6, -12)
 	-- the "Scan running" mark: a gold dot right of the switch, pulsing, with its text where there is
-	-- room; shown while a Profit scan runs and another side is shown
+	-- room; shown while something reads the auction house (ns.ScanActive), on every side
 	local mark = CreateFrame("Frame", nil, sw)
 	mark:SetSize(8, 8)
 	mark:SetPoint("LEFT", sw, "RIGHT", 10, 0)
@@ -437,8 +456,11 @@ function ns.BuildSides(f)
 		ns.UpdateSideMark()
 	end
 	function ns.UpdateSideMark()
-		mark:SetShown(ns.Side() ~= "buy" and ns.BuyRunning())
-		sw:MarkRoom(lastRoom)
+		local on = ns.ScanActive()
+		if mark:IsShown() ~= on then
+			mark:SetShown(on)
+			sw:MarkRoom(lastRoom)
+		end
 	end
 	sw:Fit(24, 138) -- Blizzard's left column; the menu look fits it again in its header
 	sw:MarkRoom(0)

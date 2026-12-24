@@ -192,8 +192,9 @@ local function PriceItem(pk, it)
 		StoreLow(pk, low, med, it.a)
 		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed, nil, units) end
 	end
-	-- Waylaid crates, writs and their materials get the whole ladder (WaylaidData.lua), as after a fast scan
-	if ns.WaylaidFullItem and not it.plainKey then ns.WaylaidFullItem(it.id, it.a) end
+	-- Waylaid crates, writs and their materials get the whole ladder (WaylaidData.lua), as after a fast
+	-- scan; gear (a writ's crafted armour) with every item key of the item merged
+	if ns.WaylaidFullItem then ns.WaylaidFullItem(it.id, it.a) end
 end
 
 -- 2. the finds of one item, per tab

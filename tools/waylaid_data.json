@@ -4,7 +4,9 @@
  "sources": {
   "wowhead-item": "Wowhead Forever item page (wowhead.com/forever/item=<id>): the Use: bundle list (page data); Merchant's Favor and 'no reputation' from the page's comments (Mike21daisu's turn-in list, Ssateneth, mank3n, Alzeimexia), matching the rank table 5/10/15/20, crafted crates (Fabrics, Ingots, Parts) twice that.",
   "wowhead-guide": "Wowhead Forever guide 'Craftsman's Writs: Recipes, Rewards & Routes' (reputation 175/225/300 by rank after the Dec 8 hotfix); item and count from the writ's in-game tooltip (Ben's /vf debug waylaid, Dec 24: '1x <item>' on all 150); quest = writ item ID - 169800.",
-  "wowhead-quest": "As wowhead-guide, plus the quest page wowhead.com/forever/quest=<quest> checked: 1x the item (its item ID), Coin Pouch, reputation with Azeroth Commerce Authority and Durotar Supply and Logistics."
+  "wowhead-quest": "As wowhead-guide, plus the quest page wowhead.com/forever/quest=<quest> checked: 1x the item (its item ID), Coin Pouch, reputation with Azeroth Commerce Authority and Durotar Supply and Logistics.",
+  "questiedb-name": "Item ID by exact name in QuestieDB's Forever item table (github.com/Questie/QuestieDB data/Forever/foreverItemDB.lua, Dec 24), spot-checked on wowhead.com/forever/item=<id> (Red Whelp Gloves 7284, Runecloth Bag 14046) and against the six IDs the game named in Ben's /vf debug waylaid (4380, 3827, 4852, 7964, 10050, 21340).",
+  "wowhead-renamed": "Items Forever renamed or added (the Classic name differs or is missing): item ID from the Wowhead Forever page named in 'idref' (quest=<writ quest>: the required item's link; item=<id>: the page's title)."
  },
  "writ_rep": {
   "Journeyman": 175,
@@ -20,7 +22,9 @@
    "item": "Elixir of Ogre's Strength",
    "count": 1,
    "quest": 94211,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3391,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264012,
@@ -29,7 +33,9 @@
    "item": "Elixir of Wisdom",
    "count": 1,
    "quest": 94212,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3383,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264013,
@@ -38,7 +44,9 @@
    "item": "Lesser Mana Potion",
    "count": 1,
    "quest": 94213,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3385,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264014,
@@ -47,7 +55,9 @@
    "item": "Shadow Protection Potion",
    "count": 1,
    "quest": 94214,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 6048,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264015,
@@ -56,7 +66,9 @@
    "item": "Free Action Potion",
    "count": 1,
    "quest": 94215,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 5634,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264016,
@@ -65,7 +77,9 @@
    "item": "Elixir of Lesser Agility",
    "count": 1,
    "quest": 94216,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3390,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264017,
@@ -74,7 +88,10 @@
    "item": "Lesser Troll's Blood Elixir",
    "count": 1,
    "quest": 94217,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3388,
+   "idsrc": "wowhead-renamed",
+   "idref": "quest=94217"
   },
   {
    "id": 264018,
@@ -83,7 +100,9 @@
    "item": "Elixir of Defense",
    "count": 1,
    "quest": 94218,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3389,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264019,
@@ -92,7 +111,10 @@
    "item": "Draught of Water Breathing",
    "count": 1,
    "quest": 94219,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 5996,
+   "idsrc": "wowhead-renamed",
+   "idref": "item=5996"
   },
   {
    "id": 264020,
@@ -101,7 +123,10 @@
    "item": "Pearl-Handled Dagger",
    "count": 1,
    "quest": 94220,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 5540,
+   "idsrc": "wowhead-renamed",
+   "idref": "quest=94220"
   },
   {
    "id": 264021,
@@ -110,7 +135,9 @@
    "item": "Golden Rod",
    "count": 1,
    "quest": 94221,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 11128,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264022,
@@ -119,7 +146,9 @@
    "item": "Iridescent Hammer",
    "count": 1,
    "quest": 94222,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 5541,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264023,
@@ -128,7 +157,9 @@
    "item": "Silver Skeleton Key",
    "count": 1,
    "quest": 94223,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15869,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264024,
@@ -137,7 +168,9 @@
    "item": "Heavy Bronze Mace",
    "count": 1,
    "quest": 94224,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3491,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264025,
@@ -146,7 +179,9 @@
    "item": "Rough Bronze Leggings",
    "count": 1,
    "quest": 94225,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 2865,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264026,
@@ -155,7 +190,9 @@
    "item": "Green Iron Gauntlets",
    "count": 1,
    "quest": 94226,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3485,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264027,
@@ -164,7 +201,9 @@
    "item": "Big Bronze Knife",
    "count": 1,
    "quest": 94227,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3848,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264028,
@@ -173,7 +212,9 @@
    "item": "Green Iron Boots",
    "count": 1,
    "quest": 94228,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3484,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264029,
@@ -182,7 +223,9 @@
    "item": "Ornate Spyglass",
    "count": 1,
    "quest": 94229,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 5507,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264030,
@@ -191,7 +234,9 @@
    "item": "Explosive Sheep",
    "count": 1,
    "quest": 94230,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4384,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264031,
@@ -200,7 +245,9 @@
    "item": "Moonsight Rifle",
    "count": 1,
    "quest": 94231,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4383,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264032,
@@ -209,7 +256,9 @@
    "item": "Minor Recombobulator",
    "count": 1,
    "quest": 94232,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4381,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264033,
@@ -218,7 +267,9 @@
    "item": "Practice Lock",
    "count": 1,
    "quest": 94233,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 6712,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264034,
@@ -227,7 +278,9 @@
    "item": "Shadow Goggles",
    "count": 1,
    "quest": 94234,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4373,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264035,
@@ -236,7 +289,9 @@
    "item": "Gnomish Universal Remote",
    "count": 1,
    "quest": 94235,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7506,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264036,
@@ -246,7 +301,8 @@
    "count": 1,
    "quest": 94236,
    "itemID": 4380,
-   "src": "wowhead-quest"
+   "src": "wowhead-quest",
+   "idsrc": "wowhead-quest"
   },
   {
    "id": 264037,
@@ -255,7 +311,9 @@
    "item": "Crafted Solid Shot",
    "count": 1,
    "quest": 94237,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8069,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264038,
@@ -264,7 +322,9 @@
    "item": "Heavy Leather Ball",
    "count": 1,
    "quest": 94238,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 18662,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264039,
@@ -273,7 +333,9 @@
    "item": "Fine Leather Pants",
    "count": 1,
    "quest": 94239,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 5958,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264040,
@@ -282,7 +344,9 @@
    "item": "Herbalist's Gloves",
    "count": 1,
    "quest": 94240,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7349,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264041,
@@ -291,7 +355,9 @@
    "item": "Dark Leather Tunic",
    "count": 1,
    "quest": 94241,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 2317,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264042,
@@ -300,7 +366,9 @@
    "item": "Pilferer's Gloves",
    "count": 1,
    "quest": 94242,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7358,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264043,
@@ -309,7 +377,9 @@
    "item": "Heavy Quiver",
    "count": 1,
    "quest": 94243,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7371,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264044,
@@ -318,7 +388,9 @@
    "item": "Dark Leather Shoulders",
    "count": 1,
    "quest": 94244,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4252,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264045,
@@ -327,7 +399,9 @@
    "item": "Barbaric Gloves",
    "count": 1,
    "quest": 94245,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4254,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264046,
@@ -336,7 +410,9 @@
    "item": "Red Whelp Gloves",
    "count": 1,
    "quest": 94246,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7284,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264047,
@@ -345,7 +421,9 @@
    "item": "Lesser Wizard's Robe",
    "count": 1,
    "quest": 94247,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 5766,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264048,
@@ -354,7 +432,9 @@
    "item": "Blue Overalls",
    "count": 1,
    "quest": 94248,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 6263,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264049,
@@ -363,7 +443,9 @@
    "item": "Azure Silk Hood",
    "count": 1,
    "quest": 94249,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7048,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264050,
@@ -372,7 +454,9 @@
    "item": "Small Silk Pack",
    "count": 1,
    "quest": 94250,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4245,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264051,
@@ -381,7 +465,9 @@
    "item": "Phoenix Pants",
    "count": 1,
    "quest": 94251,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4317,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264052,
@@ -390,7 +476,9 @@
    "item": "Red Woolen Boots",
    "count": 1,
    "quest": 94252,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4313,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264053,
@@ -399,7 +487,9 @@
    "item": "Colorful Kilt",
    "count": 1,
    "quest": 94253,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10048,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264054,
@@ -408,7 +498,9 @@
    "item": "Greater Adept's Robe",
    "count": 1,
    "quest": 94254,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 6264,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264055,
@@ -417,7 +509,9 @@
    "item": "Spider Silk Slippers",
    "count": 1,
    "quest": 94255,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4321,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264056,
@@ -426,7 +520,9 @@
    "item": "Frost Protection Potion",
    "count": 1,
    "quest": 94256,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 6050,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264057,
@@ -435,7 +531,9 @@
    "item": "Lesser Invisibility Potion",
    "count": 1,
    "quest": 94257,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3823,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264058,
@@ -444,7 +542,9 @@
    "item": "Lesser Stoneshield Potion",
    "count": 1,
    "quest": 94258,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4623,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264059,
@@ -453,7 +553,9 @@
    "item": "Nature Protection Potion",
    "count": 1,
    "quest": 94259,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 6052,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264060,
@@ -462,7 +564,10 @@
    "item": "Catseye Draught",
    "count": 1,
    "quest": 94260,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10592,
+   "idsrc": "wowhead-renamed",
+   "idref": "item=10592"
   },
   {
    "id": 264061,
@@ -471,7 +576,9 @@
    "item": "Great Rage Potion",
    "count": 1,
    "quest": 94261,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 5633,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264062,
@@ -481,7 +588,8 @@
    "count": 1,
    "quest": 94262,
    "itemID": 3827,
-   "src": "wowhead-quest"
+   "src": "wowhead-quest",
+   "idsrc": "wowhead-quest"
   },
   {
    "id": 264063,
@@ -490,7 +598,9 @@
    "item": "Fire Protection Potion",
    "count": 1,
    "quest": 94263,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 6049,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264064,
@@ -499,7 +609,9 @@
    "item": "Shadow Oil",
    "count": 1,
    "quest": 94264,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3824,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264065,
@@ -508,7 +620,9 @@
    "item": "Goblin Rocket Fuel",
    "count": 1,
    "quest": 94265,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 9061,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264066,
@@ -517,7 +631,9 @@
    "item": "Elixir of Agility",
    "count": 1,
    "quest": 94266,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8949,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264067,
@@ -526,7 +642,9 @@
    "item": "Wildvine Potion",
    "count": 1,
    "quest": 94267,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 9144,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264068,
@@ -535,7 +653,9 @@
    "item": "Steel Plate Helm",
    "count": 1,
    "quest": 94268,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7922,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264069,
@@ -544,7 +664,9 @@
    "item": "Inlaid Mithril Cylinder",
    "count": 1,
    "quest": 94269,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 9060,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264070,
@@ -553,7 +675,9 @@
    "item": "Steel Weapon Chain",
    "count": 1,
    "quest": 94270,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 6041,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264071,
@@ -562,7 +686,10 @@
    "item": "Ornate Mithril Shoulders",
    "count": 1,
    "quest": 94271,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7928,
+   "idsrc": "wowhead-renamed",
+   "idref": "quest=94271"
   },
   {
    "id": 264072,
@@ -571,7 +698,9 @@
    "item": "Blue Glittering Axe",
    "count": 1,
    "quest": 94272,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7942,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264073,
@@ -580,7 +709,9 @@
    "item": "Moonsteel Broadsword",
    "count": 1,
    "quest": 94273,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3853,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264074,
@@ -589,7 +720,9 @@
    "item": "Golden Scale Coif",
    "count": 1,
    "quest": 94274,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3837,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264075,
@@ -599,7 +732,8 @@
    "count": 1,
    "quest": 94275,
    "itemID": 7964,
-   "src": "wowhead-quest"
+   "src": "wowhead-quest",
+   "idsrc": "wowhead-quest"
   },
   {
    "id": 264076,
@@ -608,7 +742,9 @@
    "item": "Wicked Mithril Blade",
    "count": 1,
    "quest": 94276,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7943,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264077,
@@ -617,7 +753,9 @@
    "item": "Truesilver Rod",
    "count": 1,
    "quest": 94277,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 11144,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264078,
@@ -626,7 +764,9 @@
    "item": "Golden Scale Gauntlets",
    "count": 1,
    "quest": 94278,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 9366,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264079,
@@ -635,7 +775,9 @@
    "item": "Heavy Mithril Axe",
    "count": 1,
    "quest": 94279,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7941,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264080,
@@ -644,7 +786,9 @@
    "item": "Mechanical Dragonling",
    "count": 1,
    "quest": 94280,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4396,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264081,
@@ -653,7 +797,9 @@
    "item": "Advanced Target Dummy",
    "count": 1,
    "quest": 94281,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4392,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264082,
@@ -662,7 +808,9 @@
    "item": "Craftsman's Monocle",
    "count": 1,
    "quest": 94282,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4393,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264083,
@@ -671,7 +819,9 @@
    "item": "Goblin Land Mine",
    "count": 1,
    "quest": 94283,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4395,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264084,
@@ -680,7 +830,9 @@
    "item": "Catseye Ultra Goggles",
    "count": 1,
    "quest": 94284,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10501,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264085,
@@ -689,7 +841,9 @@
    "item": "Unstable Trigger",
    "count": 1,
    "quest": 94285,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10560,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264086,
@@ -699,7 +853,8 @@
    "count": 1,
    "quest": 94286,
    "itemID": 4852,
-   "src": "wowhead-quest"
+   "src": "wowhead-quest",
+   "idsrc": "wowhead-quest"
   },
   {
    "id": 264087,
@@ -708,7 +863,9 @@
    "item": "Fire Goggles",
    "count": 1,
    "quest": 94287,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10500,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264088,
@@ -717,7 +874,9 @@
    "item": "Mithril Frag Bomb",
    "count": 1,
    "quest": 94288,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10514,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264089,
@@ -726,7 +885,10 @@
    "item": "Gyromatic Micro-Adjuster",
    "count": 1,
    "quest": 94289,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10498,
+   "idsrc": "wowhead-renamed",
+   "idref": "quest=94289"
   },
   {
    "id": 264090,
@@ -735,7 +897,9 @@
    "item": "Mechanical Repair Kit",
    "count": 1,
    "quest": 94290,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 11590,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264091,
@@ -744,7 +908,9 @@
    "item": "Dark Iron Bomb",
    "count": 1,
    "quest": 94291,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 16005,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264092,
@@ -753,7 +919,9 @@
    "item": "Comfortable Leather Hat",
    "count": 1,
    "quest": 94292,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8174,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264093,
@@ -762,7 +930,9 @@
    "item": "Guardian Cloak",
    "count": 1,
    "quest": 94293,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 5965,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264094,
@@ -771,7 +941,9 @@
    "item": "Dusky Bracers",
    "count": 1,
    "quest": 94294,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7378,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264095,
@@ -780,7 +952,9 @@
    "item": "Wild Leather Helmet",
    "count": 1,
    "quest": 94295,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8214,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264096,
@@ -789,7 +963,9 @@
    "item": "Wild Leather Shoulders",
    "count": 1,
    "quest": 94296,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8210,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264097,
@@ -798,7 +974,9 @@
    "item": "Quickdraw Quiver",
    "count": 1,
    "quest": 94297,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8217,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264098,
@@ -807,7 +985,9 @@
    "item": "Swift Boots",
    "count": 1,
    "quest": 94298,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7391,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264099,
@@ -816,7 +996,9 @@
    "item": "Nightscape Shoulders",
    "count": 1,
    "quest": 94299,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8192,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264100,
@@ -825,7 +1007,9 @@
    "item": "Big Voodoo Mask",
    "count": 1,
    "quest": 94300,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8201,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264101,
@@ -834,7 +1018,9 @@
    "item": "Big Voodoo Robe",
    "count": 1,
    "quest": 94301,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8200,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264102,
@@ -843,7 +1029,9 @@
    "item": "Turtle Scale Breastplate",
    "count": 1,
    "quest": 94302,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8189,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264103,
@@ -852,7 +1040,9 @@
    "item": "Thick Leather Ammo Pouch",
    "count": 1,
    "quest": 94303,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 8218,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264104,
@@ -862,7 +1052,8 @@
    "count": 1,
    "quest": 94304,
    "itemID": 10050,
-   "src": "wowhead-quest"
+   "src": "wowhead-quest",
+   "idsrc": "wowhead-quest"
   },
   {
    "id": 264105,
@@ -871,7 +1062,9 @@
    "item": "Shadoweave Gloves",
    "count": 1,
    "quest": 94305,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10023,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264106,
@@ -880,7 +1073,9 @@
    "item": "Crimson Silk Robe",
    "count": 1,
    "quest": 94306,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7063,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264107,
@@ -889,7 +1084,9 @@
    "item": "Shadoweave Robe",
    "count": 1,
    "quest": 94307,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10004,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264108,
@@ -898,7 +1095,9 @@
    "item": "Enchanted Mageweave Pouch",
    "count": 1,
    "quest": 94308,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 22246,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264109,
@@ -907,7 +1106,9 @@
    "item": "Star Belt",
    "count": 1,
    "quest": 94309,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 4329,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264110,
@@ -916,7 +1117,9 @@
    "item": "Black Mageweave Vest",
    "count": 1,
    "quest": 94310,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 9998,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264111,
@@ -925,7 +1128,9 @@
    "item": "Red Mageweave Pants",
    "count": 1,
    "quest": 94311,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10009,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264112,
@@ -934,7 +1139,9 @@
    "item": "Orange Martial Shirt",
    "count": 1,
    "quest": 94312,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10052,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264113,
@@ -943,7 +1150,9 @@
    "item": "White Bandit Mask",
    "count": 1,
    "quest": 94313,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10008,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264114,
@@ -952,7 +1161,9 @@
    "item": "Cindercloth Robe",
    "count": 1,
    "quest": 94314,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10042,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264115,
@@ -961,7 +1172,9 @@
    "item": "Earthen Silk Belt",
    "count": 1,
    "quest": 94315,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7061,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264116,
@@ -970,7 +1183,10 @@
    "item": "Potion of Demonslaying",
    "count": 1,
    "quest": 94316,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 9224,
+   "idsrc": "wowhead-renamed",
+   "idref": "quest=94316"
   },
   {
    "id": 264117,
@@ -979,7 +1195,9 @@
    "item": "Dreamless Sleep Potion",
    "count": 1,
    "quest": 94317,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 12190,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264118,
@@ -988,7 +1206,9 @@
    "item": "Greater Fire Protection Potion",
    "count": 1,
    "quest": 94318,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 13457,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264119,
@@ -997,7 +1217,10 @@
    "item": "Draught of Detect Demon",
    "count": 1,
    "quest": 94319,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 9233,
+   "idsrc": "wowhead-renamed",
+   "idref": "quest=94319"
   },
   {
    "id": 264120,
@@ -1006,7 +1229,9 @@
    "item": "Gift of Arthas",
    "count": 1,
    "quest": 94320,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 9088,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264121,
@@ -1015,7 +1240,9 @@
    "item": "Flask of Chromatic Resistance",
    "count": 1,
    "quest": 94321,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 13513,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264122,
@@ -1024,7 +1251,9 @@
    "item": "Limited Invulnerability Potion",
    "count": 1,
    "quest": 94322,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 3387,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264123,
@@ -1033,7 +1262,9 @@
    "item": "Major Rejuvenation Potion",
    "count": 1,
    "quest": 94323,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 18253,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264124,
@@ -1042,7 +1273,10 @@
    "item": "Distilled Firewater",
    "count": 1,
    "quest": 94324,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 246948,
+   "idsrc": "wowhead-renamed",
+   "idref": "quest=94324"
   },
   {
    "id": 264125,
@@ -1051,7 +1285,9 @@
    "item": "Radiant Circlet",
    "count": 1,
    "quest": 94325,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 12417,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264126,
@@ -1060,7 +1296,9 @@
    "item": "Radiant Belt",
    "count": 1,
    "quest": 94326,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 12416,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264127,
@@ -1069,7 +1307,9 @@
    "item": "Orcish War Leggings",
    "count": 1,
    "quest": 94327,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7929,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264128,
@@ -1078,7 +1318,9 @@
    "item": "Mithril Spurs",
    "count": 1,
    "quest": 94328,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7969,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264129,
@@ -1087,7 +1329,9 @@
    "item": "Imperial Plate Chest",
    "count": 1,
    "quest": 94329,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 12422,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264130,
@@ -1096,7 +1340,9 @@
    "item": "Darkrune Gauntlets",
    "count": 1,
    "quest": 94330,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 20549,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264131,
@@ -1105,7 +1351,9 @@
    "item": "Huge Thorium Battleaxe",
    "count": 1,
    "quest": 94331,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 12775,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264132,
@@ -1114,7 +1362,9 @@
    "item": "Arcanite Skeleton Key",
    "count": 1,
    "quest": 94332,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15872,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264133,
@@ -1123,7 +1373,9 @@
    "item": "Ebon Shiv",
    "count": 1,
    "quest": 94333,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 7947,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264134,
@@ -1132,7 +1384,9 @@
    "item": "Masterwork Target Dummy",
    "count": 1,
    "quest": 94334,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 16023,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264135,
@@ -1141,7 +1395,9 @@
    "item": "Green Lens",
    "count": 1,
    "quest": 94335,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10504,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264136,
@@ -1150,7 +1406,9 @@
    "item": "Lifelike Mechanical Toad",
    "count": 1,
    "quest": 94336,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15996,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264137,
@@ -1159,7 +1417,10 @@
    "item": "Gnomish Alarm-O-Bot",
    "count": 1,
    "quest": 94337,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 18645,
+   "idsrc": "wowhead-renamed",
+   "idref": "item=18645"
   },
   {
    "id": 264138,
@@ -1168,7 +1429,9 @@
    "item": "Goblin Jumper Cables XL",
    "count": 1,
    "quest": 94338,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 18587,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264139,
@@ -1177,7 +1440,9 @@
    "item": "Field Repair Bot 74A",
    "count": 1,
    "quest": 94339,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 18232,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264140,
@@ -1186,7 +1451,9 @@
    "item": "Truesilver Transformer",
    "count": 1,
    "quest": 94340,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 18631,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264141,
@@ -1195,7 +1462,9 @@
    "item": "Sniper Scope",
    "count": 1,
    "quest": 94341,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10548,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264142,
@@ -1204,7 +1473,9 @@
    "item": "Tranquil Mechanical Yeti",
    "count": 1,
    "quest": 94342,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 21277,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264143,
@@ -1213,7 +1484,9 @@
    "item": "Wicked Leather Pants",
    "count": 1,
    "quest": 94343,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15087,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264144,
@@ -1222,7 +1495,9 @@
    "item": "Gordok Ogre Suit",
    "count": 1,
    "quest": 94344,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 18258,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264145,
@@ -1231,7 +1506,9 @@
    "item": "Volcanic Breastplate",
    "count": 1,
    "quest": 94345,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15053,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264146,
@@ -1240,7 +1517,9 @@
    "item": "Runic Leather Headband",
    "count": 1,
    "quest": 94346,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15094,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264147,
@@ -1249,7 +1528,9 @@
    "item": "Wicked Leather Bracers",
    "count": 1,
    "quest": 94347,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15084,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264148,
@@ -1258,7 +1539,9 @@
    "item": "Chimeric Vest",
    "count": 1,
    "quest": 94348,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15075,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264149,
@@ -1267,7 +1550,9 @@
    "item": "Heavy Scorpid Helm",
    "count": 1,
    "quest": 94349,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15080,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264150,
@@ -1276,7 +1561,9 @@
    "item": "Runic Leather Bracers",
    "count": 1,
    "quest": 94350,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15092,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264151,
@@ -1285,7 +1572,9 @@
    "item": "Frostsaber Boots",
    "count": 1,
    "quest": 94351,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 15071,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264152,
@@ -1294,7 +1583,9 @@
    "item": "Wizardweave Turban",
    "count": 1,
    "quest": 94352,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 14130,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264153,
@@ -1303,7 +1594,9 @@
    "item": "Runecloth Bag",
    "count": 1,
    "quest": 94353,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 14046,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264154,
@@ -1312,7 +1605,9 @@
    "item": "Runecloth Boots",
    "count": 1,
    "quest": 94354,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 13864,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264155,
@@ -1321,7 +1616,9 @@
    "item": "Tuxedo Jacket",
    "count": 1,
    "quest": 94355,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10036,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264156,
@@ -1330,7 +1627,9 @@
    "item": "Felcloth Boots",
    "count": 1,
    "quest": 94356,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 14108,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264157,
@@ -1339,7 +1638,9 @@
    "item": "Cenarion Herb Bag",
    "count": 1,
    "quest": 94357,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 22251,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264158,
@@ -1348,7 +1649,9 @@
    "item": "Shadoweave Mask",
    "count": 1,
    "quest": 94358,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 10025,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264159,
@@ -1357,7 +1660,9 @@
    "item": "Ghostweave Vest",
    "count": 1,
    "quest": 94359,
-   "src": "wowhead-guide"
+   "src": "wowhead-guide",
+   "itemID": 14141,
+   "idsrc": "questiedb-name"
   },
   {
    "id": 264160,
@@ -1367,7 +1672,8 @@
    "count": 1,
    "quest": 94360,
    "itemID": 21340,
-   "src": "wowhead-quest"
+   "src": "wowhead-quest",
+   "idsrc": "wowhead-quest"
   }
  ],
  "crates": [
@@ -1378,28 +1684,34 @@
    "bundles": [
     [
      20,
-     "Peacebloom"
+     "Peacebloom",
+     2447
     ],
     [
      20,
-     "Silverleaf"
+     "Silverleaf",
+     765
     ],
     [
      10,
-     "Earthroot"
+     "Earthroot",
+     2449
     ],
     [
      10,
-     "Mageroyal"
+     "Mageroyal",
+     785
     ],
     [
      10,
-     "Briarthorn"
+     "Briarthorn",
+     2450
     ]
    ],
    "favor": 5,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248683,
@@ -1408,16 +1720,19 @@
    "bundles": [
     [
      20,
-     "Copper Ore"
+     "Copper Ore",
+     2770
     ],
     [
      20,
-     "Tin Ore"
+     "Tin Ore",
+     2771
     ]
    ],
    "favor": 5,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248684,
@@ -1426,16 +1741,19 @@
    "bundles": [
     [
      40,
-     "Linen Cloth"
+     "Linen Cloth",
+     2589
     ],
     [
      20,
-     "Light Leather"
+     "Light Leather",
+     2318
     ]
    ],
    "favor": 5,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248685,
@@ -1444,24 +1762,29 @@
    "bundles": [
     [
      20,
-     "Strange Dust"
+     "Strange Dust",
+     10940
     ],
     [
      4,
-     "Greater Magic Essence"
+     "Greater Magic Essence",
+     10939
     ],
     [
      6,
-     "Small Glimmering Shard"
+     "Small Glimmering Shard",
+     10978
     ],
     [
      2,
-     "Large Glimmering Shard"
+     "Large Glimmering Shard",
+     11084
     ]
    ],
    "favor": 5,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248686,
@@ -1470,28 +1793,34 @@
    "bundles": [
     [
      10,
-     "Stranglekelp"
+     "Stranglekelp",
+     3820
     ],
     [
      10,
-     "Bruiseweed"
+     "Bruiseweed",
+     2453
     ],
     [
      10,
-     "Wild Steelbloom"
+     "Wild Steelbloom",
+     3355
     ],
     [
      10,
-     "Grave Moss"
+     "Grave Moss",
+     3369
     ],
     [
      10,
-     "Kingsblood"
+     "Kingsblood",
+     3356
     ]
    ],
    "favor": 10,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248687,
@@ -1500,16 +1829,19 @@
    "bundles": [
     [
      10,
-     "Silver Ore"
+     "Silver Ore",
+     2775
     ],
     [
      20,
-     "Iron Ore"
+     "Iron Ore",
+     2772
     ]
    ],
    "favor": 10,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248688,
@@ -1518,20 +1850,24 @@
    "bundles": [
     [
      20,
-     "Wool Cloth"
+     "Wool Cloth",
+     2592
     ],
     [
      40,
-     "Silk Cloth"
+     "Silk Cloth",
+     4306
     ],
     [
      20,
-     "Medium Leather"
+     "Medium Leather",
+     2319
     ]
    ],
    "favor": 10,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248689,
@@ -1540,24 +1876,29 @@
    "bundles": [
     [
      20,
-     "Soul Dust"
+     "Soul Dust",
+     11083
     ],
     [
      4,
-     "Greater Astral Essence"
+     "Greater Astral Essence",
+     11082
     ],
     [
      6,
-     "Small Glowing Shard"
+     "Small Glowing Shard",
+     11138
     ],
     [
      2,
-     "Large Glowing Shard"
+     "Large Glowing Shard",
+     11139
     ]
    ],
    "favor": 10,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248690,
@@ -1566,24 +1907,29 @@
    "bundles": [
     [
      20,
-     "Liferoot"
+     "Liferoot",
+     3357
     ],
     [
      10,
-     "Fadeleaf"
+     "Fadeleaf",
+     3818
     ],
     [
      10,
-     "Goldthorn"
+     "Goldthorn",
+     3821
     ],
     [
      10,
-     "Khadgar's Whisker"
+     "Khadgar's Whisker",
+     3358
     ]
    ],
    "favor": 15,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248691,
@@ -1592,24 +1938,29 @@
    "bundles": [
     [
      10,
-     "Wintersbite"
+     "Wintersbite",
+     3819
     ],
     [
      10,
-     "Firebloom"
+     "Firebloom",
+     4625
     ],
     [
      20,
-     "Purple Lotus"
+     "Purple Lotus",
+     8831
     ],
     [
      10,
-     "Arthas' Tears"
+     "Arthas' Tears",
+     8836
     ]
    ],
    "favor": 15,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248692,
@@ -1618,16 +1969,19 @@
    "bundles": [
     [
      10,
-     "Gold Ore"
+     "Gold Ore",
+     2776
     ],
     [
      20,
-     "Mithril Ore"
+     "Mithril Ore",
+     3858
     ]
    ],
    "favor": 15,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248693,
@@ -1636,16 +1990,19 @@
    "bundles": [
     [
      40,
-     "Mageweave Cloth"
+     "Mageweave Cloth",
+     4338
     ],
     [
      20,
-     "Heavy Leather"
+     "Heavy Leather",
+     4234
     ]
    ],
    "favor": 15,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248694,
@@ -1654,24 +2011,29 @@
    "bundles": [
     [
      20,
-     "Vision Dust"
+     "Vision Dust",
+     11137
     ],
     [
      4,
-     "Greater Mystic Essence"
+     "Greater Mystic Essence",
+     11135
     ],
     [
      6,
-     "Small Radiant Shard"
+     "Small Radiant Shard",
+     11177
     ],
     [
      2,
-     "Large Radiant Shard"
+     "Large Radiant Shard",
+     11178
     ]
    ],
    "favor": 15,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248695,
@@ -1680,28 +2042,34 @@
    "bundles": [
     [
      10,
-     "Golden Sansam"
+     "Golden Sansam",
+     13464
     ],
     [
      20,
-     "Sungrass"
+     "Sungrass",
+     8838
     ],
     [
      10,
-     "Blindweed"
+     "Blindweed",
+     8839
     ],
     [
      10,
-     "Ghost Mushroom"
+     "Ghost Mushroom",
+     8845
     ],
     [
      10,
-     "Gromsblood"
+     "Gromsblood",
+     8846
     ]
    ],
    "favor": 20,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248696,
@@ -1710,24 +2078,29 @@
    "bundles": [
     [
      20,
-     "Dreamfoil"
+     "Dreamfoil",
+     13463
     ],
     [
      20,
-     "Mountain Silversage"
+     "Mountain Silversage",
+     13465
     ],
     [
      20,
-     "Plaguebloom"
+     "Plaguebloom",
+     13466
     ],
     [
      20,
-     "Icecap"
+     "Icecap",
+     13467
     ]
    ],
    "favor": 20,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248697,
@@ -1736,20 +2109,24 @@
    "bundles": [
     [
      10,
-     "Truesilver Ore"
+     "Truesilver Ore",
+     7911
     ],
     [
      20,
-     "Thorium Ore"
+     "Thorium Ore",
+     10620
     ],
     [
      20,
-     "Dark Iron Ore"
+     "Dark Iron Ore",
+     11370
     ]
    ],
    "favor": 20,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248698,
@@ -1758,20 +2135,24 @@
    "bundles": [
     [
      40,
-     "Runecloth"
+     "Runecloth",
+     14047
     ],
     [
      20,
-     "Thick Leather"
+     "Thick Leather",
+     4304
     ],
     [
      20,
-     "Rugged Leather"
+     "Rugged Leather",
+     8170
     ]
    ],
    "favor": 20,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248699,
@@ -1780,24 +2161,29 @@
    "bundles": [
     [
      20,
-     "Dream Dust"
+     "Dream Dust",
+     11176
     ],
     [
      4,
-     "Greater Nether Essence"
+     "Greater Nether Essence",
+     11175
     ],
     [
      6,
-     "Small Brilliant Shard"
+     "Small Brilliant Shard",
+     14343
     ],
     [
      2,
-     "Large Brilliant Shard"
+     "Large Brilliant Shard",
+     14344
     ]
    ],
    "favor": 20,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248702,
@@ -1806,16 +2192,19 @@
    "bundles": [
     [
      2,
-     "Cured Light Hide"
+     "Cured Light Hide",
+     4231
     ],
     [
      20,
-     "Bolt of Linen Cloth"
+     "Bolt of Linen Cloth",
+     2996
     ]
    ],
    "favor": 10,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248703,
@@ -1824,20 +2213,24 @@
    "bundles": [
     [
      20,
-     "Copper Bar"
+     "Copper Bar",
+     2840
     ],
     [
      20,
-     "Tin Bar"
+     "Tin Bar",
+     3576
     ],
     [
      10,
-     "Bronze Bar"
+     "Bronze Bar",
+     2841
     ]
    ],
    "favor": 10,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248704,
@@ -1846,20 +2239,24 @@
    "bundles": [
     [
      16,
-     "Handful of Copper Bolts"
+     "Handful of Copper Bolts",
+     4359
     ],
     [
      16,
-     "Copper Tube"
+     "Copper Tube",
+     4361
     ],
     [
      4,
-     "Copper Modulator"
+     "Copper Modulator",
+     4363
     ]
    ],
    "favor": 10,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248705,
@@ -1868,20 +2265,24 @@
    "bundles": [
     [
      6,
-     "Bolt of Woolen Cloth"
+     "Bolt of Woolen Cloth",
+     2997
     ],
     [
      10,
-     "Bolt of Silk Cloth"
+     "Bolt of Silk Cloth",
+     4305
     ],
     [
      2,
-     "Cured Medium Hide"
+     "Cured Medium Hide",
+     4233
     ]
    ],
    "favor": 20,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248706,
@@ -1890,16 +2291,19 @@
    "bundles": [
     [
      10,
-     "Silver Bar"
+     "Silver Bar",
+     2842
     ],
     [
      20,
-     "Iron Bar"
+     "Iron Bar",
+     3575
     ]
    ],
    "favor": 20,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248707,
@@ -1908,24 +2312,29 @@
    "bundles": [
     [
      8,
-     "Bronze Tube"
+     "Bronze Tube",
+     4371
     ],
     [
      7,
-     "Whirring Bronze Gizmo"
+     "Whirring Bronze Gizmo",
+     4375
     ],
     [
      4,
-     "Bronze Framework"
+     "Bronze Framework",
+     4382
     ],
     [
      45,
-     "Gold Power Core"
+     "Gold Power Core",
+     10558
     ]
    ],
    "favor": 20,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248708,
@@ -1934,16 +2343,19 @@
    "bundles": [
     [
      8,
-     "Bolt of Mageweave"
+     "Bolt of Mageweave",
+     4339
     ],
     [
      2,
-     "Cured Heavy Hide"
+     "Cured Heavy Hide",
+     4236
     ]
    ],
    "favor": 30,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248709,
@@ -1952,20 +2364,24 @@
    "bundles": [
     [
      20,
-     "Mithril Bar"
+     "Mithril Bar",
+     3860
     ],
     [
      15,
-     "Steel Bar"
+     "Steel Bar",
+     3859
     ],
     [
      10,
-     "Gold Bar"
+     "Gold Bar",
+     3577
     ]
    ],
    "favor": 30,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248710,
@@ -1974,24 +2390,29 @@
    "bundles": [
     [
      8,
-     "Iron Strut"
+     "Iron Strut",
+     4387
     ],
     [
      5,
-     "Mithril Tube"
+     "Mithril Tube",
+     10559
     ],
     [
      12,
-     "Unstable Trigger"
+     "Unstable Trigger",
+     10560
     ],
     [
      5,
-     "Mithril Casing"
+     "Mithril Casing",
+     10561
     ]
    ],
    "favor": 30,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248711,
@@ -2000,16 +2421,19 @@
    "bundles": [
     [
      8,
-     "Bolt of Runecloth"
+     "Bolt of Runecloth",
+     14048
     ],
     [
      2,
-     "Cured Thick Hide"
+     "Cured Thick Hide",
+     8172
     ]
    ],
    "favor": 40,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248712,
@@ -2018,20 +2442,24 @@
    "bundles": [
     [
      2,
-     "Dark Iron Bar"
+     "Dark Iron Bar",
+     11371
     ],
     [
      10,
-     "Truesilver Bar"
+     "Truesilver Bar",
+     6037
     ],
     [
      20,
-     "Thorium Bar"
+     "Thorium Bar",
+     12359
     ]
    ],
    "favor": 40,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   },
   {
    "id": 248713,
@@ -2040,20 +2468,24 @@
    "bundles": [
     [
      5,
-     "Thorium Widget"
+     "Thorium Widget",
+     15994
     ],
     [
      5,
-     "Truesilver Transformer"
+     "Truesilver Transformer",
+     18631
     ],
     [
      2,
-     "Thorium Tube"
+     "Thorium Tube",
+     16000
     ]
    ],
    "favor": 40,
    "rep": 0,
-   "src": "wowhead-item"
+   "src": "wowhead-item",
+   "idsrc": "questiedb-name"
   }
  ],
  "sealed": [

@@ -75,7 +75,7 @@ function W.DB()
 		w = {}
 		db.waylaid = w
 	end
-	for _, k in ipairs({ "crates", "cash", "pouch", "pouchOf", "repOf", "favorOf", "seenQuests", "talents", "names", "questNeed" }) do
+	for _, k in ipairs({ "crates", "cash", "pouch", "pouchOf", "repOf", "favorOf", "seenQuests", "talents", "names", "questNeed", "prices" }) do
 		if type(w[k]) ~= "table" then w[k] = {} end
 	end
 	w.goal = type(w.goal) == "table" and w.goal or { kind = "favor", amount = 30, rank = 3 }
@@ -122,8 +122,27 @@ function W.IsSealed(id) return id ~= nil and W.STATIC.SEALED[id] ~= nil end
 -- Item ID of a material name: the client, VendorFloor's name index, the names seen in crates.
 -- often: called on every redraw, so a name not found is tried again only after a while.
 local missed = {}
+-- Item IDs by name from the Wowhead tables (round 7, Ben's debug of Dec 24: almost every material
+-- was "(nil)", so nothing could be priced): every writ target and every bundle material.
+local staticIds, staticFor
+function W.StaticId(name)
+	if staticFor ~= W.STATIC then
+		staticIds, staticFor = {}, W.STATIC
+		for _, d in pairs(W.STATIC.WRITS or {}) do
+			if d.item and d.itemID then staticIds[d.item] = d.itemID end
+		end
+		for _, d in pairs(W.STATIC.CRATES or {}) do
+			for _, b in ipairs(d.bundles or {}) do
+				if type(b[1]) == "number" and type(b[3]) == "string" then staticIds[b[3]] = b[1] end
+			end
+		end
+	end
+	return type(name) == "string" and staticIds[name] or nil
+end
 function W.Resolve(name, often)
 	if type(name) ~= "string" or name == "" then return nil end
+	local sid = W.StaticId(name)
+	if sid then return sid end
 	local w = W.DB()
 	if w and w.names[name] then return w.names[name] end
 	local now = GetTime and GetTime() or 0
@@ -297,7 +316,7 @@ function W.SeedStatic(w)
 			for _, b in ipairs(d.bundles or {}) do
 				local ref, n = b[1], b[2]
 				local mid = type(ref) == "number" and ref or nil
-				local mname = type(ref) == "string" and ref or (mid and GetItemInfo(mid)) or nil
+				local mname = type(ref) == "string" and ref or b[3] or (mid and GetItemInfo(mid)) or nil
 				options[#options + 1] = { mats = { { id = mid or W.Resolve(mname, true), name = mname, need = n } } }
 			end
 			c = c or {}
@@ -871,23 +890,55 @@ end
 -- Prices: the listing from the fast scan, else VendorFloor's history; vendor when cheaper
 ---------------------------------------------------------------------------
 
--- { unit, listed, at, src, est } for one material.
+W.DAY = 86400        -- a price from the last 24 h needs no live search (round 7)
+W.SAVED_KEEP = 3 * 86400 -- saved listings of the Waylaid items are used this long
+W.SAVED_STEPS = 12   -- price steps kept per item in db.waylaid.prices
+
+-- A listing of one item (cheapest first): kept for this session and saved (the first steps), so the
+-- planner has the prices of the last full scan or fast scan after a reload too.
+function W.SetListing(id, a, full)
+	if not id then return end
+	local now = Now()
+	W.listings[id] = { a = a, at = now, full = full or nil }
+	local w = W.DB()
+	if not w then return end
+	local keep = {}
+	for i = 1, min(#a, W.SAVED_STEPS) do keep[i] = { a[i][1], a[i][2] } end
+	w.prices[id] = { a = keep, at = now, full = full or nil }
+end
+
+-- The listing behind an item's price: this session's, else the saved one (W.SAVED_KEEP).
+function W.Listing(id)
+	local l = W.listings[id]
+	if l then return l end
+	local w = W.DB()
+	local s = w and w.prices[id]
+	if type(s) == "table" and type(s.a) == "table" and s.at and Now() - s.at < W.SAVED_KEEP then return s end
+	return nil
+end
+
+-- { unit, listed, at, src, est } for one material: the listing (fast scan, full scan, saved), the
+-- latest low price, the community's shared price, the usual price; the vendor when cheaper.
 function W.PriceInfo(id)
 	if not id then return nil end
 	local vendor = ns.VendorBuyPrice and ns.VendorBuyPrice(id)
 	vendor = vendor and vendor * W.VendorFactor()
-	local l = W.listings[id]
+	local l = W.Listing(id)
 	local out
 	if l and l.a[1] then
 		local units = 0
 		for _, e in ipairs(l.a) do units = units + e[2] end
-		out = { unit = l.a[1][1], listed = units, at = l.at, src = l.full and "full" or "listing", ladder = l.a }
+		out = { unit = l.a[1][1], listed = units, at = l.at, src = l.full and "full" or "listing", ladder = l.a, browse = l.browse }
 	else
 		local pk = ns.PlainKey and ns.PlainKey(id)
 		local low = pk and ns.LowValue and ns.LowValue(pk)
 		local rec = low and ns.db and ns.db.lows and ns.db.lows[pk]
+		local cmed, clow = nil, nil
+		if not low and ns.CommunityPrice then cmed, clow = ns.CommunityPrice(id) end
 		if low then
 			out = { unit = low, at = rec and rec[2], src = "low" }
+		elseif clow or cmed then
+			out = { unit = clow or cmed, at = Now(), src = "community", est = true }
 		else
 			local usual = pk and ns.MarketValue and (ns.MarketValue(pk))
 			if usual then out = { unit = usual, src = "usual", est = true } end
@@ -896,6 +947,31 @@ function W.PriceInfo(id)
 	if vendor and (not out or vendor < out.unit) then out = { unit = vendor, src = "vendor", vendor = true } end
 	if out and out.at and Now() - out.at > W.STALE then out.est = true end
 	return out
+end
+
+-- Does an item need a live search (round 7, Ben: the writ scan was slow, 6 of 150 priced)? Not
+-- when VendorFloor has a price of the last 24 h (listing, full scan, low price, shared price), a
+-- vendor sells it, or a full scan of the last 24 h did not see it on sale (a search finds none either).
+function W.NeedsLive(id)
+	if not id then return true end
+	local l = W.Listing(id)
+	-- the look-up's cheapest price only: its own search reads every one on sale (more may be needed)
+	if l and l.browse and not l.exact then return true end
+	if l and l.at and Now() - l.at < W.DAY then return false end
+	if ns.VendorBuyPrice and ns.VendorBuyPrice(id) then return false end
+	local pk = ns.PlainKey and ns.PlainKey(id)
+	local rec = pk and ns.db and ns.db.lows and ns.db.lows[pk]
+	if rec and rec[2] and Now() - rec[2] < W.DAY then return false end
+	if ns.CommunityPrice and ns.CommunityPrice(id) then return false end
+	if W.FullFresh() then return false end
+	return true
+end
+
+-- A full scan finished in the last 24 h: its prices cover every Waylaid item on sale.
+function W.FullFresh()
+	local last = ns.db and ns.db.lastFull
+	local full = ns.full
+	return (last and last > 0 and Now() - last < W.DAY and not (full and full.active)) and true or false
 end
 
 -- Cost of n more units after `skip` were taken already (the listing cheapest first; the vendor
@@ -1052,14 +1128,20 @@ function W.WatchedIds()
 	matSet, matSetAt = set, now
 	return set
 end
+-- Gear has one item key per item level or suffix (a writ's crafted armour too): the auctions of every
+-- key of the item in this scan are merged (round 7: writ targets that are gear got no price).
 function ns.WaylaidFullItem(id, auctions)
 	if not (id and type(auctions) == "table" and W.WatchedIds()[id]) then return end
+	local stamp = ns.db and ns.db.lastFull
+	local l = W.listings[id]
 	local a = {}
+	if l and l.full and l.scan == stamp then a = l.a end
 	for _, e in ipairs(auctions) do
 		if not e[3] then a[#a + 1] = { e[1], e[2] } end
 	end
 	tsort(a, function(x, y) return x[1] < y[1] end)
-	W.listings[id] = { a = a, at = Now(), full = true }
+	W.SetListing(id, a, true)
+	W.listings[id].scan = stamp
 end
 
 -- The newest price reading behind the shown rows (for "updated … ago").
@@ -1094,14 +1176,27 @@ local NextSearch
 W.crateAH = {}   -- itemID -> { min, qty, at } of a crate or writ on sale (the browse answer)
 W.browsedAt = {} -- term -> time() of the last look-up (this session)
 
+local MAX_INFLIGHT = 3 -- commodity searches under way at once (as the throttle lets them out)
+
+-- The search under way is still waited for (not answered, not given up, run not stopped).
+local function Waiting(f, cur)
+	if W.fast ~= f then return false end
+	if cur.browse then return f.cur == cur end
+	return f.inflight[cur.id] == cur
+end
+
 local function Finish(msg)
 	local f = W.fast
 	W.fast = nil
 	W.status = msg
 	if ns.BuyAnswered then ns.BuyAnswered() end
+	if f then wipe(f.inflight) end
 	if f and f.onDone then pcall(f.onDone, f) end
 	if W.OnChange then W.OnChange() end
+	-- the header's "Scan running" mark goes at once (Sides.lua)
+	if ns.UpdateSideMark then pcall(ns.UpdateSideMark) end
 end
+W.Finish = Finish
 
 local function ReadAnswer(cur)
 	local a = {}
@@ -1131,18 +1226,37 @@ local function Next()
 	if C_Timer and C_Timer.After then C_Timer.After(STEP_WAIT, NextSearch) else NextSearch() end
 end
 
-local function Answered(cur, commodity)
-	local f = W.fast
-	if not (f and f.cur == cur) then return end
-	f.cur = nil
-	if ns.BuyAnswered then ns.BuyAnswered() end
-	cur.commodity = commodity
-	local a = ReadAnswer(cur)
-	W.listings[cur.id] = { a = a, at = Now() }
-	if a[1] and ns.RecordListing then pcall(ns.RecordListing, commodity and cur.id or cur.key, a) end
-	f.done = f.done + 1
+-- A price search ends: its answer read (a), or given up (a == nil).
+local function Ended(f, cur, a)
+	f.inflight[cur.id] = nil
+	f.nIn = max((f.nIn or 1) - 1, 0)
+	if f.sending == cur then f.sending = nil end
+	f.asked = (f.asked or 0) + 1
+	if a and a[1] then f.done = f.done + 1 end
+	-- a pipelined search freed the Buy side's queue when it went out
+	if not cur.pipelined and ns.BuyAnswered then ns.BuyAnswered() end
 	if W.OnChange then W.OnChange() end
 	Next()
+end
+
+local function Answered(cur, commodity)
+	local f = W.fast
+	if not (f and not cur.browse and f.inflight[cur.id] == cur) then return end
+	cur.commodity = commodity
+	local a = ReadAnswer(cur)
+	W.SetListing(cur.id, a)
+	if a[1] and ns.RecordListing then pcall(ns.RecordListing, commodity and cur.id or cur.key, a) end
+	Ended(f, cur, a)
+end
+
+-- Commodity (stackable goods: one price per unit, the answer keyed by item ID) or not; nil: unknown.
+function W.IsCommodityItem(id)
+	local key = AH.MakeItemKey and AH.MakeItemKey(id)
+	local info = key and AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+	if type(info) == "table" and info.isCommodity ~= nil then return info.isCommodity and true or false end
+	local stack = select(8, GetItemInfo(id))
+	if type(stack) == "number" then return stack > 1 end
+	return nil
 end
 
 -- A material known only by its name (its item not loaded yet): the browse answer gives its item ID.
@@ -1176,6 +1290,8 @@ local function Browsed(cur)
 		if w then w.names[cur.name] = found end
 		cur.m.id = found
 		f.i = f.i - 1 -- the same material again, now as an item search
+	else
+		f.asked = (f.asked or 0) + 1
 	end
 	Next()
 end
@@ -1202,8 +1318,11 @@ local function LearnBrowsed(cur)
 				if unit and unit > 0 then
 					W.crateAH[id] = { unit, qty, Now() }
 					local l = W.listings[id]
-					-- the cheapest one as a listing of one unit until its own search reads them all
-					if not l or l.browse or Now() - l.at > FRESH then W.listings[id] = { a = { { unit, 1 } }, at = Now(), browse = true } end
+					-- the cheapest one as a listing of one unit until its own search reads them all; a single
+					-- one on sale is its whole listing (no search needed, round 7)
+					if not l or l.browse or Now() - l.at > FRESH then
+						W.listings[id] = { a = { { unit, 1 } }, at = Now(), browse = true, exact = qty == 1 or nil }
+					end
 				end
 			end
 		end
@@ -1217,38 +1336,54 @@ local function LearnBrowsed(cur)
 end
 
 -- Sends one query through the Buy side's queue (a Profit scan pauses for it, Search.lua), else
--- straight; the wait for its answer starts when it goes out.
-local function Ask(f, cur, send)
+-- straight; the wait for its answer starts when it goes out. pipelined (commodity price searches):
+-- the queue is freed as soon as it went out, so the next one follows as the throttle allows and up
+-- to MAX_INFLIGHT answers are waited for at once (round 7: one search after the other was slow).
+local function Ask(f, cur, send, pipelined)
+	cur.pipelined = pipelined or nil
 	local function go()
-		if not (W.fast == f and f.cur == cur) then
+		if not Waiting(f, cur) then
 			if ns.BuyAnswered then ns.BuyAnswered() end
 			return
 		end
 		cur.sent = true
+		if f.sending == cur then f.sending = nil end
 		send()
+		if pipelined then
+			if ns.BuyAnswered then ns.BuyAnswered() end
+			Next()
+		end
 		if not (C_Timer and C_Timer.After) then return end
 		if not cur.browse then
 			C_Timer.After(HELD_WAIT, function()
-				if not (W.fast == f and f.cur == cur) then return end
+				if not Waiting(f, cur) then return end
 				local nc = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(cur.id) or 0
 				local ni = AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(cur.key) or 0
 				if nc > 0 then Answered(cur, true) elseif ni > 0 then Answered(cur, false) end
 			end)
 		end
 		C_Timer.After(SEARCH_WAIT, function()
-			if W.fast == f and f.cur == cur then
+			if not Waiting(f, cur) then return end
+			if cur.browse then
 				f.cur = nil
 				if ns.BuyAnswered then ns.BuyAnswered() end
 				NextSearch()
+			else
+				W.SetListing(cur.id, {}) -- nothing on sale (or no answer): not searched again today
+				Ended(f, cur, nil)
 			end
 		end)
 	end
 	if C_Timer and C_Timer.After then
 		-- never sent (a search on the Search tab took its place in the queue): on with the next one
 		C_Timer.After(30, function()
-			if W.fast == f and f.cur == cur and not cur.sent then
-				f.cur = nil
-				NextSearch()
+			if Waiting(f, cur) and not cur.sent then
+				if cur.browse then
+					f.cur = nil
+					NextSearch()
+				else
+					Ended(f, cur, nil)
+				end
 			end
 		end)
 	end
@@ -1265,7 +1400,16 @@ function W.Progress()
 	if f.phase == "read" then return 0.3 end
 	local n = #f.ids - (f.priceFrom or 0)
 	if n <= 0 then return 1 end
-	return 0.35 + 0.65 * min(max(f.i - (f.priceFrom or 0) - 1, 0) / n, 1)
+	local base = (f.learnN or 0) > 0 and 0.35 or 0
+	return base + (1 - base) * min((f.asked or 0) / n, 1)
+end
+
+-- "Priced n of total": the items priced from VendorFloor's data plus the ones a live search found.
+function W.PricedText(f)
+	f = f or W.fast
+	if not f then return "" end
+	local total = (f.fromData or 0) + #f.ids - (f.priceFrom or 0)
+	return L["%d of %d priced"]:format((f.fromData or 0) + f.done, max(total, 0))
 end
 
 -- After the look-up: the crates and writs found are read from their tooltips (their data is asked
@@ -1317,48 +1461,68 @@ NextSearch = function()
 		if C_Timer and C_Timer.After then C_Timer.After(1, NextSearch) end
 		return
 	end
-	f.i = f.i + 1
-	local m = f.ids[f.i]
-	if not m then
-		return Finish(f.doneText and f.doneText(f) or L["Fast scan done: %d of %d materials priced."]:format(f.done, #f.ids))
-	end
-	if m.expand then return Expand(f) end
-	if m.learn then
-		f.phase = "learn"
-		local cur = { learn = m.learn, page = m.page, browse = true }
-		f.cur = cur
-		W.status = L["Looking for Waylaid crates and writs on sale …"]
-		if W.OnChange then W.OnChange() end
-		if m.more then
-			Ask(f, cur, function() AH.RequestMoreBrowseResults() end)
-		else
-			local query = { searchString = m.learn, sorts = ns.SORTS, filters = {}, itemClassFilters = {} }
-			Ask(f, cur, function() AH.SendBrowseQuery(query) end)
+	-- a step that needs the line alone, or a query waiting to go out: wait for it
+	if f.cur or f.sending then return end
+	while true do
+		local m = f.ids[f.i + 1]
+		if not m then
+			if (f.nIn or 0) > 0 then return end
+			return Finish(f.doneText and f.doneText(f) or L["Fast scan done: %s."]:format(W.PricedText(f)))
 		end
-		return
+		local step = m.expand or m.learn
+		if not step and not m.id then m.id = W.Resolve(m.name) end
+		if step or not m.id then
+			-- one step at a time: the price searches under way end first
+			if (f.nIn or 0) > 0 then return end
+			f.i = f.i + 1
+			if m.expand then return Expand(f) end
+			if m.learn then
+				f.phase = "learn"
+				local cur = { learn = m.learn, page = m.page, browse = true }
+				f.cur = cur
+				W.status = L["Looking for Waylaid crates and writs on sale …"]
+				if W.OnChange then W.OnChange() end
+				if m.more then
+					Ask(f, cur, function() AH.RequestMoreBrowseResults() end)
+				else
+					local query = { searchString = m.learn, sorts = ns.SORTS, filters = {}, itemClassFilters = {} }
+					Ask(f, cur, function() AH.SendBrowseQuery(query) end)
+				end
+				return
+			end
+			-- not loaded yet and not in the tables: find its item ID with a search by its exact name (once)
+			if not f.tried[m] and m.name then
+				f.tried[m] = true
+				local cur = { name = m.name, m = m, browse = true }
+				f.cur = cur
+				W.status = L["Fast scan: %s (%d of %d) …"]:format(m.name, f.i, #f.ids)
+				if W.OnChange then W.OnChange() end
+				local F = Enum and Enum.AuctionHouseFilter or {}
+				local query = { searchString = m.name, sorts = ns.SORTS, filters = { F.ExactMatch }, itemClassFilters = {} }
+				Ask(f, cur, function() AH.SendBrowseQuery(query) end)
+				return
+			end
+			f.asked = (f.asked or 0) + 1
+		else
+			local key = AH.MakeItemKey and AH.MakeItemKey(m.id)
+			if not key or f.inflight[m.id] then
+				f.i = f.i + 1
+				f.asked = (f.asked or 0) + 1
+			else
+				-- gear one by one; commodities up to MAX_INFLIGHT at once
+				local commodity = W.IsCommodityItem(m.id) == true
+				if (f.nIn or 0) > 0 and (not commodity or f.gearIn or f.nIn >= MAX_INFLIGHT) then return end
+				f.i = f.i + 1
+				local cur = { id = m.id, key = key, commodity = commodity }
+				f.inflight[m.id], f.nIn, f.sending = cur, (f.nIn or 0) + 1, cur
+				f.gearIn = not commodity or nil
+				W.status = W.PricedText(f) .. " · " .. (m.name or (GetItemInfo(m.id)) or tostring(m.id)) .. " …"
+				if W.OnChange then W.OnChange() end
+				Ask(f, cur, function() AH.SendSearchQuery(key, ns.SORTS, true) end, commodity)
+				return
+			end
+		end
 	end
-	if not m.id then m.id = W.Resolve(m.name) end
-	if not m.id then
-		-- not loaded yet: find its item ID with a search by its exact name
-		if f.tried[m] or not m.name then return NextSearch() end
-		f.tried[m] = true
-		local cur = { name = m.name, m = m, browse = true }
-		f.cur = cur
-		W.status = L["Fast scan: %s (%d of %d) …"]:format(m.name, f.i, #f.ids)
-		if W.OnChange then W.OnChange() end
-		local F = Enum and Enum.AuctionHouseFilter or {}
-		local query = { searchString = m.name, sorts = ns.SORTS, filters = { F.ExactMatch }, itemClassFilters = {} }
-		Ask(f, cur, function() AH.SendBrowseQuery(query) end)
-		return
-	end
-	local key = AH.MakeItemKey and AH.MakeItemKey(m.id)
-	if not key then return NextSearch() end
-	local cur = { id = m.id, key = key }
-	f.cur = cur
-	local n, of = f.i - (f.priceFrom or 0), #f.ids - (f.priceFrom or 0)
-	W.status = L["Fast scan: %s (%d of %d) …"]:format(m.name or (GetItemInfo(m.id)) or tostring(m.id), n, of)
-	if W.OnChange then W.OnChange() end
-	Ask(f, cur, function() AH.SendSearchQuery(key, ns.SORTS, true) end)
 end
 
 -- Starts a run. ids: the searches to do now; o (optional): { learn = { terms }, build = fn(f) ->
@@ -1370,8 +1534,10 @@ local function Start(ids, o)
 	local learnN = #list
 	if o.build then list[#list + 1] = { expand = true } end
 	for _, m in ipairs(ids) do list[#list + 1] = m end
-	W.fast = { ids = list, i = 0, done = 0, tried = {}, found = {}, learnN = learnN, build = o.build, onDone = o.onDone,
-		doneText = o.doneText, phase = learnN > 0 and "learn" or "price", priceFrom = (not o.build) and 0 or nil, goal = o.goal }
+	W.fast = { ids = list, i = 0, done = 0, asked = 0, nIn = 0, inflight = {}, tried = {}, found = {}, learnN = learnN,
+		build = o.build, onDone = o.onDone, doneText = o.doneText, phase = learnN > 0 and "learn" or "price",
+		priceFrom = (not o.build) and 0 or nil, goal = o.goal, fromData = o.fromData or 0 }
+	if ns.UpdateSideMark then pcall(ns.UpdateSideMark) end
 	NextSearch()
 end
 
@@ -1405,20 +1571,57 @@ local function LearnTerms(crates, writs, force)
 end
 W.LearnTerms = LearnTerms
 
--- Searches for a list of { id, name, need }: no doubles, none read in the last `fresh` seconds.
-local function Fresh(id, fresh)
-	local l = id and W.listings[id]
-	return l and not l.browse and Now() - l.at < fresh
-end
-local function AddSearch(list, seen, id, name, need, fresh)
+-- The items of a list ({ id, name, need }) without doubles.
+local function AddItem(list, seen, id, name, need)
 	local key = id or name
-	if not key or seen[key] or Fresh(id, fresh) then return end
+	if not key or seen[key] then return end
 	seen[key] = true
 	list[#list + 1] = { id = id, name = name, need = need }
 end
 
+-- Prices first from VendorFloor's own data (round 7): the items with a price of the last 24 h (or not
+-- on sale in a full scan of the last 24 h) need no search. Returns the live searches and how many
+-- were priced from the data.
+function W.SplitLive(items)
+	local live, fromData = {}, 0
+	for _, m in ipairs(items) do
+		if not m.id and m.name then m.id = W.Resolve(m.name, true) end
+		if m.id and not W.NeedsLive(m.id) then fromData = fromData + 1 else live[#live + 1] = m end
+	end
+	return live, fromData
+end
+
+-- On sale (the look-up, a listing of the last 24 h), in the bags or a delivery quest: worth pricing.
+local function Available(c)
+	if c.quest then return true end
+	if not c.id then return false end
+	if W.crateAH[c.id] or (W.bagCounts[c.id] or 0) > 0 then return true end
+	local l = W.Listing(c.id)
+	return l and l.a and l.a[1] and Now() - (l.at or 0) < W.DAY and true or false
+end
+W.Available = Available
+
+-- The items of the crates (or writs) given: the crate items, then every material of every way.
+local function ItemsOf(list, seen, c)
+	if c.id and not c.quest then AddItem(list, seen, c.id, c.name, 1) end
+	for _, opt in ipairs(c.options or {}) do
+		for _, m in ipairs(opt.mats or {}) do
+			if not m.id and m.name then m.id = W.Resolve(m.name, true) end
+			AddItem(list, seen, m.id, m.name, m.need)
+		end
+	end
+end
+
+-- The full scan of the last 24 h holds every price: no look-up of the crates and writs on sale.
+local function Terms(crates, writs, force)
+	if W.FullFresh() then return {} end
+	return LearnTerms(crates, writs, force)
+end
+W.Terms = Terms
+
 -- Every material of the known crates of a kind (the Crates and Writs pages' "Fast scan", Ben, Dec 24:
--- it said "No materials to scan" with no crate known: it now learns them first).
+-- it said "No materials to scan" with no crate known: it now learns them first). The ones on sale
+-- first; prices from VendorFloor's data where they are recent, searches only for the rest.
 function W.FastScanKind(kind)
 	if W.fast then return end
 	if not ns.ahOpen then
@@ -1427,18 +1630,30 @@ function W.FastScanKind(kind)
 		return
 	end
 	W.LearnAll(true)
-	local terms = LearnTerms(kind == "crate", kind == "writ", true)
 	Start({}, {
-		learn = terms,
-		build = function()
-			local list, seen = {}, {}
-			for _, m in ipairs(W.Materials(W.Rows(kind))) do AddSearch(list, seen, m.id, m.name, m.need, 60) end
-			return list
+		learn = Terms(kind == "crate", kind == "writ", true),
+		build = function(f)
+			local w = W.DB()
+			local first, rest = {}, {}
+			for _, c in pairs(w and w.crates or {}) do
+				if c.kind == kind then
+					W.WritUpdate(c)
+					if Available(c) then first[#first + 1] = c else rest[#rest + 1] = c end
+				end
+			end
+			local byName = function(a, b) return (a.name or "") < (b.name or "") end
+			tsort(first, byName)
+			tsort(rest, byName)
+			local items, seen = {}, {}
+			for _, c in ipairs(first) do ItemsOf(items, seen, c) end
+			for _, c in ipairs(rest) do ItemsOf(items, seen, c) end
+			local live, fromData = W.SplitLive(items)
+			f.fromData, f.items = fromData, #items
+			return live
 		end,
 		doneText = function(f)
-			local n = #f.ids - (f.priceFrom or 0)
-			if n == 0 then return W.NothingKnownText(kind == "crate", kind == "writ") end
-			return L["Fast scan done: %d of %d materials priced."]:format(f.done, n)
+			if (f.items or 0) == 0 then return W.NothingKnownText(kind == "crate", kind == "writ") end
+			return L["Fast scan done: %s (%d from saved prices, %d searched)."]:format(W.PricedText(f), f.fromData or 0, f.asked or 0)
 		end,
 	})
 end
@@ -1459,19 +1674,24 @@ function W.NothingKnownText(crates, writs)
 	return L["No Waylaid crates or Craftsman's Writs on sale right now, none in your bags and no delivery quest in your log."]
 end
 
--- The crates worth pricing for a goal: by their cost per favor (or reputation) from the prices known
--- now (history, the listings, the crate's own price on sale), the cheapest PLAN_TYPES, plus up to
--- PLAN_UNKNOWN whose cost is not known yet (they may be the cheapest). Returns the searches: the
--- crate items and their materials, none read in the last FRESH seconds.
-local PLAN_TYPES, PLAN_UNKNOWN = 6, 3
+-- The kind a goal plans with (round 7): Merchant's Favor comes from crates, reputation from writs
+-- (crates give no reputation, writs no favor).
+function W.GoalKind(o) return o and o.kind == "rep" and "writ" or "crate" end
+
+-- The crates (favor) or writs (reputation) worth pricing for a goal: by their cost per favor (or
+-- reputation) from the prices known now, the cheapest PLAN_TYPES, plus up to PLAN_UNKNOWN on sale,
+-- in the bags or a quest whose cost is not known yet (they may be the cheapest). Returns the items
+-- to search live and how many of all were priced from VendorFloor's data.
+local PLAN_TYPES, PLAN_UNKNOWN = 12, 12
 function W.PlanTargets(o)
 	local w = W.DB()
+	local kind = W.GoalKind(o)
 	local known, unknown = {}, {}
 	for _, c in pairs(w and w.crates or {}) do
-		if (c.kind == "crate" and o.crates) or (c.kind == "writ" and o.writs) then
+		if c.kind == kind then
 			W.WritUpdate(c)
 			local favor, rep = W.Gives(c)
-			local gives = o.kind == "rep" and ((rep or 0) + (favor or 0) / W.RECEIPT_FAVOR * W.RECEIPT_REP) or favor
+			local gives = kind == "writ" and rep or favor
 			if gives and gives > 0 and c.options and c.options[1] then
 				local crate = 0 ---@type number|nil
 				if c.id and not c.quest and not (o.bags and (W.bagCounts[c.id] or 0) > 0) then
@@ -1485,31 +1705,23 @@ function W.PlanTargets(o)
 				end
 				if crate and best then
 					known[#known + 1] = { c = c, per = (crate + best) / gives }
-				elseif c.quest or W.crateAH[c.id] or (W.bagCounts[c.id] or 0) > 0 then
-					unknown[#unknown + 1] = { c = c } -- on sale, in the bags or a quest: price it
+				elseif Available(c) or crate then
+					unknown[#unknown + 1] = { c = c }
 				end
 			end
 		end
 	end
 	tsort(known, function(a, b) return a.per < b.per end)
-	local list, seen = {}, {}
-	local function add(c)
-		if c.id and not c.quest then AddSearch(list, seen, c.id, c.name, 1, FRESH) end
-		for _, opt in ipairs(c.options or {}) do
-			for _, m in ipairs(opt.mats or {}) do
-				if not m.id and m.name then m.id = W.Resolve(m.name) end
-				AddSearch(list, seen, m.id, m.name, m.need, FRESH)
-			end
-		end
-	end
-	for i = 1, min(#known, PLAN_TYPES) do add(known[i].c) end
-	for i = 1, min(#unknown, PLAN_UNKNOWN) do add(unknown[i].c) end
-	return list
+	local items, seen = {}, {}
+	for i = 1, min(#known, PLAN_TYPES) do ItemsOf(items, seen, known[i].c) end
+	for i = 1, min(#unknown, PLAN_UNKNOWN) do ItemsOf(items, seen, unknown[i].c) end
+	return W.SplitLive(items)
 end
 
--- The goal planner's one click (Ben, Dec 24): looks up the crates and writs on sale, reads what they
--- ask for, prices the crates and materials worth it in one queue and plans the cheapest way, all in
--- one go with a progress bar. o: the planner's options (Waylaid.lua GoalOptions). onDone(plan).
+-- The goal planner's one click (Ben, Dec 24): looks up the crates (or writs) on sale unless a full
+-- scan of the last 24 h has them, prices from VendorFloor's data first, searches only what has no
+-- recent price, and plans the cheapest way, with a progress bar. o: the planner's options (Waylaid.lua
+-- GoalOptions). onDone(plan).
 function W.RunGoal(o, onDone)
 	if W.fast then return false end
 	W.LearnAll(true)
@@ -1525,16 +1737,21 @@ function W.RunGoal(o, onDone)
 		if W.OnChange then W.OnChange() end
 		return false
 	end
+	local kind = W.GoalKind(o)
 	Start({}, {
 		goal = true,
-		learn = LearnTerms(o.crates, o.writs),
-		build = function() return W.PlanTargets(o) end,
+		learn = Terms(kind == "crate", kind == "writ"),
+		build = function(f)
+			local live, fromData = W.PlanTargets(o)
+			f.fromData = fromData
+			return live
+		end,
 		doneText = function(f)
 			local plan = Plan()
-			if not plan.steps[1] then return W.NothingKnownText(o.crates, o.writs) end
+			if not plan.steps[1] then return W.PlanEmptyText(plan, o) end
 			local unit = o.kind == "rep" and L["rep"] or L["favor"]
-			return L["Cheapest way: %s for %d %s (%d prices read)."]:format(ns.Money and ns.Money(floor(plan.total + 0.5)) or tostring(plan.total),
-				floor(plan.achieved + 0.5), unit, f.done)
+			return L["Cheapest way: %s for %d %s (%s)."]:format(ns.Money and ns.Money(floor(plan.total + 0.5)) or tostring(plan.total),
+				floor(plan.achieved + 0.5), unit, W.PricedText(f))
 		end,
 	})
 	return true
@@ -1594,28 +1811,29 @@ local function CrateCost(c, o, used, bagCrates)
 end
 W.CrateCost = CrateCost
 
--- o: { kind = "favor" | "rep", missing = n, crates, writs, cash, bags, crateCost }. crateCost: the
--- crate or writ item is bought too (the goal planner: "what is cheapest to buy, crate and
--- materials", Ben, Dec 24); a crate without a price and none in the bags is left out then. Returns
+-- o: { kind = "favor" | "rep", missing = n, crates, writs, cash, bags, crateCost }. A favor goal plans
+-- with crates, a reputation goal with writs (round 7: crates give no reputation, writs no favor; the
+-- favor you have turns into Forged Delivery Receipts first). crateCost: the crate or writ item is
+-- bought too (Ben, Dec 24: "what is cheapest to buy, crate and materials"). Returns
 -- { steps = { { c, times, gives, cost, crateCost, crates } }, total, achieved, short,
---   mats = { id -> n }, crates = { id -> n to buy }, bagsUsed = { id -> n }, bagsValue, receipts }.
+--   mats = { id -> n }, crates = { id -> n to buy }, bagsUsed = { id -> n }, bagsValue, receipts,
+--   buy = { { id, name, count, unit, total, src, crate, est } } (what to buy, crates first),
+--   noPrice = { { id, name, count, crate } } (without a price: search them), reason (when no step) }.
 function W.Plan(o)
 	local w = W.DB()
-	local plan = { steps = {}, total = 0, achieved = 0, mats = {}, crates = {}, bagsUsed = {}, bagsValue = 0 }
-	if not w or (o.missing or 0) <= 0 then return plan end
+	local plan = { steps = {}, total = 0, achieved = 0, mats = {}, crates = {}, bagsUsed = {}, bagsValue = 0, buy = {}, noPrice = {} }
+	if not w then plan.reason = "nodata" return plan end
+	if (o.missing or 0) <= 0 then plan.reason = "reached" return plan end
+	local kind = W.GoalKind(o)
+	if (kind == "crate" and o.crates == false) or (kind == "writ" and o.writs == false) then plan.reason = "off" return plan end
 	local bags = {}
 	local used = {}
 	local entries = {}
 	for _, c in pairs(w.crates) do
-		if (c.kind == "crate" and o.crates) or (c.kind == "writ" and o.writs) then
+		if c.kind == kind then
 			W.WritUpdate(c)
 			local favor, rep = W.Gives(c)
-			local gives
-			if o.kind == "favor" then
-				gives = favor
-			else
-				gives = (rep or 0) + (favor or 0) / W.RECEIPT_FAVOR * W.RECEIPT_REP * W.RepFactor()
-			end
+			local gives = kind == "writ" and rep or favor
 			if gives and gives > 0 then
 				entries[#entries + 1] = { c = c, gives = gives }
 				-- a material read by name before its item was known: its ID may be known by now
@@ -1627,6 +1845,7 @@ function W.Plan(o)
 			end
 		end
 	end
+	if not entries[1] then plan.reason = "none" end
 	if o.bags and C_Item and C_Item.GetItemCount then
 		for _, e in ipairs(entries) do
 			for _, opt in ipairs(e.c.options or {}) do
@@ -1650,6 +1869,19 @@ function W.Plan(o)
 		left = left - rep
 		plan.achieved = plan.achieved + rep
 	end
+	-- what has no price: listed so the player can search it (the plan goes on with the rest)
+	local missingPrice = {}
+	local function NoPrice(id, name, count, crate)
+		local key = id or name
+		if not key then return end
+		local e = missingPrice[key]
+		if not e then
+			e = { id = id, name = name, count = 0, crate = crate or nil }
+			missingPrice[key] = e
+			plan.noPrice[#plan.noPrice + 1] = e
+		end
+		e.count = max(e.count, count or 1)
+	end
 	local byKey = {}
 	for _ = 1, 500 do
 		if left <= 0 then break end
@@ -1659,9 +1891,15 @@ function W.Plan(o)
 			---@type number|nil, boolean|nil, number|nil, boolean|nil
 			local crate, crateBags, crateShort, crateEst = 0, false, 0, false
 			if o.crateCost then crate, crateBags, crateShort, crateEst = CrateCost(e.c, o, used, bagCrates) end
+			if not crate and not e.noted then
+				e.noted = true
+				NoPrice(e.c.id, e.c.name, 1, true)
+			end
+			local priced = false
 			for _, opt in ipairs(crate and e.c.options or {}) do
 				local cost, est, _, mats, short = W.OptionCost(opt, used, bags)
 				if cost then
+					priced = true
 					cost = cost + crate
 					local net = cost
 					if o.cash and cash then net = cost - cash - (pouch or 0) end
@@ -1672,6 +1910,13 @@ function W.Plan(o)
 						best = { e = e, opt = opt, cost = cost, net = net, per = per, mats = mats, est = est or crateEst, late = late,
 							crate = crate, crateBags = crateBags }
 					end
+				end
+			end
+			-- no way to fill it is priced: its cheapest-looking way's unpriced materials are listed
+			if crate and not priced and not e.notedMats and e.c.options and e.c.options[1] then
+				e.notedMats = true
+				for _, m in ipairs(e.c.options[1].mats or {}) do
+					if not (m.id and W.PriceInfo(m.id)) then NoPrice(m.id, m.name, m.need) end
 				end
 			end
 		end
@@ -1715,7 +1960,56 @@ function W.Plan(o)
 		left = left - best.e.gives
 	end
 	plan.short = left > 0 and left or nil
+	W.BuyList(plan)
+	if not plan.reason and not plan.steps[1] then plan.reason = plan.noPrice[1] and "noprice" or "none" end
 	return plan
+end
+
+-- The plan as a shopping list: one line per item to buy (crates and writs first, then materials) with
+-- count, unit price, total and where the price comes from.
+local SRC_NAMES = { full = "full scan", listing = "fast scan", low = "latest low price", usual = "usual price",
+	vendor = "vendor", community = "shared prices" }
+function W.SrcName(src) return L[SRC_NAMES[src] or "price"] end
+function W.BuyList(plan)
+	local names = {}
+	for _, s in ipairs(plan.steps) do
+		if s.c then names[s.c.id or 0] = s.c.name end
+		for _, m in ipairs(s.opt and s.opt.mats or {}) do
+			if m.id and m.name then names[m.id] = m.name end
+		end
+	end
+	local function line(id, n, crate)
+		local total, est = W.Cost(id, n)
+		local p = W.PriceInfo(id)
+		plan.buy[#plan.buy + 1] = { id = id, name = (GetItemInfo(id)) or names[id] or ("#" .. id), count = n, crate = crate or nil,
+			total = total, unit = total and n > 0 and total / n or nil, src = p and (p.browse and "listing" or p.src), est = est or (p and p.est) or nil }
+	end
+	local crates, mats = {}, {}
+	for id in pairs(plan.crates) do crates[#crates + 1] = id end
+	for id in pairs(plan.mats) do mats[#mats + 1] = id end
+	local byName = function(a, b) return ((GetItemInfo(a)) or names[a] or "") < ((GetItemInfo(b)) or names[b] or "") end
+	tsort(crates, byName)
+	tsort(mats, byName)
+	for _, id in ipairs(crates) do line(id, plan.crates[id], true) end
+	for _, id in ipairs(mats) do line(id, plan.mats[id]) end
+	return plan.buy
+end
+
+-- Why a plan has no step, in words (never an empty result without a reason, round 7).
+function W.PlanEmptyText(plan, o)
+	local r = plan and plan.reason
+	if r == "reached" then return L["Goal reached."] end
+	if r == "off" then
+		return o and o.kind == "rep" and L["Reputation comes from Craftsman's Writs: switch on Craftsman's Writs."]
+			or L["Merchant's Favor comes from Waylaid Crates: switch on Waylaid Crates."]
+	end
+	if r == "noprice" then
+		return L["No price for %d items yet (listed below): click Find the cheapest way or the Full scan button in the header."]:format(#plan.noPrice)
+	end
+	if o and o.kind == "rep" then
+		return L["No Craftsman's Writs known that give reputation. Writs give reputation, crates give Merchant's Favor."]
+	end
+	return L["No Waylaid Crates known that give Merchant's Favor. Crates give favor, writs give reputation."]
 end
 
 -- What is still missing for the goal: missing, have, target (favor or reputation).
@@ -1741,10 +2035,12 @@ end
 local function OnEvent(_, event, a1, a2, a3)
 	if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
 		local f = W.fast
-		if f and f.cur and f.cur.id == a1 then Answered(f.cur, true) end
+		local cur = f and a1 and f.inflight[a1]
+		if cur then Answered(cur, true) end
 	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
 		local f = W.fast
-		if f and f.cur and type(a1) == "table" and a1.itemID == f.cur.id then Answered(f.cur, false) end
+		local cur = f and type(a1) == "table" and a1.itemID and f.inflight[a1.itemID]
+		if cur then Answered(cur, false) end
 	elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
 		local f = W.fast
 		if f and f.cur and f.cur.browse and f.cur.sent then

@@ -19,6 +19,25 @@ def q(s):
     return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def bundle(x):
+    """[count, name, itemID] -> { itemID, count, name } ({ name, count } while the ID is unknown)."""
+    count, name = x[0], x[1]
+    iid = x[2] if len(x) > 2 else (name if isinstance(name, int) else None)
+    if iid and isinstance(name, str):
+        return "{ %d, %d, %s }" % (iid, count, q(name))
+    if iid:
+        return "{ %d, %d }" % (iid, count)
+    return "{ %s, %d }" % (q(name), count)
+
+
+def check_ids(data):
+    """Every writ target and every bundle material has its item ID (round 7)."""
+    missing = [w["item"] for w in data["writs"] if not w.get("itemID")]
+    for c in data["crates"]:
+        missing += [str(x[1]) for x in c["bundles"] if not (len(x) > 2 and x[2]) and not isinstance(x[1], int)]
+    return missing
+
+
 def build(data):
     rep = data["writ_rep"]
     out = [
@@ -30,7 +49,7 @@ def build(data):
         "-- has to know them before accepting the quest). Retrieved " + data["retrieved"] + ". What the game",
         "-- shows (tooltips, quest objectives, own turn-ins) wins over these numbers (WaylaidData.lua).",
         "-- WRITS[id] = { item, itemID, count, rep, faction, favor, rank (J/E/A), quest, src }",
-        "-- CRATES[id] = { name, level, bundles = { { itemID or name, count } }, favor, rep, src }",
+        "-- CRATES[id] = { name, level, bundles = { { itemID, count, name } }, favor, rep, src }",
         "-- SEALED[id] = rank: random writ containers, no plan",
         "",
         "local _, ns = ...",
@@ -55,7 +74,7 @@ def build(data):
     out.append("\t},")
     out.append("\tCRATES = {")
     for c in sorted(data["crates"], key=lambda e: e["id"]):
-        b = ", ".join("{ %s, %d }" % (("%d" % x[1]) if isinstance(x[1], int) else q(x[1]), x[0]) for x in c["bundles"])
+        b = ", ".join(bundle(x) for x in c["bundles"])
         out.append("\t\t[%d] = { name = %s, level = %d, bundles = { %s }, favor = %d, rep = %d, src = %s },"
                    % (c["id"], q(c["name"]), c["level"], b, c["favor"], c["rep"], q(c["src"])))
     out.append("\t},")
@@ -70,6 +89,10 @@ def build(data):
 def main():
     with open(SRC, encoding="utf-8") as fh:
         data = json.load(fh)
+    missing = check_ids(data)
+    if missing:
+        print("Item IDs missing in tools/waylaid_data.json: " + ", ".join(missing))
+        return 1
     text = build(data)
     if "--check" in sys.argv:
         with open(OUT, encoding="utf-8") as fh:

@@ -250,7 +250,8 @@ describe("round 4 (Dec 24)", function()
 			W.FastScanKind("crate")
 			clock.run()
 			assert.same({ 2770 }, items)
-			assert.truthy(W.status:find("1 of 1 materials priced", 1, true))
+			-- the crate (a single one on sale: its whole listing) from the look-up, the material searched
+			assert.truthy(W.status:find("2 of 2 priced", 1, true))
 			assert.equal(40, W.PriceInfo(2770).unit)
 		end)
 

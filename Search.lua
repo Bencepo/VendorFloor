@@ -861,7 +861,7 @@ local function PlaceBid(a)
 	ns.ExpectDbError()
 	AH.PlaceBid(a.auctionID, a.buyout)
 	S.sent = S.sent or {}
-	S.sent[a.auctionID] = { name = r.name, qty = a.qty, cost = a.buyout, at = GetTime() }
+	S.sent[a.auctionID] = { name = r.name, qty = a.qty, cost = a.buyout, at = GetTime(), id = r.id }
 	for i, x in ipairs(S.listings) do
 		if x == a then table.remove(S.listings, i) break end
 	end
@@ -975,7 +975,9 @@ function ev.COMMODITY_PURCHASE_SUCCEEDED()
 	S.buying = nil
 	Status(L["Bought: %s ×%d for %s."]:format(r and r.name or "?", S.qty, Money(S.quote or 0)))
 	S.quote = nil
+	local bought = S.qty
 	if r then S.Open(r) end -- the auctions as they are now
+	if r and ns.OnShopBought then pcall(ns.OnShopBought, r.id, bought) end
 end
 function ev.COMMODITY_PURCHASE_FAILED()
 	if S.buying ~= "confirming" and S.buying ~= "quoting" then return end
@@ -988,6 +990,7 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	if not p then return end
 	S.sent[auctionID] = nil
 	Status(L["Bought: %s ×%d for %s."]:format(p.name or "?", p.qty, Money(p.cost)))
+	if ns.OnShopBought then pcall(ns.OnShopBought, p.id, p.qty) end
 end
 function ev.ITEM_KEY_ITEM_INFO_RECEIVED()
 	if not S.missing then return end
@@ -1033,8 +1036,9 @@ function S.ApplyFilters(f)
 	if S.PaintFilters then S.PaintFilters() end
 end
 
--- Shows an item's auctions on the Search tab.
-function ns.ShopOpenItem(itemID)
+-- Shows an item's auctions on the Search tab. qty: the amount to buy of a commodity (the Waylaid
+-- goal planner's buy list); the purchase stays the player's click.
+function ns.ShopOpenItem(itemID, qty)
 	if not itemID then return end
 	ns.ShowBuyTab("Search")
 	local key = AH.MakeItemKey and AH.MakeItemKey(itemID) or { itemID = itemID }
@@ -1042,6 +1046,7 @@ function ns.ShopOpenItem(itemID)
 	if not KeyInfo(r) then r.name = "item:" .. itemID end
 	r.usual = Usual(key, itemID)
 	S.Open(r)
+	if tonumber(qty) and qty > 1 then S.qty = min(floor(qty), 99999) end
 end
 
 -- Searches a name on the Search tab (exact: the exact match filter).

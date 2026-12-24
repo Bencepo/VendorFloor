@@ -105,12 +105,16 @@ end
 local SORTS = {
 	name = function(a, b) return (a.c.name or "") < (b.c.name or "") end,
 	cost = function(a, b) return (a.cost or math.huge) < (b.cost or math.huge) end,
-	per = function(a, b) return (a.perFavor or math.huge) < (b.perFavor or math.huge) end,
+	per = function(a, b) return (a.perGain or math.huge) < (b.perGain or math.huge) end,
 	net = function(a, b) return (a.net or math.huge) < (b.net or math.huge) end,
 }
 
 local function BuildRows(kind)
 	local data = W.Rows(kind)
+	for _, r in ipairs(data) do
+		local gain = kind == "writ" and r.rep or r.favor
+		r.perGain = r.cost and gain and gain > 0 and r.cost / gain or nil
+	end
 	local cmp = SORTS[view.sort] or SORTS.per
 	tsort(data, function(a, b)
 		if view.desc then return cmp(b, a) end
@@ -123,7 +127,13 @@ local function BuildRows(kind)
 		local c = r.c
 		local best = r.best and r.options[r.best]
 		local open = view.open[c.key] and true or false
-		local favorText = r.favor and Est(L["+%d Merchant's Favor"]:format(floor(r.favor + 0.5)), r.givesEst) or L["favor unknown"]
+		-- writs give reputation only (round 7: no "favor unknown" under them)
+		local favorText
+		if kind == "writ" then
+			favorText = r.rep and (Est(L["+%d reputation"]:format(floor(r.rep + 0.5)), r.givesEst) .. " · " .. L["rep only"]) or L["rep only"]
+		else
+			favorText = r.favor and Est(L["+%d Merchant's Favor"]:format(floor(r.favor + 0.5)), r.givesEst) or "–"
+		end
 		if c.amountUnknown then favorText = favorText .. " · " .. L["amount unknown"] end
 		local netText, netSub = "–", ""
 		if w.netCost then
@@ -132,7 +142,7 @@ local function BuildRows(kind)
 		end
 		rows[#rows + 1] = {
 			cells = { c.name or "?", best and MatText(best.opt.mats) or L["no price yet"], r.cost and Est(Kit.Money(r.cost), r.est) or "–",
-				r.perFavor and Kit.Money(r.perFavor) or "–", netText },
+				r.perGain and Kit.Money(r.perGain) or "–", netText },
 			subs = { favorText, "", "", "", netSub },
 			-- amounts in coin colours (Ben, Dec 24): no colour over them
 			colors = { nil, nil, nil, nil, nil },
@@ -147,7 +157,8 @@ local function BuildRows(kind)
 			for i, o in ipairs(r.options) do
 				local first = o.mats and o.mats[1] or o.opt.mats[1]
 				local isBest = i == r.best
-				local per = o.cost and r.favor and r.favor > 0 and o.cost / r.favor
+				local gain = kind == "writ" and r.rep or r.favor
+				local per = o.cost and gain and gain > 0 and o.cost / gain
 				local diff = o.cost and r.cost and o.cost - r.cost
 				local needText = first and ((first.listed and L["%d listed"]:format(first.listed) or L["not scanned"])
 					.. " · " .. L["%d needed"]:format(first.need)) or ""
@@ -182,6 +193,9 @@ local function RefreshList()
 	local fresh = W.LearnAll()
 	local rows, data = BuildRows(kind)
 	ui.data = data
+	-- the per column: per favor for crates, per reputation for writs
+	ui.list.cols[4].title = kind == "writ" and L["Per rep"] or L["Per favor"]
+	ui.list.cols[1].title = kind == "writ" and L["Writ"] or L["Crate"]
 	ui.list:SetSort(view.sort, view.desc)
 	ui.list:SetRows(rows)
 	ui.list:SetEmpty(kind == "writ" and L["No writs known yet. VendorFloor learns them from the game: have a Craftsman's Writ in your bags, accept its quest, or search \"Writ\" on the Search tab."]
@@ -310,25 +324,61 @@ local function GoalOptions()
 		cash = w.use.cash, bags = w.use.bags, haveFavor = W.Favor() or 0, crateCost = true }
 end
 
+-- What the plan does with an item: the turn-ins it is for (tooltip of a buy line).
+local function UseOf(plan, id, kind)
+	local unit = kind == "rep" and L["rep"] or L["favor"]
+	local out = {}
+	for _, s in ipairs(plan.steps) do
+		if s.c then
+			local hit = s.c.id == id
+			for _, m in ipairs(s.opt and s.opt.mats or {}) do
+				if m.id == id then hit = true end
+			end
+			if hit then
+				out[#out + 1] = L["%d× %s: %s each, %d %s"]:format(s.times, s.c.name or "?", MatText(s.opt.mats), floor(s.gives / max(s.times, 1) + 0.5), unit)
+			end
+		end
+	end
+	return out
+end
+
+-- The buy list (round 7, Ben: "es kommt nichts zum kaufen raus"): one line per item with count, unit
+-- price, total, where the price comes from and a Buy button; items without a price say so and open
+-- a search. Then the receipts and what comes from the bags.
 local function PlanRows(plan, kind)
 	local rows = {}
-	local unit = kind == "rep" and L["rep"] or L["favor"]
+	for _, e in ipairs(plan.buy or {}) do
+		local src = e.src and W.SrcName(e.src) or ""
+		rows[#rows + 1] = {
+			cells = { e.name, tostring(e.count), e.unit and Est(Kit.Money(floor(e.unit + 0.5)), e.est) or "–",
+				e.total and Est(Kit.Money(floor(e.total + 0.5)), e.est) or "–", src, "" },
+			subs = { e.crate and (kind == "rep" and L["Craftsman's Writ"] or L["Waylaid Crate"]) or L["Material"], "", "", "", "", "" },
+			icon = Icon(e.id) or (e.crate and CRATE_ICON or nil),
+			tip = function()
+				local lines = { e.name, { L["Amount"], tostring(e.count) }, { L["Price from"], src } }
+				for _, u in ipairs(UseOf(plan, e.id, kind)) do lines[#lines + 1] = u end
+				lines[#lines + 1] = L["Buy: opens its listings with the amount set; every purchase stays one click."]
+				return lines
+			end,
+			button = { text = L["Buy"], onClick = function() Kit.OpenListings(e.id, e.name, e.count) end,
+				tip = { L["Buy"], L["Opens the listings of %s with %d set. Every purchase stays one click."]:format(e.name, e.count) } },
+		}
+	end
+	for _, e in ipairs(plan.noPrice or {}) do
+		local name = e.name or (e.id and GetItemInfo(e.id)) or "?"
+		rows[#rows + 1] = {
+			cells = { name, tostring(e.count), L["no price — search"], "–", "", "" },
+			subs = { e.crate and (kind == "rep" and L["Craftsman's Writ"] or L["Waylaid Crate"]) or L["Material"], "", "", "", "", "" },
+			colors = { C().muted, C().muted, Kit.RED, nil, nil, nil },
+			icon = Icon(e.id) or (e.crate and CRATE_ICON or nil),
+			tip = function() return { name, L["No price known yet: the plan goes on without it. Search: opens its listings."] } end,
+			button = { text = L["Search"], onClick = function() Kit.OpenListings(e.id, name, e.count) end },
+		}
+	end
 	for _, s in ipairs(plan.steps) do
 		if s.receipt then
-			rows[#rows + 1] = { cells = { L["Forged Delivery Receipts"], tostring(s.times), ("%d %s"):format(floor(s.gives + 0.5), unit), Kit.Money(0) },
-				subs = { L["from the favor you have (15 favor → 50 rep, estimate)"], "", "", "" } }
-		else
-			local detail = MatText(s.opt.mats) .. " " .. L["each"]
-			if (s.crates or 0) > 0 then
-				detail = L["%d bought at %s each"]:format(s.crates, Kit.Money(floor(s.crateCost / s.crates + 0.5))) .. " + " .. detail
-			end
-			if W.Talent("perf") > 0 and kind ~= "rep" then detail = detail .. " · " .. L["with Performance Bonus"] end
-			local c = s.c
-			if c.amountUnknown then detail = detail .. " · " .. L["amount unknown"] end
-			local _, _, givesEst = W.Gives(c)
-			rows[#rows + 1] = { cells = { c.name or "?", tostring(s.times), Est(("%d %s"):format(floor(s.gives + 0.5), unit), givesEst), Est(Kit.Money(s.cost), s.est) },
-				subs = { detail, "", "", "" }, icon = Icon(c.id) or CRATE_ICON,
-				tip = function() return { c.name or "?", SourceText(c), NumbersText(c), detail } end }
+			rows[#rows + 1] = { cells = { L["Forged Delivery Receipts"], tostring(s.times), "", Kit.Money(0), "", "" },
+				subs = { L["from the favor you have (15 favor → 50 rep, estimate)"], "", "", "", "", "" } }
 		end
 	end
 	local bagParts = {}
@@ -336,10 +386,51 @@ local function PlanRows(plan, kind)
 		bagParts[#bagParts + 1] = ("%d× %s"):format(n, (GetItemInfo(id)) or ("#" .. id))
 	end
 	if bagParts[1] then
-		rows[#rows + 1] = { cells = { L["From your bags"], "", "", "−" .. Kit.Money(plan.bagsValue) .. " " .. ns.MARK.cheaper },
-			subs = { tconcat(bagParts, ", ") .. " " .. L["already owned"], "", "", "" } }
+		rows[#rows + 1] = { cells = { L["From your bags"], "", "", "−" .. Kit.Money(plan.bagsValue) .. " " .. ns.MARK.cheaper, "", "" },
+			subs = { tconcat(bagParts, ", ") .. " " .. L["already owned"], "", "", "", "", "" } }
 	end
 	return rows
+end
+
+-- "Buy all": one purchase after the other, each the player's click (Ben: never automatic). The first
+-- item's listings open with its amount; after its purchase the next one opens; the button skips one.
+local stepper = { list = nil, i = 0 }
+W.stepper = stepper
+function W.BuyStep(start)
+	if start then
+		stepper.list, stepper.i = {}, 0
+		for _, e in ipairs(ui and ui.plan and ui.plan.buy or {}) do
+			stepper.list[#stepper.list + 1] = { id = e.id, name = e.name, count = e.count, left = e.count }
+		end
+	end
+	local list = stepper.list
+	if not list then return end
+	stepper.i = stepper.i + 1
+	local e = list[stepper.i]
+	W.goalStatus = true
+	if not e then
+		stepper.list = nil
+		W.status = L["Buy all: done."]
+		ns.WaylaidRefresh()
+		return
+	end
+	Kit.OpenListings(e.id, e.name, e.left)
+	W.status = L["Buy all %d of %d: %s ×%d. Click Buy on the Search tab; the next one opens after the purchase."]:format(stepper.i, #list, e.name, e.left)
+	if ns.Print then ns.Print(W.status) end
+	ns.WaylaidRefresh()
+end
+
+-- Search.lua tells every purchase of the Buy side: the item of the step counts down, then the next.
+function ns.OnShopBought(id, qty)
+	local e = stepper.list and stepper.list[stepper.i]
+	if not (e and e.id == id) then return end
+	e.left = e.left - (tonumber(qty) or 1)
+	if e.left > 0 then
+		W.status = L["Buy all %d of %d: %s, %d still to buy."]:format(stepper.i, #stepper.list, e.name, e.left)
+		if ns.Print then ns.Print(W.status) end
+		return
+	end
+	if C_Timer and C_Timer.After then C_Timer.After(0.8, function() W.BuyStep() end) else W.BuyStep() end
 end
 
 local function RefreshGoal()
@@ -371,24 +462,27 @@ local function RefreshGoal()
 	local plan = W.Plan(o)
 	ui.plan = plan
 	ui.planList:SetRows(PlanRows(plan, g.kind))
-	local _, on = W.KnownCount(o)
-	ui.planList:SetEmpty(missing <= 0 and L["Goal reached."]
-		or not (o.crates or o.writs) and L["Crates and Writs are both switched off above: switch on at least one."]
-		or on == 0 and L["No crates or writs known yet: open the auction house and click Find the cheapest way. VendorFloor looks them up and reads them."]
-		or L["No crates or writs with a price yet: click Find the cheapest way or the Full scan button in the header (auction house open)."])
+	ui.planList:SetEmpty(W.PlanEmptyText(plan, o))
 	ui.total:SetText(Kit.Money(plan.total))
 	local unit = g.kind == "rep" and L["per rep"] or L["per favor"]
 	Kit.Fit(ui.per, plan.achieved > 0 and (Kit.Money(plan.total / plan.achieved) .. " " .. unit) or "")
-	local note = L["Cheapest per favor first, talents counted. Uses what is listed now, then the next cheapest."]
-	if g.kind == "rep" then note = L["Cheapest per reputation first, Forged Delivery Receipts and talents counted. Uses what is listed now, then the next cheapest."] end
+	local note = L["Favor from Waylaid Crates, cheapest per favor first, crate and materials counted, talents too."]
+	if g.kind == "rep" then note = L["Reputation from Craftsman's Writs, cheapest per reputation first, writ and item counted, Forged Delivery Receipts and talents too."] end
+	if not plan.steps[1] and plan.reason then note = W.PlanEmptyText(plan, o) end
 	if plan.short then note = note .. " " .. Kit.Hex(Kit.RED) .. L["%d still missing: not enough known crates or prices."]:format(floor(plan.short + 0.5)) .. "|r" end
 	ui.note:SetText(note)
-	local parts = {}
-	for id, n in pairs(plan.mats) do parts[#parts + 1] = ("%d× %s"):format(n, (GetItemInfo(id)) or ("#" .. id)) end
-	tsort(parts)
 	local status = (W.fast and W.fast.goal or (W.status and W.status ~= "" and W.goalStatus)) and W.status or nil
-	Kit.Fit(ui.needed, status or (parts[1] and (L["Materials needed:"] .. " " .. tconcat(parts, ", ")) or ""))
+	local lines = #(plan.buy or {})
+	Kit.Fit(ui.needed, status or (lines > 0 and L["%d items to buy, %d without a price."]:format(lines, #(plan.noPrice or {})) or ""))
 	ui.find:SetText(W.fast and W.fast.goal and L["Stop"] or L["Find the cheapest way"])
+	local cur = stepper.list and stepper.list[stepper.i + 1]
+	ui.buy:SetText(stepper.list and (cur and L["Next: %s"]:format(cur.name) or L["Finish"]) or L["Buy all"])
+	ui.buy:SetEnabled(stepper.list ~= nil or lines > 0)
+	-- the text fits: the button grows with the item's name (never cut), up to a third of the page
+	local fs = ui.buy:GetFontString()
+	local room = max(floor((ui.goal:GetWidth() or 600) / 3), 150)
+	ui.buy:SetWidth(min(max(150, math.ceil((fs and fs:GetStringWidth() or 0) + 32)), room))
+	if fs then Kit.Fit(fs, ui.buy:GetText() or "") end
 	ns.WaylaidProgress(ui.goalProg)
 end
 
@@ -552,11 +646,13 @@ local function BuildGoal(f)
 	right:SetPoint("TOPLEFT", left, "TOPRIGHT", 12, 0)
 	right:SetPoint("BOTTOMRIGHT", 0, 44)
 	local planList = Kit.Table(right, {
-		{ title = L["Plan step"] },
-		{ title = L["Times"], width = 60, justify = "RIGHT" },
-		{ title = L["Gives"], width = 100, justify = "RIGHT" },
-		{ title = L["Cost"], width = 100, justify = "RIGHT" },
-	}, 42)
+		{ title = L["Item"] },
+		{ title = L["Count"], width = 52, justify = "RIGHT" },
+		{ title = L["Each"], width = 84, justify = "RIGHT" },
+		{ title = L["Total"], width = 92, justify = "RIGHT" },
+		{ title = L["Source"], width = 92 },
+		{ title = "", width = 68 },
+	}, 40)
 	planList:SetPoint("TOPLEFT", 0, 0)
 	planList:SetPoint("BOTTOMRIGHT", 0, 64)
 	ui.planList = planList
@@ -579,12 +675,12 @@ local function BuildGoal(f)
 	-- footer
 	local buy = ns.FlatButton(goal, 150, 28, "primary")
 	buy:SetPoint("BOTTOMRIGHT", 0, 4)
-	buy:SetText(L["Buy materials"])
+	buy:SetText(L["Buy all"])
 	buy:SetScript("OnClick", function()
-		local items = PlanItems()
-		if items[1] and ns.Shopping then ns.Shopping.Open(ns.Shopping.Save(L["Goal plan"], items), true) end
+		if stepper.list then W.BuyStep() else W.BuyStep(true) end
 	end)
-	Kit.Tip(buy, L["Buy materials"], L["Opens the listings of the plan's materials. Every purchase stays one click."])
+	Kit.Tip(buy, L["Buy all"], L["Steps through the buy list: opens the first item's listings with its amount set, the next one after each purchase. Every purchase stays one click; this button skips to the next item."])
+	ui.buy = buy
 	local save = ns.FlatButton(goal, 170, 28)
 	save:SetPoint("RIGHT", buy, "LEFT", -10, 0)
 	save:SetText(L["Save as shopping list"])
