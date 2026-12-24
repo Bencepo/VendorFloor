@@ -456,6 +456,45 @@ function ns.ToggleIgnoreList()
 	ignoreWin:SetShown(not ignoreWin:IsShown())
 end
 
+-- Hidden on the Sell tab (Ben, Dec 2026): items you never want to post, hidden by right-click on
+-- the Sell tab. Kept apart from the ignore list, which is about finds.
+local sellHiddenWin
+function ns.ToggleSellHidden()
+	if not sellHiddenWin then
+		sellHiddenWin = ListWindow("VendorFloorSellHiddenFrame", L["VendorFloor: hidden on the Sell tab"], 30)
+		sellHiddenWin.empty:SetText(L["Nothing hidden. Right-click an item on the Sell tab to hide it there."])
+		function sellHiddenWin:RemoveItem(id)
+			local db = ns.db
+			if db and db.sellHidden then db.sellHidden[id] = nil end
+			if ns.SellScan then ns.SellScan() end
+			if ns.RefreshWindow then ns.RefreshWindow() end
+		end
+		function sellHiddenWin:Items()
+			local db, list = ns.db, {}
+			if db and db.sellHidden then
+				for id, name in pairs(db.sellHidden) do
+					list[#list + 1] = { id = id, text = type(name) == "string" and name or GetItemInfo(id) }
+				end
+			end
+			return ByName(list)
+		end
+		local clear = CreateFrame("Button", nil, sellHiddenWin, "UIPanelButtonTemplate")
+		clear:SetSize(120, 22)
+		clear:SetPoint("BOTTOMRIGHT", -14, 10)
+		clear:SetText(L["Show all again"])
+		FitButton(clear, 120)
+		clear:SetScript("OnClick", function()
+			local db = ns.db
+			if db then db.sellHidden = {} end
+			sellHiddenWin:Fill()
+			if ns.SellScan then ns.SellScan() end
+			if ns.RefreshWindow then ns.RefreshWindow() end
+		end)
+	end
+	if not sellHiddenWin:IsShown() then sellHiddenWin:Fill() end
+	sellHiddenWin:SetShown(not sellHiddenWin:IsShown())
+end
+
 ---------------------------------------------------------------------------
 -- Watchlist: itemID -> { max = copper per unit, qty = units still wanted (0: any), name }
 ---------------------------------------------------------------------------

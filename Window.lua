@@ -23,6 +23,7 @@ local StopAll = ns.StopAll
 ns.MENU_ENTRIES = {
 	{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end, "eye" },
 	{ L["Ignore list"], function() if ns.ToggleIgnoreList then ns.ToggleIgnoreList() end end, "ban" },
+	{ L["Hidden on the Sell tab"], function() if ns.ToggleSellHidden then ns.ToggleSellHidden() end end, "ban" },
 	{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end, "basket" },
 	{ L["Statistics"], function() ns.ShowInfo(L["Statistics"], ns.StatsLines()) end, "chart" },
 	{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end, "gavel" },

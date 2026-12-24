@@ -289,7 +289,7 @@ function ns.SellScan()
 			local id = info and Num(info.itemID)
 			if id then
 				local loc = Location(bag, slot)
-				if Postable(info, loc) then
+				if Postable(info, loc) and not (db.sellHidden and db.sellHidden[id]) then
 					local commodity = IsCommodityLoc(loc, id)
 					local key = commodity and tostring(id) or (info.hyperlink or tostring(id))
 					local r = seen[key]
@@ -651,6 +651,16 @@ local function AskPrice(row)
 	})
 end
 
+-- Hides an item on the Sell tab for good (Menu > Hidden on the Sell tab shows it again).
+function ns.SellHide(row)
+	db.sellHidden = db.sellHidden or {}
+	db.sellHidden[row.id] = row.name or true
+	if sell.sel and sell.sel.id == row.id then sell.sel = nil end
+	ns.SellScan()
+	ns.SellStatus(L["Hidden on the Sell tab: %s. Menu > Hidden on the Sell tab shows it again."]:format(row.link or row.name))
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
 -- Left click on a row (frame.sell): select it and search its current low. Right click: your price.
 function ns.SellClick(frame, button)
 	local row = frame and frame.sell
@@ -669,6 +679,8 @@ function ns.SellClick(frame, button)
 				if db.sellFloors and db.sellFloors[row.id] then
 					root:CreateButton(L["Clear your floor"], function() ns.SellSetFloor(row.id, nil) end)
 				end
+				root:CreateDivider()
+				root:CreateButton(L["Hide from this list"], function() ns.SellHide(row) end)
 			end)
 		else
 			AskPrice(row)
