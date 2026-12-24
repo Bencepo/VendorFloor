@@ -17,9 +17,12 @@ globals = {
 	"SLASH_VENDORFLOOR2",
 	"SLASH_VENDORFLOOR3",
 	"SlashCmdList",
-	"StaticPopupDialogs",
 	"BINDING_HEADER_VENDORFLOOR",
 	"BINDING_NAME_VENDORFLOOR_BUYNEXT",
 }
+
+-- Blizzard tables that addon code must not write to (#115: writes taint the game's own code).
+-- Setting a field of one is a warning (122).
+read_globals = { "StaticPopupDialogs", "UIPanelWindows" }
 
 exclude_files = { ".release/**", "Libs/**" }
