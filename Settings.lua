@@ -373,7 +373,7 @@ local function BuildSettings()
 			db.sellDuration = v
 			if ns.ui and ns.ui.sellDur then ns.ui.sellDur:Update() end
 			ns.RefreshWindow()
-		end, L["How long your posts from the Sell tab run: 12, 24 or 48 hours. Longer posts cost a higher deposit."], 190,
+		end, L["How long your posts from the Sell tab run: 2, 8 or 24 hours. Longer posts cost a higher deposit."], 190,
 		function(v) return ns.SellHours(v) .. " h" end)
 	sec:Slider(270, -8, L["Undercut the current low"], 0, 10, 1, function() return ns.SellUndercut() end,
 		function(v)

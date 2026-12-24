@@ -19,7 +19,7 @@ ns.ShareDB(function(value) db = value end)
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
 local GetItemInfo = ns.GetItemInfo
 
-local KEEP = 3 * 86400   -- posted auctions are forgotten after this (longest duration is 48 h)
+local KEEP = 3 * 86400   -- posted auctions are forgotten after this (longest duration is 24 h)
 local FRESH = 3 * 86400  -- a sold price counts this long
 local MIN_ENDED = 3      -- ended auctions needed before the sell rate counts
 local MAIL_DAYS = 30
