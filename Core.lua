@@ -168,23 +168,37 @@ local function Money(copper)
 end
 ns.Money = Money
 
--- Marks next to an amount (Ben, Dec 24): the amount keeps its gold, silver and copper colours; a
--- small arrow says "cheaper than usual" (green, down), "profit" (green, up) or "loss" (red, down).
--- Red only ever for the small symbol, never for the number.
+-- Marks next to an amount (Ben, Dec 24, one meaning since round 3): the amount keeps its gold,
+-- silver and copper colours; next to it at most one small arrow:
+--   green, up:  cheaper than usual, or a profit
+--   none:       normal (from the usual price up to USUAL_TOLERANCE percent over it), about zero
+--   red, down:  more expensive than usual (over the tolerance), or a loss
+-- There are no other arrows (no green down, no red up). Red only ever for the symbol, never the number.
+local USUAL_TOLERANCE = 10 -- percent over the usual price that still counts as normal (no arrow)
+ns.USUAL_TOLERANCE = USUAL_TOLERANCE
 do
 	local CHEVRON = "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\chevron_down"
 	local function arrow(up, r, g, b)
 		-- the texture points down; up flips it (top and bottom swapped)
 		return ("|T%s:12:12:0:0:32:32:0:32:%d:%d:%d:%d:%d|t"):format(CHEVRON, up and 32 or 0, up and 0 or 32, r, g, b)
 	end
+	local up, down = arrow(true, 108, 197, 140), arrow(false, 230, 92, 80)
 	ns.MARK = {
-		cheaper = arrow(false, 108, 197, 140), -- below the usual price
-		gain = arrow(true, 108, 197, 140),     -- a profit
-		loss = arrow(false, 230, 92, 80),      -- a loss: the only red, and only as a symbol
-		over = arrow(true, 230, 92, 80),       -- far over the usual price
+		up = up, down = down,
+		cheaper = up,  -- below the usual price
+		gain = up,     -- a profit
+		dearer = down, -- over the usual price plus the tolerance
+		loss = down,   -- a loss
 	}
 end
--- An amount with its mark: Mark(12345, "cheaper") -> coin colours and a small green arrow.
+-- Which mark a price gets against the usual price: "cheaper", "dearer" or nil (normal, no history).
+function ns.PriceMark(price, usual)
+	if not (price and usual and usual > 0) then return nil end
+	if price < usual then return "cheaper" end
+	if price > usual * (1 + USUAL_TOLERANCE / 100) then return "dearer" end
+	return nil
+end
+-- An amount with its mark: MoneyMark(12345, "cheaper") -> coin colours and a small green up arrow.
 function ns.MoneyMark(copper, mark)
 	local m = mark and ns.MARK[mark]
 	return Money(copper) .. (m and (" " .. m) or "")
@@ -201,7 +215,7 @@ function ns.ShortMoney(copper)
 	return sign .. S
 end
 -- A profit or loss: the amount in coin colours, a green up arrow for a profit, a minus and a red
--- down arrow for a loss.
+-- down arrow for a loss, no arrow for zero.
 function ns.Gain(copper)
 	copper = floor(copper or 0)
 	if copper > 0 then return Money(copper) .. " " .. ns.MARK.gain end

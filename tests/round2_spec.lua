@@ -168,6 +168,7 @@ describe("round 2 (Dec 24)", function()
 		it("explains in plain words when there is nothing to search", function()
 			local w = W.DB()
 			w.goal = { kind = "favor", amount = 100 }
+			ns.ahOpen = false -- round 3: with the auction house open it searches for crates and writs
 			local called = false
 			ns.BuySearchList = function() called = true end
 			W.SearchGoal()

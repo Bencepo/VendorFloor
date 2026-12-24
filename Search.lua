@@ -389,9 +389,12 @@ local function KeyInfo(r)
 	return name ~= nil
 end
 
--- Weapon DPS per item ID or, for a random-suffix variant, per variant link (false: none), read once
--- from the game: the item's stats, else the "(%s damage per second)" line of its tooltip. Variants
--- differ ("of Healing" has much lower DPS), so a variant is read from its own link item:ID::::::suffix.
+-- Weapon DPS per item ID or, for a random-suffix variant, per variant (false: none), read once from
+-- the game. Variants differ ("of Healing" has much lower DPS in Forever). GetItemStats answers a
+-- suffix link with the base item's damage (Ben, Dec 24: every "of Healing" row still showed the
+-- plain sword's DPS), so a variant is read only from its own tooltip: the item key's tooltip (the
+-- one the auction house shows: ID, item level, suffix), else the tooltip of item:ID::::::suffix.
+-- Plain items: GetItemStats, else the "(%s damage per second)" line of the item's tooltip.
 local dpsCache = {}
 S.dpsCache = dpsCache
 local function Escape(s) return (s:gsub("[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0")) end
@@ -428,33 +431,46 @@ local function DpsFromLines(data)
 	return nil
 end
 
-function S.ReadDps(id, link, variant)
+-- key: the browse result's item key (its item level and suffix give the auction house's tooltip).
+function S.ReadDps(id, link, variant, key)
 	local cacheKey = variant or id
 	local known = dpsCache[cacheKey]
 	if known ~= nil then return known or nil end
-	local dps
-	local stats = (type(C_Item) == "table" and rawget(C_Item, "GetItemStats")) or rawget(_G, "GetItemStats")
-	local statLink = variant or link
-	if stats and statLink then
-		local ok, t = pcall(stats, statLink)
-		local v = ok and type(t) == "table" and t.ITEM_MOD_DAMAGE_PER_SECOND_SHORT
-		if v and not Secret(v) then dps = tonumber(v) end
-	end
+	local dps, lines
 	local tips = rawget(_G, "C_TooltipInfo")
-	if not dps and type(tips) == "table" then
-		local ok, data
-		if variant and tips.GetHyperlink then
-			ok, data = pcall(tips.GetHyperlink, variant)
-		elseif not variant and tips.GetItemByID then
-			ok, data = pcall(tips.GetItemByID, id)
+	if variant then
+		if type(tips) == "table" and tips.GetItemKey and type(key) == "table" and key.itemID then
+			local ok, data = pcall(tips.GetItemKey, key.itemID, key.itemLevel or 0, key.itemSuffix or 0)
+			if ok and type(data) == "table" then
+				dps = DpsFromLines(data)
+				lines = type(data.lines) == "table" and #data.lines or 0
+			end
 		end
-		if ok then dps = DpsFromLines(data) end
+		if not dps and type(tips) == "table" and tips.GetHyperlink then
+			local ok, data = pcall(tips.GetHyperlink, variant)
+			if ok and type(data) == "table" then
+				dps = DpsFromLines(data)
+				lines = math.max(lines or 0, type(data.lines) == "table" and #data.lines or 0)
+			end
+		end
+	else
+		local stats = (type(C_Item) == "table" and rawget(C_Item, "GetItemStats")) or rawget(_G, "GetItemStats")
+		if stats and link then
+			local ok, t = pcall(stats, link)
+			local v = ok and type(t) == "table" and t.ITEM_MOD_DAMAGE_PER_SECOND_SHORT
+			if v and not Secret(v) then dps = tonumber(v) end
+		end
+		if not dps and type(tips) == "table" and tips.GetItemByID then
+			local ok, data = pcall(tips.GetItemByID, id)
+			if ok then dps = DpsFromLines(data) end
+		end
 	end
 	if dps and dps > 0 then
 		dpsCache[cacheKey] = dps
 		return dps
 	end
-	if link then dpsCache[cacheKey] = false end -- the item is loaded and shows no DPS
+	-- loaded and shows no DPS; a variant only once its tooltip has more than the name line
+	if link and (not variant or (lines or 0) > 1) then dpsCache[cacheKey] = false end
 	return nil
 end
 
@@ -464,7 +480,7 @@ local function Facts(r)
 	if not link then return false end
 	r.level = type(minLevel) == "number" and minLevel or 0
 	r.classID = classID
-	r.dps = classID == 2 and S.ReadDps(r.id, link, S.VariantLink(r.key)) or nil
+	r.dps = classID == 2 and S.ReadDps(r.id, link, S.VariantLink(r.key), r.key) or nil
 	r.facts = true
 	return true
 end
@@ -479,6 +495,7 @@ function S.ReadBrowse()
 			local r = { key = key, id = key.itemID, qty = b.totalQuantity or 0, unit = b.minPrice or 0 }
 			if not KeyInfo(r) then r.name, S.missing = "item:" .. r.id, true end
 			if not Facts(r) then S.missing = true end
+			if ns.WaylaidSeen and r.name then ns.WaylaidSeen(r.id, r.name) end
 			r.usual = Usual(key, r.id)
 			out[#out + 1] = r
 		end
@@ -603,6 +620,13 @@ function S.ReadListings(held)
 	end
 	table.sort(out, ByUnit)
 	S.listings, S.loading = out, false
+	-- an auction's own link is the surest read of a variant's DPS (its tooltip, kept per variant)
+	if r.classID == 2 and S.VariantLink(r.key) and out[1] and out[1].link and type(C_TooltipInfo) == "table"
+		and C_TooltipInfo.GetHyperlink then
+		local ok, data = pcall(C_TooltipInfo.GetHyperlink, out[1].link)
+		local d = ok and DpsFromLines(data)
+		if d and d > 0 then r.dps, dpsCache[S.VariantLink(r.key)] = d, d end
+	end
 	S.inflight, S.doneAt = nil, GetTime()
 	-- the cheapest auction of someone else is picked for the button
 	S.pick = nil
@@ -1553,7 +1577,12 @@ local function ListRow(i)
 		-- a random-suffix variant shows its own tooltip (stats and DPS of "of Healing", not the base item)
 		local link = self.listing and self.listing.link or S.VariantLink(self.result and self.result.key or (S.sel and S.sel.key))
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		if link then pcall(GameTooltip.SetHyperlink, GameTooltip, link) elseif id then pcall(GameTooltip.SetItemByID, GameTooltip, id) end
+		local key = not self.listing and (self.result and self.result.key or (S.sel and S.sel.key))
+		local shown = link and key and GameTooltip.SetItemKey and key.itemID
+			and pcall(GameTooltip.SetItemKey, GameTooltip, key.itemID, key.itemLevel or 0, key.itemSuffix or 0)
+		-- shown: the auction house's own tooltip of this variant
+		if not shown and link then pcall(GameTooltip.SetHyperlink, GameTooltip, link)
+		elseif not shown and id then pcall(GameTooltip.SetItemByID, GameTooltip, id) end
 		GameTooltip:Show()
 	end)
 	r:SetScript("OnLeave", function(self)
@@ -1729,15 +1758,14 @@ function S.RenderList()
 					Put(cells, "dps", "")
 					Put(cells, "qty", tostring(e.qty), C.text[1], C.text[2], C.text[3])
 					if sel.commodity then
-						Put(cells, "usual", ns.MoneyMark(e.unit, S.Over(e.unit) and "over"))
+						Put(cells, "usual", ns.MoneyMark(e.unit, ns.PriceMark(e.unit, sel.usual)))
 						local cost = S.CommodityCost(running)
 						Put(cells, "unit", running > 0 and Money(cost) or "–")
 						r.inQty = running - others < S.qty
 					else
 						Put(cells, "usual", Money(e.buyout))
-						-- coin colours; far over the usual price a small red arrow, below it a green one
-						local u = S.sel and S.sel.usual
-						Put(cells, "unit", ns.MoneyMark(e.unit, S.Over(e.unit) and "over" or (u and e.unit < u and "cheaper")))
+						-- coin colours; below the usual price a green up arrow, over it (plus the tolerance) a red down one
+						Put(cells, "unit", ns.MoneyMark(e.unit, ns.PriceMark(e.unit, sel.usual)))
 					end
 					Fit(cells.name, cols.name[2] - cols.name[1], "GameFontHighlight", "GameFontHighlightSmall")
 				else
@@ -1749,10 +1777,9 @@ function S.RenderList()
 					Put(cells, "dps", e.dps and ("%.1f"):format(e.dps) or "", C.text[1], C.text[2], C.text[3])
 					Put(cells, "qty", tostring(e.qty), C.text[1], C.text[2], C.text[3])
 					Put(cells, "usual", e.usual and Money(e.usual) or "–", m[1], m[2], m[3])
-					-- coin colours (Ben, Dec 24); below the usual price a small green arrow, far over it a
-					-- small red one, without history none
-					local mark = e.usual and (e.unit < e.usual and "cheaper" or S.Over(e.unit, e.usual) and "over") or nil
-					Put(cells, "unit", ns.MoneyMark(e.unit, mark))
+					-- coin colours (Ben, Dec 24); below the usual price a green up arrow, over it (plus the
+					-- tolerance) a red down one, normal or without history none
+					Put(cells, "unit", ns.MoneyMark(e.unit, ns.PriceMark(e.unit, e.usual)))
 				end
 				S.PaintListRow(r)
 				r:Show()
