@@ -6,7 +6,7 @@ ns.WhatsNew = {
 	{ "h", "New" },
 	{ 1, "Cheapest bag items (#100), for full bags: Menu > \"Cheapest bag items\", a key binding (Key bindings > AddOns > VendorFloor) or the link in the chat line below." },
 	{ 2, "Your bag stacks, cheapest first, each valued with VendorFloor's own prices: vendor price, auction value after the 5% cut (not for soulbound items; Auctionator's prices where you use them) and, for characters with Enchanting, the disenchant value of green and blue gear. The highest value you can actually get counts; the row says which one, its tooltip shows all of them." },
-	{ 2, "Sell (one click per stack, only at an open merchant), Delete (always asks first; an extra warning for rare items and better or stacks worth more than a limit you set) and Ignore (\"Show ignored again\" brings them back)." },
+	{ 2, "Sell (one click per stack, only at an open merchant), Delete (always asks first; an extra warning for rare items and better or stacks worth more than a limit you set) and Ignore (\"Show ignored\" brings them back)." },
 	{ 2, "Quest items and soulbound items without a vendor price are left out (Settings > Bags lists them if you want)." },
 	{ 2, "\"Inventory is full\": a chat line names your cheapest stack, with a link that opens the list (Settings > Bags, on by default)." },
 	{ 2, "Tooltip line \"Worth most as\" for stacks in your bags (Settings > Tooltip)." },
@@ -90,7 +90,11 @@ ns.WhatsNew = {
 	{ 2, "The big button reads \"Check for undercuts\": it searches each of your items once, one after another, and marks the undercut auctions in red with the seller on mouseover. Then it reads \"Cancel next undercut (n)\" and cancels them one per click. Select an auction and the button cancels that one instead; click it again to deselect. Nothing is ever cancelled on its own. It shows the deposit you lose; a cancelled post of a Market Flips purchase takes its deposit off the flip profit." },
 	{ 1, "Settings > Market Flips > \"Import Auctionator history\" copies Auctionator's price history of the realm you are on (daily lows and listed amounts) into VendorFloor's own, so Market Flips keep their days without Auctionator. Days VendorFloor already has keep its own reading; Auctionator's data is only read. The note next to the button shows when it ran and how many items and days it took." },
 	{ 1, "Disenchant values count materials that do not sell at once as posted again: the full price, less the deposits of the extra posts (by your sell rate, at least 30%), instead of the price times your sell rate. The market depth now counts the listings up to the usual price, not only those near the low." },
+	{ 1, "Buy side search: the results show the required level (Lvl) and, for weapons, the DPS, read from the game and kept per item; both columns sort with a click, as in the game's auction house. The DPS column appears when a result is a weapon." },
+	{ 1, "Buy side search: right-click the rarity filter or the results header for a list of rarities, each in its item quality colour; the filter button shows the one picked in that colour too. Picking one runs the shown search again." },
+	{ 1, "Waylaid, Goal planner: \"Search for this goal\" searches the auction house for exactly the crates and materials of the plan, each on its own, the results grouped per item." },
 	{ "h", "Look" },
+	{ 1, "Cheapest bag items has a window in VendorFloor's own look (Ben's approved sketch): the logo and name in the header; tiles for free bag slots (red when none are free), the cheapest stack and whether a merchant is open; sortable columns Item, Qty, Worth and As with a badge for where the value comes from (Vendor, Market, Disenchant, Soulbound); Sell, Delete and Ignore on each row; \"Show ignored (n)\", a hint and a Settings button (opens Settings > Bags) at the bottom." },
 	{ 1, "The Menu button in the window header shows a gear, as in TransmogSweep, instead of three lines." },
 	{ 1, "The logo in the game (header of the windows) is round now, without the dark square corners, so it fits every background colour." },
 	{ 1, "Window look (BencepoUI 23): with a bright background colour (white, silver grey, yellow) the result list, the header bar and the round Menu and Close buttons stay dark enough for their texts and icons to stand out. The settings window keeps the style's own colours completely, frame lines included." },
@@ -135,6 +139,10 @@ ns.WhatsNew = {
 	{ 1, "Window look (BencepoUI 22): a background colour of your own now also colours the result list and the header bar, darker than the frame so the texts stay readable. The style prompt (Settings > Appearance > Style) is the toolkit's own reload prompt now, and the colour picker offers a light silver grey instead of a second blue." },
 	{ 1, "Simpler code in VendorFloor itself: unused internals removed, repeated code shared, the saved settings read the same way in every file. No visible change." },
 	{ "h", "Fixes" },
+	{ 1, "Fix: the sort arrow in the column headers of the Buy side (and its tabs' tables) showed as an empty box: the font has no arrow characters. It is a texture arrow now." },
+	{ 1, "Fix: Waylaid's search did not work. The fast scan waited for a running Profit scan that never stopped (continuous mode); it now pauses the Profit scan as a Buy search does and starts it again afterwards. Materials the game had not loaded yet were skipped by the fast scan and a click on them did nothing: the fast scan now finds them by their exact name, and a click searches the name. Listings the game already held were never read (no event comes for them). \"Buy materials for best option\" now also searches before anything has a price." },
+	{ 1, "Fix: Settings > Buying: the second and later rows of the \"Lists and tools\" tiles lay over the \"Continuous mode\" switch and the \"Scan rounds\" slider. The block now takes the height of all its rows." },
+	{ 1, "Fix: Settings > Selling > Bags: long switch texts ran into the slider column, over \"Delete: warn above\", and the \"Cheapest bag items\" button sat on the slider. Switch texts and slider titles now stay in their column in every section (smaller font, then two lines), the button has a line of its own. \"Post next\" no longer touches the Undercut dropdown above it." },
 	{ 1, "Fix: collecting purchases from the mail sometimes left items behind in opened mails. New mail arriving during collection shifted the mail order, VendorFloor counted a take that had not happened, and the item lost its mark. A take now counts only when the item has really left the mail." },
 	{ 1, "Fix: Blinding Powder showed up as a vendor find again after a full scan when its first auction lay above the sell price. Saved finds of refused items are no longer restored." },
 	{ 1, "Fix: the Menu button in the window header works again (the header, which drags the auction house, lay over it)." },
@@ -171,4 +179,4 @@ ns.WhatsNew = {
 	{ 1, "Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67)." },
 	{ 1, "The style names (Settings > Appearance > Style) can be translated now." },
 }
-ns.WhatsNewSum = "01a3b71b"
+ns.WhatsNewSum = "c8befaed"

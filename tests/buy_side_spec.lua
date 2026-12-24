@@ -176,4 +176,79 @@ describe("Buy | Profit | Sell (#119)", function()
 		assert.equal(1000, d.fCost)
 		assert.equal(900, d.it[7].net)
 	end)
+	it("sorts results by required level and weapon DPS; the DPS column only with a weapon", function()
+		Load(nil, { tab = "vendor" })
+		ns.ahOpen = true
+		env.C_AuctionHouse.SendBrowseQuery = function() end
+		env.C_AuctionHouse.HasFullBrowseResults = function() return true end
+		env.C_AuctionHouse.GetItemKeyInfo = function() return nil end
+		local info = { [1] = { 30, 2 }, [2] = { 10, 2 }, [3] = { 20, 4 } } -- minLevel, classID
+		ns.GetItemInfo = function(id)
+			local i = info[id]
+			if not i then return nil end
+			return "Item " .. id, "item:" .. id, 2, 1, i[1], nil, nil, nil, nil, 134400, 1, i[2]
+		end
+		rawset(env.C_Item, "GetItemStats", function(link)
+			local id = tonumber(link:match("item:(%d+)"))
+			return ({ [1] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 12.5 }, [2] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 30 } })[id] or {}
+		end)
+		ns.shop.Search("Sword")
+		env.C_AuctionHouse.GetBrowseResults = function()
+			return { { itemKey = { itemID = 1 }, totalQuantity = 1, minPrice = 100 }, { itemKey = { itemID = 2 }, totalQuantity = 1, minPrice = 200 },
+				{ itemKey = { itemID = 3 }, totalQuantity = 1, minPrice = 300 } }
+		end
+		ns.shop.events.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		local function ids() local out = {} for i, r in ipairs(ns.shop.results) do out[i] = r.id end return out end
+		ns.shop.SortBy("level")
+		assert.same({ 2, 3, 1 }, ids())
+		ns.shop.SortBy("level")
+		assert.same({ 1, 3, 2 }, ids())
+		ns.shop.SortBy("dps")
+		assert.same({ 3, 1, 2 }, ids()) -- the armor piece has no DPS: first ascending
+		assert.equal(12.5, ns.shop.results[2].dps)
+		assert.is_nil(ns.shop.results[1].dps)
+		assert.truthy(ns.shop.Columns(600, true).dps)
+		assert.is_nil(ns.shop.Columns(600, false).dps)
+		assert.is_nil(ns.shop.Columns(600, true, true).level) -- an item's listings: no level column
+	end)
+
+	it("reads DPS from the tooltip line when the stats have none, and caches it", function()
+		Load(nil, { tab = "vendor" })
+		rawset(env, "DPS_TEMPLATE", "(%s damage per second)")
+		rawset(env.C_Item, "GetItemStats", function() return {} end)
+		local calls = 0
+		rawset(env, "C_TooltipInfo", { GetItemByID = function()
+			calls = calls + 1
+			return { lines = { { leftText = "Sword" }, { leftText = "(14,3 damage per second)" } } }
+		end })
+		assert.equal(14.3, ns.shop.ReadDps(77, "item:77"))
+		assert.equal(14.3, ns.shop.ReadDps(77, "item:77"))
+		assert.equal(1, calls)
+	end)
+
+	it("the rarity steps are drawn in their quality colour", function()
+		Load(nil, { tab = "vendor" })
+		rawset(env.C_Item, "GetItemQualityColor", function(q) if q == 2 then return 0.12, 1, 0 end return 1, 1, 1 end)
+		assert.equal("|cff1fff00Uncommon and better|r", ns.shop.RarityText(3))
+	end)
+
+	it("another tab's query goes through the Buy queue: the Profit scan pauses and resumes", function()
+		Load(nil, { tab = "vendor" })
+		ns.ahOpen = true
+		ns.scan.active = true
+		local sent, started = 0, 0
+		ns.StartScan = function() started = started + 1 end
+		env.now = 10
+		assert.is_true(ns.BuyAsk(function() sent = sent + 1 end))
+		assert.is_false(ns.scan.active)
+		env.now = 11
+		ns.Tick()
+		assert.equal(1, sent)
+		assert.equal("ext", ns.shop.inflight)
+		ns.BuyAnswered()
+		assert.is_nil(ns.shop.inflight)
+		env.now = 14
+		ns.Tick()
+		assert.equal(1, started)
+	end)
 end)

@@ -198,4 +198,31 @@ describe("cheapest bag items", function()
 			assert.is_nil(used)
 		end)
 	end)
+	it("window helpers: badge per source, sort by worth, name or amount, free slots", function()
+		assert.equal("Vendor", (Cheap.Badge({ source = "vendor" })))
+		assert.equal("Market", (Cheap.Badge({ source = "market" })))
+		assert.equal("Disenchant", (Cheap.Badge({ source = "de" })))
+		assert.equal("Soulbound", (Cheap.Badge({ bound = true })))
+		assert.is_nil(Cheap.Badge({}))
+		local list = { { id = 1, name = "B", value = 30, count = 1 }, { id = 2, name = "A", value = 10, count = 5 }, { id = 3, name = "C", count = 2 } }
+		local function ids() local o = {} for i, it in ipairs(list) do o[i] = it.id end return o end
+		Cheap.view.key, Cheap.view.desc = "value", false
+		Cheap.Sorted(list)
+		assert.same({ 2, 1, 3 }, ids())
+		Cheap.view.key = "name"
+		Cheap.Sorted(list)
+		assert.same({ 2, 1, 3 }, ids())
+		Cheap.view.key, Cheap.view.desc = "count", true
+		Cheap.Sorted(list)
+		assert.same({ 2, 3, 1 }, ids())
+		Cheap.view.key, Cheap.view.desc = "value", false
+		put(0, 1, { id = 100 })
+		env.C_Container.GetContainerNumFreeSlots = function(bag) return bags[bag] and 3 or 0 end
+		local free, total = Cheap.Slots()
+		assert.equal(3, free)
+		assert.equal(4, total)
+		local cols = Cheap.Columns(640)
+		assert.is_true(cols.name[2] < cols.qty[1])
+		assert.is_true(cols.as[2] <= cols.buttons[1])
+	end)
 end)

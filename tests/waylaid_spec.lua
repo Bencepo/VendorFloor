@@ -144,4 +144,43 @@ describe("Buy side tabs (#119)", function()
 		local today = math.floor(os.time() / 86400)
 		assert.equal(150, db.lowDays[pk][today])
 	end)
+	it("fast scan: a material known only by name is found by a name search, then priced", function()
+		local timers = {}
+		rawset(env, "C_Timer", { After = function(_, fn) timers[#timers + 1] = fn end })
+		local AH = env.C_AuctionHouse
+		AH.IsThrottledMessageSystemReady = function() return true end
+		local browse, item = {}, {}
+		AH.SendBrowseQuery = function(q) browse[#browse + 1] = q end
+		AH.SendSearchQuery = function(key) item[#item + 1] = key end
+		AH.GetBrowseResults = function() return { { itemKey = { itemID = 4304 } } } end
+		AH.GetItemKeyInfo = function(key) if key.itemID == 4304 then return { itemName = "Thick Leather" } end end
+		AH.GetNumCommoditySearchResults = function() return 0 end
+		AH.GetNumItemSearchResults = function() return 0 end
+		local w = W.DB()
+		w.crates["i:9"] = { key = "i:9", id = 9, kind = "crate", name = "Leather crate", favor = 10,
+			options = { { mats = { { name = "Thick Leather", need = 5 } } } } }
+		local rows = W.Rows("crate")
+		local mats = W.Materials(rows)
+		assert.equal(1, #mats)
+		assert.is_nil(mats[1].id)
+		ns.ahOpen = true
+		W.FastScan(mats)
+		assert.equal(1, #browse)
+		assert.equal("Thick Leather", browse[1].searchString)
+		W.test.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+		assert.equal(4304, w.names["Thick Leather"])
+		-- the next step searches the same material as an item
+		for _, fn in ipairs(timers) do fn() end
+		assert.equal(1, #item)
+		assert.equal(4304, item[1].itemID)
+		W.StopFast()
+	end)
+
+	it("a click on a material without an item ID searches its exact name", function()
+		local got
+		ns.BuySearchItem = function() error("no item ID") end
+		ns.BuySearchTerm = function(term, f) got = { term, f.exact } end
+		ns.Kit.OpenListings(nil, "Thick Leather")
+		assert.same({ "Thick Leather", true }, got)
+	end)
 end)

@@ -191,11 +191,21 @@ local function RefreshList()
 end
 
 local function BuyBest(rows)
+	rows = rows or ui.data or {}
 	local items = {}
-	for _, m in ipairs(W.Materials(rows or ui.data or {}, true)) do
-		items[#items + 1] = { term = m.name, exact = true, qty = m.need, id = m.id }
+	local mats = W.Materials(rows, true)
+	-- nothing priced yet (no best option): every way to fill, so the click still searches
+	if not mats[1] then mats = W.Materials(rows) end
+	for _, m in ipairs(mats) do
+		if m.name or m.id then
+			items[#items + 1] = { term = m.name or ((GetItemInfo(m.id)) or tostring(m.id)), exact = true, qty = m.need, id = m.id }
+		end
 	end
-	if not items[1] then return end
+	if not items[1] then
+		W.status = L["No materials to search: no crates or writs known yet."]
+		ns.WaylaidRefresh()
+		return
+	end
 	if #items == 1 then return Kit.OpenListings(items[1].id, items[1].term) end
 	if ns.Shopping then ns.Shopping.Open(ns.Shopping.Save(L["Waylaid: best options"], items), true) end
 end
@@ -216,7 +226,7 @@ local function BuildList(f)
 		if W.fast then W.StopFast() return end
 		W.FastScan(W.Materials(ui.data or {}))
 	end)
-	Kit.Tip(fast, L["Fast scan"], L["Searches the auction house for the materials of the crates shown, one item after the other. Waits while the Profit scan runs."])
+	Kit.Tip(fast, L["Fast scan"], L["Searches the auction house for the materials of the crates shown, one item after the other. A running Profit scan pauses for it and goes on afterwards."])
 	ui.fast = fast
 	local favor = Kit.Text(lists, { template = "GameFontHighlightSmall" })
 	favor:SetPoint("LEFT", sw, "RIGHT", 18, 5)
@@ -349,12 +359,59 @@ local function RefreshGoal()
 	Kit.Fit(ui.needed, parts[1] and (L["Materials needed:"] .. " " .. tconcat(parts, ", ")) or "")
 end
 
-local function PlanItems()
-	local items = {}
-	for id, n in pairs((ui.plan or {}).mats or {}) do
-		items[#items + 1] = { term = (GetItemInfo(id)) or tostring(id), exact = true, qty = n, id = id }
+-- The names of the plan's materials as the crates name them (the client may not have loaded them).
+local function PlanNames(plan)
+	local names = {}
+	for _, s in ipairs(plan.steps or {}) do
+		for _, m in ipairs(s.opt and s.opt.mats or {}) do
+			if m.id and m.name then names[m.id] = m.name end
+		end
 	end
+	return names
+end
+
+local function PlanItems()
+	local plan = ui.plan or {}
+	local names = PlanNames(plan)
+	local items = {}
+	for id, n in pairs(plan.mats or {}) do
+		items[#items + 1] = { term = (GetItemInfo(id)) or names[id] or tostring(id), exact = true, qty = n, id = id }
+	end
+	tsort(items, function(a, b) return a.term < b.term end)
 	return items
+end
+
+-- Searches the auction house for exactly what the plan uses: the crates (and writs) it turns in,
+-- then its materials, each term on its own and the results grouped per term (Search tab).
+local function SearchGoal()
+	local plan = ui.plan
+	local terms, seen = {}, {}
+	for _, s in ipairs(plan and plan.steps or {}) do
+		local c = s.c
+		if c and c.id and not s.receipt then -- a delivery quest (no item) is not on sale
+			local name = (GetItemInfo(c.id)) or c.name
+			if name and not seen[name] then
+				seen[name] = true
+				terms[#terms + 1] = { term = name, filters = { exact = true, qty = s.times, id = c.id } }
+			end
+		end
+	end
+	for _, it in ipairs(PlanItems()) do
+		if not seen[it.term] then
+			seen[it.term] = true
+			terms[#terms + 1] = { term = it.term, filters = { exact = true, qty = it.qty, id = it.id } }
+		end
+	end
+	if not terms[1] then
+		W.status = L["Nothing to search: the plan has no steps yet."]
+		if ns.Print then ns.Print(W.status) end
+		return
+	end
+	if ns.BuySearchList then
+		ns.BuySearchList(terms, L["Goal plan"])
+	elseif ns.Print then
+		ns.Print(L["Search the auction house for %s."]:format(terms[1].term))
+	end
 end
 
 local function BuildGoal(f)
@@ -506,9 +563,16 @@ local function BuildGoal(f)
 			if ns.Print then ns.Print(W.status) end
 		end
 	end)
+	local find = ns.FlatButton(goal, 170, 28)
+	find:SetPoint("RIGHT", save, "LEFT", -10, 0)
+	find:SetText(L["Search for this goal"])
+	find:SetWidth(max(150, math.ceil(find:GetFontString():GetStringWidth() + 32)))
+	find:SetScript("OnClick", SearchGoal)
+	Kit.Tip(find, L["Search for this goal"], L["Searches the auction house for exactly the crates and materials of this plan, each on its own, the results grouped per item. Every purchase stays one click."])
+	ui.find = find
 	local needed = Kit.Text(goal, { color = C().muted })
 	needed:SetPoint("LEFT", goal, "BOTTOMLEFT", 2, 18)
-	needed:SetPoint("RIGHT", save, "LEFT", -12, 0)
+	needed:SetPoint("RIGHT", find, "LEFT", -12, 0)
 	ui.needed = needed
 	local _ = w
 end

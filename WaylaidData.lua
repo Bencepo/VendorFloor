@@ -91,10 +91,15 @@ function W.IsPouchName(name) return HasWord(name, W.POUCH_WORDS) end
 function W.IsWritName(name) return type(name) == "string" and name:find("Writ", 1, true) ~= nil end
 
 -- Item ID of a material name: the client, VendorFloor's name index, the names seen in crates.
-function W.Resolve(name)
+-- often: called on every redraw, so a name not found is tried again only after a while.
+local missed = {}
+function W.Resolve(name, often)
 	if type(name) ~= "string" or name == "" then return nil end
 	local w = W.DB()
 	if w and w.names[name] then return w.names[name] end
+	local now = GetTime and GetTime() or 0
+	if often and missed[name] and now - missed[name] < 30 then return nil end
+	missed[name] = now
 	local tries = { name }
 	if name:sub(-2) == "es" then tries[#tries + 1] = name:sub(1, -3) end
 	if name:sub(-1) == "s" then tries[#tries + 1] = name:sub(1, -2) end
@@ -667,6 +672,10 @@ function W.Rows(kind)
 			local favor, rep = W.Gives(c)
 			local r = { c = c, favor = favor, rep = rep, options = {} }
 			for _, opt in ipairs(c.options or {}) do
+				-- an item that was not loaded when the crate was read may be known by now
+				for _, m in ipairs(opt.mats or {}) do
+					if not m.id and m.name then m.id = W.Resolve(m.name, true) end
+				end
 				local total, est, listed, mats = W.OptionCost(opt)
 				r.options[#r.options + 1] = { opt = opt, cost = total, est = est, listed = listed, mats = mats }
 				if total and (not r.cost or total < r.cost) then r.cost, r.est, r.best = total, est, #r.options end
@@ -688,8 +697,10 @@ function W.Materials(rows, bestOnly)
 		for i, o in ipairs(r.options) do
 			if not bestOnly or i == r.best then
 				for _, m in ipairs(o.opt.mats) do
-					if m.id and not seen[m.id] then
-						seen[m.id] = true
+					-- a material known only by name too: the fast scan finds its item by name
+					local key = m.id or m.name
+					if key and not seen[key] then
+						seen[key] = true
 						ids[#ids + 1] = { id = m.id, name = m.name, need = m.need }
 					end
 				end
@@ -720,11 +731,13 @@ end
 W.Busy = Busy
 
 local SEARCH_WAIT = 6
+local HELD_WAIT = 0.8 -- an item's listings the client already holds come without an event
 local NextSearch
 
 local function Finish(msg)
 	W.fast = nil
 	W.status = msg
+	if ns.BuyAnswered then ns.BuyAnswered() end
 	if W.OnChange then W.OnChange() end
 end
 
@@ -752,24 +765,104 @@ local function ReadAnswer(cur)
 	return a
 end
 
+local function Next()
+	if C_Timer and C_Timer.After then C_Timer.After(0.3, NextSearch) else NextSearch() end
+end
+
 local function Answered(cur, commodity)
 	local f = W.fast
 	if not (f and f.cur == cur) then return end
 	f.cur = nil
+	if ns.BuyAnswered then ns.BuyAnswered() end
 	cur.commodity = commodity
 	local a = ReadAnswer(cur)
 	W.listings[cur.id] = { a = a, at = Now() }
 	if a[1] and ns.RecordListing then pcall(ns.RecordListing, commodity and cur.id or cur.key, a) end
 	f.done = f.done + 1
 	if W.OnChange then W.OnChange() end
-	if C_Timer and C_Timer.After then C_Timer.After(0.3, NextSearch) else NextSearch() end
+	Next()
+end
+
+-- A material known only by its name (its item not loaded yet): the browse answer gives its item ID.
+local function NameOf(key)
+	local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+	local name = info and info.itemName
+	if not name then name = (GetItemInfo(key.itemID)) end
+	return type(name) == "string" and not Secret(name) and name or nil
+end
+
+local function Browsed(cur)
+	local f = W.fast
+	if not (f and f.cur == cur) then return end
+	f.cur = nil
+	if ns.BuyAnswered then ns.BuyAnswered() end
+	local want = cur.name:lower()
+	local found
+	for _, b in ipairs(AH.GetBrowseResults and AH.GetBrowseResults() or {}) do
+		local key = type(b) == "table" and b.itemKey or nil
+		local name = type(key) == "table" and key.itemID and NameOf(key)
+		if key and name then
+			local n = name:lower()
+			if n == want or n .. "s" == want or n .. "es" == want then
+				found = key.itemID
+				break
+			end
+		end
+	end
+	if found then
+		local w = W.DB()
+		if w then w.names[cur.name] = found end
+		cur.m.id = found
+		f.i = f.i - 1 -- the same material again, now as an item search
+	end
+	Next()
+end
+
+-- Sends one query through the Buy side's queue (a Profit scan pauses for it, Search.lua), else
+-- straight; the wait for its answer starts when it goes out.
+local function Ask(f, cur, send)
+	local function go()
+		if not (W.fast == f and f.cur == cur) then
+			if ns.BuyAnswered then ns.BuyAnswered() end
+			return
+		end
+		cur.sent = true
+		send()
+		if not (C_Timer and C_Timer.After) then return end
+		if not cur.browse then
+			C_Timer.After(HELD_WAIT, function()
+				if not (W.fast == f and f.cur == cur) then return end
+				local nc = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(cur.id) or 0
+				local ni = AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(cur.key) or 0
+				if nc > 0 then Answered(cur, true) elseif ni > 0 then Answered(cur, false) end
+			end)
+		end
+		C_Timer.After(SEARCH_WAIT, function()
+			if W.fast == f and f.cur == cur then
+				f.cur = nil
+				if ns.BuyAnswered then ns.BuyAnswered() end
+				NextSearch()
+			end
+		end)
+	end
+	if C_Timer and C_Timer.After then
+		-- never sent (a search on the Search tab took its place in the queue): on with the next one
+		C_Timer.After(30, function()
+			if W.fast == f and f.cur == cur and not cur.sent then
+				f.cur = nil
+				NextSearch()
+			end
+		end)
+	end
+	if ns.BuyAsk and ns.BuyAsk(go) then return end
+	ns.Send(go)
 end
 
 NextSearch = function()
 	local f = W.fast
 	if not f then return end
 	if not ns.ahOpen then return Finish(L["The auction house must be open."]) end
-	if Busy() then
+	if not ns.BuyAsk and Busy() then
 		W.status = L["Fast scan waits for the scan to stop …"]
 		if W.OnChange then W.OnChange() end
 		if C_Timer and C_Timer.After then C_Timer.After(1, NextSearch) end
@@ -778,21 +871,27 @@ NextSearch = function()
 	f.i = f.i + 1
 	local m = f.ids[f.i]
 	if not m then return Finish(L["Fast scan done: %d of %d materials priced."]:format(f.done, #f.ids)) end
+	if not m.id then m.id = W.Resolve(m.name) end
+	if not m.id then
+		-- not loaded yet: find its item ID with a search by its exact name
+		if f.tried[m] or not m.name then return NextSearch() end
+		f.tried[m] = true
+		local cur = { name = m.name, m = m, browse = true }
+		f.cur = cur
+		W.status = L["Fast scan: %s (%d of %d) …"]:format(m.name, f.i, #f.ids)
+		if W.OnChange then W.OnChange() end
+		local F = Enum and Enum.AuctionHouseFilter or {}
+		local query = { searchString = m.name, sorts = ns.SORTS, filters = { F.ExactMatch }, itemClassFilters = {} }
+		Ask(f, cur, function() AH.SendBrowseQuery(query) end)
+		return
+	end
 	local key = AH.MakeItemKey and AH.MakeItemKey(m.id)
 	if not key then return NextSearch() end
 	local cur = { id = m.id, key = key }
 	f.cur = cur
 	W.status = L["Fast scan: %s (%d of %d) …"]:format(m.name or tostring(m.id), f.i, #f.ids)
 	if W.OnChange then W.OnChange() end
-	ns.Send(function() AH.SendSearchQuery(key, ns.SORTS, true) end)
-	if C_Timer and C_Timer.After then
-		C_Timer.After(SEARCH_WAIT, function()
-			if W.fast == f and f.cur == cur then
-				f.cur = nil
-				NextSearch()
-			end
-		end)
-	end
+	Ask(f, cur, function() AH.SendSearchQuery(key, ns.SORTS, true) end)
 end
 
 function W.FastScan(ids)
@@ -807,7 +906,7 @@ function W.FastScan(ids)
 		if W.OnChange then W.OnChange() end
 		return
 	end
-	W.fast = { ids = ids, i = 0, done = 0 }
+	W.fast = { ids = ids, i = 0, done = 0, tried = {} }
 	NextSearch()
 end
 
@@ -937,6 +1036,9 @@ local function OnEvent(_, event, a1, a2, a3)
 	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
 		local f = W.fast
 		if f and f.cur and type(a1) == "table" and a1.itemID == f.cur.id then Answered(f.cur, false) end
+	elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+		local f = W.fast
+		if f and f.cur and f.cur.browse and f.cur.sent then Browsed(f.cur) end
 	elseif event == "QUEST_TURNED_IN" then
 		W.OnTurnIn(a1, a3)
 	elseif event == "CHAT_MSG_COMBAT_FACTION_CHANGE" then
@@ -957,7 +1059,7 @@ end
 
 if CreateFrame then
 	local frame = CreateFrame("Frame")
-	for _, e in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "QUEST_TURNED_IN",
+	for _, e in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "QUEST_TURNED_IN",
 		"CHAT_MSG_COMBAT_FACTION_CHANGE", "CHAT_MSG_LOOT", "LOOT_OPENED", "LOOT_CLOSED", "QUEST_ACCEPTED",
 		"AUCTION_HOUSE_CLOSED" }) do
 		pcall(frame.RegisterEvent, frame, e)
