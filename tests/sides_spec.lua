@@ -1,0 +1,143 @@
+local wow = require("tests.helpers.wow")
+
+-- The window's two sides, Buy and Sell (#113, Sides.lua).
+describe("Buy | Sell sides (#113)", function()
+	local ns, env, db, charDB
+
+	local function Load(side)
+		charDB = { side = side }
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua", "Auctions.lua" },
+			function(e)
+				e.VendorFloorDB = { tab = "de" }
+				e.VendorFloorCharDB = charDB
+				e.Enum = e.Enum or {}
+				rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+			end)
+		ns.test.Init()
+		db = ns.db
+	end
+
+	before_each(function() Load(nil) end)
+
+	it("opens on Buy on first use, on the tab the account had", function()
+		assert.equal("buy", ns.Side())
+		assert.equal("de", db.tab)
+		assert.equal("de", ns.BuyTab())
+	end)
+
+	it("remembers the side per character", function()
+		ns.SetSide("sell")
+		assert.equal("sell", charDB.side)
+		Load("sell")
+		assert.equal("sell", ns.Side())
+		assert.equal("sell", db.tab)
+		assert.equal("de", ns.BuyTab()) -- the Buy side keeps its tab meanwhile
+	end)
+
+	it("keeps each side's tab, scroll position and status line across switches", function()
+		ns.offset = 5
+		ns.BuyStatus("buy line")
+		ns.SetSide("sell")
+		assert.equal("sell", db.tab)
+		assert.equal(0, ns.offset)
+		assert.equal("", ns.statusText)
+		ns.SetSellPage("auctions")
+		ns.offset = 2
+		ns.SellStatus("sell line")
+		ns.BuyStatus("a later buy line") -- waits on the Buy side
+		assert.equal("sell line", ns.statusText)
+		ns.ToggleSide()
+		assert.equal("de", db.tab)
+		assert.equal(5, ns.offset)
+		assert.equal("a later buy line", ns.statusText)
+		ns.ToggleSide()
+		assert.equal("auctions", ns.SellPage())
+		assert.equal(2, ns.offset)
+		assert.equal("sell line", ns.statusText)
+	end)
+
+	it("keeps the Buy side's selection and the Sell side's selection apart", function()
+		local find = { k = "x", mode = "de" }
+		ns.selected = find
+		ns.SetSide("sell")
+		ns.sell.sel = { id = 7000 }
+		ns.SetSide("buy")
+		assert.equal(find, ns.selected)
+		ns.SetSide("sell")
+		assert.same({ id = 7000 }, ns.sell.sel)
+	end)
+
+	it("leaves a running scan running, and continuous mode reads the Buy side's tab", function()
+		ns.scan.active = true
+		ns.SetSide("sell")
+		assert.is_true(ns.scan.active)
+		assert.is_true(ns.BuyRunning())
+		db.buyTab = "wish"
+		local wish = 0
+		ns.StartWish = function() wish = wish + 1 return true end
+		ns.scan.active = false
+		ns.NextRound()
+		assert.equal(1, wish)
+	end)
+
+	it("continuous mode holds its next round while the Sell side searches", function()
+		ns.SetSide("sell")
+		db.buyTab = "wish"
+		local wish = 0
+		ns.StartWish = function() wish = wish + 1 return true end
+		env.now = 100
+		ns.sell.search = { id = 7000 }
+		ns.NextRound()
+		assert.equal(0, wish)
+		assert.equal(101, ns.scan.nextAt)
+	end)
+
+	it("the buy key buys nothing on the Sell side", function()
+		ns.ahOpen = true
+		ns.SetSide("sell")
+		env.VendorFloor_BuyNext()
+		assert.equal("Switch to Buy to buy finds.", ns.statusText)
+		assert.is_nil(ns.buy.state)
+	end)
+
+	it("lets go of a purchase waiting for its click when Sell is shown", function()
+		ns.buy.state, ns.buy.deal, ns.buy.qty = "item_ready", { k = "x", mode = "de", id = 7000 }, 1
+		ns.SetSide("sell")
+		assert.is_nil(ns.buy.state)
+		assert.equal("Switched to Sell: the purchase waiting for its click was let go.", ns.sideStatus.buy)
+	end)
+
+	it("a Sell search waits for the Buy scan and goes out once it stops", function()
+		ns.ahOpen = true
+		ns.SetSide("sell")
+		ns.scan.active = true
+		assert.is_false(ns.SellSearch({ id = 7000 }))
+		assert.equal(ns.SellSearch, ns.sell.pending.fn)
+		assert.equal("The Buy scan is running: the search waits until it stops.", ns.statusText)
+		assert.is_true(ns.SellBusy())
+		local got
+		ns.SellWait(function(arg) got = arg end, 7, "waiting")
+		ns.SellPendingTick()
+		assert.is_nil(got) -- the scan still holds the auction house
+		ns.scan.active = false
+		ns.SellPendingTick()
+		assert.equal(7, got)
+		assert.is_nil(ns.sell.pending)
+	end)
+
+	it("a waiting Sell search is dropped when the auction house closes", function()
+		ns.SellWait(function() error("must not run") end, nil, "waiting")
+		ns.ahOpen = false
+		ns.SellPendingTick()
+		assert.is_nil(ns.sell.pending)
+	end)
+
+	it("the Buy side's tab falls back to Vendor when Market Flips are off", function()
+		ns.SetSide("sell")
+		db.buyTab = "flips"
+		ns.FlipsOn = function() return false end
+		assert.equal("vendor", ns.BuyTab())
+		ns.SetSide("buy")
+		assert.equal("vendor", db.tab)
+	end)
+end)
