@@ -22,14 +22,24 @@ local AHT, C = ns.AHT, ns.C
 
 local settingsWin
 
-StaticPopupDialogs["VENDORFLOOR_FORGET"] = {
-	text = L["Forget all purchases VendorFloor still counts as to sell? The ledger of past sales stays."],
-	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-	OnAccept = function()
+-- A yes/no question in the BencepoUI look. Never StaticPopupDialogs or StaticPopup_Show: the
+-- game's popup frames are shared, and once addon code filled one, Blizzard code reading it later
+-- (Escape, the character frame) ran tainted by VendorFloor (#115).
+local function Ask(key, text, onAccept)
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Confirm) then return end
+	return UI:Confirm(ns.ui and ns.ui.T, {
+		title = "VendorFloor", key = key, text = text,
+		accept = YES, cancel = NO, onAccept = onAccept,
+	})
+end
+
+local function AskForget()
+	Ask("forget", L["Forget all purchases VendorFloor still counts as to sell? The ledger of past sales stays."], function()
 		ns.ForgetPurchases()
 		Print(L["Tracked purchases cleared."])
-	end,
-}
+	end)
+end
 -- The flip finds leave the list and the check queue; a flip waiting for its buy click is let go.
 local function DropFlips()
 	ns.DropFinds(nil, "flips")
@@ -41,16 +51,14 @@ local function DropFlips()
 	end
 end
 
-StaticPopupDialogs["VENDORFLOOR_RESET_FLIPS"] = {
-	text = L["Clear the Market Flips price history? Flips need 3 new days of prices afterwards."],
-	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-	OnAccept = function()
+local function AskResetFlips()
+	Ask("resetFlips", L["Clear the Market Flips price history? Flips need 3 new days of prices afterwards."], function()
 		if ns.Market then ns.Market:Reset(db) end
 		DropFlips()
 		Print(L["Market Flips price history cleared."])
 		ns.RefreshWindow()
-	end,
-}
+	end)
+end
 -- The tab list without the Market Flips tab while flips are off.
 function ns.LayoutTabs(tabs)
 	tabs = tabs or (ns.ui and ns.ui.tabs)
@@ -109,15 +117,10 @@ function ns.CreateBuyMacro()
 	end
 end
 
--- Blizzard's key bindings (new settings panel, or the old KeyBindingFrame).
+-- Where the key binding is set. The game's options are not opened from here: Settings.OpenToCategory
+-- (and ShowUIPanel) from addon code taint the game's panels, so later the Escape menu and the
+-- character frame ran tainted by VendorFloor (#115).
 function ns.OpenKeyBindings()
-	if InCombatLockdown() then Print(L["Not in combat."]) return end
-	if Settings and Settings.OpenToCategory and Settings.KEYBINDINGS_CATEGORY_ID then
-		Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID)
-	elseif KeyBindingFrame_LoadUI then
-		KeyBindingFrame_LoadUI()
-		if KeyBindingFrame then ShowUIPanel(KeyBindingFrame) end
-	end
 	Print(L["Key bindings: AddOns > VendorFloor > \"Buy next find\"."])
 end
 
@@ -157,7 +160,7 @@ local function BuildSettings()
 	keyText:SetJustifyH("LEFT")
 	keyText:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
 	local bind = tip:Button(L["Set key binding"], 130, ns.OpenKeyBindings,
-		L["Opens the key bindings. VendorFloor's are under AddOns: \"Buy next find\"."])
+		L["Shows where to set it in the game's options: Keybindings, section AddOns > VendorFloor."])
 	bind:SetParent(card)
 	bind:SetPoint("TOPRIGHT", -10, -8)
 	local macro = tip:Button(L["Create buy macro"], 130, ns.CreateBuyMacro,
@@ -282,7 +285,7 @@ local function BuildSettings()
 		end)
 	sec:Check(270, -8, L["Sell button at merchants"], L["Shows \"Sell purchases\" next to the merchant window. Off, sell them yourself or with another addon: sales still count in the ledger."],
 		function() return db.sellButton ~= false end, function(v) ns.SetSellButton(v) end)
-	local forget = sec:Button(L["Forget unsold purchases"], 200, function() StaticPopup_Show("VENDORFLOOR_FORGET") end,
+	local forget = sec:Button(L["Forget unsold purchases"], 200, AskForget,
 		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])
 	forget:SetPoint("TOPLEFT", 270, -34)
 
@@ -310,7 +313,7 @@ local function BuildSettings()
 				mcfg.windowDays = v
 				ns.RefreshWindow()
 			end, L["How many recent days the market value is the median of. Fewer days follow price changes faster, e.g. after a patch; more days resist single outliers. Applies to Auctionator's price history too."], 190, function(v) return v .. " d" end)
-		local resetFlips = sec:Button(L["Reset flip history"], 200, function() StaticPopup_Show("VENDORFLOOR_RESET_FLIPS") end,
+		local resetFlips = sec:Button(L["Reset flip history"], 200, AskResetFlips,
 			L["Clears VendorFloor's Market Flips price history. Your other prices and the ledger stay."])
 		resetFlips:SetPoint("TOPLEFT", 270, -80)
 		-- thin markets (#95)
