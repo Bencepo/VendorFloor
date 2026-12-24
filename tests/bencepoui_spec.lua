@@ -1249,4 +1249,86 @@ describe("BencepoUI", function()
 			assert.truthy(UI:ErrorReport("VendorFloor"):find("No errors caught", 1, true))
 		end)
 	end)
+
+	describe("what's new and settings strings (minor 32)", function()
+		local UI, env
+
+		before_each(function()
+			local ui, _, e = Load()
+			UI, env = ui, e
+			env.C_EncodingUtil = false
+		end)
+
+		it("what's new: not on the first run, once per version, never in a dev checkout", function()
+			local v = "2.0.1"
+			env.C_AddOns = { GetAddOnMetadata = function() return v end }
+			local sv = {}
+			assert.is_false(UI:WhatsNewDue("VendorFloor", sv))
+			assert.is_false(UI:WhatsNewDue("VendorFloor", sv))
+			v = "2.0.2"
+			assert.is_true(UI:WhatsNewDue("VendorFloor", sv))
+			assert.is_false(UI:WhatsNewDue("VendorFloor", sv))
+			v = "@project-version@"
+			assert.is_false(UI:WhatsNewDue("VendorFloor", sv))
+			assert.are.equal("2.0.2", sv.whatsNewSeen)
+		end)
+
+		local data = { on = true, off = false, n = 12.5, neg = -3, name = "a:b \"c\"\n|cff00ff00x|r",
+			list = { 1, 2, { deep = "yes" } }, [7] = "seven" }
+
+		it("the plain string goes there and back, with prefix and checksum", function()
+			local s = UI:Export("VendorFloor", data, 2)
+			assert.truthy(s:match("^BUI1:VendorFloor:s[%w%+/=]+:%x%x%x%x%x%x%x%x$"))
+			local back, ver = UI:Import("VendorFloor", "  " .. s:sub(1, 20) .. "\n" .. s:sub(21) .. " ", 2)
+			assert.are.same(data, back)
+			assert.are.equal(2, ver)
+		end)
+
+		it("refuses other addons, newer formats, damaged and empty strings", function()
+			local s = UI:Export("VendorFloor", data, 3)
+			assert.are.same({ nil, "newer", 3 }, { UI:Import("VendorFloor", s, 2) })
+			local t = UI:Export("TrinketDock", data, 1)
+			assert.are.same({ nil, "foreign", "TrinketDock" }, { UI:Import("VendorFloor", t, 2) })
+			local body = s:match("^BUI1:VendorFloor:(.-):")
+			local bad = s:gsub(body, body:sub(1, 10) .. (body:sub(11, 11) == "A" and "B" or "A") .. body:sub(12), 1)
+			assert.are.equal("broken", select(2, UI:Import("VendorFloor", bad, 3)))
+			assert.are.equal("broken", select(2, UI:Import("VendorFloor", "hello", 3)))
+			assert.are.equal("empty", select(2, UI:Import("VendorFloor", " \n", 3)))
+		end)
+
+		it("uses C_EncodingUtil where the client has it", function()
+			local calls = 0
+			env.C_EncodingUtil = {
+				SerializeCBOR = function(v) calls = calls + 1; return v end,
+				DeserializeCBOR = function(v) return v end,
+				CompressString = function(v) return v end,
+				DecompressString = function(v) return v end,
+				EncodeBase64 = function() return "QUJD" end,
+				DecodeBase64 = function() return { v = 1, a = "VendorFloor", d = { x = 1 } } end,
+			}
+			local s = UI:Export("VendorFloor", { x = 1 }, 1)
+			assert.truthy(s:match("^BUI1:VendorFloor:cQUJD:"))
+			assert.are.equal(1, calls)
+			assert.are.same({ x = 1 }, (UI:Import("VendorFloor", s, 1)))
+			env.C_EncodingUtil = false
+			assert.are.equal("codec", select(2, UI:Import("VendorFloor", s, 1)))
+		end)
+
+		it("pick, diff and apply only the listed settings", function()
+			local db = { a = 1, b = "x", list = { 1, 2 }, history = { 9 } }
+			local keys = { { "a", "Size" }, "b", "list", "missing" }
+			local pick = UI:SettingsPick(db, keys)
+			assert.are.same({ a = 1, b = "x", list = { 1, 2 } }, pick)
+			pick.list[1] = 5
+			assert.are.equal(1, db.list[1])
+			local new = { a = 2, b = "x", list = { 1, 2, 3 }, history = {}, missing = true }
+			assert.are.same({
+				{ key = "a", label = "Size", now = "1", new = "2" },
+				{ key = "list", label = "list", now = "2 entries", new = "3 entries" },
+				{ key = "missing", label = "missing", now = "-", new = "true" },
+			}, UI:SettingsDiff(db, new, keys))
+			assert.are.equal(3, UI:SettingsApply(db, { a = 2, b = 7, list = { 3 }, missing = true, history = {} }, keys))
+			assert.are.same({ a = 2, b = "x", list = { 3 }, history = { 9 }, missing = true }, db)
+		end)
+	end)
 end)

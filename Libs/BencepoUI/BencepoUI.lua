@@ -2939,3 +2939,264 @@ function UI:ErrorReport(addon, o)
 	end
 	return table.concat(out, "\n")
 end
+
+-- What's new (minor 32) --------------------------------------------------------------------
+-- UI:WhatsNewDue(addon, sv, key): true once per version and account after an update. The first run
+-- (nothing saved yet) only notes the version; a dev checkout (the version still reads
+-- "@project-version@") never counts. key: the saved field (default "whatsNewSeen"). The caller shows
+-- the window a few seconds after login and outside combat, and only when its switch is on.
+function UI:WhatsNewDue(addon, sv, key)
+	if type(sv) ~= "table" then return false end
+	key = key or "whatsNewSeen"
+	local v = errVersion(addon)
+	if v == "?" or v:find("@", 1, true) then return false end
+	local seen = sv[key]
+	sv[key] = v
+	return seen ~= nil and seen ~= v
+end
+
+-- Settings strings (minor 32) --------------------------------------------------------------
+-- UI:Export(addon, data, version): one line of text, "BUI1:<addon>:<body>:<sum>". body is "c" and
+-- base64 of deflated CBOR (C_EncodingUtil) where the client has it, else "s" and base64 of the
+-- toolkit's own plain serialisation; sum: an Adler-32 of the body, 8 hex digits. version: the
+-- addon's own settings format number, so an older addon can refuse a newer string.
+-- data: strings, numbers, booleans and tables of them (no functions, no cycles).
+-- UI:Import(addon, text, version): data, version on success; nil, reason, detail otherwise. Reasons:
+--   "empty", "broken" (not a settings string or damaged), "foreign" (detail: the addon it is for),
+--   "newer" (made by a newer format; detail: its version), "codec" (compressed, this client cannot
+--   read it). White space and line breaks in the pasted text are ignored.
+-- UI:SettingsPick(src, keys): a deep copy of the listed keys. UI:SettingsApply(dst, data, keys): writes
+-- the listed keys from data (a value of another type than the one there is skipped); returns how many.
+-- UI:SettingsDiff(now, new, keys, fmt): the rows { key, label, now, new } that differ, as texts (a list
+-- as "N entries"); keys: { key, ... } or { { key, label }, ... }; fmt(key, value) may give a text.
+do
+	local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	local B64I = {}
+	for i = 1, 64 do B64I[B64:byte(i)] = i - 1 end
+
+	local function b64enc(s)
+		local out = {}
+		for i = 1, #s, 3 do
+			local a, b, c = s:byte(i, i + 2)
+			local n = a * 65536 + (b or 0) * 256 + (c or 0)
+			local q1, q2 = math.floor(n / 262144), math.floor(n / 4096) % 64
+			local q3, q4 = math.floor(n / 64) % 64, n % 64
+			out[#out + 1] = B64:sub(q1 + 1, q1 + 1) .. B64:sub(q2 + 1, q2 + 1)
+				.. (b and B64:sub(q3 + 1, q3 + 1) or "=") .. (c and B64:sub(q4 + 1, q4 + 1) or "=")
+		end
+		return table.concat(out)
+	end
+
+	local function b64dec(s)
+		s = s:gsub("=+$", "")
+		if #s % 4 == 1 or s:find("[^%w%+/]") then return nil end
+		local out = {}
+		for i = 1, #s, 4 do
+			local n, k = 0, 0
+			for j = i, math.min(i + 3, #s) do
+				n = n * 64 + B64I[s:byte(j)]
+				k = k + 1
+			end
+			for _ = k + 1, 4 do n = n * 64 end
+			local c1, c2, c3 = math.floor(n / 65536), math.floor(n / 256) % 256, n % 256
+			out[#out + 1] = string.char(c1) .. (k > 2 and string.char(c2) or "") .. (k > 3 and string.char(c3) or "")
+		end
+		return table.concat(out)
+	end
+
+	local function adler(s)
+		local a, b = 1, 0
+		for i = 1, #s do
+			a = (a + s:byte(i)) % 65521
+			b = (b + a) % 65521
+		end
+		return ("%08x"):format(b * 65536 + a)
+	end
+
+	-- the plain serialisation: S<len>:<bytes>, N<number>;, B (true), b (false), T<pairs>t, keys sorted
+	local function ser(v, out, depth)
+		local tv = type(v)
+		if tv == "string" then
+			out[#out + 1] = "S" .. #v .. ":" .. v
+		elseif tv == "number" then
+			if v ~= v or v == math.huge or v == -math.huge then error("bad number") end
+			out[#out + 1] = ("N%.17g;"):format(v)
+		elseif tv == "boolean" then
+			out[#out + 1] = v and "B" or "b"
+		elseif tv == "table" then
+			if depth > 20 then error("too deep") end
+			local keys = {}
+			for k in pairs(v) do
+				local tk = type(k)
+				if tk ~= "string" and tk ~= "number" and tk ~= "boolean" then error("bad key") end
+				keys[#keys + 1] = k
+			end
+			table.sort(keys, function(x, y)
+				local tx, ty = type(x), type(y)
+				if tx ~= ty then return tx < ty end
+				if tx == "boolean" then return (not x) and y end
+				return x < y
+			end)
+			out[#out + 1] = "T"
+			for _, k in ipairs(keys) do
+				ser(k, out, depth + 1)
+				ser(v[k], out, depth + 1)
+			end
+			out[#out + 1] = "t"
+		else
+			error("bad value")
+		end
+	end
+
+	-- reads one value at i; returns value, next index (nil on anything unexpected)
+	local function deser(s, i, depth)
+		local c = s:sub(i, i)
+		if c == "S" then
+			local len, j = s:match("^(%d+):()", i + 1)
+			len = tonumber(len)
+			if not len or j + len - 1 > #s then return nil end
+			return s:sub(j, j + len - 1), j + len
+		elseif c == "N" then
+			local num, j = s:match("^([%d%.eE%+%-]+);()", i + 1)
+			num = tonumber(num)
+			if not num then return nil end
+			return num, j
+		elseif c == "B" then
+			return true, i + 1
+		elseif c == "b" then
+			return false, i + 1
+		elseif c == "T" then
+			if depth > 20 then return nil end
+			local t = {}
+			i = i + 1
+			while s:sub(i, i) ~= "t" do
+				if i > #s then return nil end
+				local k, v
+				k, i = deser(s, i, depth + 1)
+				if k == nil then return nil end
+				v, i = deser(s, i, depth + 1)
+				if v == nil then return nil end
+				t[k] = v
+			end
+			return t, i + 1
+		end
+		return nil
+	end
+
+	local function codec()
+		local E = C_EncodingUtil
+		return E and E.SerializeCBOR and E.DeserializeCBOR and E.CompressString and E.DecompressString
+			and E.EncodeBase64 and E.DecodeBase64 and E
+	end
+
+	function UI:Export(addon, data, version)
+		local payload = { v = tonumber(version) or 1, a = addon, d = data }
+		local body
+		local E = codec()
+		if E then
+			local ok, s = pcall(function()
+				return E.EncodeBase64(E.CompressString(E.SerializeCBOR(payload)))
+			end)
+			if ok and type(s) == "string" then body = "c" .. s end
+		end
+		if not body then
+			local out = {}
+			ser(payload, out, 0)
+			body = "s" .. b64enc(table.concat(out))
+		end
+		return ("BUI1:%s:%s:%s"):format(addon, body, adler(body))
+	end
+
+	function UI:Import(addon, text, version)
+		if type(text) ~= "string" then return nil, "empty" end
+		text = text:gsub("%s+", "")
+		if text == "" then return nil, "empty" end
+		local who, body, sum = text:match("^BUI1:([^:]+):([cs][%w%+/=]+):(%x%x%x%x%x%x%x%x)$")
+		if not who then return nil, "broken" end
+		if who ~= addon then return nil, "foreign", who end
+		if adler(body) ~= sum:lower() then return nil, "broken" end
+		local payload
+		if body:sub(1, 1) == "c" then
+			local E = codec()
+			if not E then return nil, "codec" end
+			local ok, p = pcall(function()
+				return E.DeserializeCBOR(E.DecompressString(E.DecodeBase64(body:sub(2))))
+			end)
+			if ok then payload = p end
+		else
+			local raw = b64dec(body:sub(2))
+			if raw then
+				local ok, p, nxt = pcall(deser, raw, 1, 0)
+				if ok and nxt == #raw + 1 then payload = p end
+			end
+		end
+		if type(payload) ~= "table" or payload.a ~= addon or type(payload.v) ~= "number" then
+			return nil, "broken"
+		end
+		if payload.v > (tonumber(version) or 1) then return nil, "newer", payload.v end
+		return payload.d, payload.v
+	end
+
+	local function copy(v)
+		if type(v) ~= "table" then return v end
+		local t = {}
+		for k, x in pairs(v) do t[k] = copy(x) end
+		return t
+	end
+	local function keyOf(k) if type(k) == "table" then return k[1], k[2] end return k, k end
+
+	function UI:SettingsPick(src, keys)
+		local out = {}
+		for _, k in ipairs(keys or {}) do
+			local key = keyOf(k)
+			if src[key] ~= nil then out[key] = copy(src[key]) end
+		end
+		return out
+	end
+
+	function UI:SettingsApply(dst, data, keys)
+		local n = 0
+		if type(data) ~= "table" then return 0 end
+		for _, k in ipairs(keys or {}) do
+			local key = keyOf(k)
+			local v = data[key]
+			if v ~= nil and (dst[key] == nil or type(dst[key]) == type(v)) then
+				dst[key] = copy(v)
+				n = n + 1
+			end
+		end
+		return n
+	end
+
+	local function same(a, b)
+		if type(a) ~= type(b) then return false end
+		if type(a) ~= "table" then return a == b end
+		for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+		for k in pairs(b) do if a[k] == nil then return false end end
+		return true
+	end
+
+	local function show(v)
+		if type(v) == "table" then
+			local n = 0
+			for _ in pairs(v) do n = n + 1 end
+			return n == 1 and "1 entry" or (n .. " entries")
+		end
+		if v == nil then return "-" end
+		return tostring(v)
+	end
+
+	function UI:SettingsDiff(now, new, keys, fmt)
+		local rows = {}
+		if type(new) ~= "table" then return rows end
+		for _, k in ipairs(keys or {}) do
+			local key, label = keyOf(k)
+			local a, b = now and now[key], new[key]
+			if b ~= nil and not same(a, b) then
+				rows[#rows + 1] = { key = key, label = label,
+					now = (fmt and fmt(key, a)) or show(a), new = (fmt and fmt(key, b)) or show(b) }
+			end
+		end
+		return rows
+	end
+end
