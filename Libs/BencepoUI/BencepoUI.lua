@@ -80,8 +80,12 @@
 -- Minor 30: UI:Confirm(T, o), a question with two buttons and an optional edit box in the look of UI:ShowLink (for StaticPopupDialogs of the addons); UI:EditMode handles get h:Refresh() and h.panel is documented.
 -- Minor 31: UI:Toast(T, o), a short message that goes by itself (title, lines, icon, sound, click), stacked
 -- at a place of each addon's own that Edit Mode moves (UI:ToastAnchor); UI:CloseToast, UI:CloseToasts.
+-- Minor 32: errors of the addon's own files kept with their count and the addon's last steps
+-- (UI:CatchErrors, UI:Trail, UI:Errors, UI:ClearErrors, UI:ErrorReport), also through BugGrabber;
+-- UI:WhatsNewDue; settings strings (UI:Export, UI:Import, UI:SettingsPick, UI:SettingsApply,
+-- UI:SettingsDiff). The auction house no longer snaps after a drag (UI:AHMovable).
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 31)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 32)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"

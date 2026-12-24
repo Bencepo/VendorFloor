@@ -102,9 +102,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 31", function()
+	it("is minor 32", function()
 		local _, minor = Load()
-		assert.are.equal(31, minor)
+		assert.are.equal(32, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
