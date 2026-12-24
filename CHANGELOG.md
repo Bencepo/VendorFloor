@@ -19,7 +19,8 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - When this addon causes a Lua error, a small message says so once per error and session (never in combat); a click opens the report.
 - What's new: after an update, once per version, a window lists the changes of that version. Switch "Show after an update" in it; the round sparkle button in the settings header opens it any time.
 - Share settings: Export gives your settings as one line of text, Import takes such a line and shows each change ("setting: now -> new") before anything is applied. Window positions, histories and records are not part of it.
-- Shared toolkit updated to BencepoUI 33.
+- Shared toolkit updated to BencepoUI 34.
+- Settings > Selling in four pages, picked with a small switch under the tabs: Auction house, Tooltip, Sell tab and Bags. Each page fits without scrolling, the window opens on the page you used last, and the window is no longer as tall as the whole Selling tab.
 - Buy side, Waylaid tab (#101, #119): Waylaid Crates | Craftsman's Writs | Goal planner, VendorFloor's own code and prices.
   - Each writ's quest can be done once (since the Dec 8 hotfix): the planner takes every writ at most once and leaves out the ones you have done (the game's quest log, else your own turn-ins), so it picks many different writs, cheapest per reputation first. A writ done shows "done" in the list.
   - Where to hand in: every writ's NPC and zone (Wowhead's guide) and the faction camp for crates, in the row's tooltip, the writ list and the plan. The buy list is grouped by turn-in place, in the order of the route.

@@ -326,8 +326,10 @@ local function BuildSettings()
 		L["Buys at most this many units of stackable goods per click. Off buys every unit below the price. Single auctions are sold whole and stay as they are."], 190,
 		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
 
-	w:Tab("sell")
-	sec = w:Section("ah", L["Auction house"], 132, "gavel")
+	-- Selling in pages (BencepoUI 34, Ben's design A: a small switch inside the tab, each page fits)
+	local sellPages = w:Tab("sell"):SubTabs({ { "ah", L["Auction house"], "gavel" }, { "tooltip", L["Tooltip"], "eye" },
+		{ "sell", L["Sell tab"], "bag" }, { "bags", L["Bags"], "trash" } })
+	sec = sellPages.ah:Section("ah", L["Auction house"], 132, "gavel")
 	Check(sec, 16, -8, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
 		function() return AHT.SmallTab() end, function(v)
 			db.smallTab = v and true or false
@@ -357,7 +359,7 @@ local function BuildSettings()
 		function(v) return v > 0 and ("+" .. v .. "%") or L["off"] end)
 
 	-- Tooltip lines (#119 item 4): each one can be switched off (Tooltip.lua)
-	sec = w:Section("tooltip", L["Tooltip"], 86, "eye")
+	sec = sellPages.tooltip:Section("tooltip", L["Tooltip"], 86, "eye")
 	for i, line in ipairs(ns.TOOLTIP_LINES or {}) do
 		local key = line[1]
 		Check(sec, i % 2 == 1 and 16 or 270, -8 - floor((i - 1) / 2) * 24, line[2], line[3],
@@ -448,8 +450,7 @@ local function BuildSettings()
 	end
 
 	-- the Sell tab (#96): duration, undercut (off by default, #119), how far above the current low a flip may go
-	w:Tab("sell")
-	sec = w:Section("sell", L["Sell tab"], 86, "bag")
+	sec = sellPages.sell:Section("sell", L["Sell tab"], 86, "bag")
 	Slider(sec, 16, -8, L["Post for (hours)"], 1, 3, 1, function() return ns.SellDuration() end,
 		function(v)
 			db.sellDuration = v
@@ -475,6 +476,7 @@ local function BuildSettings()
 		function() return ns.SellPostNext() end, function(v) db.sellPostNext = v and true or false end)
 
 	-- Bags: the cheapest bag items (#100, Cheapest.lua)
+	w:Tab("sell"):Page("bags")
 	if ns.CheapSettings then ns.CheapSettings(w) end
 
 	w:Tab("share")
@@ -498,24 +500,13 @@ function ns.ToggleSettings()
 	settingsWin:Toggle()
 end
 
--- Opens the settings on a tab and, with sectionKey, scrolls to that section (e.g. Bags from the
--- Cheapest bag items window).
+-- Opens the settings on a tab and, with sectionKey, on the page of that section, scrolled to it
+-- (e.g. Bags from the Cheapest bag items window; BencepoUI 34 win:ShowSection).
 function ns.ShowSettingsTab(tab, sectionKey)
 	if not settingsWin then BuildSettings() end
 	settingsWin:Show()
+	if sectionKey and settingsWin:ShowSection(sectionKey) then return end
 	settingsWin:SelectTab(tab)
-	if not (sectionKey and C_Timer and C_Timer.After) then return end
-	C_Timer.After(0, function()
-		local body, scroll = settingsWin.tabBody, settingsWin.tabScroll
-		for _, sec in ipairs(settingsWin.sections or {}) do
-			local head = sec.key == sectionKey and sec.headFrame
-			if head and body and scroll and scroll.SetVerticalScroll and head:GetTop() and body:GetTop() then
-				local y = body:GetTop() - head:GetTop() - 8
-				local most = scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange() or y
-				scroll:SetVerticalScroll(math.max(0, math.min(y, most)))
-			end
-		end
-	end)
 end
 
 -- Report a bug, What's new and settings strings (BencepoUI 33): the options and the lists the player
