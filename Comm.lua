@@ -645,12 +645,22 @@ function ns.SetPeerShare(on)
 	hotCache = nil
 end
 
-StaticPopupDialogs["VENDORFLOOR_PEERS"] = {
-	text = L["VendorFloor: share auction prices with other VendorFloor players of your faction?\n\nYou send the prices you see on your auction house and get theirs, so quick rounds start with the items that bring gold. Only item prices: no gold, purchases or ledger. Others see your character name as the sender, as with any addon message.\n\nYou can change this at any time in the settings."],
-	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, noCancelOnEscape = true, preferredIndex = 3,
-	OnAccept = function() ns.SetPeerShare(true) end,
-	OnCancel = function() ns.SetPeerShare(false) end,
-}
+-- The question asked once at the auction house. BencepoUI's popup, not StaticPopupDialogs: the
+-- game's popup frames are shared, and a dialog shown from addon code tainted Blizzard code that
+-- read them later (Escape, the character frame; #115). Closing it without an answer (the x,
+-- Escape) counts as No: nothing is shared, and the settings can turn it on.
+local function AskPeers()
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Confirm) then return end
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = "VendorFloor", key = "peers", width = 420,
+		text = L["VendorFloor: share auction prices with other VendorFloor players of your faction?\n\nYou send the prices you see on your auction house and get theirs, so quick rounds start with the items that bring gold. Only item prices: no gold, purchases or ledger. Others see your character name as the sender, as with any addon message.\n\nYou can change this at any time in the settings."],
+		accept = YES, cancel = NO,
+		onAccept = function() ns.SetPeerShare(true) end,
+		onCancel = function() ns.SetPeerShare(false) end,
+	})
+end
+Comm.AskPeers = AskPeers
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -670,7 +680,7 @@ events:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
 		-- ask once, not before the first steps were seen
 		if db and db.peerShare == nil and not db.peerAsked and db.introSeen and C_Timer then
 			C_Timer.After(1, function()
-				if db.peerShare == nil then StaticPopup_Show("VENDORFLOOR_PEERS") end
+				if db.peerShare == nil then AskPeers() end
 			end)
 		end
 	end

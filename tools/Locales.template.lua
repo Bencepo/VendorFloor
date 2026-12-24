@@ -483,6 +483,7 @@ local tr = {
 	["Shows \"Sell purchases\" next to the merchant window. Off, sell them yourself or with another addon: sales still count in the ledger."] = "Shows \"Sell purchases\" next to the merchant window. Off, sell them yourself or with another addon: sales still count in the ledger.",
 	["Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\"."] = "Shows the market value and how many days and readings it rests on. Needs \"Values in item tooltips\".",
 	["Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way."] = "Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way.",
+	["Shows where to set it in the game's options: Keybindings, section AddOns > VendorFloor."] = "Shows where to set it in the game's options: Keybindings, section AddOns > VendorFloor.",
 	["Shows which of your learned recipes make a profit, with prices from VendorFloor's full scans and from merchants."] = "Shows which of your learned recipes make a profit, with prices from VendorFloor's full scans and from merchants.",
 	["Slate (blue grey)"] = "Slate (blue grey)",
 	["Small tab"] = "Small tab",
