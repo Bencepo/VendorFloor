@@ -43,6 +43,7 @@ VendorFloor.lua
 Trade.lua
 Basket.lua
 Craft.lua
+CraftInfo.lua
 Sales.lua
 Sell.lua
 Auctions.lua

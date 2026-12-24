@@ -21,7 +21,6 @@ local ANSWER_WAIT = 10    -- seconds a query may take
 local HELD_WAIT = 0.8     -- listings the client already holds come without an event: read after this
 local QUOTE_KEEP = 10     -- seconds a price quote of stackable goods stays valid
 local RESUME_WAIT = 2     -- seconds without a Buy query before a paused Profit scan resumes
-local RED = { 1, 0.35, 0.29 }
 local ART = "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
 -- the width a text needs on one line
 local function TW(fs) return fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() end
@@ -950,7 +949,6 @@ local function QualityColor(q)
 	return t[1], t[2], t[3]
 end
 
-local GREEN = { 0.424, 0.773, 0.549 }
 local ROW_H, TREE_H, LIST_TOP, FOOT = 26, 24, -80, 56
 -- the result columns, left to right; level and DPS as in the game's auction house (DPS only when a
 -- result is a weapon with a known DPS)

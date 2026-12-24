@@ -170,8 +170,8 @@ function ns.UpdateProgress()
 	end
 end
 
--- A profit in the list: green, with a plus.
-local function Gain(copper) return "|cff6cc58c+" .. Money(copper) .. "|r" end
+-- A profit in the list: coin colours with a small green up arrow (a loss: a small red down arrow).
+local function Gain(copper) return ns.Gain(copper) end
 
 -- The disenchant value of a find as steps (#84), into the tooltip: the materials at the current
 -- low, each change with its amount, then the value, the price and the margin.

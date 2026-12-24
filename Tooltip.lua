@@ -91,7 +91,8 @@ local function AddLines(tip, link)
 	if not (de or low or st or want or usual or vendor or best) then return end
 	tip:AddLine("VendorFloor", GOLD[1], GOLD[2], GOLD[3])
 	if usual then tip:AddDoubleLine(L["Auction value"], ns.Money(usual), 0.8, 0.8, 0.8, 1, 1, 1) end
-	if low then tip:AddDoubleLine(L["Auction house (low)"], ns.Money(low), 0.8, 0.8, 0.8, 1, 1, 1) end
+	-- coin colours; below the usual price a small green arrow (Ben, Dec 24)
+	if low then tip:AddDoubleLine(L["Auction house (low)"], ns.MoneyMark(low, usual and low < usual and "cheaper"), 0.8, 0.8, 0.8, 1, 1, 1) end
 	if stack then
 		tip:AddDoubleLine(L["Stack of %d"]:format(stack), ns.Money((usual or low) * stack), 0.8, 0.8, 0.8, 1, 1, 1)
 	end

@@ -69,6 +69,8 @@ function M.FrameMock(env)
 	function methods.GetWidth() return 0 end
 	function methods.GetHeight() return 0 end
 	function methods.GetParent(f) return f.parent end
+	function methods.SetFrameLevel(f, n) f.level = n end
+	function methods.GetFrameLevel(f) return f.level or 1 end
 	env.UIParent = new()
 	env.CreateFrame = function(_, name, parent)
 		local f = new(name)

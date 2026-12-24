@@ -189,6 +189,17 @@ function ns.MoneyMark(copper, mark)
 	local m = mark and ns.MARK[mark]
 	return Money(copper) .. (m and (" " .. m) or "")
 end
+-- A short amount for tiles and charts (no copper; from 100 gold no silver) in coin colours.
+function ns.ShortMoney(copper)
+	copper = floor(copper or 0)
+	local sign = copper < 0 and "-" or ""
+	copper = math.abs(copper)
+	local g, s = floor(copper / 10000), floor(copper % 10000 / 100)
+	local G, S = ("|cffffd700%d%s|r"):format(g, ns.GOLD), ("|cffc7c7cf%d%s|r"):format(s, ns.SILVER)
+	if g >= 100 then return sign .. G end
+	if g > 0 then return sign .. G .. " " .. S end
+	return sign .. S
+end
 -- A profit or loss: the amount in coin colours, a green up arrow for a profit, a minus and a red
 -- down arrow for a loss.
 function ns.Gain(copper)

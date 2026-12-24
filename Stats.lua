@@ -144,8 +144,12 @@ end
 -- The page
 ---------------------------------------------------------------------------
 
-local function Gold(copper) return ns.PlainGold and ns.PlainGold(copper) or tostring(floor(copper / 10000)) .. "g" end
-local function Signed(copper) return (copper > 0 and "+" or "") .. Gold(copper) end
+-- amounts in coin colours (Ben, Dec 24); a profit or loss gets a small arrow, never a coloured number
+local function Gold(copper) return ns.ShortMoney and ns.ShortMoney(copper) or tostring(floor(copper / 10000)) .. "g" end
+local function Signed(copper)
+	if not ns.MARK or copper == 0 then return Gold(copper) end
+	return Gold(copper) .. " " .. (copper > 0 and ns.MARK.gain or ns.MARK.loss)
+end
 
 -- A centred title in Cinzel with a fading line on each side (#117 look).
 function ns.FadeTitle(parent, text)
@@ -187,7 +191,6 @@ local function Panel(parent)
 	return p
 end
 
-local GREEN = { 0.424, 0.773, 0.549 }
 local RED = { 0.85, 0.36, 0.33 }
 
 function ns.BuildStats(f)
@@ -266,7 +269,6 @@ function ns.BuildStats(f)
 		r.icon:SetPoint("LEFT", 0, 0)
 		r.net = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		r.net:SetPoint("RIGHT", 0, 0)
-		r.net:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
 		r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 1)
 		r.name:SetPoint("RIGHT", r.net, "LEFT", -8, 0)
@@ -415,8 +417,7 @@ function ns.RefreshStats(force)
 	page.pill:Update()
 	local t = page.tiles
 	t[1].value:SetText(Signed(r.net))
-	local c = r.net < 0 and RED or GREEN
-	t[1].value:SetTextColor(c[1], c[2], c[3])
+	t[1].value:SetTextColor(C.text[1], C.text[2], C.text[3])
 	if r.prev and r.prev ~= 0 then
 		local pct = floor((r.net - r.prev) / abs(r.prev) * 100 + 0.5)
 		t[1].sub:SetText(("%s%d%% %s"):format(pct >= 0 and "+" or "", pct, PREV[r.period]))
@@ -445,7 +446,7 @@ function ns.RefreshStats(force)
 			row.icon:SetTexture((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(e.id)) or 134400)
 			row.name:SetText(name)
 			row.sub:SetText(e.f and (e.n == 1 and L["1 flip"] or L["%d flips"]:format(e.n)) or (e.n == 1 and L["1 stack"] or L["%d stacks"]:format(e.n)))
-			row.net:SetText("+" .. Gold(e.net))
+			row.net:SetText(Signed(e.net))
 		end
 		row:SetShown(e ~= nil)
 	end
