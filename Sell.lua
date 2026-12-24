@@ -387,7 +387,7 @@ function ns.SellSearch(row)
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	if Busy() then
 		if ns.BuyScanHolds() then
-			ns.SellWait(ns.SellSearch, row, L["The Buy scan is running: the search waits until it stops."])
+			ns.SellWait(ns.SellSearch, row, L["The Profit scan is running: the search waits until it stops."])
 		else
 			ns.SellStatus(L["Busy: try again once the scan, the checks or the purchase are done."])
 		end

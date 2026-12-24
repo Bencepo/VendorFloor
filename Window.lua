@@ -96,11 +96,12 @@ function ns.LayoutModern(f)
 	UI:TitleFont(name, "VendorFloor", 20, "GameFontNormalLarge")
 	name:SetTextColor(C.text[1], C.text[2], C.text[3])
 	name:SetText("VendorFloor")
-	name:SetPoint("CENTER", head, "CENTER", 23, 1)
+	-- logo and name on the left, the side switch next to them (#119 1a, the approved picture)
 	local logo = head:CreateTexture(nil, "ARTWORK")
 	logo:SetTexture("Interface\\AddOns\\VendorFloor\\Icons\\logo")
 	logo:SetSize(36, 36)
-	logo:SetPoint("RIGHT", name, "LEFT", -10, -1)
+	logo:SetPoint("LEFT", head, "LEFT", 14, -1)
+	name:SetPoint("LEFT", logo, "RIGHT", 10, 1)
 	local glow = UI:ArtTex(head, f.art, "glow", "BACKGROUND", 90, { C.gold[1], C.gold[2], C.gold[3], 0.22 })
 	glow:SetPoint("CENTER", logo, "CENTER")
 	-- inside the auction house its own close button stays (in our look, UI:SkinCloseButton):
@@ -115,12 +116,30 @@ function ns.LayoutModern(f)
 	f.menuRound = menu -- the first steps point at it (Intro.lua)
 	f.close:Hide()
 	f.mhead = head
-	-- Buy | Sell on the left of the header (#113), above it like the round buttons
+	-- Buy | Profit | Sell right of the name (#119), above the header like the round buttons; it and
+	-- the "Scan running" text get the room left between the name and the round buttons, so no text
+	-- is cut in a narrow window (the name goes first, then the icons, then the larger font)
 	f.side:SetParent(head)
-	f.side:ClearAllPoints()
-	f.side:SetPoint("LEFT", head, "LEFT", 14, 0)
 	f.side:SetFrameLevel(head:GetFrameLevel() + 5)
-	f.side:Fit(28)
+	local function LayoutHeader()
+		local w = head:GetWidth() or 0
+		if w <= 0 then return end
+		local nameW = name:GetStringWidth() or 0
+		local left = 14 + 36 + 10 + nameW + 18
+		local room = w - left - 96
+		name:SetShown(room >= 220)
+		if not name:IsShown() then
+			left = 14 + 36 + 14
+			room = w - left - 96
+		end
+		f.side:ClearAllPoints()
+		f.side:SetPoint("LEFT", head, "LEFT", left, 0)
+		f.side:Fit(32, max(room - 20, 120))
+		f.side:MarkRoom(room - f.side:GetWidth())
+	end
+	head:SetScript("OnSizeChanged", LayoutHeader)
+	f:HookScript("OnShow", LayoutHeader)
+	ns.LayoutHeader = LayoutHeader
 
 	-- a symbol in front of a button's text, in the colour of its text
 	local function addIcon(b, icon, color)
@@ -1053,8 +1072,10 @@ local function BuildUI()
 	end)
 
 	ns.blizzardSkin = false
-	ns.BuildSides(f) -- the Buy | Sell switch and the statistics page (Sides.lua)
+	ns.BuildSides(f) -- the Buy | Profit | Sell switch (Sides.lua)
 	if not blizz then ns.LayoutModern(f) end
+	if ns.BuildStats then ns.BuildStats(f) end -- the Sell side's statistics page (Stats.lua)
+	if ns.BuildShop then ns.BuildShop(f) end   -- the Buy side (Search.lua)
 	f:Hide()
 	ns.ui = f
 	ns.UpdateSideControls()

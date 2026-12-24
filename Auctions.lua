@@ -252,7 +252,7 @@ function ns.OwnCheck()
 	local buy, full, scan, craft = ns.buy or {}, ns.full or {}, ns.scan or {}, ns.craft or {}
 	if buy.state or full.active or scan.active or craft.active or (ns.queue and ns.queue[1]) or sell.search or sell.posting then
 		if ns.BuyScanHolds and ns.BuyScanHolds() then
-			ns.SellWait(ns.OwnCheck, nil, L["The Buy scan is running: the check waits until it stops."])
+			ns.SellWait(ns.OwnCheck, nil, L["The Profit scan is running: the check waits until it stops."])
 		else
 			ns.SellStatus(L["Busy: try again once the scan, the checks or the purchase are done."])
 		end

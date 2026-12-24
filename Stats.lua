@@ -1,0 +1,469 @@
+-- VendorFloor: the Sell side's statistics page (#119, Ben's approved sketch): a period pill, four
+-- tiles, profit per day as bars and the best items, from VendorFloor's own ledger (Trade.lua:
+-- db.days, db.total, db.fliptotal).
+-- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
+
+local _, ns = ...
+local floor, max, min, abs = math.floor, math.max, math.min, math.abs
+local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
+ns.ShareDB(function(value) db = value end)
+local L = ns.L
+
+local DAY = 86400
+local PERIODS = { today = 1, week = 7, month = 30 } -- days; "all" takes every day kept
+local Stats = {}
+ns.Stats = Stats
+
+---------------------------------------------------------------------------
+-- Numbers
+---------------------------------------------------------------------------
+
+local function Key(t) return date("%Y-%m-%d", t) end
+
+-- Net of one day: vendor finds sold minus their cost, Market Flips sold (after the 5% cut) minus
+-- their cost and lost deposits.
+local function DayNet(d)
+	if not d then return 0 end
+	return (d.sold or 0) - (d.soldCost or 0) + (d.fSold or 0) - (d.fCost or 0) - (d.fDep or 0)
+end
+Stats.DayNet = DayNet
+
+-- Sums the days of a list of keys into one table.
+local function Sum(keys)
+	local s = { net = 0, sold = 0, sales = 0, bought = 0, fBuys = 0, vBuys = 0, fProfit = 0, fCost = 0, items = {} }
+	local days = db and db.days or {}
+	for _, k in ipairs(keys) do
+		local d = days[k]
+		if d then
+			s.net = s.net + DayNet(d)
+			s.sold = s.sold + (d.sold or 0) + (d.fSold or 0)
+			s.sales = s.sales + (d.sales or 0) + (d.fSales or 0)
+			s.bought = s.bought + (d.spent or 0) + (d.fSpent or 0)
+			s.vBuys, s.fBuys = s.vBuys + (d.buys or 0), s.fBuys + (d.fBuys or 0)
+			s.fProfit = s.fProfit + (d.fSold or 0) - (d.fCost or 0) - (d.fDep or 0)
+			s.fCost = s.fCost + (d.fCost or 0)
+			for id, e in pairs(d.it or {}) do
+				local t = s.items[id]
+				if not t then
+					t = { id = id, net = 0, n = 0 }
+					s.items[id] = t
+				end
+				t.net, t.n = t.net + (e.net or 0), t.n + (e.n or 0)
+				if e.f then t.f = true end
+			end
+		end
+	end
+	return s
+end
+
+-- The day keys of the period, ending today (offset periods back), oldest first.
+local function Keys(period, now, back)
+	local n = PERIODS[period]
+	local keys = {}
+	if not n then
+		for k in pairs(db and db.days or {}) do keys[#keys + 1] = k end
+		table.sort(keys)
+		return keys
+	end
+	local last = now - (back or 0) * n * DAY
+	for i = n - 1, 0, -1 do keys[#keys + 1] = Key(last - i * DAY) end
+	return keys
+end
+
+local function ByNet(a, b)
+	if a.net ~= b.net then return a.net > b.net end
+	return a.id < b.id
+end
+
+-- Everything the page shows for a period: "today", "week", "month" or "all".
+function Stats.Data(period, now)
+	now = now or time()
+	local cur = Sum(Keys(period, now))
+	local r = { period = period, net = cur.net, sold = cur.sold, sales = cur.sales, bought = cur.bought,
+		fBuys = cur.fBuys, vBuys = cur.vBuys }
+	if period == "all" and db then
+		-- all time: the totals, which go back further than the 120 days kept per day
+		local t, f = db.total or {}, db.fliptotal or {}
+		r.net = (t.sold or 0) - (t.soldCost or 0) + (f.sold or 0) - (f.soldCost or 0) - (f.deposits or 0)
+		r.sold = (t.sold or 0) + (f.sold or 0)
+		r.bought = (t.spent or 0) + (f.spent or 0)
+		r.vBuys, r.fBuys = t.buys or 0, f.buys or 0
+		local cost = f.soldCost or 0
+		r.margin = cost > 0 and ((f.sold or 0) - cost - (f.deposits or 0)) / cost * 100 or nil
+	else
+		local prev = Sum(Keys(period, now, 1))
+		r.prev = prev.net
+		r.margin = cur.fCost > 0 and cur.fProfit / cur.fCost * 100 or nil
+	end
+	-- the bars: days for Today and Week (the last 7), weeks for Month, months for All
+	local bars = {}
+	if period == "today" or period == "week" then
+		for i = 6, 0, -1 do
+			local t = now - i * DAY
+			bars[#bars + 1] = { label = date("%a", t), tip = date("%A, %Y-%m-%d", t), net = DayNet(db and db.days and db.days[Key(t)]), now = i == 0 }
+		end
+	elseif period == "month" then
+		for w = 4, 0, -1 do
+			local keys = {}
+			for i = 6, 0, -1 do keys[#keys + 1] = Key(now - (w * 7 + i) * DAY) end
+			local first = now - (w * 7 + 6) * DAY
+			bars[#bars + 1] = { label = date("%d %b", first), tip = L["Week from %s"]:format(date("%Y-%m-%d", first)), net = Sum(keys).net, now = w == 0 }
+		end
+	else
+		local months, order = {}, {}
+		for k, d in pairs(db and db.days or {}) do
+			local m = k:sub(1, 7)
+			if not months[m] then
+				months[m] = 0
+				order[#order + 1] = m
+			end
+			months[m] = months[m] + DayNet(d)
+		end
+		table.sort(order)
+		local thisMonth = date("%Y-%m", now)
+		for i = max(#order - 5, 1), #order do
+			local m = order[i]
+			local y, mo = m:match("(%d+)-(%d+)")
+			local t = time({ year = tonumber(y) or 2026, month = tonumber(mo) or 1, day = 15, hour = 12 })
+			bars[#bars + 1] = { label = date("%b", t), tip = date("%B %Y", t), net = months[m], now = m == thisMonth }
+		end
+	end
+	r.bars = bars
+	-- best items by net in the period
+	local list = {}
+	for _, t in pairs(cur.items) do
+		if t.net > 0 then list[#list + 1] = t end
+	end
+	table.sort(list, ByNet)
+	for i = #list, 6, -1 do list[i] = nil end
+	r.best = list
+	return r
+end
+
+---------------------------------------------------------------------------
+-- The page
+---------------------------------------------------------------------------
+
+local function Gold(copper) return ns.PlainGold and ns.PlainGold(copper) or tostring(floor(copper / 10000)) .. "g" end
+local function Signed(copper) return (copper > 0 and "+" or "") .. Gold(copper) end
+
+-- A centred title in Cinzel with a fading line on each side (#117 look).
+function ns.FadeTitle(parent, text)
+	local C = ns.C
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	local holder = CreateFrame("Frame", nil, parent)
+	holder:SetHeight(18)
+	local fs = holder:CreateFontString(nil, "OVERLAY")
+	if UI and UI.TitleFont then UI:TitleFont(fs, "VendorFloor", 13, "GameFontNormal") else fs:SetFontObject("GameFontNormal") end
+	fs:SetText(text)
+	fs:SetTextColor(C.text[1], C.text[2], C.text[3])
+	fs:SetPoint("CENTER")
+	local function Line(side)
+		local t = holder:CreateTexture(nil, "ARTWORK")
+		t:SetHeight(1)
+		t:SetColorTexture(1, 1, 1, 1)
+		local a, b = 0, 0.9
+		if side == "LEFT" then
+			t:SetPoint("LEFT", holder, "LEFT", 14, 0)
+			t:SetPoint("RIGHT", fs, "LEFT", -12, 0)
+		else
+			t:SetPoint("LEFT", fs, "RIGHT", 12, 0)
+			t:SetPoint("RIGHT", holder, "RIGHT", -14, 0)
+			a, b = b, a
+		end
+		if not (CreateColor and pcall(t.SetGradient, t, "HORIZONTAL", CreateColor(C.gold[1], C.gold[2], C.gold[3], a * 0.6), CreateColor(C.gold[1], C.gold[2], C.gold[3], b * 0.6))) then
+			t:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
+		end
+	end
+	Line("LEFT")
+	Line("RIGHT")
+	holder.text = fs
+	return holder
+end
+
+local function Panel(parent)
+	local p = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+	ns.Flat(p, ns.C.panel, ns.C.line)
+	return p
+end
+
+local GREEN = { 0.424, 0.773, 0.549 }
+local RED = { 0.85, 0.36, 0.33 }
+
+function ns.BuildStats(f)
+	if f.stats then return end
+	local C = ns.C
+	local page = CreateFrame("Frame", nil, f.body, "BackdropTemplate")
+	if f.modern then
+		page:SetPoint("TOPLEFT", f.body, "TOPLEFT", 1, -44)
+		page:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -1, 1)
+	else
+		page:SetPoint("TOPLEFT", f.listInset, "TOPLEFT", 0, 0)
+		page:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", 0, 0)
+	end
+	page:SetFrameLevel(f.body:GetFrameLevel() + 30)
+	ns.Flat(page, C.bg, { 0, 0, 0, 0 })
+	page:EnableMouse(true)
+	page:EnableMouseWheel(true)
+	page:SetScript("OnMouseWheel", function() end)
+	page:Hide()
+	f.stats = page
+	if not (PERIODS[db.statsPeriod] or db.statsPeriod == "all") then db.statsPeriod = "week" end
+
+	-- the period pill, centred
+	local pill = ns.Segmented(page, {
+		{ key = "today", label = L["Today"] }, { key = "week", label = L["Week"] },
+		{ key = "month", label = L["Month"] }, { key = "all", label = L["All"] },
+	}, function() return db.statsPeriod end, function(key)
+		db.statsPeriod = key
+		page.pill:Update()
+		ns.RefreshStats(true)
+	end)
+	pill:SetPoint("TOP", page, "TOP", 0, -10)
+	pill:Fit(28)
+	page.pill = pill
+
+	-- four tiles
+	page.tiles = {}
+	local titles = { L["Net profit"], L["Sold"], L["Bought"], L["Margin"] }
+	for i = 1, 4 do
+		local t = Panel(page)
+		t:SetHeight(78)
+		t.title = t:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		t.title:SetPoint("TOP", 0, -10)
+		t.title:SetText(titles[i]:upper())
+		t.title:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+		t.value = t:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+		t.value:SetPoint("TOP", t.title, "BOTTOM", 0, -6)
+		t.sub = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		t.sub:SetPoint("TOP", t.value, "BOTTOM", 0, -5)
+		t.sub:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+		t.sub:SetWordWrap(true)
+		page.tiles[i] = t
+	end
+
+	-- profit per day (left) and best items (right)
+	local chart, best = Panel(page), Panel(page)
+	page.chart, page.best = chart, best
+	chart.title = ns.FadeTitle(chart, L["Profit per day"])
+	chart.title:SetPoint("TOPLEFT", 0, -10)
+	chart.title:SetPoint("TOPRIGHT", 0, -10)
+	chart.bars = {}
+	chart.empty = chart:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	chart.empty:SetPoint("CENTER")
+	chart.empty:SetText(L["No sales in this period yet."])
+	best.title = ns.FadeTitle(best, L["Best items"])
+	best.title:SetPoint("TOPLEFT", 0, -10)
+	best.title:SetPoint("TOPRIGHT", 0, -10)
+	best.rows = {}
+	for i = 1, 5 do
+		local r = CreateFrame("Frame", nil, best)
+		r:SetHeight(40)
+		r:SetPoint("TOPLEFT", 12, -36 - (i - 1) * 42)
+		r:SetPoint("RIGHT", best, "RIGHT", -12, 0)
+		r.icon = r:CreateTexture(nil, "ARTWORK")
+		r.icon:SetSize(26, 26)
+		r.icon:SetPoint("LEFT", 0, 0)
+		r.net = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		r.net:SetPoint("RIGHT", 0, 0)
+		r.net:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+		r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 1)
+		r.name:SetPoint("RIGHT", r.net, "LEFT", -8, 0)
+		r.name:SetJustifyH("LEFT")
+		r.name:SetWordWrap(false)
+		r.sub = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		r.sub:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
+		r.line = r:CreateTexture(nil, "BACKGROUND")
+		r.line:SetHeight(1)
+		r.line:SetPoint("BOTTOMLEFT", 0, -1)
+		r.line:SetPoint("BOTTOMRIGHT", 0, -1)
+		r.line:SetColorTexture(C.line[1], C.line[2], C.line[3], 0.6)
+		r:EnableMouse(true)
+		r:SetScript("OnEnter", function(self)
+			if not self.id then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			pcall(GameTooltip.SetItemByID, GameTooltip, self.id)
+			GameTooltip:Show()
+		end)
+		r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		best.rows[i] = r
+	end
+	best.empty = best:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	best.empty:SetPoint("CENTER")
+	best.empty:SetText(L["Nothing sold yet."])
+
+	-- footer
+	local foot = page:CreateTexture(nil, "ARTWORK")
+	foot:SetHeight(1)
+	foot:SetPoint("BOTTOMLEFT", 0, 48)
+	foot:SetPoint("BOTTOMRIGHT", 0, 48)
+	foot:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
+	local note = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	note:SetPoint("BOTTOMLEFT", 16, 18)
+	note:SetText(L["Net after the 5% auction house cut and deposits"])
+	note:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+	local export = ns.FlatButton(page, 120, 30)
+	export:SetText(L["Export ledger"])
+	export:SetWidth(max(120, math.ceil(export:GetFontString():GetStringWidth() + 32)))
+	export:SetPoint("BOTTOMRIGHT", -16, 9)
+	export:SetScript("OnClick", function() ns.ShowExport() end)
+	note:SetPoint("RIGHT", export, "LEFT", -12, 0)
+	note:SetJustifyH("LEFT")
+	page.note = note
+
+	page:SetScript("OnSizeChanged", function() ns.RefreshStats(true) end)
+end
+
+-- Places tiles and panels for the page's size (texts never cut: tiles grow in height to their sub line).
+local function Layout(page)
+	local w = page:GetWidth() or 0
+	if w <= 0 then return end
+	local pad, gap = 16, 10
+	local tw = (w - pad * 2 - gap * 3) / 4
+	local tileH = 78
+	for _, t in ipairs(page.tiles) do
+		t.sub:SetWidth(tw - 12)
+		tileH = max(tileH, 52 + (t.sub:GetStringHeight() or 12) + 12)
+	end
+	for i, t in ipairs(page.tiles) do
+		t:ClearAllPoints()
+		t:SetSize(tw, tileH)
+		t:SetPoint("TOPLEFT", page, "TOPLEFT", pad + (i - 1) * (tw + gap), -48)
+	end
+	local top = -48 - tileH - 12
+	local cw = floor((w - pad * 2 - gap) * 0.56)
+	page.chart:ClearAllPoints()
+	page.chart:SetPoint("TOPLEFT", page, "TOPLEFT", pad, top)
+	page.chart:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", pad, 60)
+	page.chart:SetWidth(cw)
+	page.best:ClearAllPoints()
+	page.best:SetPoint("TOPLEFT", page.chart, "TOPRIGHT", gap, 0)
+	page.best:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -pad, 60)
+end
+
+local function Bar(chart, i)
+	local b = chart.bars[i]
+	if b then return b end
+	local C = ns.C
+	b = CreateFrame("Frame", nil, chart)
+	b.fill = b:CreateTexture(nil, "ARTWORK")
+	b.fill:SetPoint("BOTTOMLEFT")
+	b.fill:SetPoint("BOTTOMRIGHT")
+	b.value = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.value:SetPoint("BOTTOM", b.fill, "TOP", 0, 3)
+	b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.label:SetPoint("TOP", b, "BOTTOM", 0, -6)
+	b.label:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+	b:EnableMouse(true)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(self.tip or "")
+		GameTooltip:AddLine(L["Net: %s"]:format(ns.Money(self.net or 0)), 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	chart.bars[i] = b
+	return b
+end
+
+local function DrawChart(chart, bars)
+	local C = ns.C
+	local w, h = chart:GetWidth() or 0, chart:GetHeight() or 0
+	local n = #bars
+	local top = 0
+	for _, b in ipairs(bars) do top = max(top, abs(b.net)) end
+	for i = n + 1, #chart.bars do chart.bars[i]:Hide() end
+	chart.empty:SetShown(top == 0)
+	if n == 0 or w <= 0 then return end
+	local base, plotH = 30, max(h - 30 - 36 - 16, 20) -- room for labels below, title and values above
+	local slot = (w - 24) / n
+	local bw = min(44, max(slot - 14, 6))
+	for i, info in ipairs(bars) do
+		local b = Bar(chart, i)
+		b:ClearAllPoints()
+		b:SetSize(bw, plotH)
+		b:SetPoint("BOTTOMLEFT", chart, "BOTTOMLEFT", 12 + (i - 0.5) * slot - bw / 2, base)
+		local hh = top > 0 and max(abs(info.net) / top * plotH, info.net ~= 0 and 2 or 0) or 0
+		b.fill:SetHeight(max(hh, 0.01))
+		b.fill:SetShown(hh > 0)
+		local c = info.net < 0 and RED or (info.now and C.gold or { C.gold[1] * 0.62, C.gold[2] * 0.62, C.gold[3] * 0.55 })
+		b.fill:SetColorTexture(c[1], c[2], c[3], 1)
+		b.value:SetText(info.net ~= 0 and Gold(info.net) or "")
+		b.label:SetText(info.label)
+		b.label:SetWidth(slot)
+		b.tip, b.net = info.tip, info.net
+		b:Show()
+	end
+end
+
+local PREV = { today = L["vs yesterday"], week = L["vs last week"], month = L["vs last month"] }
+
+function ns.RefreshStats(force)
+	local f = ns.ui
+	local page = f and f.stats
+	if not page then return end
+	ns.cachedView, ns.cachedCraft, ns.cachedSell, ns.cachedStats = {}, false, false, true
+	f.summary:SetText("")
+	if not page:IsShown() then return end
+	local now = GetTime()
+	if not force and page.at and now - page.at < 2 then return end
+	page.at = now
+	local C = ns.C
+	local r = Stats.Data(db.statsPeriod or "week")
+	Layout(page)
+	page.pill:Update()
+	local t = page.tiles
+	t[1].value:SetText(Signed(r.net))
+	local c = r.net < 0 and RED or GREEN
+	t[1].value:SetTextColor(c[1], c[2], c[3])
+	if r.prev and r.prev ~= 0 then
+		local pct = floor((r.net - r.prev) / abs(r.prev) * 100 + 0.5)
+		t[1].sub:SetText(("%s%d%% %s"):format(pct >= 0 and "+" or "", pct, PREV[r.period]))
+	elseif r.prev then
+		t[1].sub:SetText(L["nothing to compare yet"])
+	else
+		t[1].sub:SetText(L["all time"])
+	end
+	t[2].value:SetText(Gold(r.sold))
+	t[2].value:SetTextColor(C.text[1], C.text[2], C.text[3])
+	t[2].sub:SetText(r.sales == 1 and L["1 sale"] or L["%d sales"]:format(r.sales))
+	t[3].value:SetText(Gold(r.bought))
+	t[3].value:SetTextColor(C.text[1], C.text[2], C.text[3])
+	t[3].sub:SetText(L["%d flips · %d vendor finds"]:format(r.fBuys, r.vBuys))
+	t[4].value:SetText(r.margin and ("%d%%"):format(floor(r.margin + 0.5)) or "–")
+	t[4].value:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+	t[4].sub:SetText(L["avg. per flip"])
+	Layout(page) -- again: the sub lines may wrap
+	DrawChart(page.chart, r.bars)
+	local best = page.best
+	for i, row in ipairs(best.rows) do
+		local e = r.best[i]
+		row.id = e and e.id
+		if e then
+			local name = (ns.GetItemInfo and ns.GetItemInfo(e.id)) or (db.items and db.items[e.id] and db.items[e.id].name) or ("item:" .. e.id)
+			row.icon:SetTexture((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(e.id)) or 134400)
+			row.name:SetText(name)
+			row.sub:SetText(e.f and (e.n == 1 and L["1 flip"] or L["%d flips"]:format(e.n)) or (e.n == 1 and L["1 stack"] or L["%d stacks"]:format(e.n)))
+			row.net:SetText("+" .. Gold(e.net))
+		end
+		row:SetShown(e ~= nil)
+	end
+	best.empty:SetShown(r.best[1] == nil)
+end
+
+-- Shows the page instead of the list (or the list again).
+function ns.ShowStats(on)
+	local f = ns.ui
+	if not (f and f.stats) or (f.stats:IsShown() and true or false) == on then return end
+	f.stats:SetShown(on)
+	if on then ns.RefreshStats(true) end
+end
+
+-- The list's scroll calls (UI.lua): the page does not scroll.
+function ns.RenderStats()
+	local f = ns.ui
+	if not f then return end
+	f.count:SetText("")
+	ns.UpdateScroll(ns.ROWS)
+end

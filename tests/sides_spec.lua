@@ -46,7 +46,7 @@ describe("Buy | Sell sides (#113)", function()
 		ns.SellStatus("sell line")
 		ns.BuyStatus("a later buy line") -- waits on the Buy side
 		assert.equal("sell line", ns.statusText)
-		ns.ToggleSide()
+		ns.SetSide("buy")
 		assert.equal("de", db.tab)
 		assert.equal(5, ns.offset)
 		assert.equal("a later buy line", ns.statusText)
@@ -96,7 +96,7 @@ describe("Buy | Sell sides (#113)", function()
 		ns.ahOpen = true
 		ns.SetSide("sell")
 		env.VendorFloor_BuyNext()
-		assert.equal("Switch to Buy to buy finds.", ns.statusText)
+		assert.equal("Switch to Profit to buy finds.", ns.statusText)
 		assert.is_nil(ns.buy.state)
 	end)
 
@@ -113,7 +113,7 @@ describe("Buy | Sell sides (#113)", function()
 		ns.scan.active = true
 		assert.is_false(ns.SellSearch({ id = 7000 }))
 		assert.equal(ns.SellSearch, ns.sell.pending.fn)
-		assert.equal("The Buy scan is running: the search waits until it stops.", ns.statusText)
+		assert.equal("The Profit scan is running: the search waits until it stops.", ns.statusText)
 		assert.is_true(ns.SellBusy())
 		local got
 		ns.SellWait(function(arg) got = arg end, 7, "waiting")
