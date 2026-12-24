@@ -8,7 +8,7 @@ local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local CommodityReady, L, Money, Print, SORTS, Send = ns.CommodityReady, ns.L, ns.Money, ns.Print, ns.SORTS, ns.Send
-local SetStatus, Shown, View, buy, craft, deals = ns.SetStatus, ns.Shown, ns.View, ns.buy, ns.craft, ns.deals
+local SetStatus, Shown, View, buy, craft, deals = ns.BuyStatus, ns.Shown, ns.View, ns.buy, ns.craft, ns.deals
 local full, keyStyle, noOffer, pendingBuys, queue, queued = ns.full, ns.keyStyle, ns.noOffer, ns.pendingBuys, ns.queue, ns.queued
 local order, scan, triedBids = ns.order, ns.scan, ns.triedBids
 -- from Finds.lua
@@ -538,6 +538,11 @@ end
 -- Stackable goods need one press more: quote, then confirm.
 function VendorFloor_BuyNext()
 	if not ns.ahOpen or full.active then return end
+	-- the Sell side shows no finds: nothing is bought that you cannot see (#113)
+	if ns.Side and ns.Side() == "sell" then
+		ns.SellStatus(L["Switch to Buy to buy finds."])
+		return
+	end
 	ns.cueClick = GetTime()
 	local state = buy.state
 	if state == "item_ready" or state == "commodity_ready" or state == "quote_ok" then

@@ -41,7 +41,7 @@ describe("Sell tab: your auctions (#97)", function()
 	end
 
 	local function Show()
-		ns.SetSellView("auctions")
+		ns.SetSellPage("auctions")
 		ns.ownTest.OnEvent(nil, "OWNED_AUCTIONS_UPDATED")
 	end
 
@@ -74,7 +74,7 @@ describe("Sell tab: your auctions (#97)", function()
 		Owned(13, 7004, 5, 300, 1) -- sold: waits for its mail, not listed
 		Show()
 		assert.equal(1, queried)
-		assert.equal("auctions", ns.SellView())
+		assert.equal("auctions", ns.SellPage())
 		assert.equal(2, #O.rows)
 		assert.equal(1500, Row(11).unit)
 		assert.equal(400, Row(11).deposit)
@@ -188,8 +188,8 @@ describe("Sell tab: your auctions (#97)", function()
 	it("the bags view stays as it was", function()
 		Owned(11, 7000, 20, 1500)
 		Show()
-		ns.SetSellView("bags")
-		assert.equal("bags", ns.SellView())
+		ns.SetSellPage("sell")
+		assert.equal("sell", ns.SellPage())
 		ns.SellAction() -- nothing selected in the bags: no cancel
 		assert.equal(0, #cancels)
 	end)

@@ -10,6 +10,7 @@
 ## X-Curse-Project-ID: 1797826
 ## X-Wago-ID: v63QanGb
 ## SavedVariables: VendorFloorDB
+## SavedVariablesPerCharacter: VendorFloorCharDB
 ## IconTexture: Interface\AddOns\VendorFloor\Icons\minimap
 ## AddonCompartmentFunc: VendorFloor_OnCompartmentClick
 
@@ -34,6 +35,7 @@ FullScan.lua
 UI.lua
 Window.lua
 Settings.lua
+Sides.lua
 VendorFloor.lua
 Trade.lua
 Basket.lua

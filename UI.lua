@@ -6,7 +6,7 @@ local floor, min, max = math.floor, math.min, math.max
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
-local L, Money, ROW_HEIGHT, SetStatus, Shown, TABS = ns.L, ns.Money, ns.ROW_HEIGHT, ns.SetStatus, ns.Shown, ns.TABS
+local L, Money, ROW_HEIGHT, SetStatus, Shown = ns.L, ns.Money, ns.ROW_HEIGHT, ns.BuyStatus, ns.Shown
 local buy, craft, deals, full, order, queue = ns.buy, ns.craft, ns.deals, ns.full, ns.order, ns.queue
 local queued, scan = ns.queued, ns.scan
 -- from FullScan.lua
@@ -72,8 +72,7 @@ function ns.UpdateScroll(total)
 	if sb.ScrollDownButton then sb.ScrollDownButton:SetEnabled(ns.offset < maxOffset) end
 	if ns.ui.editWish then ns.ui.editWish:SetShown(db.tab == "wish") end
 	if ns.ui.flipSearch then ns.ui.flipSearch:SetShown(db.tab == "flips" and ns.FlipsOn()) end
-	if ns.ui.sellDur then ns.ui.sellDur:SetShown(db.tab == "sell" and ns.SellView() ~= "auctions") end
-	if ns.ui.sellView then ns.ui.sellView:SetShown(db.tab == "sell") end
+	if ns.ui.sellDur then ns.ui.sellDur:SetShown(db.tab == "sell" and ns.SellPage() == "sell") end
 end
 
 -- Sorting by a column header (click: sort, again: reverse). Unsorted: best profit first.
@@ -111,7 +110,7 @@ function ns.SortBy(key)
 end
 
 function ns.ListHeader(tab)
-	local auctions = tab == "sell" and ns.SellView and ns.SellView() == "auctions"
+	local auctions = tab == "sell" and ns.SellPage() == "auctions"
 	local h, t = ns.ui and ns.ui.hdr, ns.HEADERS[auctions and "auctions" or tab] or ns.HEADERS.vendor
 	if not h then return end
 	for key, cell in pairs(ns.ui.hdrCells) do
@@ -147,7 +146,8 @@ function ns.UpdateProgress()
 	elseif scan.active then
 		fraction = 0
 	end
-	ns.ui.bar:SetShown(fraction ~= nil)
+	-- the Sell side shows no progress of the Buy side: a mark at the switch says it runs (Sides.lua)
+	ns.ui.bar:SetShown(fraction ~= nil and ns.Side() == "buy")
 	if fraction then
 		fraction = max(0, min(1, fraction))
 		ns.ui.bar:SetValue(fraction)
@@ -217,6 +217,7 @@ end
 -- Render only the visible rows from the cached view (for mousewheel and scrollbar drag).
 function ns.RenderRows()
 	if not ns.ui then return end
+	if ns.cachedStats then return ns.RenderStats() end -- the Sell side's statistics page (Sides.lua)
 	local list = ns.cachedView or ns.viewList
 	local maxOffset = max(#list - ns.ROWS, 0)
 	ns.offset = max(min(ns.offset, maxOffset), 0)
@@ -321,7 +322,9 @@ local function RefreshOwnAuctions()
 end
 
 function ns.RefreshSellTab()
-	if ns.SellView and ns.SellView() == "auctions" then return RefreshOwnAuctions() end
+	local page = ns.SellPage()
+	if page == "stats" then return ns.RefreshStats() end
+	if page == "auctions" then return RefreshOwnAuctions() end
 	local rows, flips = ns.SellRefresh()
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
 	ns.ui.empty:SetShown(#rows == 0)
@@ -350,14 +353,22 @@ ns.Refresh = function()
 			if m == curTab then view[#view + 1] = d end
 		end
 	end
-	for _, mode in ipairs(TABS) do
+	for _, mode in ipairs(ns.SIDE_TABS.buy) do
 		local n = mode == "craft" and (ns.CraftResults and #(ns.CraftResults()) or 0) or (counts[mode] or 0)
 		local tab = ns.ui.tabs[mode]
 		tab:SetText(n > 0 and ("%s (%d)"):format(tab.label, n) or tab.label)
 		tab:SetOn(curTab == mode)
 	end
+	-- the Sell side's pages (#113): its tab is "sell" whichever page shows
+	local page = ns.SellPage()
+	for _, key in ipairs(ns.SIDE_TABS.sell) do
+		local tab = ns.ui.tabs[key]
+		tab:SetText(tab.label)
+		tab:SetOn(curTab == "sell" and page == key)
+	end
 	ns.UpdateProgress()
-	ns.cachedSell = nil
+	ns.cachedSell, ns.cachedStats = nil, nil
+	ns.ShowStats(curTab == "sell" and page == "stats")
 
 	if curTab == "craft" then
 		RefreshCraft()
@@ -416,14 +427,13 @@ end
 local function UpdateScanButton()
 	local checking = buy.purpose == "check" or (queue[1] ~= nil and not buy.state)
 	local waiting = scan.nextAt and not scan.active and not checking and not craft.active
-	local running = scan.active or checking or waiting or craft.active or (ns.OwnChecking and ns.OwnChecking())
+	local running = scan.active or checking or waiting or craft.active
 	if waiting then
 		ns.ui.scan:SetText(L["Stop (%d)"]:format(max(0, math.ceil(scan.nextAt - GetTime()))))
 	elseif running then
 		ns.ui.scan:SetText(L["Stop"])
 	else
-		ns.ui.scan:SetText(db.tab == "craft" and L["Prices"] or db.tab == "sell" and (ns.SellView() == "auctions" and L["Check"] or L["Search"])
-			or L["Scan"])
+		ns.ui.scan:SetText(ns.BuyTab() == "craft" and L["Prices"] or L["Scan"])
 	end
 	ns.ui.scan:SetEnabled(not full.active and (running or not buy.state))
 	-- while something runs the button is shown switched on
@@ -434,6 +444,8 @@ end
 function ns.UpdateFullButton()
 	if not ns.ui then return end
 	UpdateScanButton()
+	if ns.UpdateSideMark then ns.UpdateSideMark() end
+	ns.UpdateSellButton()
 	if full.active then
 		ns.ui.full:SetText(L["Full scan"])
 		ns.ui.full:SetEnabled(false)

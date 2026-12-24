@@ -8,7 +8,7 @@ local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local L, Money, ParseMoney, PlainMoney, ROW_HEIGHT, SetStatus = ns.L, ns.Money, ns.ParseMoney, ns.PlainMoney, ns.ROW_HEIGHT, ns.SetStatus
-local TABS, buy, craft, full, queue, scan = ns.TABS, ns.buy, ns.craft, ns.full, ns.queue, ns.scan
+local buy, craft, full, queue, scan = ns.buy, ns.craft, ns.full, ns.queue, ns.scan
 -- from Finds.lua
 local Ignore, SetMinProfit = ns.Ignore, ns.SetMinProfit
 -- from Buy.lua
@@ -114,6 +114,12 @@ function ns.LayoutModern(f)
 	f.menuRound = menu -- the first steps point at it (Intro.lua)
 	f.close:Hide()
 	f.mhead = head
+	-- Buy | Sell on the left of the header (#113), above it like the round buttons
+	f.side:SetParent(head)
+	f.side:ClearAllPoints()
+	f.side:SetPoint("LEFT", head, "LEFT", 14, 0)
+	f.side:SetFrameLevel(head:GetFrameLevel() + 5)
+	f.side:Fit(28)
 
 	-- a symbol in front of a button's text, in the colour of its text
 	local function addIcon(b, icon, color)
@@ -146,7 +152,8 @@ function ns.LayoutModern(f)
 
 	-- row 1: the tabs, in the same look as the buttons under them (ns.LayoutTabs places them)
 	local tabsRow = row(-10)
-	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", sell = "bag", craft = "layers", wish = "eye" }
+	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", sell = "bag", craft = "layers", wish = "eye",
+		auctions = "gavel", stats = "chart" }
 	-- the tabs read as tabs, the buttons under them as buttons: no boxes, larger text, the open
 	-- tab in gold with a gold line under it, all on one thin line across the row
 	local baseLine = tabsRow:CreateTexture(nil, "BACKGROUND")
@@ -212,6 +219,18 @@ function ns.LayoutModern(f)
 		x = x + b:GetWidth() + 8
 	end
 	btnRow:SetWidth(x - 8)
+	-- the Sell side's button alone in the middle of the same row (#113)
+	addIcon(f.sellBtn, "search")
+	f.sellBtn:ClearAllPoints()
+	f.sellBtn:SetHeight(26)
+	local sw = 0
+	for _, t in ipairs({ L["Search"], L["Check"], L["Stop"] }) do
+		f.sellBtn:SetText(t)
+		sw = math.max(sw, f.sellBtn:GetFontString():GetStringWidth())
+	end
+	f.sellBtn:SetText(L["Search"])
+	f.sellBtn:SetWidth(math.max(110, math.ceil(sw + 44)))
+	f.sellBtn:SetPoint("CENTER", btnRow, "CENTER", 0, 0)
 
 	-- row 3: the filters, centred
 	local filterRow = row(-78)
@@ -229,24 +248,22 @@ function ns.LayoutModern(f)
 	addIcon(f.editWish, "eye")
 	addIcon(f.flipSearch, "search")
 	addIcon(f.sellDur, "clock")
-	addIcon(f.sellView, "gavel")
 	local shared = 0
-	for _, b in ipairs({ f.pct, f.editWish, f.flipSearch, f.sellDur }) do
+	for _, b in ipairs({ f.pct, f.editWish, f.flipSearch }) do
 		b:ClearAllPoints()
 		b:SetHeight(24)
 		b:SetWidth(math.max(120, math.ceil(b:GetFontString():GetStringWidth() + 44)))
 		b:SetPoint("LEFT", filterRow, "LEFT", x, 0)
-		-- the watchlist button, the item check and the post duration take turns (one tab each):
-		-- one place for all three
+		-- the watchlist button and the item check take turns (one tab each): one place for both
 		if b == f.pct then x = x + b:GetWidth() + 8 else shared = math.max(shared, b:GetWidth()) end
 	end
 	x = x + shared + 8
 	filterRow:SetWidth(x - 8)
-	-- the Sell tab's switch sits right of the duration (#97)
-	f.sellView:ClearAllPoints()
-	f.sellView:SetHeight(24)
-	f.sellView:SetWidth(math.max(120, math.ceil(f.sellView:GetFontString():GetStringWidth() + 44)))
-	f.sellView:SetPoint("LEFT", f.sellDur, "RIGHT", 8, 0)
+	-- the Sell side has only the post duration in this row: in the middle (#113)
+	f.sellDur:ClearAllPoints()
+	f.sellDur:SetHeight(24)
+	f.sellDur:SetWidth(math.max(120, math.ceil(f.sellDur:GetFontString():GetStringWidth() + 44)))
+	f.sellDur:SetPoint("CENTER", body, "TOP", 0, -78 - 13)
 
 	-- the progress bar across the width, under the filters
 	f.bar:ClearAllPoints()
@@ -499,6 +516,14 @@ local function BuildUI()
 		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 	end)
 
+	-- the Sell side's button in the scan button's place (#113): Search on Sell, Check on your
+	-- auctions; the Buy side's scan keeps running behind it (Sides.lua)
+	f.sellBtn = FlatButton(body, 110, 22)
+	f.sellBtn:SetPoint("TOPLEFT", LIST_X, -12)
+	f.sellBtn:SetText(L["Search"])
+	f.sellBtn:SetScript("OnClick", function() ns.SellButtonClick() end)
+	f.sellBtn:Hide()
+
 	local loop = FlatToggle(body, L["Continuous"], 116)
 	loop:SetPoint("LEFT", f.full, "RIGHT", 6, 0)
 	loop:SetChecked(db.loop)
@@ -592,7 +617,8 @@ local function BuildUI()
 
 	-- tabs: one list per kind of find, never mixed
 	f.tabs = {}
-	local labels = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], sell = L["Sell"], craft = L["Crafting"], wish = L["Watchlist"] }
+	local labels = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], sell = L["Sell"], craft = L["Crafting"], wish = L["Watchlist"],
+		auctions = L["Your auctions"], stats = L["Statistics"] }
 	local nav = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("auctionhouse-nav-button")
 	-- a category button like the auction house's list on the left (its atlas when the client has it)
 	local function NavButton()
@@ -616,7 +642,17 @@ local function BuildUI()
 		end
 		return b
 	end
-	for _, mode in ipairs(TABS) do
+	-- the Sell side's pages (#113): your bags, your auctions, the statistics
+	for _, page in ipairs(ns.SIDE_TABS.sell) do
+		local tab = NavButton()
+		tab.label = labels[page]
+		tab:SetScript("OnClick", function()
+			ns.cueClick = GetTime()
+			ns.SetSellPage(page)
+		end)
+		f.tabs[page] = tab
+	end
+	for _, mode in ipairs(ns.SIDE_TABS.buy) do
 		local tab = NavButton()
 		tab.label = labels[mode]
 		tab:SetScript("OnClick", function()
@@ -688,7 +724,7 @@ local function BuildUI()
 	f.flipSearch:Hide()
 	-- Sell tab: the duration of the posts, a click for the next one (#96)
 	f.sellDur = FlatButton(body, LEFT_W - 12, 22)
-	f.sellDur:SetPoint("TOPLEFT", 6, -280)
+	f.sellDur:SetPoint("TOPLEFT", 6, -134) -- under the Sell side's three tabs
 	function f.sellDur:Update() self:SetText(L["Post for %d h"]:format(ns.SellHours())) end
 	f.sellDur:SetScript("OnClick", function(self)
 		db.sellDuration = ns.SellDuration() % 3 + 1
@@ -704,25 +740,6 @@ local function BuildUI()
 	f.sellDur:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 	f.sellDur:Update()
 	f.sellDur:Hide()
-	-- Sell tab: your bags or your auctions (#97)
-	f.sellView = FlatButton(body, LEFT_W - 12, 22)
-	f.sellView:SetPoint("TOPLEFT", 6, -306)
-	function f.sellView:Update()
-		self:SetText(ns.SellView() == "auctions" and L["Your bags"] or L["Your auctions"])
-	end
-	f.sellView:SetScript("OnClick", function(self)
-		ns.SetSellView(ns.SellView() == "auctions" and "bags" or "auctions")
-		self:Update()
-	end)
-	f.sellView:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(ns.SellView() == "auctions" and L["Your bags"] or L["Your auctions"])
-		GameTooltip:AddLine(L["Switches the Sell tab between the items in your bags and your auctions. With your auctions, Check finds the undercut ones; the button cancels the selected one."], 1, 1, 1, true)
-		GameTooltip:Show()
-	end)
-	f.sellView:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
-	f.sellView:Update()
-	f.sellView:Hide()
 
 	-- scroll bar of the result list, like Blizzard's
 	local okSb, sb
@@ -1034,9 +1051,11 @@ local function BuildUI()
 	end)
 
 	ns.blizzardSkin = false
+	ns.BuildSides(f) -- the Buy | Sell switch and the statistics page (Sides.lua)
 	if not blizz then ns.LayoutModern(f) end
 	f:Hide()
 	ns.ui = f
+	ns.UpdateSideControls()
 	if ns.UpdatePeers then ns.UpdatePeers() end
 	f:HookScript("OnShow", function() if ns.ShowIntro then ns.ShowIntro() end end)
 end
@@ -1126,7 +1145,7 @@ local function ShowWindow()
 	BuildUI()
 	if AHT.Embedded() then AHT.CreateTab() end
 	PlaceWindow()
-	if ns.statusText == "" then SetStatus(L["Ready. \"Scan\" reads the auction house item list."]) end
+	if ns.sideStatus.buy == "" then ns.BuyStatus(L["Ready. \"Scan\" reads the auction house item list."]) end
 	if ns.ui.embedded and AHT.tab then AHT.Lib():SetSelected(AHT.ID) else ns.ui:Show() end
 	ns.Refresh()
 end
@@ -1138,6 +1157,7 @@ end
 
 -- Open the window on a tab (the crafting button in the profession window uses it).
 function ns.OpenTab(mode)
+	if ns.SideOf(mode) ~= ns.Side() then ns.SetSide(ns.SideOf(mode)) end
 	db.tab, ns.offset = mode, 0
 	ShowWindow()
 end

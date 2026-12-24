@@ -32,9 +32,6 @@ local function Secret(v) return issecretvalue and issecretvalue(v) end
 local function Num(v) if type(v) == "number" and not Secret(v) then return v end end
 local function Str(v) if type(v) == "string" and not Secret(v) and v ~= "" then return v end end
 
--- The Sell tab shows your bags ("bags") or your auctions ("auctions").
-function ns.SellView() return sell.view == "auctions" and "auctions" or "bags" end
-
 function ns.OwnBusy() return own.check ~= nil or own.cancelling ~= nil end
 
 local function Refresh() if ns.RefreshWindow then ns.RefreshWindow() end end
@@ -46,10 +43,14 @@ function ns.OwnQuery()
 	return true
 end
 
-function ns.SetSellView(view)
-	sell.view = view == "auctions" and "auctions" or nil
+-- Opens a page of the Sell side; your auctions are read again when that page opens.
+function ns.SetSellPage(page)
+	if page ~= "auctions" and page ~= "stats" then page = nil end
+	if sell.page == page then return end
+	sell.page = page
 	own.sel = nil
-	if sell.view then ns.OwnQuery() end
+	ns.offset = 0
+	if page == "auctions" then ns.OwnQuery() end
 	if ns.Refresh then ns.Refresh() end
 end
 
@@ -191,7 +192,7 @@ local function Finish(check, text)
 	own.check = nil
 	local under = 0
 	for _, r in ipairs(own.rows) do if ns.OwnState(r) == "under" then under = under + 1 end end
-	ns.SetStatus(text or (under > 0 and L["Check done: %d of your auctions undercut."]:format(under)
+	ns.SellStatus(text or (under > 0 and L["Check done: %d of your auctions undercut."]:format(under)
 		or L["Check done: none of your auctions undercut."]))
 	Refresh()
 end
@@ -204,7 +205,7 @@ NextSearch = function(check)
 	if not q then return Finish(check) end
 	check.q = q
 	ns.Send(function() AH.SendSearchQuery(q.key, ns.SORTS, true) end)
-	ns.SetStatus(L["Checking your auctions: %d of %d …"]:format(check.i, #check.list))
+	ns.SellStatus(L["Checking your auctions: %d of %d …"]:format(check.i, #check.list))
 	if C_Timer and C_Timer.After then
 		C_Timer.After(SEARCH_WAIT, function()
 			if own.check == check and check.q == q then
@@ -219,15 +220,19 @@ end
 -- Starts the check of all your auctions; a click while it runs stops it.
 function ns.OwnCheck()
 	if own.check then return Finish(own.check, L["Check stopped."]) end
-	if not ns.ahOpen then ns.SetStatus(L["The auction house must be open."]) return false end
+	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	local buy, full, scan, craft = ns.buy or {}, ns.full or {}, ns.scan or {}, ns.craft or {}
 	if buy.state or full.active or scan.active or craft.active or (ns.queue and ns.queue[1]) or sell.search or sell.posting then
-		ns.SetStatus(L["Busy: try again once the scan, the checks or the purchase are done."])
+		if ns.BuyScanHolds and ns.BuyScanHolds() then
+			ns.SellWait(ns.OwnCheck, nil, L["The Buy scan is running: the check waits until it stops."])
+		else
+			ns.SellStatus(L["Busy: try again once the scan, the checks or the purchase are done."])
+		end
 		return false
 	end
 	if not own.read then
 		ns.OwnQuery()
-		ns.SetStatus(L["Reading your auctions … click Check again in a moment."])
+		ns.SellStatus(L["Reading your auctions … click Check again in a moment."])
 		return false
 	end
 	local list, seen = {}, {}
@@ -238,7 +243,7 @@ function ns.OwnCheck()
 			if key then list[#list + 1] = { skey = r.skey, key = key, id = r.id, commodity = r.commodity } end
 		end
 	end
-	if not list[1] then ns.SetStatus(L["You have no auctions to check."]) return false end
+	if not list[1] then ns.SellStatus(L["You have no auctions to check."]) return false end
 	own.check = { list = list, i = 0, done = 0 }
 	NextSearch(own.check)
 	return true
@@ -262,15 +267,15 @@ ns.OwnCancelCost = CancelCost
 function ns.OwnCancel(row)
 	row = row or own.sel
 	if not row or own.cancelling then return false end
-	if not ns.ahOpen then ns.SetStatus(L["The auction house must be open."]) return false end
+	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	if AH.CanCancelAuction then
 		local ok, can = pcall(AH.CanCancelAuction, row.auctionID)
-		if ok and can == false then ns.SetStatus(L["This auction cannot be cancelled."]) return false end
+		if ok and can == false then ns.SellStatus(L["This auction cannot be cancelled."]) return false end
 	end
 	local c = { row = row, at = GetTime() }
 	own.cancelling = c
 	AH.CancelAuction(row.auctionID)
-	ns.SetStatus(L["Cancelling %s …"]:format(row.link or row.name))
+	ns.SellStatus(L["Cancelling %s …"]:format(row.link or row.name))
 	if C_Timer and C_Timer.After then
 		C_Timer.After(CANCEL_WAIT, function()
 			if own.cancelling == c then
@@ -298,7 +303,7 @@ local function Cancelled(auctionID)
 		if r == row then table.remove(own.rows, i) break end
 	end
 	if own.sel == row then own.sel = nil end
-	ns.SetStatus(lost and lost > 0 and L["Cancelled: %s. Deposit lost: %s. Post it again from your bags."]:format(row.link or row.name, Money(lost))
+	ns.SellStatus(lost and lost > 0 and L["Cancelled: %s. Deposit lost: %s. Post it again from your bags."]:format(row.link or row.name, Money(lost))
 		or L["Cancelled: %s. Post it again from your bags."]:format(row.link or row.name))
 	ns.OwnQuery()
 	Refresh()
@@ -392,7 +397,7 @@ end
 local function OnEvent(_, event, arg)
 	if event == "OWNED_AUCTIONS_UPDATED" then
 		ReadOwned()
-		if sell.view then Refresh() end
+		if sell.page == "auctions" then Refresh() end
 	elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
 		local q = own.check and own.check.q
 		if q and q.commodity and q.id == arg then Answered(q) end
@@ -402,7 +407,7 @@ local function OnEvent(_, event, arg)
 	elseif event == "AUCTION_CANCELED" then
 		Cancelled(arg)
 	elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
-		if sell.view then ns.OwnQuery() end
+		if sell.page == "auctions" then ns.OwnQuery() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		own.check, own.cancelling, own.read = nil, nil, false
 		wipe(own.rows)

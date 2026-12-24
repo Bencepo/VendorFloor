@@ -9,7 +9,7 @@ local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local FULL_COOLDOWN, L, Money, NO_OFFER_KEEP, PlainMoney, Print = ns.FULL_COOLDOWN, ns.L, ns.Money, ns.NO_OFFER_KEEP, ns.PlainMoney, ns.Print
-local SetStatus, deals, noOffer, order, pendingInfo, queue = ns.SetStatus, ns.deals, ns.noOffer, ns.order, ns.pendingInfo, ns.queue
+local SetStatus, deals, noOffer, order, pendingInfo, queue = ns.BuyStatus, ns.deals, ns.noOffer, ns.order, ns.pendingInfo, ns.queue
 local queued, scan = ns.queued, ns.scan
 
 ---------------------------------------------------------------------------

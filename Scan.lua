@@ -8,7 +8,7 @@ local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local BrowseQuery, FULL_COOLDOWN, L, MAX_CHECKS, NO_OFFER_KEEP, Print = ns.BrowseQuery, ns.FULL_COOLDOWN, ns.L, ns.MAX_CHECKS, ns.NO_OFFER_KEEP, ns.Print
-local Send, SetStatus, buy, craft, deals, full = ns.Send, ns.SetStatus, ns.buy, ns.craft, ns.deals, ns.full
+local Send, SetStatus, buy, craft, deals, full = ns.Send, ns.BuyStatus, ns.buy, ns.craft, ns.deals, ns.full
 local noOffer, order, pendingInfo, queue, queued, scan = ns.noOffer, ns.order, ns.pendingInfo, ns.queue, ns.queued, ns.scan
 -- from Finds.lua
 local Alert, Enqueue, GroupKey, IsCommodity, IsGear, IsIgnored = ns.Alert, ns.Enqueue, ns.GroupKey, ns.IsCommodity, ns.IsGear, ns.IsIgnored
@@ -92,23 +92,19 @@ ns.StartScan = function()
 		Print(L["The auction house must be open."])
 		return
 	end
-	if db.tab == "wish" then
+	-- the Buy side's tab, also while the Sell side is shown (#113): the Sell side has a button of
+	-- its own (Sides.lua), a scan always reads for the Buy side
+	local tab = ns.BuyTab and ns.BuyTab() or db.tab
+	if tab == "wish" then
 		ns.StartWish()
-		return
-	end
-	-- the Sell tab: the button searches the current low of the selected item (Sell.lua)
-	if db.tab == "sell" then
-		-- your auctions (#97): check them all for undercuts, a click while it runs stops it
-		if ns.SellView and ns.SellView() == "auctions" then ns.OwnCheck() return end
-		if ns.SellSearch and ns.sell then ns.SellSearch(ns.sell.sel) end
 		return
 	end
 	if buy.state or full.active then return end
 	-- the disenchant tab values gear at the materials' prices: refresh those older than 15 minutes first
-	if db.tab == "de" and not craft.active and ns.StartMatCheck and ns.StartMatCheck() then return end
+	if tab == "de" and not craft.active and ns.StartMatCheck and ns.StartMatCheck() then return end
 	scan.active, scan.seen, scan.nextAt, scan.lastAt = true, 0, nil, GetTime()
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial, scan.checked = false, nil, nil, false, 0
-	scan.mode = db.tab == "de" and "de" or "vendor"
+	scan.mode = tab == "de" and "de" or "vendor"
 	scan.round = scan.round + 1
 	ns.tries = 0
 	wipe(queue)
@@ -202,20 +198,23 @@ local function StartQuick()
 	return true
 end
 
--- Continuous mode follows the tab shown: the vendor tab alternates quick rounds and the
--- whole item list, the disenchant tab reads gear only, the crafting tab checks the prices
--- of its items. It never starts a full scan: the auction house ignores a full scan that
--- does not come from a click or a key, so the full scan button only lights up.
+-- Continuous mode follows the Buy side's tab, also while the Sell side is shown (#113): the
+-- vendor tab alternates quick rounds and the whole item list, the disenchant tab reads gear
+-- only, the crafting tab checks the prices of its items. It never starts a full scan: the
+-- auction house ignores a full scan that does not come from a click or a key, so the full scan
+-- button only lights up. A search, post or check of the Sell side goes first: the round waits.
 ns.NextRound = function()
+	if ns.SellBusy and ns.SellBusy() then
+		scan.nextAt = GetTime() + 1
+		return
+	end
 	scan.rounds = (scan.rounds or 0) + 1
-	if db.tab == "craft" then
+	local tab = ns.BuyTab and ns.BuyTab() or db.tab
+	if tab == "craft" then
 		if not ns.StartCraftScan() then scan.nextAt = GetTime() + db.interval end
-	elseif db.tab == "wish" then
+	elseif tab == "wish" then
 		if not ns.StartWish() then scan.nextAt = GetTime() + db.interval end
-	elseif db.tab == "sell" then
-		-- continuous mode waits while the Sell tab is open: its searches need the auction house
-		scan.nextAt = GetTime() + db.interval
-	elseif db.tab == "de" or db.tab == "flips" then
+	elseif tab == "de" or tab == "flips" then
 		ns.StartScan()
 	elseif scan.rounds % 3 ~= 0 and ((ns.quickMiss or 0) < 2 or scan.rounds % 12 == 1) and StartQuick() then
 		-- quick rounds cost one query per item like any check; after two quick rounds without a

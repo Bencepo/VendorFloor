@@ -8,7 +8,7 @@ local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local BUY_SILENT, CACHE_WAIT, CHECK_TIMEOUT, L, MARKET_DAYS, Money = ns.BUY_SILENT, ns.CACHE_WAIT, ns.CHECK_TIMEOUT, ns.L, ns.MARKET_DAYS, ns.Money
-local NO_OFFER_KEEP, ParseMoney, Print, SEND_TIMEOUT, Send, SetStatus = ns.NO_OFFER_KEEP, ns.ParseMoney, ns.Print, ns.SEND_TIMEOUT, ns.Send, ns.SetStatus
+local NO_OFFER_KEEP, ParseMoney, Print, SEND_TIMEOUT, Send, SetStatus = ns.NO_OFFER_KEEP, ns.ParseMoney, ns.Print, ns.SEND_TIMEOUT, ns.Send, ns.BuyStatus
 local Shown, TABS, buy, craft, deals, defaults = ns.Shown, ns.TABS, ns.buy, ns.craft, ns.deals, ns.defaults
 local full, noOffer, order, pendingBuys, pendingInfo, queue = ns.full, ns.noOffer, ns.order, ns.pendingBuys, ns.pendingInfo, ns.queue
 local queued, scan, triedBids = ns.queued, ns.scan, ns.triedBids
@@ -152,6 +152,8 @@ function ns.Tick()
 		CancelQuote()
 		ns.ResetBuy(L["Quote expired."])
 	end
+	-- a Sell search or check that waited for the Buy scan (#113)
+	if ns.SellPendingTick then ns.SellPendingTick() end
 	if scan.nextAt and not scan.active and not buy.state and not queue[1] and now >= scan.nextAt then
 		scan.nextAt = nil
 		ns.NextRound()
@@ -265,6 +267,7 @@ function handlers.ADDON_LOADED(name)
 	local known = false
 	for _, mode in ipairs(TABS) do known = known or db.tab == mode end
 	if not known or (db.tab == "flips" and not ns.FlipsOn()) then db.tab = "vendor" end
+	if ns.InitSide then ns.InitSide() end -- Buy or Sell, per character (#113)
 	if ns.Market then
 		local ok, err = pcall(function()
 			ns.Market:EnsureDB(db)
@@ -637,6 +640,7 @@ end)
 
 BINDING_HEADER_VENDORFLOOR = "VendorFloor"
 BINDING_NAME_VENDORFLOOR_BUYNEXT = L["Buy next find"]
+BINDING_NAME_VENDORFLOOR_SIDE = L["Switch Buy / Sell"]
 
 local function Help()
 	Print(L["VendorFloor %s: everything is in the auction house tab and its menu."]:format(ns.VERSION))

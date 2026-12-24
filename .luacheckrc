@@ -10,6 +10,8 @@ ignore = { "113", "212/self" }
 
 globals = {
 	"VendorFloorDB",
+	"VendorFloorCharDB",
+	"VendorFloor_ToggleSide",
 	"VendorFloor_BuyNext",
 	"VendorFloor_Ledger",
 	"VendorFloor_OnCompartmentClick",
@@ -19,6 +21,7 @@ globals = {
 	"SlashCmdList",
 	"BINDING_HEADER_VENDORFLOOR",
 	"BINDING_NAME_VENDORFLOOR_BUYNEXT",
+	"BINDING_NAME_VENDORFLOOR_SIDE",
 }
 
 -- Blizzard tables that addon code must not write to (#115: writes taint the game's own code).
