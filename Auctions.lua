@@ -2,10 +2,13 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
 -- Your auctions on the Sell tab (#97): the "Your auctions" switch lists them instead of your bags.
--- "Check" (one click) searches each of your auctioned items once, one after another, and shows
--- which auctions other players undercut, by how much and by whom (when the game names them).
--- Cancelling is one click on the button per auction, never automatic; the button and the tooltip
--- show the deposit you lose. A cancelled Market Flips post's deposit comes off the flip profit.
+-- "Check for undercuts" (one click on the big button) searches each of your auctioned items once,
+-- one after another, and shows which auctions other players undercut, by how much and by whom
+-- (when the game names them). Undercut means cheaper than yours (#119): at the same price yours is
+-- matched, and on WoW Forever the newest auction at the lowest price sells first, so the tooltip
+-- says how many others match it and, for single auctions, how many of them are newer.
+-- Cancelling is one click on the button per auction, never automatic: the selected one, else the
+-- next undercut one. The button and the tooltip show the deposit you lose. A cancelled Market Flips post's deposit comes off the flip profit.
 
 local _, ns = ...
 local GetItemInfo = ns.GetItemInfo
@@ -117,12 +120,37 @@ local function ReadOwned()
 	return rows
 end
 
--- An auction's state against the last check: "under" (someone is cheaper), "lowest", or nil
--- (not checked yet). Then the lowest other price, the gap and the seller (may be nil).
+-- Of the other players' auctions at your price: how many (units of a commodity, auctions of an
+-- item) and, for items, how many are newer than yours (more time left; an estimate, as if posted
+-- for the same duration). Commodities do not tell: newer is nil.
+local function Matched(res, row)
+	local n, newer = 0, (not res.commodity) and 0 or nil
+	for _, lv in ipairs(res.levels or {}) do
+		if lv[1] == row.unit then
+			n = n + (res.commodity and lv[2] or 1)
+			if newer then
+				local secs, band = lv[3], lv[4]
+				if (secs and row.timeLeftSeconds and secs > row.timeLeftSeconds + 60)
+					or (not (secs and row.timeLeftSeconds) and band and row.timeLeft and band > row.timeLeft) then
+					newer = newer + 1
+				end
+			end
+		end
+	end
+	return n, newer
+end
+
+-- An auction's state against the last check: "under" (someone is cheaper), "matched" (others at
+-- the same price, none cheaper), "lowest", or nil (not checked yet). Then the lowest other price,
+-- the gap and the seller (may be nil); for "matched" also how many others and how many newer.
 function ns.OwnState(row)
 	local res = own.results[row.skey]
 	if not res then return nil end
 	if res.low and row.unit and res.low < row.unit then return "under", res.low, row.unit - res.low, res.seller end
+	if res.low and row.unit and res.low == row.unit then
+		local n, newer = Matched(res, row)
+		return "matched", res.low, 0, res.seller, n, newer
+	end
 	return "lowest", res.low, 0, res.seller
 end
 
@@ -160,7 +188,7 @@ local function ReadAnswer(q)
 			local buyout, n = Num(info.buyoutAmount), Num(info.quantity) or 1
 			if buyout and not info.containsOwnerItem and not info.containsAccountItem then
 				local unit = floor(buyout / max(n, 1))
-				a[#a + 1] = { unit, n }
+				a[#a + 1] = { unit, n, Num(info.timeLeftSeconds), Num(info.timeLeft) }
 				if not best or unit < best then best, seller = unit, Readable(info.owners) end
 			end
 		end
@@ -176,7 +204,7 @@ local function Answered(q)
 	if not check or check.q ~= q then return end
 	check.q = nil
 	local a, seller = ReadAnswer(q)
-	own.results[q.skey] = { low = a[1] and a[1][1] or nil, seller = seller, at = GetTime() }
+	own.results[q.skey] = { low = a[1] and a[1][1] or nil, seller = seller, at = GetTime(), levels = a, commodity = q.commodity }
 	if a[1] and ns.RecordListing then ns.RecordListing(q.commodity and q.id or q.key, a) end
 	check.done = check.done + 1
 	Refresh()
@@ -232,7 +260,7 @@ function ns.OwnCheck()
 	end
 	if not own.read then
 		ns.OwnQuery()
-		ns.SellStatus(L["Reading your auctions … click Check again in a moment."])
+		ns.SellStatus(L["Reading your auctions … click Check for undercuts again in a moment."])
 		return false
 	end
 	local list, seen = {}, {}
@@ -326,17 +354,24 @@ end
 
 local FLIP_ICON = "|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\flame:14:14|t "
 
--- The columns: your price, lowest other price, undercut by (red), time left, units.
+-- The columns: your price, lowest other price, undercut by (red) or matched (yellow), time left, units.
 function ns.OwnColumns(row)
-	local state, low, gap = ns.OwnState(row)
+	local state, low, gap, _, _, newer = ns.OwnState(row)
 	local lowText = not state and "–" or low and Money(low) or L["none"]
-	local gapText = state == "under" and ("|cffff5555" .. Money(gap) .. "|r") or state == "lowest" and ("|cff6cc58c" .. L["lowest"] .. "|r") or "–"
+	local gapText = "–"
+	if state == "under" then
+		gapText = "|cffff5555" .. Money(gap) .. "|r"
+	elseif state == "matched" then
+		gapText = "|cffe0c060" .. ((newer or 0) > 0 and L["matched, %d newer"]:format(newer) or L["matched"]) .. "|r"
+	elseif state == "lowest" then
+		gapText = "|cff6cc58c" .. L["lowest"] .. "|r"
+	end
 	return (row.flip and FLIP_ICON or "") .. (row.link or row.name), row.unit and Money(row.unit) or "–", lowText, gapText,
 		TimeLeft(row), row.qty .. "×"
 end
 
 function ns.OwnTip(tt, row)
-	local state, low, gap, seller = ns.OwnState(row)
+	local state, low, gap, seller, matched, newer = ns.OwnState(row)
 	local function Line(label, amount, r, g, b)
 		if amount then tt:AddDoubleLine(label, Money(amount), 0.7, 0.7, 0.7, r or 1, g or 1, b or 1) end
 	end
@@ -344,12 +379,22 @@ function ns.OwnTip(tt, row)
 	if row.flip then tt:AddLine(L["Market Flips purchase: %d still to sell"]:format(row.flip), 0.88, 0.66, 0.23) end
 	Line(L["Your price per unit"], row.unit)
 	if not state then
-		tt:AddLine(L["Not checked yet: click Check."], 0.7, 0.7, 0.7, true)
+		tt:AddLine(L["Not checked yet: click Check for undercuts."], 0.7, 0.7, 0.7, true)
 	elseif low then
 		Line(L["Lowest price of other players"], low)
 		if state == "under" then
 			Line(L["Undercut by"], gap, 1, 0.35, 0.35)
 			if seller then tt:AddDoubleLine(L["By"], seller, 0.7, 0.7, 0.7, 1, 1, 1) end
+		elseif state == "matched" then
+			tt:AddLine((row.commodity and L["Matched: %d units by others at the same price."]
+				or L["Matched: %d other auctions at the same price."]):format(matched or 0), 0.88, 0.75, 0.38, true)
+			if newer and newer > 0 then
+				tt:AddLine(L["%d of them newer (estimated from the time left): at the same price the newest sells first. Posting yours again makes it the newest."]:format(newer), 0.7, 0.7, 0.7, true)
+			elseif newer then
+				tt:AddLine(L["None of them newer: yours sells first at this price."], 0.25, 1, 0.25, true)
+			else
+				tt:AddLine(L["At the same price the newest auction sells first; the game does not say when these were posted."], 0.7, 0.7, 0.7, true)
+			end
 		else
 			tt:AddLine(L["Yours is the lowest price."], 0.25, 1, 0.25, true)
 		end
@@ -360,25 +405,53 @@ function ns.OwnTip(tt, row)
 	if deposit then Line(L["Deposit lost by cancelling"], deposit, 1, 0.35, 0.35)
 	else tt:AddDoubleLine(L["Deposit lost by cancelling"], L["unknown (posted before VendorFloor kept it)"], 0.7, 0.7, 0.7, 1, 1, 1) end
 	if cost and cost > 0 then Line(L["Cancel cost (game)"], cost, 1, 0.35, 0.35) end
-	tt:AddLine(L["Click: select. The button cancels it; then post it again from your bags."], 0.7, 0.7, 0.7, true)
+	tt:AddLine(L["Click: select (again: deselect). The button cancels it; then post it again from your bags."], 0.7, 0.7, 0.7, true)
 end
 
 function ns.OwnClick(frame)
 	local row = frame and frame.sell
 	if not row then return end
-	own.sel = row
+	own.sel = own.sel ~= row and row or nil
 	Refresh()
 end
 
--- The button: cancel the selected auction (one click each), with the deposit you lose.
+-- The next undercut auction, in the order of the list, and how many there are.
+local function NextUnder()
+	local first, n = nil, 0
+	for _, r in ipairs(own.rows) do
+		if ns.OwnState(r) == "under" then
+			n = n + 1
+			first = first or r
+		end
+	end
+	return first, n
+end
+
+-- The big button (#119): "Check for undercuts" by default; while it runs, stops it. With undercut
+-- auctions found: "Cancel next undercut (n)". With an auction selected: cancels that one, with the
+-- deposit you lose. One cancel per click.
 function ns.OwnActionState()
 	local row = own.sel
 	if own.cancelling then return L["Cancelling …"], false end
-	if not row then return L["Click an auction"], false end
-	local deposit, cost = CancelCost(row)
-	local lose = (deposit or 0) + (cost or 0)
-	if deposit or cost then return L["Cancel (lose %s)"]:format(Money(lose)), true end
-	return L["Cancel (deposit lost)"], true
+	if row then
+		local deposit, cost = CancelCost(row)
+		local lose = (deposit or 0) + (cost or 0)
+		if deposit or cost then return L["Cancel (lose %s)"]:format(Money(lose)), true end
+		return L["Cancel (deposit lost)"], true
+	end
+	if own.check then return L["Stop the check (%d of %d)"]:format(own.check.i, #own.check.list), true end
+	local _, n = NextUnder()
+	if n > 0 then return L["Cancel next undercut (%d)"]:format(n), true end
+	return L["Check for undercuts"], true
+end
+
+function ns.OwnAction()
+	if own.cancelling then return false end
+	if own.sel then return ns.OwnCancel(own.sel) end
+	if own.check then return ns.OwnCheck() end
+	local row = NextUnder()
+	if row then return ns.OwnCancel(row) end
+	return ns.OwnCheck()
 end
 
 function ns.OwnRefresh()

@@ -101,27 +101,20 @@ function ns.UpdateSideControls()
 	ns.UpdateSellButton()
 end
 
--- "Search" (the current low of the item clicked) on Sell, "Check" (all your auctions for
--- undercuts) on Your auctions; lit while it runs or waits for the Buy scan.
+-- "Search" (the current low of the item clicked) on Sell; lit while it runs or waits for the Buy
+-- scan. Your auctions has none: its big button checks for undercuts (#119).
 function ns.UpdateSellButton()
 	local b, sell = ns.ui and ns.ui.sellBtn, ns.sell
 	if not (b and sell) then return end
-	b:SetShown(ns.Side() == "sell" and ns.SellPage() ~= "stats")
+	b:SetShown(ns.Side() == "sell" and ns.SellPage() == "sell")
 	if not b:IsShown() then return end
-	if ns.SellPage() == "auctions" then
-		local on = ns.OwnChecking()
-		b:SetText(on and L["Stop"] or L["Check"])
-		b:SetEnabled(true)
-		b:SetOn(on or (sell.pending ~= nil and sell.pending.fn == ns.OwnCheck))
-	else
-		b:SetText(L["Search"])
-		b:SetEnabled(sell.sel ~= nil and not sell.search and not sell.posting)
-		b:SetOn(sell.search ~= nil or (sell.pending ~= nil and sell.pending.fn == ns.SellSearch))
-	end
+	b:SetText(L["Search"])
+	b:SetEnabled(sell.sel ~= nil and not sell.search and not sell.posting)
+	b:SetOn(sell.search ~= nil or (sell.pending ~= nil and sell.pending.fn == ns.SellSearch))
 end
 
 function ns.SellButtonClick()
-	if ns.SellPage() == "auctions" then ns.OwnCheck() else ns.SellSearch(ns.sell.sel) end
+	if ns.SellPage() == "sell" then ns.SellSearch(ns.sell.sel) end
 	ns.RefreshWindow()
 end
 

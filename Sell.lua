@@ -680,7 +680,7 @@ function ns.SellClick(frame, button)
 end
 
 function ns.SellAction()
-	if sell.page == "auctions" then return ns.OwnCancel() end -- one cancel per click (Auctions.lua)
+	if sell.page == "auctions" then return ns.OwnAction() end -- check, or one cancel per click (Auctions.lua)
 	local row = sell.sel
 	if not row then return end
 	local p = row.plan or ns.SellPlan(row)

@@ -223,12 +223,8 @@ function ns.LayoutModern(f)
 	addIcon(f.sellBtn, "search")
 	f.sellBtn:ClearAllPoints()
 	f.sellBtn:SetHeight(26)
-	local sw = 0
-	for _, t in ipairs({ L["Search"], L["Check"], L["Stop"] }) do
-		f.sellBtn:SetText(t)
-		sw = math.max(sw, f.sellBtn:GetFontString():GetStringWidth())
-	end
 	f.sellBtn:SetText(L["Search"])
+	local sw = f.sellBtn:GetFontString():GetStringWidth()
 	f.sellBtn:SetWidth(math.max(110, math.ceil(sw + 44)))
 	f.sellBtn:SetPoint("CENTER", btnRow, "CENTER", 0, 0)
 
@@ -516,8 +512,8 @@ local function BuildUI()
 		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 	end)
 
-	-- the Sell side's button in the scan button's place (#113): Search on Sell, Check on your
-	-- auctions; the Buy side's scan keeps running behind it (Sides.lua)
+	-- the Sell side's button in the scan button's place (#113): Search on Sell (Your auctions checks
+	-- with its big button, #119); the Buy side's scan keeps running behind it (Sides.lua)
 	f.sellBtn = FlatButton(body, 110, 22)
 	f.sellBtn:SetPoint("TOPLEFT", LIST_X, -12)
 	f.sellBtn:SetText(L["Search"])
