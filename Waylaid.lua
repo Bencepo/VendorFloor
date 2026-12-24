@@ -41,7 +41,17 @@ end
 
 local function SourceText(c)
 	if c.source == "quest" then return L["Requirements from the quest log"] end
+	if c.source == "wowhead" then return L["Requirements from Wowhead"] end
 	return L["Requirements from the item's tooltip"]
+end
+
+-- Where the favor and reputation numbers come from: the player's own turn-ins, the game, Wowhead.
+local function NumbersText(c)
+	local w = W.DB()
+	if w and (W.Avg(w.favorOf, c.key) or W.Avg(w.repOf, c.key)) then return L["Rewards learned from your turn-ins"] end
+	if c.dataSrc == "wowhead" then return L["Rewards from Wowhead"] end
+	if c.dataSrc == "tooltip" then return L["Rewards from the item's tooltip"] end
+	return L["Rewards estimated from the community guides"]
 end
 
 ---------------------------------------------------------------------------
@@ -52,7 +62,7 @@ local function CrateTip(r)
 	local c = r.c
 	local w = W.DB()
 	---@type any[]
-	local lines = { c.name or "?", SourceText(c) }
+	local lines = { c.name or "?", SourceText(c), NumbersText(c) }
 	local favorLearned = W.Avg(w.favorOf, c.key)
 	if r.favor then
 		lines[#lines + 1] = { L["Merchant's Favor"], ("%.1f"):format(r.favor) .. (favorLearned and "" or " *") }
@@ -81,7 +91,7 @@ local function OptionTip(o)
 	for _, m in ipairs(o.mats or {}) do
 		local p = m.id and W.PriceInfo(m.id)
 		if p then
-			local src = ({ listing = L["fast scan"], low = L["latest low price"], usual = L["usual price"], vendor = L["vendor"] })[p.src] or p.src
+			local src = ({ full = L["full scan"], listing = L["fast scan"], low = L["latest low price"], usual = L["usual price"], vendor = L["vendor"] })[p.src] or p.src
 			lines[#lines + 1] = { m.name, Est(Kit.Money(p.unit), p.est) .. " · " .. src .. (p.at and (" · " .. Ago(p.at)) or "") }
 		else
 			lines[#lines + 1] = { m.name, L["no price yet: run the fast scan"] }
@@ -318,7 +328,7 @@ local function PlanRows(plan, kind)
 			local _, _, givesEst = W.Gives(c)
 			rows[#rows + 1] = { cells = { c.name or "?", tostring(s.times), Est(("%d %s"):format(floor(s.gives + 0.5), unit), givesEst), Est(Kit.Money(s.cost), s.est) },
 				subs = { detail, "", "", "" }, icon = Icon(c.id) or CRATE_ICON,
-				tip = function() return { c.name or "?", SourceText(c), detail } end }
+				tip = function() return { c.name or "?", SourceText(c), NumbersText(c), detail } end }
 		end
 	end
 	local bagParts = {}
@@ -365,7 +375,7 @@ local function RefreshGoal()
 	ui.planList:SetEmpty(missing <= 0 and L["Goal reached."]
 		or not (o.crates or o.writs) and L["Crates and Writs are both switched off above: switch on at least one."]
 		or on == 0 and L["No crates or writs known yet: open the auction house and click Find the cheapest way. VendorFloor looks them up and reads them."]
-		or L["No crates or writs with a known reward and price yet: click Find the cheapest way (auction house open)."])
+		or L["No crates or writs with a price yet: click Find the cheapest way or the Full scan button in the header (auction house open)."])
 	ui.total:SetText(Kit.Money(plan.total))
 	local unit = g.kind == "rep" and L["per rep"] or L["per favor"]
 	Kit.Fit(ui.per, plan.achieved > 0 and (Kit.Money(plan.total / plan.achieved) .. " " .. unit) or "")

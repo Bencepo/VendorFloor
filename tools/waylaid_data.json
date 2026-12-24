@@ -1,0 +1,2080 @@
+{
+ "_about": "Waylaid data for VendorFloor (Ben, Dec 24: Wowhead data allowed for the Waylaid tables only). Edit here, then run python3 tools/waylaid_data.py.",
+ "retrieved": "2026-12-24",
+ "sources": {
+  "wowhead-item": "Wowhead Forever item page (wowhead.com/forever/item=<id>): the Use: bundle list (page data); Merchant's Favor and 'no reputation' from the page's comments (Mike21daisu's turn-in list, Ssateneth, mank3n, Alzeimexia), matching the rank table 5/10/15/20, crafted crates (Fabrics, Ingots, Parts) twice that.",
+  "wowhead-guide": "Wowhead Forever guide 'Craftsman's Writs: Recipes, Rewards & Routes' (reputation 175/225/300 by rank after the Dec 8 hotfix); item and count from the writ's in-game tooltip (Ben's /vf debug waylaid, Dec 24: '1x <item>' on all 150); quest = writ item ID - 169800.",
+  "wowhead-quest": "As wowhead-guide, plus the quest page wowhead.com/forever/quest=<quest> checked: 1x the item (its item ID), Coin Pouch, reputation with Azeroth Commerce Authority and Durotar Supply and Logistics."
+ },
+ "writ_rep": {
+  "Journeyman": 175,
+  "Expert": 225,
+  "Artisan": 300
+ },
+ "faction": "own",
+ "writs": [
+  {
+   "id": 264011,
+   "name": "Craftsman's Writ: Elixir of Ogre's Strength",
+   "rank": "Journeyman",
+   "item": "Elixir of Ogre's Strength",
+   "count": 1,
+   "quest": 94211,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264012,
+   "name": "Craftsman's Writ: Elixir of Wisdom",
+   "rank": "Journeyman",
+   "item": "Elixir of Wisdom",
+   "count": 1,
+   "quest": 94212,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264013,
+   "name": "Craftsman's Writ: Lesser Mana Potion",
+   "rank": "Journeyman",
+   "item": "Lesser Mana Potion",
+   "count": 1,
+   "quest": 94213,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264014,
+   "name": "Craftsman's Writ: Shadow Protection Potion",
+   "rank": "Journeyman",
+   "item": "Shadow Protection Potion",
+   "count": 1,
+   "quest": 94214,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264015,
+   "name": "Craftsman's Writ: Free Action Potion",
+   "rank": "Journeyman",
+   "item": "Free Action Potion",
+   "count": 1,
+   "quest": 94215,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264016,
+   "name": "Craftsman's Writ: Elixir of Lesser Agility",
+   "rank": "Journeyman",
+   "item": "Elixir of Lesser Agility",
+   "count": 1,
+   "quest": 94216,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264017,
+   "name": "Craftsman's Writ: Lesser Troll's Blood Elixir",
+   "rank": "Journeyman",
+   "item": "Lesser Troll's Blood Elixir",
+   "count": 1,
+   "quest": 94217,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264018,
+   "name": "Craftsman's Writ: Elixir of Defense",
+   "rank": "Journeyman",
+   "item": "Elixir of Defense",
+   "count": 1,
+   "quest": 94218,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264019,
+   "name": "Craftsman's Writ: Draught of Water Breathing",
+   "rank": "Journeyman",
+   "item": "Draught of Water Breathing",
+   "count": 1,
+   "quest": 94219,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264020,
+   "name": "Craftsman's Writ: Pearl-Handled Dagger",
+   "rank": "Journeyman",
+   "item": "Pearl-Handled Dagger",
+   "count": 1,
+   "quest": 94220,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264021,
+   "name": "Craftsman's Writ: Golden Rod",
+   "rank": "Journeyman",
+   "item": "Golden Rod",
+   "count": 1,
+   "quest": 94221,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264022,
+   "name": "Craftsman's Writ: Iridescent Hammer",
+   "rank": "Journeyman",
+   "item": "Iridescent Hammer",
+   "count": 1,
+   "quest": 94222,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264023,
+   "name": "Craftsman's Writ: Silver Skeleton Key",
+   "rank": "Journeyman",
+   "item": "Silver Skeleton Key",
+   "count": 1,
+   "quest": 94223,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264024,
+   "name": "Craftsman's Writ: Heavy Bronze Mace",
+   "rank": "Journeyman",
+   "item": "Heavy Bronze Mace",
+   "count": 1,
+   "quest": 94224,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264025,
+   "name": "Craftsman's Writ: Rough Bronze Leggings",
+   "rank": "Journeyman",
+   "item": "Rough Bronze Leggings",
+   "count": 1,
+   "quest": 94225,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264026,
+   "name": "Craftsman's Writ: Green Iron Gauntlets",
+   "rank": "Journeyman",
+   "item": "Green Iron Gauntlets",
+   "count": 1,
+   "quest": 94226,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264027,
+   "name": "Craftsman's Writ: Big Bronze Knife",
+   "rank": "Journeyman",
+   "item": "Big Bronze Knife",
+   "count": 1,
+   "quest": 94227,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264028,
+   "name": "Craftsman's Writ: Green Iron Boots",
+   "rank": "Journeyman",
+   "item": "Green Iron Boots",
+   "count": 1,
+   "quest": 94228,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264029,
+   "name": "Craftsman's Writ: Ornate Spyglass",
+   "rank": "Journeyman",
+   "item": "Ornate Spyglass",
+   "count": 1,
+   "quest": 94229,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264030,
+   "name": "Craftsman's Writ: Explosive Sheep",
+   "rank": "Journeyman",
+   "item": "Explosive Sheep",
+   "count": 1,
+   "quest": 94230,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264031,
+   "name": "Craftsman's Writ: Moonsight Rifle",
+   "rank": "Journeyman",
+   "item": "Moonsight Rifle",
+   "count": 1,
+   "quest": 94231,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264032,
+   "name": "Craftsman's Writ: Minor Recombobulator",
+   "rank": "Journeyman",
+   "item": "Minor Recombobulator",
+   "count": 1,
+   "quest": 94232,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264033,
+   "name": "Craftsman's Writ: Practice Lock",
+   "rank": "Journeyman",
+   "item": "Practice Lock",
+   "count": 1,
+   "quest": 94233,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264034,
+   "name": "Craftsman's Writ: Shadow Goggles",
+   "rank": "Journeyman",
+   "item": "Shadow Goggles",
+   "count": 1,
+   "quest": 94234,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264035,
+   "name": "Craftsman's Writ: Gnomish Universal Remote",
+   "rank": "Journeyman",
+   "item": "Gnomish Universal Remote",
+   "count": 1,
+   "quest": 94235,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264036,
+   "name": "Craftsman's Writ: Big Bronze Bomb",
+   "rank": "Journeyman",
+   "item": "Big Bronze Bomb",
+   "count": 1,
+   "quest": 94236,
+   "itemID": 4380,
+   "src": "wowhead-quest"
+  },
+  {
+   "id": 264037,
+   "name": "Craftsman's Writ: Crafted Solid Shot",
+   "rank": "Journeyman",
+   "item": "Crafted Solid Shot",
+   "count": 1,
+   "quest": 94237,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264038,
+   "name": "Craftsman's Writ: Heavy Leather Ball",
+   "rank": "Journeyman",
+   "item": "Heavy Leather Ball",
+   "count": 1,
+   "quest": 94238,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264039,
+   "name": "Craftsman's Writ: Fine Leather Pants",
+   "rank": "Journeyman",
+   "item": "Fine Leather Pants",
+   "count": 1,
+   "quest": 94239,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264040,
+   "name": "Craftsman's Writ: Herbalist's Gloves",
+   "rank": "Journeyman",
+   "item": "Herbalist's Gloves",
+   "count": 1,
+   "quest": 94240,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264041,
+   "name": "Craftsman's Writ: Dark Leather Tunic",
+   "rank": "Journeyman",
+   "item": "Dark Leather Tunic",
+   "count": 1,
+   "quest": 94241,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264042,
+   "name": "Craftsman's Writ: Pilferer's Gloves",
+   "rank": "Journeyman",
+   "item": "Pilferer's Gloves",
+   "count": 1,
+   "quest": 94242,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264043,
+   "name": "Craftsman's Writ: Heavy Quiver",
+   "rank": "Journeyman",
+   "item": "Heavy Quiver",
+   "count": 1,
+   "quest": 94243,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264044,
+   "name": "Craftsman's Writ: Dark Leather Shoulders",
+   "rank": "Journeyman",
+   "item": "Dark Leather Shoulders",
+   "count": 1,
+   "quest": 94244,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264045,
+   "name": "Craftsman's Writ: Barbaric Gloves",
+   "rank": "Journeyman",
+   "item": "Barbaric Gloves",
+   "count": 1,
+   "quest": 94245,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264046,
+   "name": "Craftsman's Writ: Red Whelp Gloves",
+   "rank": "Journeyman",
+   "item": "Red Whelp Gloves",
+   "count": 1,
+   "quest": 94246,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264047,
+   "name": "Craftsman's Writ: Lesser Wizard's Robe",
+   "rank": "Journeyman",
+   "item": "Lesser Wizard's Robe",
+   "count": 1,
+   "quest": 94247,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264048,
+   "name": "Craftsman's Writ: Blue Overalls",
+   "rank": "Journeyman",
+   "item": "Blue Overalls",
+   "count": 1,
+   "quest": 94248,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264049,
+   "name": "Craftsman's Writ: Azure Silk Hood",
+   "rank": "Journeyman",
+   "item": "Azure Silk Hood",
+   "count": 1,
+   "quest": 94249,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264050,
+   "name": "Craftsman's Writ: Small Silk Pack",
+   "rank": "Journeyman",
+   "item": "Small Silk Pack",
+   "count": 1,
+   "quest": 94250,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264051,
+   "name": "Craftsman's Writ: Phoenix Pants",
+   "rank": "Journeyman",
+   "item": "Phoenix Pants",
+   "count": 1,
+   "quest": 94251,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264052,
+   "name": "Craftsman's Writ: Red Woolen Boots",
+   "rank": "Journeyman",
+   "item": "Red Woolen Boots",
+   "count": 1,
+   "quest": 94252,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264053,
+   "name": "Craftsman's Writ: Colorful Kilt",
+   "rank": "Journeyman",
+   "item": "Colorful Kilt",
+   "count": 1,
+   "quest": 94253,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264054,
+   "name": "Craftsman's Writ: Greater Adept's Robe",
+   "rank": "Journeyman",
+   "item": "Greater Adept's Robe",
+   "count": 1,
+   "quest": 94254,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264055,
+   "name": "Craftsman's Writ: Spider Silk Slippers",
+   "rank": "Journeyman",
+   "item": "Spider Silk Slippers",
+   "count": 1,
+   "quest": 94255,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264056,
+   "name": "Craftsman's Writ: Frost Protection Potion",
+   "rank": "Expert",
+   "item": "Frost Protection Potion",
+   "count": 1,
+   "quest": 94256,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264057,
+   "name": "Craftsman's Writ: Lesser Invisibility Potion",
+   "rank": "Expert",
+   "item": "Lesser Invisibility Potion",
+   "count": 1,
+   "quest": 94257,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264058,
+   "name": "Craftsman's Writ: Lesser Stoneshield Potion",
+   "rank": "Expert",
+   "item": "Lesser Stoneshield Potion",
+   "count": 1,
+   "quest": 94258,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264059,
+   "name": "Craftsman's Writ: Nature Protection Potion",
+   "rank": "Expert",
+   "item": "Nature Protection Potion",
+   "count": 1,
+   "quest": 94259,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264060,
+   "name": "Craftsman's Writ: Catseye Draught",
+   "rank": "Expert",
+   "item": "Catseye Draught",
+   "count": 1,
+   "quest": 94260,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264061,
+   "name": "Craftsman's Writ: Great Rage Potion",
+   "rank": "Expert",
+   "item": "Great Rage Potion",
+   "count": 1,
+   "quest": 94261,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264062,
+   "name": "Craftsman's Writ: Mana Potion",
+   "rank": "Expert",
+   "item": "Mana Potion",
+   "count": 1,
+   "quest": 94262,
+   "itemID": 3827,
+   "src": "wowhead-quest"
+  },
+  {
+   "id": 264063,
+   "name": "Craftsman's Writ: Fire Protection Potion",
+   "rank": "Expert",
+   "item": "Fire Protection Potion",
+   "count": 1,
+   "quest": 94263,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264064,
+   "name": "Craftsman's Writ: Shadow Oil",
+   "rank": "Expert",
+   "item": "Shadow Oil",
+   "count": 1,
+   "quest": 94264,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264065,
+   "name": "Craftsman's Writ: Goblin Rocket Fuel",
+   "rank": "Expert",
+   "item": "Goblin Rocket Fuel",
+   "count": 1,
+   "quest": 94265,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264066,
+   "name": "Craftsman's Writ: Elixir of Agility",
+   "rank": "Expert",
+   "item": "Elixir of Agility",
+   "count": 1,
+   "quest": 94266,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264067,
+   "name": "Craftsman's Writ: Wildvine Potion",
+   "rank": "Expert",
+   "item": "Wildvine Potion",
+   "count": 1,
+   "quest": 94267,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264068,
+   "name": "Craftsman's Writ: Steel Plate Helm",
+   "rank": "Expert",
+   "item": "Steel Plate Helm",
+   "count": 1,
+   "quest": 94268,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264069,
+   "name": "Craftsman's Writ: Inlaid Mithril Cylinder",
+   "rank": "Expert",
+   "item": "Inlaid Mithril Cylinder",
+   "count": 1,
+   "quest": 94269,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264070,
+   "name": "Craftsman's Writ: Steel Weapon Chain",
+   "rank": "Expert",
+   "item": "Steel Weapon Chain",
+   "count": 1,
+   "quest": 94270,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264071,
+   "name": "Craftsman's Writ: Ornate Mithril Shoulders",
+   "rank": "Expert",
+   "item": "Ornate Mithril Shoulders",
+   "count": 1,
+   "quest": 94271,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264072,
+   "name": "Craftsman's Writ: Blue Glittering Axe",
+   "rank": "Expert",
+   "item": "Blue Glittering Axe",
+   "count": 1,
+   "quest": 94272,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264073,
+   "name": "Craftsman's Writ: Moonsteel Broadsword",
+   "rank": "Expert",
+   "item": "Moonsteel Broadsword",
+   "count": 1,
+   "quest": 94273,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264074,
+   "name": "Craftsman's Writ: Golden Scale Coif",
+   "rank": "Expert",
+   "item": "Golden Scale Coif",
+   "count": 1,
+   "quest": 94274,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264075,
+   "name": "Craftsman's Writ: Solid Sharpening Stone",
+   "rank": "Expert",
+   "item": "Solid Sharpening Stone",
+   "count": 1,
+   "quest": 94275,
+   "itemID": 7964,
+   "src": "wowhead-quest"
+  },
+  {
+   "id": 264076,
+   "name": "Craftsman's Writ: Wicked Mithril Blade",
+   "rank": "Expert",
+   "item": "Wicked Mithril Blade",
+   "count": 1,
+   "quest": 94276,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264077,
+   "name": "Craftsman's Writ: Truesilver Rod",
+   "rank": "Expert",
+   "item": "Truesilver Rod",
+   "count": 1,
+   "quest": 94277,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264078,
+   "name": "Craftsman's Writ: Golden Scale Gauntlets",
+   "rank": "Expert",
+   "item": "Golden Scale Gauntlets",
+   "count": 1,
+   "quest": 94278,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264079,
+   "name": "Craftsman's Writ: Heavy Mithril Axe",
+   "rank": "Expert",
+   "item": "Heavy Mithril Axe",
+   "count": 1,
+   "quest": 94279,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264080,
+   "name": "Craftsman's Writ: Mechanical Dragonling",
+   "rank": "Expert",
+   "item": "Mechanical Dragonling",
+   "count": 1,
+   "quest": 94280,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264081,
+   "name": "Craftsman's Writ: Advanced Target Dummy",
+   "rank": "Expert",
+   "item": "Advanced Target Dummy",
+   "count": 1,
+   "quest": 94281,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264082,
+   "name": "Craftsman's Writ: Craftsman's Monocle",
+   "rank": "Expert",
+   "item": "Craftsman's Monocle",
+   "count": 1,
+   "quest": 94282,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264083,
+   "name": "Craftsman's Writ: Goblin Land Mine",
+   "rank": "Expert",
+   "item": "Goblin Land Mine",
+   "count": 1,
+   "quest": 94283,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264084,
+   "name": "Craftsman's Writ: Catseye Ultra Goggles",
+   "rank": "Expert",
+   "item": "Catseye Ultra Goggles",
+   "count": 1,
+   "quest": 94284,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264085,
+   "name": "Craftsman's Writ: Unstable Trigger",
+   "rank": "Expert",
+   "item": "Unstable Trigger",
+   "count": 1,
+   "quest": 94285,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264086,
+   "name": "Craftsman's Writ: Flash Bomb",
+   "rank": "Expert",
+   "item": "Flash Bomb",
+   "count": 1,
+   "quest": 94286,
+   "itemID": 4852,
+   "src": "wowhead-quest"
+  },
+  {
+   "id": 264087,
+   "name": "Craftsman's Writ: Fire Goggles",
+   "rank": "Expert",
+   "item": "Fire Goggles",
+   "count": 1,
+   "quest": 94287,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264088,
+   "name": "Craftsman's Writ: Mithril Frag Bomb",
+   "rank": "Expert",
+   "item": "Mithril Frag Bomb",
+   "count": 1,
+   "quest": 94288,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264089,
+   "name": "Craftsman's Writ: Gyromatic Micro-Adjuster",
+   "rank": "Expert",
+   "item": "Gyromatic Micro-Adjuster",
+   "count": 1,
+   "quest": 94289,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264090,
+   "name": "Craftsman's Writ: Mechanical Repair Kit",
+   "rank": "Expert",
+   "item": "Mechanical Repair Kit",
+   "count": 1,
+   "quest": 94290,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264091,
+   "name": "Craftsman's Writ: Dark Iron Bomb",
+   "rank": "Expert",
+   "item": "Dark Iron Bomb",
+   "count": 1,
+   "quest": 94291,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264092,
+   "name": "Craftsman's Writ: Comfortable Leather Hat",
+   "rank": "Expert",
+   "item": "Comfortable Leather Hat",
+   "count": 1,
+   "quest": 94292,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264093,
+   "name": "Craftsman's Writ: Guardian Cloak",
+   "rank": "Expert",
+   "item": "Guardian Cloak",
+   "count": 1,
+   "quest": 94293,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264094,
+   "name": "Craftsman's Writ: Dusky Bracers",
+   "rank": "Expert",
+   "item": "Dusky Bracers",
+   "count": 1,
+   "quest": 94294,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264095,
+   "name": "Craftsman's Writ: Wild Leather Helmet",
+   "rank": "Expert",
+   "item": "Wild Leather Helmet",
+   "count": 1,
+   "quest": 94295,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264096,
+   "name": "Craftsman's Writ: Wild Leather Shoulders",
+   "rank": "Expert",
+   "item": "Wild Leather Shoulders",
+   "count": 1,
+   "quest": 94296,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264097,
+   "name": "Craftsman's Writ: Quickdraw Quiver",
+   "rank": "Expert",
+   "item": "Quickdraw Quiver",
+   "count": 1,
+   "quest": 94297,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264098,
+   "name": "Craftsman's Writ: Swift Boots",
+   "rank": "Expert",
+   "item": "Swift Boots",
+   "count": 1,
+   "quest": 94298,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264099,
+   "name": "Craftsman's Writ: Nightscape Shoulders",
+   "rank": "Expert",
+   "item": "Nightscape Shoulders",
+   "count": 1,
+   "quest": 94299,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264100,
+   "name": "Craftsman's Writ: Big Voodoo Mask",
+   "rank": "Expert",
+   "item": "Big Voodoo Mask",
+   "count": 1,
+   "quest": 94300,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264101,
+   "name": "Craftsman's Writ: Big Voodoo Robe",
+   "rank": "Expert",
+   "item": "Big Voodoo Robe",
+   "count": 1,
+   "quest": 94301,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264102,
+   "name": "Craftsman's Writ: Turtle Scale Breastplate",
+   "rank": "Expert",
+   "item": "Turtle Scale Breastplate",
+   "count": 1,
+   "quest": 94302,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264103,
+   "name": "Craftsman's Writ: Thick Leather Ammo Pouch",
+   "rank": "Expert",
+   "item": "Thick Leather Ammo Pouch",
+   "count": 1,
+   "quest": 94303,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264104,
+   "name": "Craftsman's Writ: Mageweave Bag",
+   "rank": "Expert",
+   "item": "Mageweave Bag",
+   "count": 1,
+   "quest": 94304,
+   "itemID": 10050,
+   "src": "wowhead-quest"
+  },
+  {
+   "id": 264105,
+   "name": "Craftsman's Writ: Shadoweave Gloves",
+   "rank": "Expert",
+   "item": "Shadoweave Gloves",
+   "count": 1,
+   "quest": 94305,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264106,
+   "name": "Craftsman's Writ: Crimson Silk Robe",
+   "rank": "Expert",
+   "item": "Crimson Silk Robe",
+   "count": 1,
+   "quest": 94306,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264107,
+   "name": "Craftsman's Writ: Shadoweave Robe",
+   "rank": "Expert",
+   "item": "Shadoweave Robe",
+   "count": 1,
+   "quest": 94307,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264108,
+   "name": "Craftsman's Writ: Enchanted Mageweave Pouch",
+   "rank": "Expert",
+   "item": "Enchanted Mageweave Pouch",
+   "count": 1,
+   "quest": 94308,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264109,
+   "name": "Craftsman's Writ: Star Belt",
+   "rank": "Expert",
+   "item": "Star Belt",
+   "count": 1,
+   "quest": 94309,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264110,
+   "name": "Craftsman's Writ: Black Mageweave Vest",
+   "rank": "Expert",
+   "item": "Black Mageweave Vest",
+   "count": 1,
+   "quest": 94310,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264111,
+   "name": "Craftsman's Writ: Red Mageweave Pants",
+   "rank": "Expert",
+   "item": "Red Mageweave Pants",
+   "count": 1,
+   "quest": 94311,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264112,
+   "name": "Craftsman's Writ: Orange Martial Shirt",
+   "rank": "Expert",
+   "item": "Orange Martial Shirt",
+   "count": 1,
+   "quest": 94312,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264113,
+   "name": "Craftsman's Writ: White Bandit Mask",
+   "rank": "Expert",
+   "item": "White Bandit Mask",
+   "count": 1,
+   "quest": 94313,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264114,
+   "name": "Craftsman's Writ: Cindercloth Robe",
+   "rank": "Expert",
+   "item": "Cindercloth Robe",
+   "count": 1,
+   "quest": 94314,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264115,
+   "name": "Craftsman's Writ: Earthen Silk Belt",
+   "rank": "Expert",
+   "item": "Earthen Silk Belt",
+   "count": 1,
+   "quest": 94315,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264116,
+   "name": "Craftsman's Writ: Potion of Demonslaying",
+   "rank": "Artisan",
+   "item": "Potion of Demonslaying",
+   "count": 1,
+   "quest": 94316,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264117,
+   "name": "Craftsman's Writ: Dreamless Sleep Potion",
+   "rank": "Artisan",
+   "item": "Dreamless Sleep Potion",
+   "count": 1,
+   "quest": 94317,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264118,
+   "name": "Craftsman's Writ: Greater Fire Protection Potion",
+   "rank": "Artisan",
+   "item": "Greater Fire Protection Potion",
+   "count": 1,
+   "quest": 94318,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264119,
+   "name": "Craftsman's Writ: Draught of Detect Demon",
+   "rank": "Artisan",
+   "item": "Draught of Detect Demon",
+   "count": 1,
+   "quest": 94319,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264120,
+   "name": "Craftsman's Writ: Gift of Arthas",
+   "rank": "Artisan",
+   "item": "Gift of Arthas",
+   "count": 1,
+   "quest": 94320,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264121,
+   "name": "Craftsman's Writ: Flask of Chromatic Resistance",
+   "rank": "Artisan",
+   "item": "Flask of Chromatic Resistance",
+   "count": 1,
+   "quest": 94321,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264122,
+   "name": "Craftsman's Writ: Limited Invulnerability Potion",
+   "rank": "Artisan",
+   "item": "Limited Invulnerability Potion",
+   "count": 1,
+   "quest": 94322,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264123,
+   "name": "Craftsman's Writ: Major Rejuvenation Potion",
+   "rank": "Artisan",
+   "item": "Major Rejuvenation Potion",
+   "count": 1,
+   "quest": 94323,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264124,
+   "name": "Craftsman's Writ: Distilled Firewater",
+   "rank": "Artisan",
+   "item": "Distilled Firewater",
+   "count": 1,
+   "quest": 94324,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264125,
+   "name": "Craftsman's Writ: Radiant Circlet",
+   "rank": "Artisan",
+   "item": "Radiant Circlet",
+   "count": 1,
+   "quest": 94325,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264126,
+   "name": "Craftsman's Writ: Radiant Belt",
+   "rank": "Artisan",
+   "item": "Radiant Belt",
+   "count": 1,
+   "quest": 94326,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264127,
+   "name": "Craftsman's Writ: Orcish War Leggings",
+   "rank": "Artisan",
+   "item": "Orcish War Leggings",
+   "count": 1,
+   "quest": 94327,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264128,
+   "name": "Craftsman's Writ: Mithril Spurs",
+   "rank": "Artisan",
+   "item": "Mithril Spurs",
+   "count": 1,
+   "quest": 94328,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264129,
+   "name": "Craftsman's Writ: Imperial Plate Chest",
+   "rank": "Artisan",
+   "item": "Imperial Plate Chest",
+   "count": 1,
+   "quest": 94329,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264130,
+   "name": "Craftsman's Writ: Darkrune Gauntlets",
+   "rank": "Artisan",
+   "item": "Darkrune Gauntlets",
+   "count": 1,
+   "quest": 94330,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264131,
+   "name": "Craftsman's Writ: Huge Thorium Battleaxe",
+   "rank": "Artisan",
+   "item": "Huge Thorium Battleaxe",
+   "count": 1,
+   "quest": 94331,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264132,
+   "name": "Craftsman's Writ: Arcanite Skeleton Key",
+   "rank": "Artisan",
+   "item": "Arcanite Skeleton Key",
+   "count": 1,
+   "quest": 94332,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264133,
+   "name": "Craftsman's Writ: Ebon Shiv",
+   "rank": "Artisan",
+   "item": "Ebon Shiv",
+   "count": 1,
+   "quest": 94333,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264134,
+   "name": "Craftsman's Writ: Masterwork Target Dummy",
+   "rank": "Artisan",
+   "item": "Masterwork Target Dummy",
+   "count": 1,
+   "quest": 94334,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264135,
+   "name": "Craftsman's Writ: Green Lens",
+   "rank": "Artisan",
+   "item": "Green Lens",
+   "count": 1,
+   "quest": 94335,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264136,
+   "name": "Craftsman's Writ: Lifelike Mechanical Toad",
+   "rank": "Artisan",
+   "item": "Lifelike Mechanical Toad",
+   "count": 1,
+   "quest": 94336,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264137,
+   "name": "Craftsman's Writ: Gnomish Alarm-O-Bot",
+   "rank": "Artisan",
+   "item": "Gnomish Alarm-O-Bot",
+   "count": 1,
+   "quest": 94337,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264138,
+   "name": "Craftsman's Writ: Goblin Jumper Cables XL",
+   "rank": "Artisan",
+   "item": "Goblin Jumper Cables XL",
+   "count": 1,
+   "quest": 94338,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264139,
+   "name": "Craftsman's Writ: Field Repair Bot 74A",
+   "rank": "Artisan",
+   "item": "Field Repair Bot 74A",
+   "count": 1,
+   "quest": 94339,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264140,
+   "name": "Craftsman's Writ: Truesilver Transformer",
+   "rank": "Artisan",
+   "item": "Truesilver Transformer",
+   "count": 1,
+   "quest": 94340,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264141,
+   "name": "Craftsman's Writ: Sniper Scope",
+   "rank": "Artisan",
+   "item": "Sniper Scope",
+   "count": 1,
+   "quest": 94341,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264142,
+   "name": "Craftsman's Writ: Tranquil Mechanical Yeti",
+   "rank": "Artisan",
+   "item": "Tranquil Mechanical Yeti",
+   "count": 1,
+   "quest": 94342,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264143,
+   "name": "Craftsman's Writ: Wicked Leather Pants",
+   "rank": "Artisan",
+   "item": "Wicked Leather Pants",
+   "count": 1,
+   "quest": 94343,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264144,
+   "name": "Craftsman's Writ: Gordok Ogre Suit",
+   "rank": "Artisan",
+   "item": "Gordok Ogre Suit",
+   "count": 1,
+   "quest": 94344,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264145,
+   "name": "Craftsman's Writ: Volcanic Breastplate",
+   "rank": "Artisan",
+   "item": "Volcanic Breastplate",
+   "count": 1,
+   "quest": 94345,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264146,
+   "name": "Craftsman's Writ: Runic Leather Headband",
+   "rank": "Artisan",
+   "item": "Runic Leather Headband",
+   "count": 1,
+   "quest": 94346,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264147,
+   "name": "Craftsman's Writ: Wicked Leather Bracers",
+   "rank": "Artisan",
+   "item": "Wicked Leather Bracers",
+   "count": 1,
+   "quest": 94347,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264148,
+   "name": "Craftsman's Writ: Chimeric Vest",
+   "rank": "Artisan",
+   "item": "Chimeric Vest",
+   "count": 1,
+   "quest": 94348,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264149,
+   "name": "Craftsman's Writ: Heavy Scorpid Helm",
+   "rank": "Artisan",
+   "item": "Heavy Scorpid Helm",
+   "count": 1,
+   "quest": 94349,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264150,
+   "name": "Craftsman's Writ: Runic Leather Bracers",
+   "rank": "Artisan",
+   "item": "Runic Leather Bracers",
+   "count": 1,
+   "quest": 94350,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264151,
+   "name": "Craftsman's Writ: Frostsaber Boots",
+   "rank": "Artisan",
+   "item": "Frostsaber Boots",
+   "count": 1,
+   "quest": 94351,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264152,
+   "name": "Craftsman's Writ: Wizardweave Turban",
+   "rank": "Artisan",
+   "item": "Wizardweave Turban",
+   "count": 1,
+   "quest": 94352,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264153,
+   "name": "Craftsman's Writ: Runecloth Bag",
+   "rank": "Artisan",
+   "item": "Runecloth Bag",
+   "count": 1,
+   "quest": 94353,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264154,
+   "name": "Craftsman's Writ: Runecloth Boots",
+   "rank": "Artisan",
+   "item": "Runecloth Boots",
+   "count": 1,
+   "quest": 94354,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264155,
+   "name": "Craftsman's Writ: Tuxedo Jacket",
+   "rank": "Artisan",
+   "item": "Tuxedo Jacket",
+   "count": 1,
+   "quest": 94355,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264156,
+   "name": "Craftsman's Writ: Felcloth Boots",
+   "rank": "Artisan",
+   "item": "Felcloth Boots",
+   "count": 1,
+   "quest": 94356,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264157,
+   "name": "Craftsman's Writ: Cenarion Herb Bag",
+   "rank": "Artisan",
+   "item": "Cenarion Herb Bag",
+   "count": 1,
+   "quest": 94357,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264158,
+   "name": "Craftsman's Writ: Shadoweave Mask",
+   "rank": "Artisan",
+   "item": "Shadoweave Mask",
+   "count": 1,
+   "quest": 94358,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264159,
+   "name": "Craftsman's Writ: Ghostweave Vest",
+   "rank": "Artisan",
+   "item": "Ghostweave Vest",
+   "count": 1,
+   "quest": 94359,
+   "src": "wowhead-guide"
+  },
+  {
+   "id": 264160,
+   "name": "Craftsman's Writ: Soul Pouch",
+   "rank": "Artisan",
+   "item": "Soul Pouch",
+   "count": 1,
+   "quest": 94360,
+   "itemID": 21340,
+   "src": "wowhead-quest"
+  }
+ ],
+ "crates": [
+  {
+   "id": 248682,
+   "name": "Waylaid Crate: Apprentice Herbs",
+   "level": 10,
+   "bundles": [
+    [
+     20,
+     "Peacebloom"
+    ],
+    [
+     20,
+     "Silverleaf"
+    ],
+    [
+     10,
+     "Earthroot"
+    ],
+    [
+     10,
+     "Mageroyal"
+    ],
+    [
+     10,
+     "Briarthorn"
+    ]
+   ],
+   "favor": 5,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248683,
+   "name": "Waylaid Crate: Apprentice Ore",
+   "level": 10,
+   "bundles": [
+    [
+     20,
+     "Copper Ore"
+    ],
+    [
+     20,
+     "Tin Ore"
+    ]
+   ],
+   "favor": 5,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248684,
+   "name": "Waylaid Crate: Apprentice Textiles",
+   "level": 10,
+   "bundles": [
+    [
+     40,
+     "Linen Cloth"
+    ],
+    [
+     20,
+     "Light Leather"
+    ]
+   ],
+   "favor": 5,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248685,
+   "name": "Waylaid Crate: Apprentice Curiosities",
+   "level": 10,
+   "bundles": [
+    [
+     20,
+     "Strange Dust"
+    ],
+    [
+     4,
+     "Greater Magic Essence"
+    ],
+    [
+     6,
+     "Small Glimmering Shard"
+    ],
+    [
+     2,
+     "Large Glimmering Shard"
+    ]
+   ],
+   "favor": 5,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248686,
+   "name": "Waylaid Crate: Journeyman Herbs",
+   "level": 10,
+   "bundles": [
+    [
+     10,
+     "Stranglekelp"
+    ],
+    [
+     10,
+     "Bruiseweed"
+    ],
+    [
+     10,
+     "Wild Steelbloom"
+    ],
+    [
+     10,
+     "Grave Moss"
+    ],
+    [
+     10,
+     "Kingsblood"
+    ]
+   ],
+   "favor": 10,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248687,
+   "name": "Waylaid Crate: Journeyman Ore",
+   "level": 10,
+   "bundles": [
+    [
+     10,
+     "Silver Ore"
+    ],
+    [
+     20,
+     "Iron Ore"
+    ]
+   ],
+   "favor": 10,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248688,
+   "name": "Waylaid Crate: Journeyman Textiles",
+   "level": 10,
+   "bundles": [
+    [
+     20,
+     "Wool Cloth"
+    ],
+    [
+     40,
+     "Silk Cloth"
+    ],
+    [
+     20,
+     "Medium Leather"
+    ]
+   ],
+   "favor": 10,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248689,
+   "name": "Waylaid Crate: Journeyman Curiosities",
+   "level": 10,
+   "bundles": [
+    [
+     20,
+     "Soul Dust"
+    ],
+    [
+     4,
+     "Greater Astral Essence"
+    ],
+    [
+     6,
+     "Small Glowing Shard"
+    ],
+    [
+     2,
+     "Large Glowing Shard"
+    ]
+   ],
+   "favor": 10,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248690,
+   "name": "Waylaid Crate: Earthly Expert Herbs",
+   "level": 20,
+   "bundles": [
+    [
+     20,
+     "Liferoot"
+    ],
+    [
+     10,
+     "Fadeleaf"
+    ],
+    [
+     10,
+     "Goldthorn"
+    ],
+    [
+     10,
+     "Khadgar's Whisker"
+    ]
+   ],
+   "favor": 15,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248691,
+   "name": "Waylaid Crate: Flowering Expert Herbs",
+   "level": 20,
+   "bundles": [
+    [
+     10,
+     "Wintersbite"
+    ],
+    [
+     10,
+     "Firebloom"
+    ],
+    [
+     20,
+     "Purple Lotus"
+    ],
+    [
+     10,
+     "Arthas' Tears"
+    ]
+   ],
+   "favor": 15,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248692,
+   "name": "Waylaid Crate: Expert Ore",
+   "level": 20,
+   "bundles": [
+    [
+     10,
+     "Gold Ore"
+    ],
+    [
+     20,
+     "Mithril Ore"
+    ]
+   ],
+   "favor": 15,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248693,
+   "name": "Waylaid Crate: Expert Textiles",
+   "level": 20,
+   "bundles": [
+    [
+     40,
+     "Mageweave Cloth"
+    ],
+    [
+     20,
+     "Heavy Leather"
+    ]
+   ],
+   "favor": 15,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248694,
+   "name": "Waylaid Crate: Expert Curiosities",
+   "level": 20,
+   "bundles": [
+    [
+     20,
+     "Vision Dust"
+    ],
+    [
+     4,
+     "Greater Mystic Essence"
+    ],
+    [
+     6,
+     "Small Radiant Shard"
+    ],
+    [
+     2,
+     "Large Radiant Shard"
+    ]
+   ],
+   "favor": 15,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248695,
+   "name": "Waylaid Crate: Earthly Artisan Herbs",
+   "level": 35,
+   "bundles": [
+    [
+     10,
+     "Golden Sansam"
+    ],
+    [
+     20,
+     "Sungrass"
+    ],
+    [
+     10,
+     "Blindweed"
+    ],
+    [
+     10,
+     "Ghost Mushroom"
+    ],
+    [
+     10,
+     "Gromsblood"
+    ]
+   ],
+   "favor": 20,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248696,
+   "name": "Waylaid Crate: Flowering Artisan Herbs",
+   "level": 35,
+   "bundles": [
+    [
+     20,
+     "Dreamfoil"
+    ],
+    [
+     20,
+     "Mountain Silversage"
+    ],
+    [
+     20,
+     "Plaguebloom"
+    ],
+    [
+     20,
+     "Icecap"
+    ]
+   ],
+   "favor": 20,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248697,
+   "name": "Waylaid Crate: Artisan Ore",
+   "level": 35,
+   "bundles": [
+    [
+     10,
+     "Truesilver Ore"
+    ],
+    [
+     20,
+     "Thorium Ore"
+    ],
+    [
+     20,
+     "Dark Iron Ore"
+    ]
+   ],
+   "favor": 20,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248698,
+   "name": "Waylaid Crate: Artisan Textiles",
+   "level": 35,
+   "bundles": [
+    [
+     40,
+     "Runecloth"
+    ],
+    [
+     20,
+     "Thick Leather"
+    ],
+    [
+     20,
+     "Rugged Leather"
+    ]
+   ],
+   "favor": 20,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248699,
+   "name": "Waylaid Crate: Artisan Curiosities",
+   "level": 35,
+   "bundles": [
+    [
+     20,
+     "Dream Dust"
+    ],
+    [
+     4,
+     "Greater Nether Essence"
+    ],
+    [
+     6,
+     "Small Brilliant Shard"
+    ],
+    [
+     2,
+     "Large Brilliant Shard"
+    ]
+   ],
+   "favor": 20,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248702,
+   "name": "Waylaid Crate: Apprentice Fabrics",
+   "level": 10,
+   "bundles": [
+    [
+     2,
+     "Cured Light Hide"
+    ],
+    [
+     20,
+     "Bolt of Linen Cloth"
+    ]
+   ],
+   "favor": 10,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248703,
+   "name": "Waylaid Crate: Apprentice Ingots",
+   "level": 10,
+   "bundles": [
+    [
+     20,
+     "Copper Bar"
+    ],
+    [
+     20,
+     "Tin Bar"
+    ],
+    [
+     10,
+     "Bronze Bar"
+    ]
+   ],
+   "favor": 10,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248704,
+   "name": "Waylaid Crate: Apprentice Parts",
+   "level": 10,
+   "bundles": [
+    [
+     16,
+     "Handful of Copper Bolts"
+    ],
+    [
+     16,
+     "Copper Tube"
+    ],
+    [
+     4,
+     "Copper Modulator"
+    ]
+   ],
+   "favor": 10,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248705,
+   "name": "Waylaid Crate: Journeyman Fabrics",
+   "level": 10,
+   "bundles": [
+    [
+     6,
+     "Bolt of Woolen Cloth"
+    ],
+    [
+     10,
+     "Bolt of Silk Cloth"
+    ],
+    [
+     2,
+     "Cured Medium Hide"
+    ]
+   ],
+   "favor": 20,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248706,
+   "name": "Waylaid Crate: Journeyman Ingots",
+   "level": 10,
+   "bundles": [
+    [
+     10,
+     "Silver Bar"
+    ],
+    [
+     20,
+     "Iron Bar"
+    ]
+   ],
+   "favor": 20,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248707,
+   "name": "Waylaid Crate: Journeyman Parts",
+   "level": 10,
+   "bundles": [
+    [
+     8,
+     "Bronze Tube"
+    ],
+    [
+     7,
+     "Whirring Bronze Gizmo"
+    ],
+    [
+     4,
+     "Bronze Framework"
+    ],
+    [
+     45,
+     "Gold Power Core"
+    ]
+   ],
+   "favor": 20,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248708,
+   "name": "Waylaid Crate: Expert Fabrics",
+   "level": 20,
+   "bundles": [
+    [
+     8,
+     "Bolt of Mageweave"
+    ],
+    [
+     2,
+     "Cured Heavy Hide"
+    ]
+   ],
+   "favor": 30,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248709,
+   "name": "Waylaid Crate: Expert Ingots",
+   "level": 20,
+   "bundles": [
+    [
+     20,
+     "Mithril Bar"
+    ],
+    [
+     15,
+     "Steel Bar"
+    ],
+    [
+     10,
+     "Gold Bar"
+    ]
+   ],
+   "favor": 30,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248710,
+   "name": "Waylaid Crate: Expert Parts",
+   "level": 20,
+   "bundles": [
+    [
+     8,
+     "Iron Strut"
+    ],
+    [
+     5,
+     "Mithril Tube"
+    ],
+    [
+     12,
+     "Unstable Trigger"
+    ],
+    [
+     5,
+     "Mithril Casing"
+    ]
+   ],
+   "favor": 30,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248711,
+   "name": "Waylaid Crate: Artisan Fabrics",
+   "level": 35,
+   "bundles": [
+    [
+     8,
+     "Bolt of Runecloth"
+    ],
+    [
+     2,
+     "Cured Thick Hide"
+    ]
+   ],
+   "favor": 40,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248712,
+   "name": "Waylaid Crate: Artisan Ingots",
+   "level": 35,
+   "bundles": [
+    [
+     2,
+     "Dark Iron Bar"
+    ],
+    [
+     10,
+     "Truesilver Bar"
+    ],
+    [
+     20,
+     "Thorium Bar"
+    ]
+   ],
+   "favor": 40,
+   "rep": 0,
+   "src": "wowhead-item"
+  },
+  {
+   "id": 248713,
+   "name": "Waylaid Crate: Artisan Parts",
+   "level": 35,
+   "bundles": [
+    [
+     5,
+     "Thorium Widget"
+    ],
+    [
+     5,
+     "Truesilver Transformer"
+    ],
+    [
+     2,
+     "Thorium Tube"
+    ]
+   ],
+   "favor": 40,
+   "rep": 0,
+   "src": "wowhead-item"
+  }
+ ],
+ "sealed": [
+  {
+   "id": 262888,
+   "name": "Sealed Journeyman's Writ",
+   "rank": "Journeyman"
+  },
+  {
+   "id": 262889,
+   "name": "Sealed Expert's Writ",
+   "rank": "Expert"
+  },
+  {
+   "id": 262890,
+   "name": "Sealed Artisan's Writ",
+   "rank": "Artisan"
+  }
+ ],
+ "notes": [
+  "The quest page of Solid Sharpening Stone (94275, stored copy of Dec 11) still showed 125 reputation, the value before the Dec 8 hotfix; the guide's 225 is used.",
+  "248700 and 248701 could not be fetched from Wowhead and are not in the game's list Ben sent: left out."
+ ]
+}

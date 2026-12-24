@@ -422,3 +422,22 @@ ns.queue = queue
 ns.queued = queued
 ns.scan = scan
 ns.triedBids = triedBids
+
+-- After a list scrolled or redrew (Ben, Dec 24): the tooltip follows the row now under the cursor,
+-- and goes when no row is under it any more. rows: the list's row frames (array or table).
+function ns.Rehover(rows)
+	local tip = GameTooltip
+	if not (tip and type(rows) == "table") then return end
+	local owner = tip.GetOwner and tip:GetOwner()
+	local over, ours
+	for _, r in pairs(rows) do
+		if type(r) == "table" and r.IsShown then
+			if r == owner then ours = true end
+			if not over and r:IsShown() and r.IsMouseOver and r:IsMouseOver() then over = r end
+		end
+	end
+	if not (ours or (over and not tip:IsShown())) then return end
+	if ours then tip:Hide() end
+	local enter = over and over.GetScript and over:GetScript("OnEnter")
+	if enter then enter(over) end
+end

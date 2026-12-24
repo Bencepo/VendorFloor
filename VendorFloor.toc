@@ -58,5 +58,6 @@ Intro.lua
 BuyKit.lua
 Shopping.lua
 History.lua
+WaylaidStatic.lua
 WaylaidData.lua
 Waylaid.lua
