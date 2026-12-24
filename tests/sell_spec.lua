@@ -235,7 +235,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.equal(r, S.sel)
 		assert.equal(1, #sent)
 		assert.equal(7001, sent[1].itemID)
-		assert.equal(200, r.deposit) -- 10 × 24 h (2) × 10 units
+		assert.equal(300, r.deposit) -- 10 × 24 h (3) × 10 units
 		assert.equal("Searching …", (ns.SellActionState())) -- the button waits for the answer
 		Answer(7001, { { 4000, 5, 5 }, { 4500, 20 }, { 5000, 10 } })
 		assert.is_nil(S.search)
@@ -302,7 +302,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		S.sel = r
 		ns.SellAction()
 		assert.equal(1, #posts)
-		assert.same({ "commodity", posts[1][2], 2, 15, 4400 }, posts[1])
+		assert.same({ "commodity", posts[1][2], 3, 15, 4400 }, posts[1]) -- 24 h by default
 		-- one post at a time
 		assert.is_false(ns.SellPost(r))
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
@@ -427,5 +427,37 @@ describe("Sell tab: flip sales in the Market Flips totals (#96)", function()
 		local flips = line:sub((line:find("Market Flips", 1, true)))
 		assert.truthy(flips:find("sold " .. ns.Money(14250), 1, true))
 		assert.truthy(flips:find("profit " .. ns.Money(3750), 1, true))
+	end)
+end)
+
+-- Post durations follow WoW Forever (#96): 2, 8 or 24 h. A choice saved as 12/24/48 h moves once.
+describe("Sell tab: post durations of WoW Forever (#96)", function()
+	local function Load(saved)
+		local ns = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua" },
+			function(e)
+				e.VendorFloorDB = saved
+				e.Enum = e.Enum or {}
+				rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+			end)
+		ns.test.Init()
+		return ns
+	end
+
+	it("offers 2, 8 and 24 hours, 24 by default", function()
+		local ns = Load({})
+		assert.equal(3, ns.SellDuration())
+		assert.equal(24, ns.SellHours())
+		assert.same({ 2, 8, 24 }, { ns.SellHours(1), ns.SellHours(2), ns.SellHours(3) })
+	end)
+
+	it("moves a saved 12 h to 8 h and 24 h or 48 h to 24 h, once", function()
+		for old, new in pairs({ [1] = 2, [2] = 3, [3] = 3 }) do
+			local ns = Load({ sellDuration = old })
+			assert.equal(new, ns.SellDuration())
+		end
+		-- a choice made after the move stays as it is
+		local ns = Load({ sellDuration = 1, sellDurations = "forever" })
+		assert.equal(1, ns.SellDuration())
+		assert.equal(2, ns.SellHours())
 	end)
 end)
