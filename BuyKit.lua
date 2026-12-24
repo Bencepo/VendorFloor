@@ -446,6 +446,38 @@ function Kit.Table(parent, cols, rowH)
 						Kit.Fit(sub, hasSub and row.subs[j] or "", 7)
 						Kit.Color(sub, row.subColors and row.subColors[j] or C().muted)
 					end
+					-- a button at the end of the line (row.button = { text, onClick, tip, enabled }), in the
+					-- last column (keep it without title and about 64 wide for it)
+					local bt = row.button
+					if bt and not r.btn and ns.FlatButton then
+						r.btn = ns.FlatButton(r, 56, 22)
+						r.btn:SetScript("OnClick", function(btn)
+							local cur = btn:GetParent().row
+							if cur and cur.button and cur.button.onClick then cur.button.onClick(cur) end
+						end)
+						r.btn:SetScript("OnEnter", function(btn)
+							local cur = btn:GetParent().row
+							local tip = cur and cur.button and cur.button.tip
+							if not tip then return end
+							GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+							GameTooltip:SetText(tip[1] or "", 1, 1, 1)
+							for k = 2, #tip do GameTooltip:AddLine(tip[k], 0.8, 0.8, 0.8, true) end
+							GameTooltip:Show()
+						end)
+						r.btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+					end
+					if r.btn then
+						r.btn:SetShown(bt ~= nil)
+						if bt then
+							local last = pos[#cols]
+							r.btn:ClearAllPoints()
+							r.btn:SetPoint("LEFT", r, "LEFT", last.x, 0)
+							r.btn:SetWidth(max(min(last.w, 72), 40))
+							r.btn:SetText(bt.text or "")
+							Kit.Fit(r.btn:GetFontString(), bt.text or "")
+							r.btn:SetEnabled(bt.enabled ~= false)
+						end
+					end
 					r:Show()
 				else
 					r:Hide()
@@ -472,10 +504,11 @@ function Kit.Table(parent, cols, rowH)
 end
 
 -- Opens an item's listings on the Search tab (the Buy side), else names it in the chat. Without an
--- item ID (an item the client has not loaded yet) the Search tab searches its exact name.
-function Kit.OpenListings(id, name)
+-- item ID (an item the client has not loaded yet) the Search tab searches its exact name. qty: the
+-- amount set for a commodity (the purchase stays the player's click).
+function Kit.OpenListings(id, name, qty)
 	if id and ns.BuySearchItem then
-		ns.BuySearchItem(id)
+		ns.BuySearchItem(id, qty)
 	elseif name and ns.BuySearchTerm then
 		ns.BuySearchTerm(name, { exact = true })
 	elseif ns.Print then

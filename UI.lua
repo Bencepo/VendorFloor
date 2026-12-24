@@ -469,38 +469,112 @@ end
 -- or "wait" (with the seconds left). Kept apart for the tests.
 function ns.FullRoundState()
 	if full.active then
-		local fr = full.phase == "reading" and full.count and full.count > 0 and full.index / full.count
-			or (full.phase == "loading" or full.phase == "finishing") and 1 or nil
-		return "run", fr
+		return "run", ns.FullFraction()
 	end
 	if not ns.FullReady() then return "wait", FullWait() end
 	if buy.state and buy.purpose ~= "check" then return "busy" end
 	return "ready"
 end
 
-function ns.BuildFullRound(f, UI)
-	local b = UI:RoundButton(f, "scan", 28, nil, nil, function()
-		if ns.FullRoundState() == "ready" then ns.StartFull() end
-	end)
-	if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
-	local icon
-	for _, r in ipairs({ b:GetRegions() }) do
-		if r.GetDrawLayer and r:GetDrawLayer() == "ARTWORK" then icon = r end
+-- How far the full scan is (0 to 1, nil while waiting for the auction house). Reading the list is
+-- 80 %, loading item data the next 15 %, evaluating the rest: it shows 100 % only when done (round 7,
+-- Ben: it stood at 100 % for a long while).
+function ns.FullFraction()
+	if not full.active then return nil end
+	local phase = full.phase
+	if phase == "reading" then
+		return full.count and full.count > 0 and 0.8 * min((full.index or 0) / full.count, 1) or 0
+	elseif phase == "loading" then
+		full.pendStart = max(full.pendStart or 0, full.pendN or 0)
+		local start = full.pendStart
+		local done = start > 0 and 1 - (full.pendN or 0) / start or 1
+		return 0.8 + 0.15 * min(max(done, 0), 1)
+	elseif phase == "finishing" then
+		local fin = full.fin
+		return fin and fin.stage == 2 and 0.98 or 0.96
 	end
-	local pct = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	pct:SetPoint("CENTER", 0, 0)
-	pct:Hide()
-	b.pct = pct
+	return nil
+end
+
+-- The Full scan pill in the header (round 7, Ben: the round button was too small and not
+-- recognisable): the scan icon and "Full scan", as high as the sharing pill, between the sharing pill
+-- and the gear. Ready: in the accent colour. Running: "Full scan 42 %" with a fill bar. Cooldown:
+-- greyed, "Full scan 12:34". Busy (a purchase under way): greyed. b:SetCompact(true): the icon only
+-- (a narrow window, ns.LayoutHeader).
+local PILL_H = 18
+function ns.BuildFullRound(f, UI)
+	local C = ns.C
+	local art = f.art or (UI and UI.Art and UI:Art("VendorFloor")) or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
+	local b = CreateFrame("Button", nil, f)
+	b:SetHeight(PILL_H)
+	if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetTexture(art .. "pill")
+	local fill = b:CreateTexture(nil, "BORDER")
+	fill:SetPoint("TOPLEFT")
+	fill:SetPoint("BOTTOMLEFT")
+	fill:SetTexture(art .. "pill")
+	fill:Hide()
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetTexture(art .. "pill")
+	hl:SetVertexColor(1, 1, 1, 0.12)
+	local icon = b:CreateTexture(nil, "ARTWORK")
+	icon:SetSize(12, 12)
+	icon:SetTexture(art .. "scan")
+	local text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	text:SetWordWrap(false)
+	text:SetPoint("LEFT", icon, "RIGHT", 5, 0)
+	b.text, b.icon, b.fill = text, icon, fill
+	b.compact = false
+	-- the text of a state (kept apart for the tests)
+	function b:Label(state, v)
+		if state == "run" then
+			return v and L["Full scan %d%%"]:format(floor(v * 100)) or L["Full scan …"]
+		elseif state == "wait" then
+			return L["Full scan %s"]:format(("%d:%02d"):format(floor((v or 0) / 60), (v or 0) % 60))
+		end
+		return L["Full scan"]
+	end
 	function b:Paint()
 		local state, v = ns.FullRoundState()
-		local running = state == "run"
-		if icon then icon:SetShown(not running) end
-		pct:SetShown(running)
-		if running then pct:SetText(v and ("%d%%"):format(floor(v * 100)) or "…") end
+		local ac = (ns.lookTheme and ns.lookTheme.accent) or C.gold
+		local label = self:Label(state, v)
+		self.state, self.label = state, label
+		text:SetText(label)
+		text:SetShown(not self.compact)
+		icon:ClearAllPoints()
+		if self.compact then icon:SetPoint("CENTER") else icon:SetPoint("LEFT", 9, 0) end
+		local width = self.compact and (PILL_H + 10) or (math.ceil(text:GetStringWidth()) + 9 + 12 + 5 + 10)
+		self:SetWidth(width)
+		if state == "ready" then
+			bg:SetVertexColor(ac[1], ac[2], ac[3], 0.95)
+			text:SetTextColor(0.08, 0.06, 0.03)
+			icon:SetVertexColor(0.08, 0.06, 0.03, 1)
+		else
+			bg:SetVertexColor(C.well[1], C.well[2], C.well[3], 0.9)
+			local tc = state == "run" and C.text or C.muted
+			text:SetTextColor(tc[1], tc[2], tc[3])
+			icon:SetVertexColor(tc[1], tc[2], tc[3], state == "run" and 1 or 0.7)
+		end
+		fill:SetShown(state == "run" and v ~= nil and v > 0)
+		if state == "run" and v and v > 0 then
+			fill:SetWidth(max(width * min(v, 1), 1))
+			fill:SetVertexColor(ac[1], ac[2], ac[3], 0.45)
+		end
 		self:SetEnabled(state == "ready")
-		self:SetAlpha((state == "ready" or running) and 1 or 0.45)
 	end
-	b:HookScript("OnEnter", function(self)
+	function b:SetCompact(on)
+		on = on and true or false
+		if self.compact == on then return end
+		self.compact = on
+		self:Paint()
+	end
+	b:SetScript("OnClick", function()
+		if ns.FullRoundState() == "ready" then ns.StartFull() end
+	end)
+	b:SetScript("OnEnter", function(self)
 		local state, v = ns.FullRoundState()
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(L["Full scan"], 1, 1, 1)
@@ -517,13 +591,15 @@ function ns.BuildFullRound(f, UI)
 		end
 		GameTooltip:Show()
 	end)
-	b:HookScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
-	-- the cooldown counts down: repainted every second while shown
+	b:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	-- the cooldown counts down every second, the running scan's share more often
 	b:SetScript("OnUpdate", function(self, el)
 		self.tick = (self.tick or 0) + el
-		if self.tick < 1 then return end
+		if self.tick < (self.state == "run" and 0.2 or 1) then return end
 		self.tick = 0
+		local before = self:GetWidth()
 		self:Paint()
+		if self:GetWidth() ~= before and ns.LayoutHeader then ns.LayoutHeader() end
 	end)
 	ns.fullRound = b
 	b:Paint()

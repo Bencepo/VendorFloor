@@ -62,7 +62,7 @@ describe("round 6 (Dec 24)", function()
 				assert.is_string(S.sources[d.src])
 			end
 			assert.equal(30, n)
-			assert.same({ { "Runecloth", 40 }, { "Thick Leather", 20 }, { "Rugged Leather", 20 } }, S.CRATES[248698].bundles)
+			assert.same({ { 14047, 40, "Runecloth" }, { 4304, 20, "Thick Leather" }, { 8170, 20, "Rugged Leather" } }, S.CRATES[248698].bundles)
 			assert.equal(40, S.CRATES[248711].favor)
 			assert.equal("Expert", S.SEALED[262889])
 		end)
@@ -219,7 +219,8 @@ describe("round 6 (Dec 24)", function()
 			full.phase, full.count, full.index = "reading", 200, 50
 			local state, fr = ns.FullRoundState()
 			assert.equal("run", state)
-			assert.equal(0.25, fr)
+			-- round 7: reading is the first 80 % (loading item data and evaluating follow)
+			assert.is_true(math.abs(fr - 0.2) < 1e-9)
 		end)
 	end)
 

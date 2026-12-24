@@ -114,9 +114,10 @@ function ns.LayoutModern(f)
 	menu:SetFrameLevel(head:GetFrameLevel() + 5)
 	f.menuBtn:Hide()
 	f.menuRound = menu -- the first steps point at it (Intro.lua)
-	-- Full scan in the header, between the sharing pill and the gear (Ben, Dec 24, round 6): one
-	-- click runs the full scan (ns.StartFull, FullScan.lua: throttle rule, reading in batches per
-	-- frame); its percentage on the button while it runs, greyed during the 15 minutes' cooldown
+	-- Full scan in the header, between the sharing pill and the gear (Ben, Dec 24, round 6; a pill with
+	-- icon and text since round 7): one click runs the full scan (ns.StartFull, FullScan.lua: throttle
+	-- rule, reading in batches per frame); its percentage and a fill bar while it runs, greyed with the
+	-- time left during the 15 minutes' cooldown; the icon only in a narrow window (LayoutHeader)
 	f.fullRound = ns.BuildFullRound(f, UI)
 	f.fullRound:SetPoint("RIGHT", menu, "LEFT", -8, 0)
 	f.fullRound:SetFrameLevel(head:GetFrameLevel() + 5)
@@ -132,11 +133,19 @@ function ns.LayoutModern(f)
 		if w <= 0 then return end
 		local nameW = name:GetStringWidth() or 0
 		local left = 14 + 36 + 10 + nameW + 18
-		local room = w - left - 132
+		-- the round buttons (close, gear: 84) and the Full scan pill; the pill shrinks to its icon
+		-- when less than 300 would be left for the switch, the scan mark and the sharing pill
+		local pill = f.fullRound
+		pill:SetCompact(false)
+		local function Right() return 84 + pill:GetWidth() + 12 end
+		if w - left - Right() < 300 then pill:SetCompact(true) end
+		local room = w - left - Right()
 		name:SetShown(room >= 220)
 		if not name:IsShown() then
 			left = 14 + 36 + 14
-			room = w - left - 132
+			pill:SetCompact(false)
+			if w - left - Right() < 300 then pill:SetCompact(true) end
+			room = w - left - Right()
 		end
 		f.side:ClearAllPoints()
 		f.side:SetPoint("LEFT", head, "LEFT", left, 0)
