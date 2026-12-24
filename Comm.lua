@@ -248,14 +248,17 @@ function Comm.OnMessage(text, sender)
 		if not day or day > today + 1 or day <= today - PRICE_DAYS then return end
 		local n = Words(body)
 		if n > 40 or not Allow(tok, n) then return end
+		local got = 0
 		for id, m, l in body:gmatch("(%w+),(%w+),(%w+)") do
 			id, m, l = Num(id, MAX_ID), Num(m, MAX_PRICE), Num(l, MAX_PRICE)
 			if id and m and l and l <= m and not IsGear(id) then
 				st.p[id] = st.p[id] or {}
 				Put(st.p[id], tok, m, l, day)
 				priceCache[id] = nil
+				got = got + 1
 			end
 		end
+		if got > 0 then Comm.Received(tok, got) end
 	elseif kind == "F" then
 		local body = text:match("^1F (.+)$")
 		if not body then return end
@@ -334,6 +337,37 @@ function ns.PeerPrice(id)
 	priceCache[id] = result
 	if result then return result[1], result[2], result[3] end
 	return nil
+end
+
+-- Today's sharing for the header pill (Ben's option 1, Dec 24): the players whose prices came in
+-- today (as tokens) and how many prices, kept in db.peerToday = { day, players = { token = true },
+-- prices }, a new day starts empty.
+local function TodayLog()
+	if not db then return nil end
+	local t, d = db.peerToday, Today()
+	if type(t) ~= "table" or t.day ~= d or type(t.players) ~= "table" then
+		t = { day = d, players = {}, prices = 0 }
+		db.peerToday = t
+	end
+	return t
+end
+
+function Comm.Received(tok, n)
+	local t = TodayLog()
+	if not t then return end
+	t.players[tok] = true
+	t.prices = (t.prices or 0) + (n or 0)
+	if ns.UpdateSharePill then ns.UpdateSharePill() end
+end
+
+-- on: sharing switched on; players: distinct players with prices today; prices: prices received
+-- today; sentAt: time() of your last price message (nil: none yet).
+function ns.ShareToday()
+	if not Enabled() then return false, 0, 0, db and db.peerSentAt or nil end
+	local t = TodayLog()
+	local n = 0
+	for _ in pairs(t and t.players or {}) do n = n + 1 end
+	return true, n, t and t.prices or 0, db.peerSentAt
 end
 
 -- Players sharing now (heard in the last ONLINE_WINDOW seconds) and players with prices or
@@ -592,6 +626,7 @@ function Comm.Pump()
 	local msg = sendQueue[1]
 	if not msg then return end
 	if SendNow(msg) then
+		if msg:sub(1, 2) == "1P" then db.peerSentAt = now end
 		table.remove(sendQueue, 1)
 		nextSend = now + SEND_GAP
 	else
@@ -643,6 +678,7 @@ function ns.SetPeerShare(on)
 	if on then Join() else Leave() end
 	wipe(priceCache)
 	hotCache = nil
+	if ns.UpdateSharePill then ns.UpdateSharePill() end
 end
 
 -- The question asked once at the auction house. BencepoUI's popup, not StaticPopupDialogs: the

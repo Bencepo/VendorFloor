@@ -158,10 +158,12 @@ end
 
 -- The rarities the filter steps through: the lowest quality shown.
 local QUALITIES = { "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality", "EpicQuality", "LegendaryQuality", "ArtifactQuality" }
-local RARITY = { { 1, L["Any rarity"] }, { 2, L["Common and better"] }, { 3, L["Uncommon and better"] }, { 4, L["Rare and better"] }, { 5, L["Epic and better"] } }
+local RARITY = { { 1 }, { 2 }, { 3 }, { 4 }, { 5 } } -- the lowest quality shown + 1 (0 poor ... 4 epic)
 S.RARITY = RARITY
+local QUALITY_NAMES = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic" } -- when the game has no name
 
--- An item quality's colour (0 poor ... 5 legendary) from the game, or nil.
+-- An item quality's colour (0 poor ... 5 legendary) from the game, or nil. Never a colour of our
+-- own (Ben, Dec 24: the game's quality colours of WoW Forever).
 local function QualityRGB(q)
 	if type(q) ~= "number" then return nil end
 	local get = C_Item and C_Item.GetItemQualityColor
@@ -176,29 +178,51 @@ local function QualityRGB(q)
 end
 S.QualityRGB = QualityRGB
 
--- A rarity filter step's label in the colour of its lowest quality (step 1 = poor and better).
-function S.RarityText(i)
-	local step = RARITY[i] or RARITY[1]
-	local r, g, b = QualityRGB(step[1] - 1)
-	if not r then return step[2] end
-	return ("|cff%02x%02x%02x%s|r"):format(floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5), step[2])
+-- A quality's name in the client's language (ITEM_QUALITY2_DESC = "Uncommon").
+function S.QualityName(q)
+	local name = rawget(_G, "ITEM_QUALITY" .. q .. "_DESC")
+	if type(name) == "string" and name ~= "" then return name end
+	return L[QUALITY_NAMES[q] or "Common"]
 end
 
--- The compact label of the rarity button (Ben, Dec 24: symbols over text): a dot in the colour of
--- the lowest quality shown and a "+", the full name in the tooltip and the right-click list.
-function S.RarityDot(i, size)
+-- A rarity filter step's label, "<Quality> or better", in the colour of its lowest quality.
+function S.RarityText(i)
 	local step = RARITY[i] or RARITY[1]
+	local text = L["%s or better"]:format(S.QualityName(step[1] - 1))
 	local r, g, b = QualityRGB(step[1] - 1)
-	r, g, b = r or 1, g or 1, b or 1
-	size = size or 12
-	return ("|T%scircle:%d:%d:0:0:64:64:0:64:0:64:%d:%d:%d|t"):format(ART, size, size,
-		floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5))
+	if not r then return text end
+	return ("|cff%02x%02x%02x%s|r"):format(floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5), text)
 end
-function S.RarityShort(i)
-	local step = RARITY[i] or RARITY[1]
-	local r, g, b = QualityRGB(step[1] - 1)
-	if not r then return S.RarityDot(i) .. " +" end
-	return S.RarityDot(i) .. ("|cff%02x%02x%02x +|r"):format(floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5))
+
+-- The gem of the rarity button and its list (Ben's design A, Dec 24): a diamond in the quality
+-- colour, drawn from rotated squares (BencepoUI has no gem art): a dark rim, the stone and a light
+-- facet at the top. g:SetQuality(q) colours it with the game's colour of that quality.
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+function S.Gem(parent, size)
+	local g = CreateFrame("Frame", nil, parent)
+	g:SetSize(size, size)
+	local side = size / math.sqrt(2) -- a square of this side, turned 45°, spans size
+	local function Layer(layer, sub, w, y)
+		local t = g:CreateTexture(nil, layer, nil, sub)
+		t:SetTexture(WHITE)
+		t:SetSize(w, w)
+		t:SetPoint("CENTER", 0, y or 0)
+		if t.SetRotation then t:SetRotation(math.pi / 4) end
+		return t
+	end
+	g.rim = Layer("ARTWORK", 1, side)
+	g.stone = Layer("ARTWORK", 2, side - 2.5)
+	g.facet = Layer("ARTWORK", 3, side * 0.42, size * 0.17)
+	function g:SetQuality(q)
+		local r, gr, b = QualityRGB(q)
+		r, gr, b = r or 1, gr or 1, b or 1
+		self.q, self.rgb = q, { r, gr, b }
+		self.rim:SetVertexColor(r * 0.4, gr * 0.4, b * 0.4, 1)
+		self.stone:SetVertexColor(r, gr, b, 1)
+		self.facet:SetVertexColor(min(r + 0.45, 1), min(gr + 0.45, 1), min(b + 0.45, 1), 0.75)
+	end
+	g:SetQuality(1)
+	return g
 end
 
 local function Filters()
@@ -389,14 +413,20 @@ local function KeyInfo(r)
 	return name ~= nil
 end
 
--- Weapon DPS per item ID or, for a random-suffix variant, per variant (false: none), read once from
--- the game. Variants differ ("of Healing" has much lower DPS in Forever). GetItemStats answers a
--- suffix link with the base item's damage (Ben, Dec 24: every "of Healing" row still showed the
--- plain sword's DPS), so a variant is read only from its own tooltip: the item key's tooltip (the
--- one the auction house shows: ID, item level, suffix), else the tooltip of item:ID::::::suffix.
--- Plain items: GetItemStats, else the "(%s damage per second)" line of the item's tooltip.
+-- Weapon DPS per item ID or, for a random-suffix variant, per item key (false: none), read from the
+-- game. Variants differ ("of Healing" has much lower DPS in Forever).
+-- Why the earlier reads were wrong (Ben, Dec 24, twice): the item key's itemSuffix is the suffix's
+-- name entry (14299 ... 14473 in Ben's price keys), not the random property of the link, so
+-- item:ID::::::suffix names a property that does not exist, and the item key's own tooltip names the
+-- variant but shows the base item's damage. GetItemStats gives the base damage too. The one sure
+-- read is the tooltip of an auction's own link (GetItemSearchResultInfo().itemLink): it carries the
+-- real random property and the scaling. So a variant's DPS comes only from there, once its auctions
+-- are read, kept per item key for the session and in db.variantDps; until then the row shows "?"
+-- and its tooltip says how to read it. Plain items: GetItemStats, else the "(%s damage per second)"
+-- line of the item's tooltip.
 local dpsCache = {}
-S.dpsCache = dpsCache
+local dpsLinks = {} -- item key string -> the auction link the variant's DPS was read from
+S.dpsCache, S.dpsLinks = dpsCache, dpsLinks
 local function Escape(s) return (s:gsub("[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0")) end
 local dpsPattern
 local function DpsPattern()
@@ -411,11 +441,18 @@ S.DpsPattern = DpsPattern
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
 
--- The link of a variant: item:ID::::::suffix (nil for an item without a suffix).
+-- The link the earlier versions built for a variant: item:ID::::::suffix (nil without a suffix). Only
+-- a marker now (is this a variant?) and a line of /vf debug dps: the suffix is no random property.
 function S.VariantLink(key)
 	local suffix = type(key) == "table" and tonumber(key.itemSuffix) or 0
 	if not (key and key.itemID and suffix and suffix ~= 0) then return nil end
 	return "item:" .. key.itemID .. "::::::" .. suffix
+end
+
+-- An item key as text: ID, item level and suffix (one variant).
+function S.KeyString(key)
+	if type(key) ~= "table" or not key.itemID then return nil end
+	return key.itemID .. ":" .. (tonumber(key.itemLevel) or 0) .. ":" .. (tonumber(key.itemSuffix) or 0)
 end
 
 local function DpsFromLines(data)
@@ -430,57 +467,79 @@ local function DpsFromLines(data)
 	end
 	return nil
 end
+S.DpsFromLines = DpsFromLines
 
--- key: the browse result's item key (its item level and suffix give the auction house's tooltip).
-function S.ReadDps(id, link, variant, key)
-	local cacheKey = variant or id
-	local known = dpsCache[cacheKey]
-	if known ~= nil then return known or nil end
-	local dps, lines
+-- The DPS line of a link's tooltip (nil while not loaded or without one).
+local function LinkDps(link)
 	local tips = rawget(_G, "C_TooltipInfo")
-	if variant then
-		if type(tips) == "table" and tips.GetItemKey and type(key) == "table" and key.itemID then
-			local ok, data = pcall(tips.GetItemKey, key.itemID, key.itemLevel or 0, key.itemSuffix or 0)
-			if ok and type(data) == "table" then
-				dps = DpsFromLines(data)
-				lines = type(data.lines) == "table" and #data.lines or 0
-			end
-		end
-		if not dps and type(tips) == "table" and tips.GetHyperlink then
-			local ok, data = pcall(tips.GetHyperlink, variant)
-			if ok and type(data) == "table" then
-				dps = DpsFromLines(data)
-				lines = math.max(lines or 0, type(data.lines) == "table" and #data.lines or 0)
-			end
-		end
-	else
-		local stats = (type(C_Item) == "table" and rawget(C_Item, "GetItemStats")) or rawget(_G, "GetItemStats")
-		if stats and link then
-			local ok, t = pcall(stats, link)
-			local v = ok and type(t) == "table" and t.ITEM_MOD_DAMAGE_PER_SECOND_SHORT
-			if v and not Secret(v) then dps = tonumber(v) end
-		end
-		if not dps and type(tips) == "table" and tips.GetItemByID then
-			local ok, data = pcall(tips.GetItemByID, id)
-			if ok then dps = DpsFromLines(data) end
-		end
+	if not (type(link) == "string" and type(tips) == "table" and tips.GetHyperlink) then return nil end
+	local ok, data = pcall(tips.GetHyperlink, link)
+	return ok and DpsFromLines(data) or nil
+end
+S.LinkDps = LinkDps
+
+-- A variant's DPS kept from an auction's link (this session or an earlier one), or nil.
+function S.VariantDps(key)
+	local ks = S.KeyString(key)
+	if not ks then return nil end
+	local d = dpsCache[ks]
+	if d == nil and db and type(db.variantDps) == "table" then d = db.variantDps[ks] end
+	return type(d) == "number" and d > 0 and d or nil
+end
+
+-- Keeps the DPS an auction's own link shows for its item key.
+function S.KeepVariantDps(key, link)
+	local ks = S.KeyString(key)
+	if not ks then return nil end
+	local d = LinkDps(link)
+	if not (d and d > 0) then return nil end
+	dpsCache[ks], dpsLinks[ks] = d, link
+	if db then
+		local saved = type(db.variantDps) == "table" and db.variantDps or {}
+		local n = 0
+		for _ in pairs(saved) do n = n + 1 end
+		if n > 3000 then saved = {} end
+		saved[ks] = d
+		db.variantDps = saved
+	end
+	return d
+end
+
+-- id, link: the item; variant: S.VariantLink(key) (non-nil for a random-suffix variant).
+function S.ReadDps(id, link, variant, key)
+	if variant then return S.VariantDps(key) end
+	local known = dpsCache[id]
+	if known ~= nil then return known or nil end
+	local dps
+	local tips = rawget(_G, "C_TooltipInfo")
+	local stats = (type(C_Item) == "table" and rawget(C_Item, "GetItemStats")) or rawget(_G, "GetItemStats")
+	if stats and link then
+		local ok, t = pcall(stats, link)
+		local v = ok and type(t) == "table" and t.ITEM_MOD_DAMAGE_PER_SECOND_SHORT
+		if v and not Secret(v) then dps = tonumber(v) end
+	end
+	if not dps and type(tips) == "table" and tips.GetItemByID then
+		local ok, data = pcall(tips.GetItemByID, id)
+		if ok then dps = DpsFromLines(data) end
 	end
 	if dps and dps > 0 then
-		dpsCache[cacheKey] = dps
+		dpsCache[id] = dps
 		return dps
 	end
-	-- loaded and shows no DPS; a variant only once its tooltip has more than the name line
-	if link and (not variant or (lines or 0) > 1) then dpsCache[cacheKey] = false end
+	if link then dpsCache[id] = false end -- loaded and shows no DPS
 	return nil
 end
 
--- Required level, item class and (weapons) DPS from the item's data. false while not loaded.
+-- Required level, item class and (weapons) DPS from the item's data. false while not loaded. A
+-- weapon variant whose DPS is not read from an auction yet gets dpsUnknown ("?" in the list).
 local function Facts(r)
 	local _, link, _, _, minLevel, _, _, _, _, _, _, classID = ns.GetItemInfo(r.id)
 	if not link then return false end
 	r.level = type(minLevel) == "number" and minLevel or 0
 	r.classID = classID
-	r.dps = classID == 2 and S.ReadDps(r.id, link, S.VariantLink(r.key), r.key) or nil
+	local variant = S.VariantLink(r.key)
+	r.dps = classID == 2 and S.ReadDps(r.id, link, variant, r.key) or nil
+	r.dpsUnknown = (classID == 2 and variant and not r.dps) and true or nil
 	r.facts = true
 	return true
 end
@@ -515,9 +574,10 @@ function S.ReadBrowse()
 	if b then
 		-- a shopping list: one page per term, the results grouped under the term
 		local group = b.terms[b.i]
-		b.out[#b.out + 1] = { header = group.term, n = #out }
+		b.out[#b.out + 1] = { header = group.term, n = #out, note = group.filters and group.filters.note, terms = b.i }
 		for _, r in ipairs(out) do b.out[#b.out + 1] = r end
 		S.results = b.out
+		if b.sorted then S.SortGroups(b.out) end
 		b.i = b.i + 1
 		if b.terms[b.i] then
 			S.ApplyFilters(b.terms[b.i].filters)
@@ -546,19 +606,66 @@ local CMP = {
 	level = function(a, b) return (a.level or -1) < (b.level or -1) end,
 	dps = function(a, b) return (a.dps or -1) < (b.dps or -1) end,
 }
-function S.SortResults()
-	if S.batch and S.results == S.batch.out then return end -- a shopping list keeps its groups
-	local key, desc = S.sort.key, S.sort.desc
-	local cmp = CMP[key] or CMP.name
-	table.sort(S.results, function(a, b)
-		if cmp(a, b) then return not desc end
-		if cmp(b, a) then return desc end
-		return a.id < b.id
-	end)
+-- The order of two results under the sort picked (ties: item ID, then the item key).
+local function Before(a, b)
+	local cmp = CMP[S.sort.key] or CMP.name
+	if cmp(a, b) then return not S.sort.desc end
+	if cmp(b, a) then return S.sort.desc end
+	if a.id ~= b.id then return a.id < b.id end
+	return (S.KeyString(a.key) or "") < (S.KeyString(b.key) or "")
 end
 
+-- A shopping list's results (a header per term, its results under it), sorted: every group in itself,
+-- the groups by their first row; a group without results goes last. In place: S.results stays b.out.
+local function SortGroups(list)
+	local groups, cur = {}, nil
+	for _, e in ipairs(list) do
+		if e.header then
+			cur = { head = e, rows = {} }
+			groups[#groups + 1] = cur
+		elseif cur then
+			cur.rows[#cur.rows + 1] = e
+		end
+	end
+	for _, g in ipairs(groups) do table.sort(g.rows, Before) end
+	table.sort(groups, function(x, y)
+		local a, b = x.rows[1], y.rows[1]
+		if a and b and a ~= b then
+			if Before(a, b) then return true end
+			if Before(b, a) then return false end
+		elseif a or b then
+			return a ~= nil
+		end
+		return (x.head.terms or 0) < (y.head.terms or 0)
+	end)
+	local n = 0
+	for _, g in ipairs(groups) do
+		n = n + 1
+		list[n] = g.head
+		for _, e in ipairs(g.rows) do
+			n = n + 1
+			list[n] = e
+		end
+	end
+	for i = #list, n + 1, -1 do list[i] = nil end
+end
+S.SortGroups = SortGroups
+
+function S.SortResults()
+	local b = S.batch
+	if b and S.results == b.out then
+		-- a shopping list keeps the order of its terms until a column is clicked (Ben, Dec 24: a click
+		-- on "Cheapest each" did nothing in the Waylaid crate search)
+		if b.sorted then SortGroups(b.out) end
+		return
+	end
+	table.sort(S.results, Before)
+end
+
+-- A click on a column: sorts the rows shown, on the tab shown (no other tab is opened).
 function S.SortBy(key)
 	if S.sort.key == key then S.sort.desc = not S.sort.desc else S.sort.key, S.sort.desc = key, false end
+	if S.batch and S.results == S.batch.out then S.batch.sorted = true end
 	S.SortResults()
 	ns.RefreshWindow()
 end
@@ -620,12 +727,20 @@ function S.ReadListings(held)
 	end
 	table.sort(out, ByUnit)
 	S.listings, S.loading = out, false
-	-- an auction's own link is the surest read of a variant's DPS (its tooltip, kept per variant)
-	if r.classID == 2 and S.VariantLink(r.key) and out[1] and out[1].link and type(C_TooltipInfo) == "table"
-		and C_TooltipInfo.GetHyperlink then
-		local ok, data = pcall(C_TooltipInfo.GetHyperlink, out[1].link)
-		local d = ok and DpsFromLines(data)
-		if d and d > 0 then r.dps, dpsCache[S.VariantLink(r.key)] = d, d end
+	-- an auction's own link is the one sure read of a variant's DPS (see S.ReadDps): kept per item
+	-- key, and the search result of the same key shows it from now on
+	if r.classID == 2 and S.VariantLink(r.key) then
+		for _, a in ipairs(out) do
+			local d = a.link and S.KeepVariantDps(r.key, a.link)
+			if d then
+				r.dps, r.dpsUnknown = d, nil
+				local ks = S.KeyString(r.key)
+				for _, e in ipairs(S.results or {}) do
+					if e.key and S.KeyString(e.key) == ks then e.dps, e.dpsUnknown = d, nil end
+				end
+				break
+			end
+		end
 	end
 	S.inflight, S.doneAt = nil, GetTime()
 	-- the cheapest auction of someone else is picked for the button
@@ -934,6 +1049,39 @@ function ns.BuySearchList(terms, name)
 	if S.box then S.box:SetText("") end
 end
 
+-- /vf debug dps: what VendorFloor knows about the DPS of the result under the mouse (else the item
+-- whose auctions are shown, else the first weapon of the results), for Ben to send.
+function ns.ShopDebugDps()
+	local P = ns.Print or print
+	local row = S.hoverRow
+	local r = row and (row.result or (row.listing and S.sel)) or S.sel
+	if not r then
+		for _, e in ipairs(S.results or {}) do
+			if e.classID == 2 then r = e break end
+		end
+	end
+	if not (r and r.key) then return P("debug dps: hover a result of the Buy side's search (or open its auctions) first.") end
+	local key, tips = r.key, rawget(_G, "C_TooltipInfo")
+	local function TipDps(fn, ...)
+		if not (type(tips) == "table" and tips[fn]) then return "no API" end
+		local ok, data = pcall(tips[fn], ...)
+		if not (ok and type(data) == "table") then return "error" end
+		local first = type(data.lines) == "table" and data.lines[1] and data.lines[1].leftText
+		return ("%s (%d lines, \"%s\")"):format(tostring(DpsFromLines(data)), type(data.lines) == "table" and #data.lines or 0, tostring(first))
+	end
+	local ks = S.KeyString(key)
+	P(("debug dps: %s  itemID=%s itemLevel=%s itemSuffix=%s battlePet=%s classID=%s"):format(tostring(r.name), tostring(key.itemID),
+		tostring(key.itemLevel), tostring(key.itemSuffix), tostring(key.battlePetSpeciesID), tostring(r.classID)))
+	local built = S.VariantLink(key)
+	P(("  built link: %s  tooltip DPS: %s"):format(tostring(built), built and TipDps("GetHyperlink", built) or "-"))
+	P(("  item key tooltip DPS: %s"):format(TipDps("GetItemKey", key.itemID, key.itemLevel or 0, key.itemSuffix or 0)))
+	local link = (ks and dpsLinks[ks]) or (S.sel == r and S.listings[1] and S.listings[1].link) or nil
+	P(("  auction link: %s  tooltip DPS: %s"):format(link and link:gsub("|", "||") or "none (open its auctions)", link and TipDps("GetHyperlink", link) or "-"))
+	local saved = db and type(db.variantDps) == "table" and ks and db.variantDps[ks]
+	P(("  cached: session=%s saved=%s shown=%s%s"):format(tostring(ks and dpsCache[ks]), tostring(saved), tostring(r.dps),
+		r.dpsUnknown and " (?)" or ""))
+end
+
 ---------------------------------------------------------------------------
 -- The panel
 ---------------------------------------------------------------------------
@@ -1236,7 +1384,11 @@ function S.BuildSearch(page)
 	end
 	local usable = ns.FlatButton(row2, 100, 26)
 	local exact = ns.FlatButton(row2, 100, 26)
-	local rarity = ns.FlatButton(row2, 48, 26)
+	local rarity = ns.FlatButton(row2, 30, 26)
+	rarity:SetText("")
+	-- design A (Ben, Dec 24): one gem in the quality colour, no text
+	rarity.gem = S.Gem(rarity, 16)
+	rarity.gem:SetPoint("CENTER")
 	local function Toggle(b, label, get)
 		b:SetText((get() and "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t " or "") .. label)
 		b:SetOn(get())
@@ -1246,9 +1398,8 @@ function S.BuildSearch(page)
 		Toggle(usable, L["Usable only"], function() return S.usable end)
 		Toggle(exact, L["Exact match"], function() return S.exact end)
 		rarity:SetOn((S.rarity or 1) > 1)
-		-- a dot in the colour of the lowest quality shown and a "+" (colour codes win over the button's colours)
-		rarity:SetText(S.RarityShort(S.rarity or 1))
-		rarity:SetWidth(max(48, ceil(TW(rarity:GetFontString()) + 24)))
+		rarity.gem:SetQuality((RARITY[S.rarity or 1] or RARITY[1])[1] - 1)
+		rarity:SetWidth(30)
 		local w = lvl:GetStringWidth() + 8 + 44 + 4 + dash:GetStringWidth() + 4 + 44 + 12 + usable:GetWidth() + 8 + exact:GetWidth() + 8 + rarity:GetWidth()
 		row2:SetWidth(ceil(w))
 	end
@@ -1269,9 +1420,8 @@ function S.BuildSearch(page)
 	end)
 	rarity:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-		GameTooltip:AddLine(L["Rarity"])
 		GameTooltip:AddLine(S.RarityText(S.rarity or 1))
-		GameTooltip:AddLine(L["Click: next. Right-click: pick the lowest rarity from a list."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Click: next rarity. Right-click: the list."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	S.rarityButton = rarity
@@ -1572,20 +1722,29 @@ local function ListRow(i)
 	r:SetScript("OnClick", function(self, button) S.RowClick(self, button) end)
 	r:SetScript("OnEnter", function(self)
 		self.hover = true
+		S.hoverRow = self
 		S.PaintListRow(self)
-		local id = self.result and self.result.id or (S.sel and S.sel.id)
-		-- a random-suffix variant shows its own tooltip (stats and DPS of "of Healing", not the base item)
-		local link = self.listing and self.listing.link or S.VariantLink(self.result and self.result.key or (S.sel and S.sel.key))
+		local res = self.result
+		local id = res and res.id or (S.sel and S.sel.id)
+		local key = not self.listing and (res and res.key or (S.sel and S.sel.key))
+		-- an auction's own link: its tooltip is the true one (a variant's stats and DPS); a variant
+		-- whose auctions were read shows the link they came with
+		local ks = key and S.KeyString(key)
+		local link = self.listing and self.listing.link or (ks and dpsLinks[ks])
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		local key = not self.listing and (self.result and self.result.key or (S.sel and S.sel.key))
-		local shown = link and key and GameTooltip.SetItemKey and key.itemID
-			and pcall(GameTooltip.SetItemKey, GameTooltip, key.itemID, key.itemLevel or 0, key.itemSuffix or 0)
-		-- shown: the auction house's own tooltip of this variant
-		if not shown and link then pcall(GameTooltip.SetHyperlink, GameTooltip, link)
-		elseif not shown and id then pcall(GameTooltip.SetItemByID, GameTooltip, id) end
+		local shown = link and pcall(GameTooltip.SetHyperlink, GameTooltip, link)
+		if not shown and key and S.VariantLink(key) and GameTooltip.SetItemKey then
+			shown = pcall(GameTooltip.SetItemKey, GameTooltip, key.itemID, key.itemLevel or 0, key.itemSuffix or 0)
+		end
+		if not shown and id then pcall(GameTooltip.SetItemByID, GameTooltip, id) end
+		if res and res.dpsUnknown then
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddLine(L["DPS \"?\": the preview of this variant shows the base item's damage. Click the row: its auctions show the real DPS, and the list keeps it."], 1, 0.82, 0, true)
+		end
 		GameTooltip:Show()
 	end)
 	r:SetScript("OnLeave", function(self)
+		if S.hoverRow == self then S.hoverRow = nil end
 		self.hover = false
 		S.PaintListRow(self)
 		GameTooltip:Hide()
@@ -1622,7 +1781,7 @@ S.Columns = Columns
 -- Does any result show a DPS? (the column is shown only then)
 local function AnyDps(items)
 	for _, e in ipairs(items) do
-		if e.dps then return true end
+		if e.dps or e.dpsUnknown then return true end
 	end
 	return false
 end
@@ -1741,7 +1900,8 @@ function S.RenderList()
 				if e.header then
 					-- a shopping list's term above its results
 					r.icon:SetTexture(nil)
-					SetCell(cells.name, cols.name[1] - 28, cols.name[2], e.header, C.gold[1], C.gold[2], C.gold[3])
+					local head = e.note and (e.header .. "  |cff9c8f78" .. e.note .. "|r") or e.header
+					SetCell(cells.name, cols.name[1] - 28, cols.name[2], head, C.gold[1], C.gold[2], C.gold[3])
 					Put(cells, "level", "")
 					Put(cells, "dps", "")
 					Put(cells, "qty", e.n == 0 and L["none on sale"] or "", m[1], m[2], m[3])
@@ -1774,7 +1934,12 @@ function S.RenderList()
 					SetCell(cells.name, cols.name[1], cols.name[2], e.name or "?", QualityColor(e.quality))
 					Fit(cells.name, cols.name[2] - cols.name[1], "GameFontHighlight", "GameFontHighlightSmall")
 					Put(cells, "level", (e.level and e.level > 0) and tostring(e.level) or "", C.text[1], C.text[2], C.text[3])
-					Put(cells, "dps", e.dps and ("%.1f"):format(e.dps) or "", C.text[1], C.text[2], C.text[3])
+					-- a variant's DPS not read from an auction yet: "?" (its tooltip says how, S.ReadDps)
+					if e.dps then
+						Put(cells, "dps", ("%.1f"):format(e.dps), C.text[1], C.text[2], C.text[3])
+					else
+						Put(cells, "dps", e.dpsUnknown and "?" or "", m[1], m[2], m[3])
+					end
 					Put(cells, "qty", tostring(e.qty), C.text[1], C.text[2], C.text[3])
 					Put(cells, "usual", e.usual and Money(e.usual) or "–", m[1], m[2], m[3])
 					-- coin colours (Ben, Dec 24); below the usual price a green up arrow, over it (plus the
@@ -1852,10 +2017,13 @@ function S.RarityMenu(anchor)
 			b.tick:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
 			b.tick:SetSize(12, 12)
 			b.tick:SetPoint("LEFT", 6, 0)
+			b.gem = S.Gem(b, 13)
+			b.gem:SetPoint("LEFT", 24, 0)
+			b.gem:SetQuality(RARITY[i][1] - 1)
 			b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-			b.text:SetPoint("LEFT", 24, 0)
-			b.text:SetText(S.RarityDot(i, 10) .. " " .. S.RarityText(i))
-			wide = max(wide, TW(b.text) + 30)
+			b.text:SetPoint("LEFT", b.gem, "RIGHT", 6, 0)
+			b.text:SetText(S.RarityText(i))
+			wide = max(wide, TW(b.text) + 30 + 19)
 			b:SetScript("OnEnter", function(self) ns.Flat(self, C.goldDim, { 0, 0, 0, 0 }) end)
 			b:SetScript("OnLeave", function(self) ns.Flat(self, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }) end)
 			b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -1870,7 +2038,12 @@ function S.RarityMenu(anchor)
 		m:Hide()
 		S.rarityMenu = m
 	end
-	for i, b in ipairs(m.rows) do b.tick:SetShown(i == (S.rarity or 1)) end
+	for i, b in ipairs(m.rows) do
+		b.tick:SetShown(i == (S.rarity or 1))
+		-- the game's colours as they are now (read every time, never kept)
+		b.gem:SetQuality(RARITY[i][1] - 1)
+		b.text:SetText(S.RarityText(i))
+	end
 	m:ClearAllPoints()
 	m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
 	m:Show()

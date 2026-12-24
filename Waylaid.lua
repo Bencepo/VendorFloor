@@ -172,7 +172,8 @@ local function RefreshList()
 	-- favor progress and the cost to the goal
 	local have = W.Favor()
 	local goal = FavorGoal()
-	local plan = have and have < goal and W.Plan({ kind = "favor", missing = goal - have, crates = true, writs = true, cash = w.netCost }) or nil
+	local plan = have and have < goal and W.Plan({ kind = "favor", missing = goal - have, crates = true, writs = true, cash = w.netCost,
+		bags = w.use.bags, crateCost = true }) or nil
 	local toGoal = plan and plan.total > 0 and (" · " .. L["to goal ≈ %s"]:format(Kit.Money(plan.total))) or ""
 	Kit.Fit(ui.favor, L["Merchant's Favor"] .. " " .. Kit.Hex(C().gold) .. (have or "?") .. " / " .. goal .. "|r" .. toGoal)
 	ui.bar:SetValue(have and min(have / max(goal, 1), 1) or 0)
@@ -187,6 +188,7 @@ local function RefreshList()
 	ui.fast:SetText(W.fast and L["Stop"] or L["Fast scan"])
 	Kit.Fit(ui.foot, W.status and W.status ~= "" and W.status
 		or L["Prices from VendorFloor's history · updated %s"]:format(Ago(W.PricesAt())))
+	ns.WaylaidProgress(ui.listProg)
 end
 
 local function BuyBest(rows)
@@ -223,9 +225,10 @@ local function BuildList(f)
 	fast:SetPoint("TOPRIGHT", 0, -4)
 	fast:SetScript("OnClick", function()
 		if W.fast then W.StopFast() return end
-		W.FastScan(W.Materials(ui.data or {}))
+		W.goalStatus = false
+		W.FastScanKind(view.mode == 2 and "writ" or "crate")
 	end)
-	Kit.Tip(fast, L["Fast scan"], L["Searches the auction house for the materials of the crates shown, one item after the other. A running Profit scan pauses for it and goes on afterwards."])
+	Kit.Tip(fast, L["Fast scan"], L["Looks up the crates (or writs) on sale and reads what they ask for, then searches the auction house for their materials, one item after the other. A running Profit scan pauses for it and goes on afterwards."])
 	ui.fast = fast
 	local favor = Kit.Text(lists, { template = "GameFontHighlightSmall" })
 	favor:SetPoint("LEFT", sw, "RIGHT", 18, 5)
@@ -273,6 +276,7 @@ local function BuildList(f)
 	foot:SetPoint("LEFT", lists, "BOTTOMLEFT", 2, 18)
 	foot:SetPoint("RIGHT", buy, "LEFT", -12, 0)
 	ui.foot = foot
+	ui.listProg = ns.WaylaidProgressBar(lists, foot)
 	local _ = w
 end
 
@@ -286,7 +290,7 @@ local function GoalOptions()
 	local w = W.DB()
 	local missing, have = W.GoalNeed()
 	return { kind = w.goal.kind, missing = missing, have = have, crates = w.use.crates, writs = w.use.writs,
-		cash = w.use.cash, bags = w.use.bags, haveFavor = W.Favor() or 0 }
+		cash = w.use.cash, bags = w.use.bags, haveFavor = W.Favor() or 0, crateCost = true }
 end
 
 local function PlanRows(plan, kind)
@@ -298,6 +302,9 @@ local function PlanRows(plan, kind)
 				subs = { L["from the favor you have (15 favor → 50 rep, estimate)"], "", "", "" } }
 		else
 			local detail = MatText(s.opt.mats) .. " " .. L["each"]
+			if (s.crates or 0) > 0 then
+				detail = L["%d bought at %s each"]:format(s.crates, Kit.Money(floor(s.crateCost / s.crates + 0.5))) .. " + " .. detail
+			end
 			if W.Talent("perf") > 0 and kind ~= "rep" then detail = detail .. " · " .. L["with Performance Bonus"] end
 			local c = s.c
 			rows[#rows + 1] = { cells = { c.name or "?", tostring(s.times), ("%d %s"):format(floor(s.gives + 0.5), unit), Est(Kit.Money(s.cost), s.est) },
@@ -348,8 +355,8 @@ local function RefreshGoal()
 	local _, on = W.KnownCount(o)
 	ui.planList:SetEmpty(missing <= 0 and L["Goal reached."]
 		or not (o.crates or o.writs) and L["Crates and Writs are both switched off above: switch on at least one."]
-		or on == 0 and L["No crates or writs known yet: open the auction house and click Search for this goal. VendorFloor learns them from the listings."]
-		or L["No crates or writs with a known reward and price yet: open the Crates tab and run the fast scan."])
+		or on == 0 and L["No crates or writs known yet: open the auction house and click Find the cheapest way. VendorFloor looks them up and reads them."]
+		or L["No crates or writs with a known reward and price yet: click Find the cheapest way (auction house open)."])
 	ui.total:SetText(Kit.Money(plan.total))
 	local unit = g.kind == "rep" and L["per rep"] or L["per favor"]
 	Kit.Fit(ui.per, plan.achieved > 0 and (Kit.Money(plan.total / plan.achieved) .. " " .. unit) or "")
@@ -360,7 +367,10 @@ local function RefreshGoal()
 	local parts = {}
 	for id, n in pairs(plan.mats) do parts[#parts + 1] = ("%d× %s"):format(n, (GetItemInfo(id)) or ("#" .. id)) end
 	tsort(parts)
-	Kit.Fit(ui.needed, parts[1] and (L["Materials needed:"] .. " " .. tconcat(parts, ", ")) or "")
+	local status = (W.fast and W.fast.goal or (W.status and W.status ~= "" and W.goalStatus)) and W.status or nil
+	Kit.Fit(ui.needed, status or (parts[1] and (L["Materials needed:"] .. " " .. tconcat(parts, ", ")) or ""))
+	ui.find:SetText(W.fast and W.fast.goal and L["Stop"] or L["Find the cheapest way"])
+	ns.WaylaidProgress(ui.goalProg)
 end
 
 -- The names of the plan's materials as the crates name them (the client may not have loaded them).
@@ -382,88 +392,40 @@ local function PlanItems(plan)
 		items[#items + 1] = { term = (GetItemInfo(id)) or names[id] or tostring(id), exact = true, qty = n, id = id }
 	end
 	tsort(items, function(a, b) return a.term < b.term end)
+	-- the crates and writs to buy first (the plan buys them too)
+	local crates = {}
+	for _, s in ipairs(plan.steps or {}) do
+		local c = s.c
+		if c and c.id and (plan.crates or {})[c.id] and not crates[c.id] then
+			crates[c.id] = true
+			table.insert(items, 1, { term = (GetItemInfo(c.id)) or c.name or tostring(c.id), exact = true, qty = plan.crates[c.id], id = c.id })
+		end
+	end
 	return items
 end
 
--- Searches the auction house for exactly what the plan uses: the crates (and writs) it turns in,
--- then its materials, each term on its own and the results grouped per term (Search tab).
+-- The goal's one click (Ben, Dec 24): looks up the crates and writs on sale, reads them, prices the
+-- crates and materials worth it in one queue and shows the cheapest plan, with a progress bar
+-- (WaylaidData.lua W.RunGoal). No other tab is opened; "Buy materials" then opens the listings.
 local SearchGoal
 function W.SearchGoal() return SearchGoal() end
 SearchGoal = function()
-	-- the plan of the goal as it is now (the amount may have just been typed: the refresh is deferred)
+	if W.fast then
+		W.StopFast()
+		return
+	end
 	local o = GoalOptions()
+	W.goalStatus = true
 	local function Say(msg)
 		W.status = msg
-		if ns.Print then ns.Print(msg) end
 		ns.WaylaidRefresh()
 	end
 	if (o.missing or 0) <= 0 then return Say(L["Goal reached: nothing to search."]) end
-	W.LearnAll(true)
-	local plan = W.Plan(o)
-	if ui then ui.plan = plan end
 	if not (o.crates or o.writs) then
 		return Say(L["Crates and Writs are both switched off above: switch on at least one."])
 	end
-	local all, on = W.KnownCount(o)
-	if on == 0 then
-		-- nothing known yet: search the auction house for crates and writs; every one listed is
-		-- learned from its tooltip as the results come in (ns.WaylaidSeen)
-		if all > 0 then return Say(L["Only crates or writs of the kind switched off are known: switch the other one on above."]) end
-		if not ns.ahOpen then
-			return Say(L["No crates or writs known yet. Open the auction house and click Search for this goal again: VendorFloor then looks up the Waylaid crates and Craftsman's Writs on sale and learns them."])
-		end
-		local learn = {}
-		if o.crates then learn[#learn + 1] = { term = "Waylaid", filters = {} } end
-		if o.writs then learn[#learn + 1] = { term = "Craftsman's Writ", filters = {} } end
-		W.status = L["No crates or writs known yet: searching the auction house for them. Click Search for this goal again when the results are in."]
-		if ns.Print then ns.Print(W.status) end
-		if ns.BuySearchList then ns.BuySearchList(learn, L["Waylaid crates and writs"]) end
-		return
-	end
-	local terms, seen = {}, {}
-	local function Add(name, qty, id)
-		if name and not seen[name] then
-			seen[name] = true
-			terms[#terms + 1] = { term = name, filters = { exact = true, qty = qty, id = id } }
-		end
-	end
-	for _, s in ipairs(plan.steps or {}) do
-		local c = s.c
-		if c and c.id and not s.receipt then -- a delivery quest (no item) is not on sale
-			Add((GetItemInfo(c.id)) or c.name, s.times, c.id)
-		end
-	end
-	for _, it in ipairs(PlanItems(plan)) do Add(it.term, it.qty, it.id) end
-	if not terms[1] then
-		-- no step has a price yet (Ben, Dec 24: a goal of 100 favor said "no steps"): search the
-		-- materials of every crate and writ the goal may use, so their prices come in and the plan fills
-		local w = W.DB()
-		local any = false
-		for _, c in pairs(w and w.crates or {}) do
-			if (c.kind == "crate" and o.crates) or (c.kind == "writ" and o.writs) then
-				any = true
-				if c.id then Add((GetItemInfo(c.id)) or c.name, nil, c.id) end
-				for _, opt in ipairs(c.options or {}) do
-					for _, m in ipairs(opt.mats or {}) do
-						Add((m.id and GetItemInfo(m.id)) or m.name, m.need, m.id)
-					end
-				end
-			end
-		end
-		if not terms[1] then
-			return Say(any and L["The crates and writs of this goal list no materials yet: look at their tooltips once."]
-				or L["Crates and Writs are both switched off above: switch on at least one."])
-		end
-		W.status = L["No prices for this goal yet: searching every material of its crates and writs. The plan fills in from what is listed."]
-		if ns.Print then ns.Print(W.status) end
-	end
-	if not ns.ahOpen then return Say(L["The auction house must be open."]) end
-	W.lastSearch = terms
-	if ns.BuySearchList then
-		ns.BuySearchList(terms, L["Goal plan"])
-	elseif ns.Print then
-		ns.Print(L["Search the auction house for %s."]:format(terms[1].term))
-	end
+	W.RunGoal(o, function(plan) if ui then ui.plan = plan end end)
+	ns.WaylaidRefresh()
 end
 
 local function BuildGoal(f)
@@ -617,16 +579,44 @@ local function BuildGoal(f)
 	end)
 	local find = ns.FlatButton(goal, 170, 28)
 	find:SetPoint("RIGHT", save, "LEFT", -10, 0)
-	find:SetText(L["Search for this goal"])
-	find:SetWidth(max(150, math.ceil(find:GetFontString():GetStringWidth() + 32)))
+	find:SetText(L["Find the cheapest way"])
+	find:SetWidth(max(170, math.ceil(find:GetFontString():GetStringWidth() + 32)))
 	find:SetScript("OnClick", SearchGoal)
-	Kit.Tip(find, L["Search for this goal"], L["Searches the auction house for exactly the crates and materials of this plan, each on its own, the results grouped per item. Every purchase stays one click."])
+	Kit.Tip(find, L["Find the cheapest way"], L["One click: looks up the Waylaid crates and Craftsman's Writs on sale, reads what each asks for, prices the crates and materials worth it and shows the cheapest plan, talents counted. Takes a few seconds; the bar shows how far it is. Then Buy materials opens the listings; every purchase stays one click."])
 	ui.find = find
+	ui.goalProg = ns.WaylaidProgressBar(goal, nil, find)
 	local needed = Kit.Text(goal, { color = C().muted })
 	needed:SetPoint("LEFT", goal, "BOTTOMLEFT", 2, 18)
 	needed:SetPoint("RIGHT", find, "LEFT", -12, 0)
 	ui.needed = needed
 	local _ = w
+end
+
+-- A thin gold bar for the run under way (W.Progress): over the footer text (under), or over the
+-- footer's buttons (right: the bar ends at that button). Hidden while nothing runs.
+function ns.WaylaidProgressBar(parent, under, right)
+	local bar = CreateFrame("StatusBar", nil, parent, "BackdropTemplate")
+	bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+	bar:SetStatusBarColor(C().gold[1], C().gold[2], C().gold[3], 1)
+	bar:SetMinMaxValues(0, 1)
+	bar:SetHeight(3)
+	if under then
+		bar:SetPoint("BOTTOMLEFT", under, "TOPLEFT", 0, 4)
+		bar:SetPoint("BOTTOMRIGHT", under, "TOPRIGHT", 0, 4)
+	else
+		bar:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 2, 36)
+		bar:SetPoint("RIGHT", right, "RIGHT", 0, 0)
+	end
+	ns.Flat(bar, C().well, C().well)
+	bar:Hide()
+	return bar
+end
+
+function ns.WaylaidProgress(bar)
+	if not bar then return end
+	local p = W.Progress and W.Progress()
+	bar:SetShown(p ~= nil)
+	if p then bar:SetValue(p) end
 end
 
 ---------------------------------------------------------------------------

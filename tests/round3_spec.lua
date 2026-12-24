@@ -22,41 +22,24 @@ describe("round 3 (Dec 24)", function()
 	describe("DPS of random-suffix variants", function()
 		before_each(function() Load() end)
 
-		it("never takes GetItemStats for a variant: it answers with the base item's DPS", function()
+		it("never takes GetItemStats or the item key's tooltip for a variant (round 4: both show the base damage)", function()
 			rawset(env, "DPS_TEMPLATE", "(%s damage per second)")
-			-- the game: GetItemStats gives the base sword's 9.1 for every link
 			rawset(env.C_Item, "GetItemStats", function() return { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 9.1 } end)
 			rawset(env, "C_TooltipInfo", {
 				GetItemByID = function() return { lines = { { leftText = "Northern Shortsword" }, { leftText = "(9.1 damage per second)" } } } end,
-				GetItemKey = function(_, _, suffix)
-					local dps = suffix == 1234 and "5.2" or "8.7"
-					return { lines = { { leftText = "Northern Shortsword" }, { leftText = "(" .. dps .. " damage per second)" } } }
+				GetItemKey = function() return { lines = { { leftText = "Northern Shortsword of Healing" }, { leftText = "(9.1 damage per second)" } } } end,
+				GetHyperlink = function(link)
+					local dps = link:find("item:2075::::::1061:") and "5.2" or "9.1"
+					return { lines = { { leftText = "Northern Shortsword of Healing" }, { leftText = "(" .. dps .. " damage per second)" } } }
 				end,
 			})
-			local healing = { itemID = 2075, itemLevel = 20, itemSuffix = 1234, battlePetSpeciesID = 0 }
-			local owl = { itemID = 2075, itemLevel = 20, itemSuffix = 99, battlePetSpeciesID = 0 }
-			local plain = ns.shop.ReadDps(2075, "item:2075")
-			local a = ns.shop.ReadDps(2075, "item:2075", ns.shop.VariantLink(healing), healing)
-			local b = ns.shop.ReadDps(2075, "item:2075", ns.shop.VariantLink(owl), owl)
-			assert.equal(9.1, plain)
-			assert.equal(5.2, a)
-			assert.equal(8.7, b)
-			assert.are_not.equal(a, b)
-		end)
-
-		it("falls back to the variant link's tooltip and waits while the tooltip is not loaded", function()
-			rawset(env, "DPS_TEMPLATE", "(%s damage per second)")
-			local loaded = false
-			rawset(env, "C_TooltipInfo", {
-				GetHyperlink = function()
-					if not loaded then return { lines = { { leftText = "Retrieving item information" } } } end
-					return { lines = { { leftText = "Sword" }, { leftText = "(4.4 damage per second)" } } }
-				end,
-			})
-			local key = { itemID = 3000, itemLevel = 0, itemSuffix = 7, battlePetSpeciesID = 0 }
-			assert.is_nil(ns.shop.ReadDps(3000, "item:3000", ns.shop.VariantLink(key), key))
-			loaded = true
-			assert.equal(4.4, ns.shop.ReadDps(3000, "item:3000", ns.shop.VariantLink(key), key))
+			local healing = { itemID = 2075, itemLevel = 20, itemSuffix = 14311, battlePetSpeciesID = 0 }
+			assert.equal(9.1, ns.shop.ReadDps(2075, "item:2075"))
+			assert.is_nil(ns.shop.ReadDps(2075, "item:2075", ns.shop.VariantLink(healing), healing))
+			-- the auction's own link (real random property 1061) gives the variant's DPS, kept per item key
+			assert.equal(5.2, ns.shop.KeepVariantDps(healing, "|cff1eff00|Hitem:2075::::::1061:12345:20|h[Northern Shortsword of Healing]|h|r"))
+			assert.equal(5.2, ns.shop.ReadDps(2075, "item:2075", ns.shop.VariantLink(healing), healing))
+			assert.equal(5.2, db.variantDps["2075:20:14311"])
 		end)
 	end)
 
@@ -149,15 +132,21 @@ describe("round 3 (Dec 24)", function()
 			assert.equal(20, c.options[1].mats[1].need)
 		end)
 
-		it("with the auction house open, Search for this goal looks the crates and writs up", function()
+		it("with the auction house open, the goal's click looks the crates and writs up itself", function()
 			W.DB().goal = { kind = "favor", amount = 100 }
 			ns.ahOpen = true
-			local got
-			ns.BuySearchList = function(terms) got = terms end
+			rawset(env, "C_Timer", { After = function() end })
+			local AH = env.C_AuctionHouse
+			AH.IsThrottledMessageSystemReady = function() return true end
+			local browse = {}
+			AH.SendBrowseQuery = function(q) browse[#browse + 1] = q.searchString end
+			local called = false
+			ns.BuySearchList = function() called = true end
 			W.SearchGoal()
-			assert.truthy(got)
-			assert.equal("Waylaid", got[1].term)
-			assert.equal("Craftsman's Writ", got[2].term)
+			assert.is_false(called) -- no switch to the Search tab
+			assert.same({ "Waylaid" }, browse)
+			assert.truthy(W.fast and W.fast.goal)
+			W.StopFast()
 		end)
 
 		it("says what to do when both kinds are switched off", function()
