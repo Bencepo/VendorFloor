@@ -327,7 +327,7 @@ local function BuildSettings()
 		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
 
 	w:Tab("sell")
-	sec = w:Section("ah", L["Auction house"], 128, "gavel")
+	sec = w:Section("ah", L["Auction house"], 132, "gavel")
 	Check(sec, 16, -8, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
 		function() return AHT.SmallTab() end, function(v)
 			db.smallTab = v and true or false
@@ -344,6 +344,12 @@ local function BuildSettings()
 	local forget = sec:Button(L["Forget unsold purchases"], 200, AskForget,
 		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])
 	forget:SetPoint("TOPLEFT", 270, -34)
+	-- where the auction house opens (Ben, Dec 24: Sell > Sell to sell quickly)
+	local starts = {}
+	for i, e in ipairs(ns.START_TABS or {}) do starts[i] = { e[1], e[2] } end
+	sec:Dropdown(16, -84, L["Start on"], 200, starts, function() return ns.StartTab() end,
+		function(v) db.startTab = v ~= "last" and v or nil end,
+		L["The side and page VendorFloor shows when you open the auction house. Last used keeps the one you had open."])
 	-- the Buy side (#119 5a): a question first when an item costs far more than usual
 	Slider(sec, 270, -74, L["Ask before buying far over usual"], 0, 200, 10, function() return db.confirmOver or 50 end,
 		function(v) db.confirmOver = v end,

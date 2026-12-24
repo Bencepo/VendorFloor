@@ -140,4 +140,45 @@ describe("Buy | Sell sides (#113)", function()
 		ns.SetSide("buy")
 		assert.equal("vendor", db.tab)
 	end)
+
+	describe("Start on (db.startTab)", function()
+		it("keeps the last side and page by default", function()
+			ns.SetSide("sell")
+			ns.SetSellPage("auctions")
+			ns.SetSide("buy")
+			assert.equal("last", ns.StartTab())
+			ns.test.handlers.AUCTION_HOUSE_SHOW()
+			assert.equal("buy", ns.Side())
+		end)
+
+		it("opens Sell > Sell when the auction house opens", function()
+			ns.SetSide("sell")
+			ns.SetSellPage("auctions")
+			ns.SetSide("buy")
+			db.startTab = "sell"
+			ns.test.handlers.AUCTION_HOUSE_SHOW()
+			assert.equal("sell", ns.Side())
+			assert.equal("sell", ns.SellPage())
+		end)
+
+		it("opens Sell > Your auctions, Profit and Buy as chosen", function()
+			db.startTab = "auctions"
+			ns.test.handlers.AUCTION_HOUSE_SHOW()
+			assert.equal("sell", ns.Side())
+			assert.equal("auctions", ns.SellPage())
+			db.startTab = "profit"
+			ns.test.handlers.AUCTION_HOUSE_SHOW()
+			assert.equal("buy", ns.Side())
+			assert.equal("de", db.tab)
+			db.startTab = "search"
+			ns.ApplyStartTab()
+			assert.equal("shop", ns.Side())
+		end)
+
+		it("treats an unknown value as Last used", function()
+			db.startTab = "nonsense"
+			assert.equal("last", ns.StartTab())
+		end)
+	end)
 end)
+
