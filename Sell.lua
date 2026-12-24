@@ -42,9 +42,9 @@ function ns.BreakEven(id, deposit, units)
 	return ceil(need / units / AH_CUT), basis
 end
 
--- Held, not posted: the price is below the break-even.
-function ns.SellHold(price, breakEven)
-	return (price or 0) < (breakEven or 0)
+-- Held, not posted: the price is below the floor (the break-even, or higher: #87).
+function ns.SellHold(price, floorPrice)
+	return (price or 0) < (floorPrice or 0)
 end
 
 ---------------------------------------------------------------------------
@@ -61,6 +61,8 @@ local SILVER = 100            -- the auction house takes whole silver per unit
 local DURATIONS = { 12, 24, 48 } -- hours of the post durations 1, 2, 3
 local SEARCH_WAIT = 8         -- seconds without an answer to a search: given up
 local POST_WAIT = 10          -- seconds without a confirmed post: the button is free again
+local FLOOR_SHARE = 0.8       -- default floor: at least 80% of the market value (#87)
+local NEAR_SHARE = 0.25       -- without your own sales: a quarter of the units listed near the low sell a day (#87)
 local FLIP_ICON = "|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\flame:14:14|t "
 
 -- rows: the items shown; search: the item searched for its current low; posting: the post
@@ -76,6 +78,7 @@ function ns.SellDuration() return min(max(floor(tonumber(db and db.sellDuration)
 function ns.SellUndercut() return min(max(floor(tonumber(db and db.sellUndercut) or 0), 0), 10) end
 function ns.SellFlipCap() return min(max(floor(tonumber(db and db.sellFlipCap) or 10), 0), 50) end
 function ns.SellHours(duration) return DURATIONS[duration or ns.SellDuration()] end
+function ns.SellPostNext() return not (db and db.sellPostNext == false) end
 
 -- Whole silver: down for a price that has to stay below another, up for a floor.
 local function Silver(price, up)
@@ -107,6 +110,16 @@ local function MarketValueOf(row)
 	return ns.MarketValue and (ns.MarketValue(pk)) or nil
 end
 
+-- How many units of a row sell a day (#87): your own sales (#98, from 3 days of history), else a
+-- quarter of what other players list near the low (from this session's search). nil: not known.
+local function PerDay(row)
+	local own = ns.SoldPerDay and ns.SoldPerDay(row.id)
+	if own then return own, "yours" end
+	local s = sell.lows[row.key]
+	if s and s.near then return s.near * NEAR_SHARE, "market" end
+	return nil
+end
+
 -- The current low of a row: from its search this session, else the last scanned low (old = true).
 local function LowOf(row)
 	local s = sell.lows[row.key]
@@ -121,7 +134,11 @@ end
 -- flips: their market value at purchase, at most the cap above the current low; with the low
 -- above the market value just below the low. Other items: just below the current low, the market
 -- value when nothing is listed. Your own price comes first. Below the break-even: held.
--- Returns a table: price, rule, low, lowOld, mv, breakEven, basis, hold, units, deposit, paid.
+-- The floor (#87): your own floor for the item, else the higher of the break-even and 80% of the
+-- market value. How much one post takes: commodities post what sells during the duration (at
+-- least 1, at most what is in the bags); the rest waits. Without a sales speed: everything.
+-- Returns a table: price, rule, low, lowOld, mv, breakEven, basis, floor, floorBy, hold, units,
+-- post, perDay, perDayFrom, deposit, postDeposit, paid.
 function ns.SellPlan(row)
 	local p = row.plan or {}
 	row.plan = p
@@ -130,6 +147,12 @@ function ns.SellPlan(row)
 	p.units, p.deposit = units, row.deposit or 0
 	p.breakEven, p.basis = ns.BreakEven(row.id, p.deposit, units)
 	p.breakEven = Silver(p.breakEven, true)
+	p.perDay, p.perDayFrom = PerDay(row)
+	p.post = units
+	if row.commodity and p.perDay then
+		p.post = min(max(ceil(p.perDay * ns.SellHours() / 24), 1), units)
+	end
+	p.postDeposit = units > 0 and floor(p.deposit * p.post / units + 0.5) or p.deposit
 	local _, paid, flipMV = ns.FlipHolding(row.id)
 	p.paid = paid
 	local low, old = LowOf(row)
@@ -154,9 +177,18 @@ function ns.SellPlan(row)
 		end
 	end
 	if own then p.suggested, p.price, p.rule = p.price, own, "yours" end
+	local ownFloor = db and db.sellFloors and db.sellFloors[row.id]
+	local share = p.mv and Silver(ceil(p.mv * FLOOR_SHARE), true)
+	if ownFloor then
+		p.floor, p.floorBy = ownFloor, "yours"
+	elseif share and share > p.breakEven then
+		p.floor, p.floorBy = share, "market"
+	else
+		p.floor, p.floorBy = p.breakEven, "breakeven"
+	end
 	if p.price then
 		p.price = max(p.price, SILVER)
-		p.hold = ns.SellHold(p.price, p.breakEven)
+		p.hold = ns.SellHold(p.price, p.floor)
 	end
 	return p
 end
@@ -176,6 +208,11 @@ end
 
 -- Why a row is held: the reason for the tooltip and the status line.
 function ns.SellHoldText(p)
+	if p.floorBy == "yours" then
+		return L["Hold: %s is below your floor %s."]:format(Money(p.price), Money(p.floor))
+	elseif p.floorBy == "market" then
+		return L["Hold: %s is below the floor %s (80%% of the market value)."]:format(Money(p.price), Money(p.floor))
+	end
 	return L["Hold: %s is below the break-even %s (%s)."]:format(Money(p.price), Money(p.breakEven),
 		p.basis == "flip" and L["price paid, deposit and cut"] or L["vendor price, deposit and cut"])
 end
@@ -364,9 +401,10 @@ local function SearchAnswered(s)
 	for _, e in ipairs(a) do n = n + e[2] end
 	sell.lows[row.key] = { low = a[1] and a[1][1] or nil, units = n, auctions = #a, ownLow = ownLow, at = GetTime() }
 	if a[1] and ns.RecordListing then ns.RecordListing(s.commodity and s.id or s.key, a) end
-	local p = ns.SellPlan(row)
 	-- units other players list near the low (up to the market value, at least 10% above the low, #87)
-	sell.lows[row.key].near = a[1] and ns.ListingDepth and ns.ListingDepth(a, a[1][1], p.mv) or nil
+	local flipMV = select(3, ns.FlipHolding(row.id))
+	sell.lows[row.key].near = a[1] and ns.ListingDepth and ns.ListingDepth(a, a[1][1], flipMV or MarketValueOf(row)) or nil
+	local p = ns.SellPlan(row)
 	if not a[1] then
 		ns.SetStatus(L["%s: no auctions by other players."]:format(row.link or row.name))
 	elseif p.hold then
@@ -389,15 +427,21 @@ function ns.SellActionState()
 	if sell.search then return L["Searching …"], false end
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then return L["Search the current low"], true end
-	if p.hold and p.rule ~= "yours" then return L["Hold: below break-even"], false end
+	if p.hold and p.rule ~= "yours" then
+		return p.floorBy == "breakeven" and L["Hold: below break-even"] or L["Hold: below the floor"], false
+	end
 	local hours = ns.SellHours()
 	if row.commodity then
+		if p.post < p.units then -- Shift-click posts them all (the row's tooltip says so)
+			return L["Post %d of %d at %s (%d h)"]:format(p.post, p.units, Money(p.price), hours), true
+		end
 		return L["Post %d× at %s (%d h)"]:format(p.units, Money(p.price), hours), true
 	end
 	return L["Post 1 at %s (%d h)"]:format(Money(p.price), hours), true
 end
 
-function ns.SellPost(row)
+-- all: post the whole stack (Shift-click on the button), not only what sells during the duration.
+function ns.SellPost(row, all)
 	row = row or sell.sel
 	if not row or sell.posting or sell.search then return false end
 	if not ns.ahOpen then ns.SetStatus(L["The auction house must be open."]) return false end
@@ -409,7 +453,7 @@ function ns.SellPost(row)
 	end
 	local loc = FindItem(row)
 	if not loc then ns.SetStatus(L["Item not found in your bags."]) return false end
-	local dur, units = ns.SellDuration(), p.units
+	local dur, units = ns.SellDuration(), all and p.units or p.post
 	if row.commodity and AH.GetAvailablePostCount then
 		local ok, n = pcall(AH.GetAvailablePostCount, loc)
 		local have = ok and Num(n) or nil
@@ -473,7 +517,27 @@ local function Posted()
 	ns.SetStatus(L["Posted: %s ×%d at %s."]:format(row.link or row.name, post.units, Money(post.price)))
 	-- your own auction is now the low: the next search shows it
 	sell.lows[row.key] = nil
+	if ns.SellPostNext() then ns.SellNext(row) end
 	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- "Post next" (#87): after a post, select the next item in the list that is not held and search
+-- its current low. Posting it takes the next click on the button: nothing posts on its own.
+function ns.SellNext(after)
+	local rows, start = sell.rows, nil
+	for i, r in ipairs(rows) do if r == after or r.key == after.key then start = i end end
+	if not start then return nil end
+	for i = start + 1, #rows do
+		local r = rows[i]
+		local p = ns.SellPlan(r)
+		if not (p.hold and p.rule ~= "yours") then
+			sell.sel = r
+			ns.SellSearch(r)
+			return r
+		end
+	end
+	sell.sel = nil
+	return nil
 end
 
 ---------------------------------------------------------------------------
@@ -485,6 +549,30 @@ function ns.SellSetPrice(id, price)
 	db.sellPrices[id] = (price and price > 0) and Silver(price, true) or nil
 	for _, r in ipairs(sell.rows) do if r.id == id then ns.SellPlan(r) end end
 	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+function ns.SellSetFloor(id, price)
+	db.sellFloors = db.sellFloors or {}
+	db.sellFloors[id] = (price and price > 0) and Silver(price, true) or nil
+	for _, r in ipairs(sell.rows) do if r.id == id then ns.SellPlan(r) end end
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+local function AskFloor(row)
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Confirm) then return end
+	local p = row.plan or ns.SellPlan(row)
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = "VendorFloor", key = "sellFloor",
+		text = L["Your floor per unit for %s (e.g. 12g 50s): below it the item is held. It is kept for this item until you clear it."],
+		args = { row.link or row.name },
+		edit = { default = p.floor and p.floor > 0 and ns.PlainMoney and ns.PlainMoney(p.floor) or "" },
+		accept = L["Set floor"],
+		onAccept = function(_, text)
+			local v = ns.ParseMoney and ns.ParseMoney(text or "")
+			if v and v > 0 then ns.SellSetFloor(row.id, v) else ns.SetStatus(L["Price not recognised."]) end
+		end,
+	})
 end
 
 local function AskPrice(row)
@@ -510,12 +598,17 @@ function ns.SellClick(frame, button)
 	if not row then return end
 	if row.auctionID then return ns.OwnClick(frame) end -- your auctions (Auctions.lua)
 	if button == "RightButton" then
+		if IsShiftKeyDown and IsShiftKeyDown() then return AskFloor(row) end -- Shift-right-click: your floor
 		if MenuUtil and MenuUtil.CreateContextMenu then
 			MenuUtil.CreateContextMenu(frame, function(_, root)
 				root:CreateTitle(row.name)
 				root:CreateButton(L["Set your price"], function() AskPrice(row) end)
 				if db.sellPrices and db.sellPrices[row.id] then
 					root:CreateButton(L["Clear your price"], function() ns.SellSetPrice(row.id, nil) end)
+				end
+				root:CreateButton(L["Set your floor"], function() AskFloor(row) end)
+				if db.sellFloors and db.sellFloors[row.id] then
+					root:CreateButton(L["Clear your floor"], function() ns.SellSetFloor(row.id, nil) end)
 				end
 			end)
 		else
@@ -533,7 +626,7 @@ function ns.SellAction()
 	if not row then return end
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then ns.SellSearch(row) return end
-	ns.SellPost(row)
+	ns.SellPost(row, IsShiftKeyDown and IsShiftKeyDown() or false) -- Shift-click: the whole stack
 end
 
 -- The tooltip of a row: the price and how it comes about (#92 style).
@@ -568,21 +661,37 @@ function ns.SellTip(tt, row)
 	if s and s.near then
 		tt:AddDoubleLine(L["Listed near the low by others"], tostring(s.near), 0.7, 0.7, 0.7, 1, 1, 1)
 	end
-	Line(L["Deposit (%d h)"]:format(ns.SellHours()), p.deposit > 0 and p.deposit or nil)
+	-- how much this post takes (#87): what sells during the duration, the rest waits
+	if row.commodity and p.post < p.units then
+		tt:AddDoubleLine(L["Post now"], L["%d of %d"]:format(p.post, p.units), 0.7, 0.7, 0.7, 1, 1, 1)
+		if p.perDayFrom == "yours" then
+			tt:AddLine(L["What you sell in %d h goes now, the rest waits for later posts."]:format(ns.SellHours()), 0.7, 0.7, 0.7, true)
+		else
+			tt:AddLine(L["No sales of your own yet: a quarter of what others list near the low counts as a day's sales. What sells in %d h goes now, the rest waits."]:format(ns.SellHours()), 0.7, 0.7, 0.7, true)
+		end
+		tt:AddLine(L["Shift-click the button: post all %d."]:format(p.units), 0.7, 0.7, 0.7, true)
+	end
+	Line(L["Deposit (%d h)"]:format(ns.SellHours()), p.postDeposit > 0 and p.postDeposit or nil)
 	Line(L["Break-even per unit"], p.breakEven)
+	if p.floorBy == "yours" then
+		Line(L["Your floor per unit"], p.floor)
+	elseif p.floorBy == "market" then
+		Line(L["Floor per unit (80% of the market value)"], p.floor)
+	end
 	if p.price then
 		local hold = p.hold
 		tt:AddDoubleLine(L["Price per unit"], Money(p.price), 1, 1, 1, hold and 1 or 0.25, hold and 0.35 or 1, hold and 0.35 or 0.25)
 		tt:AddLine(L["Set by: %s"]:format(ns.SellRuleText(p) or "?"), 0.7, 0.7, 0.7, true)
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
 		if hold then tt:AddLine(ns.SellHoldText(p), 1, 0.35, 0.35, true) end
-		local net = floor(p.price * AH_CUT * p.units + 0.5) - p.deposit
-		Line(L["After cut and deposit (%d×)"]:format(p.units), net)
-		if p.paid then Line(L["Profit (%d×)"]:format(p.units), net - p.paid * p.units, 0.25, 1, 0.25) end
+		local net = floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit
+		Line(L["After cut and deposit (%d×)"]:format(p.post), net)
+		if p.paid then Line(L["Profit (%d×)"]:format(p.post), net - p.paid * p.post, 0.25, 1, 0.25) end
 	else
 		tt:AddLine(L["No price yet: click to search the current low."], 0.7, 0.7, 0.7, true)
 	end
 	tt:AddLine(L["Click: search the current low. Right-click: your price."], 0.7, 0.7, 0.7, true)
+	tt:AddLine(L["Shift-right-click: your floor."], 0.7, 0.7, 0.7, true)
 end
 
 -- The columns of a row: price (or "hold"), current low, break-even, after cut, units.
@@ -592,7 +701,7 @@ function ns.SellColumns(row)
 	local price = not p.price and "–" or p.hold and ("|cffff5555" .. L["hold"] .. "|r")
 		or (p.rule == "yours" and "* " or "") .. Money(p.price)
 	local low = p.low and ((p.lowOld and "~" or "") .. Money(p.low)) or "–"
-	local net = p.price and not p.hold and ("|cff6cc58c" .. Money(floor(p.price * AH_CUT * p.units + 0.5) - p.deposit) .. "|r") or "–"
+	local net = p.price and not p.hold and ("|cff6cc58c" .. Money(floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit) .. "|r") or "–"
 	return (row.flip and FLIP_ICON or "") .. (row.link or row.name), price, low, Money(p.breakEven), net, row.count .. "×"
 end
 

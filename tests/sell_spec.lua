@@ -189,7 +189,8 @@ describe("Sell tab: prices, search and posting (#96)", function()
 
 	it("holds below the break-even and says why, in red", function()
 		Bag(1, 7000, 4)
-		ns.RecordBuy(7000, 4, 14000, 38000, "flips") -- paid 3500 a unit
+		-- paid 3500 a unit, market value 4000: 80% of it (3200) lies below the break-even
+		ns.RecordBuy(7000, 4, 14000, 15200, "flips")
 		local r = Row(7000)
 		S.lows[r.key] = { low = 3000 }
 		local p = ns.SellPlan(r)
@@ -245,7 +246,8 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		local p = ns.SellPlan(r)
 		assert.equal(4400, p.price)
 		local text, enabled = ns.SellActionState()
-		assert.truthy(text:find("^Post 10× at"))
+		-- nobody's own sales yet: a quarter of the 20 units listed near the low sell a day, 5 go now
+		assert.truthy(text:find("^Post 5 of 10 at"))
 		assert.is_true(enabled)
 	end)
 

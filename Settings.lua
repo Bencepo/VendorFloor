@@ -386,6 +386,8 @@ local function BuildSettings()
 			db.sellFlipCap = v
 			ns.RefreshWindow()
 		end, L["A Market Flips purchase is suggested at its market value, but at most this far above the current low. With the low above the market value: just below the low."], 190, percent)
+	sec:Check(270, -48, L["Post next"], L["After a post, select the next item in the list that is not held and search its current low. Posting it still takes your click on the button."],
+		function() return ns.SellPostNext() end, function(v) db.sellPostNext = v and true or false end)
 
 	sec = w:Section("community", L["Community prices"], 88, "users")
 	sec:Check(16, -8, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
