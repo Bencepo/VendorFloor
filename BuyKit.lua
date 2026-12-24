@@ -232,11 +232,8 @@ function Kit.Money(copper)
 	return ns.Money and ns.Money(floor(copper + 0.5)) or tostring(floor(copper))
 end
 
--- Money without the colour codes of ns.Money, for coloured texts.
-function Kit.Plain(copper)
-	if not copper then return "–" end
-	return ns.PlainMoney and ns.PlainMoney(floor(copper + 0.5)) or Kit.Money(copper)
-end
+-- Kept for older callers: amounts are always shown in coin colours now (Ben, Dec 24).
+Kit.Plain = Kit.Money
 
 ---------------------------------------------------------------------------
 -- A table: Kit.Table(parent, cols, rowH). cols: { title, width (nil: the rest), justify, sort }.

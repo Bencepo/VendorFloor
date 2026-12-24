@@ -102,7 +102,7 @@ local function BuildRows(kind)
 	end)
 	local w = W.DB()
 	local rows = {}
-	local green, red = Kit.GREEN, Kit.RED
+	local green = Kit.GREEN
 	for _, r in ipairs(data) do
 		local c = r.c
 		local best = r.best and r.options[r.best]
@@ -111,14 +111,14 @@ local function BuildRows(kind)
 		local netText, netSub = "–", ""
 		if w.netCost then
 			netText = r.net and Kit.Money(r.net) or "–"
-			netSub = r.cash and L["Cashback %s"]:format(Kit.Plain(r.cash + (r.pouch or 0))) or L["learned on turn-in"]
+			netSub = r.cash and (L["Cashback %s"]:format(Kit.Money(r.cash + (r.pouch or 0))) .. " " .. ns.MARK.gain) or L["learned on turn-in"]
 		end
 		rows[#rows + 1] = {
 			cells = { c.name or "?", best and MatText(best.opt.mats) or L["no price yet"], r.cost and Est(Kit.Money(r.cost), r.est) or "–",
-				r.perFavor and Kit.Plain(r.perFavor) or "–", netText },
+				r.perFavor and Kit.Money(r.perFavor) or "–", netText },
 			subs = { favorText, "", "", "", netSub },
-			colors = { nil, nil, nil, green, nil },
-			subColors = { nil, nil, nil, nil, r.cash and green or nil },
+			-- amounts in coin colours (Ben, Dec 24): no colour over them
+			colors = { nil, nil, nil, nil, nil },
 			icon = Icon(c.id) or CRATE_ICON, open = open, tint = open and { 1, 0.85, 0.4, 0.05 } or nil,
 			onClick = function()
 				view.open[c.key] = not view.open[c.key] or nil
@@ -134,13 +134,13 @@ local function BuildRows(kind)
 				local diff = o.cost and r.cost and o.cost - r.cost
 				local needText = first and ((first.listed and L["%d listed"]:format(first.listed) or L["not scanned"])
 					.. " · " .. L["%d needed"]:format(first.need)) or ""
-				local unitText = first and first.unit and ((first.craft and (L["crafted"] .. " ") or "") .. L["%s / unit"]:format(Kit.Plain(first.unit))) or "–"
+				local unitText = first and first.unit and ((first.craft and (L["crafted"] .. " ") or "") .. L["%s / unit"]:format(Kit.Money(first.unit))) or "–"
 				rows[#rows + 1] = {
 					indent = 22,
 					cells = { MatText(o.opt.mats), #o.opt.mats == 1 and unitText or "", o.cost and Est(Kit.Money(o.cost), o.est) or "–",
-						per and Kit.Plain(per) or "–", isBest and L["Best option"] or (diff and ("+ " .. Kit.Plain(diff)) or "–") },
+						per and Kit.Money(per) or "–", isBest and L["Best option"] or (diff and ("+ " .. Kit.Money(diff) .. " " .. ns.MARK.over) or "–") },
 					subs = { #o.opt.mats == 1 and needText or "", "", "", "", "" },
-					colors = { isBest and green or nil, C().muted, nil, green, isBest and green or red },
+					colors = { isBest and green or nil, C().muted, nil, nil, isBest and green or nil },
 					icon = first and Icon(first.id) or nil,
 					tint = { 0, 0, 0, 0.18 },
 					onClick = function() if first then Kit.OpenListings(first.id, first.name) end end,
@@ -174,7 +174,7 @@ local function RefreshList()
 	local have = W.Favor()
 	local goal = FavorGoal()
 	local plan = have and have < goal and W.Plan({ kind = "favor", missing = goal - have, crates = true, writs = true, cash = w.netCost }) or nil
-	local toGoal = plan and plan.total > 0 and (" · " .. L["to goal ≈ %s"]:format(Kit.Plain(plan.total))) or ""
+	local toGoal = plan and plan.total > 0 and (" · " .. L["to goal ≈ %s"]:format(Kit.Money(plan.total))) or ""
 	Kit.Fit(ui.favor, L["Merchant's Favor"] .. " " .. Kit.Hex(C().gold) .. (have or "?") .. " / " .. goal .. "|r" .. toGoal)
 	ui.bar:SetValue(have and min(have / max(goal, 1), 1) or 0)
 	-- new delivery quests (16a)
@@ -311,8 +311,8 @@ local function PlanRows(plan, kind)
 		bagParts[#bagParts + 1] = ("%d× %s"):format(n, (GetItemInfo(id)) or ("#" .. id))
 	end
 	if bagParts[1] then
-		rows[#rows + 1] = { cells = { L["From your bags"], "", "", "−" .. Kit.Plain(plan.bagsValue) },
-			subs = { tconcat(bagParts, ", ") .. " " .. L["already owned"], "", "", "" }, colors = { nil, nil, nil, Kit.GREEN } }
+		rows[#rows + 1] = { cells = { L["From your bags"], "", "", "−" .. Kit.Money(plan.bagsValue) .. " " .. ns.MARK.cheaper },
+			subs = { tconcat(bagParts, ", ") .. " " .. L["already owned"], "", "", "" } }
 	end
 	return rows
 end
@@ -348,7 +348,7 @@ local function RefreshGoal()
 	ui.planList:SetEmpty(missing <= 0 and L["Goal reached."] or L["No crates or writs with a known reward and price yet: open the Crates tab and run the fast scan."])
 	ui.total:SetText(Kit.Money(plan.total))
 	local unit = g.kind == "rep" and L["per rep"] or L["per favor"]
-	Kit.Fit(ui.per, plan.achieved > 0 and (Kit.Plain(plan.total / plan.achieved) .. " " .. unit) or "")
+	Kit.Fit(ui.per, plan.achieved > 0 and (Kit.Money(plan.total / plan.achieved) .. " " .. unit) or "")
 	local note = L["Cheapest per favor first, talents counted. Uses what is listed now, then the next cheapest."]
 	if g.kind == "rep" then note = L["Cheapest per reputation first, Forged Delivery Receipts and talents counted. Uses what is listed now, then the next cheapest."] end
 	if plan.short then note = note .. " " .. Kit.Hex(Kit.RED) .. L["%d still missing: not enough known crates or prices."]:format(floor(plan.short + 0.5)) .. "|r" end
@@ -370,8 +370,8 @@ local function PlanNames(plan)
 	return names
 end
 
-local function PlanItems()
-	local plan = ui.plan or {}
+local function PlanItems(plan)
+	plan = plan or (ui and ui.plan) or {}
 	local names = PlanNames(plan)
 	local items = {}
 	for id, n in pairs(plan.mats or {}) do
@@ -383,30 +383,58 @@ end
 
 -- Searches the auction house for exactly what the plan uses: the crates (and writs) it turns in,
 -- then its materials, each term on its own and the results grouped per term (Search tab).
-local function SearchGoal()
-	local plan = ui.plan
+local SearchGoal
+function W.SearchGoal() return SearchGoal() end
+SearchGoal = function()
+	-- the plan of the goal as it is now (the amount may have just been typed: the refresh is deferred)
+	local o = GoalOptions()
+	local plan = W.Plan(o)
+	if ui then ui.plan = plan end
+	local function Say(msg)
+		W.status = msg
+		if ns.Print then ns.Print(msg) end
+		ns.WaylaidRefresh()
+	end
+	if (o.missing or 0) <= 0 then return Say(L["Goal reached: nothing to search."]) end
 	local terms, seen = {}, {}
-	for _, s in ipairs(plan and plan.steps or {}) do
+	local function Add(name, qty, id)
+		if name and not seen[name] then
+			seen[name] = true
+			terms[#terms + 1] = { term = name, filters = { exact = true, qty = qty, id = id } }
+		end
+	end
+	for _, s in ipairs(plan.steps or {}) do
 		local c = s.c
 		if c and c.id and not s.receipt then -- a delivery quest (no item) is not on sale
-			local name = (GetItemInfo(c.id)) or c.name
-			if name and not seen[name] then
-				seen[name] = true
-				terms[#terms + 1] = { term = name, filters = { exact = true, qty = s.times, id = c.id } }
+			Add((GetItemInfo(c.id)) or c.name, s.times, c.id)
+		end
+	end
+	for _, it in ipairs(PlanItems(plan)) do Add(it.term, it.qty, it.id) end
+	if not terms[1] then
+		-- no step has a price yet (Ben, Dec 24: a goal of 100 favor said "no steps"): search the
+		-- materials of every crate and writ the goal may use, so their prices come in and the plan fills
+		local w = W.DB()
+		local any = false
+		for _, c in pairs(w and w.crates or {}) do
+			if (c.kind == "crate" and o.crates) or (c.kind == "writ" and o.writs) then
+				any = true
+				if c.id then Add((GetItemInfo(c.id)) or c.name, nil, c.id) end
+				for _, opt in ipairs(c.options or {}) do
+					for _, m in ipairs(opt.mats or {}) do
+						Add((m.id and GetItemInfo(m.id)) or m.name, m.need, m.id)
+					end
+				end
 			end
 		end
-	end
-	for _, it in ipairs(PlanItems()) do
-		if not seen[it.term] then
-			seen[it.term] = true
-			terms[#terms + 1] = { term = it.term, filters = { exact = true, qty = it.qty, id = it.id } }
+		if not terms[1] then
+			return Say(any and L["The crates and writs of this goal list no materials yet: look at their tooltips once."]
+				or L["No crates or writs known yet: pick up a delivery quest or look at a crate's tooltip once. Switch on Crates or Writs above."])
 		end
-	end
-	if not terms[1] then
-		W.status = L["Nothing to search: the plan has no steps yet."]
+		W.status = L["No prices for this goal yet: searching every material of its crates and writs. The plan fills in from what is listed."]
 		if ns.Print then ns.Print(W.status) end
-		return
 	end
+	if not ns.ahOpen then return Say(L["The auction house must be open."]) end
+	W.lastSearch = terms
 	if ns.BuySearchList then
 		ns.BuySearchList(terms, L["Goal plan"])
 	elseif ns.Print then

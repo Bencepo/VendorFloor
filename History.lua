@@ -86,7 +86,7 @@ local function Chart(parent)
 			local d = series[day]
 			top = max(top, d.median or 0, d.low or 0)
 		end
-		Kit.Fit(self.axis, top > 0 and L["Top: %s"]:format(Kit.Plain(top)) or "")
+		Kit.Fit(self.axis, top > 0 and L["Top: %s"]:format(Kit.Money(top)) or "")
 		local n = H.DAYS
 		local step = w / n
 		local from = Today() - n + 1

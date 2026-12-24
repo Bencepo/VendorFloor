@@ -161,9 +161,13 @@ ns.SettingsCheck, ns.SettingsSlider = Check, Slider
 
 local function BuildSettings()
 	local UI = _G.LibStub("BencepoUI-1.0")
+	-- a settings window stays opaque: the style's background has an alpha of 0.97 (for the addon's
+	-- own windows), so the settings get a copy at full alpha and nothing of the game shows through
+	local bg = C.bg.base or C.bg
+	local solidTheme = setmetatable({ bg = { bg[1], bg[2], bg[3], 1 } }, { __index = C })
 	settingsWin = UI:CreateWindow({ solid = true,
 		name = "VendorFloorSettingsFrame", title = "VendorFloor", addon = "VendorFloor",
-		subtitle = ns.VERSION, width = 520, height = 400, theme = C, accent = C.gold,
+		subtitle = ns.VERSION, width = 520, height = 400, theme = solidTheme, accent = C.gold,
 		db = db, posKey = "settingsPoint",
 		bugUrl = "https://github.com/Bencepo/VendorFloor/issues/new/choose",
 		tabs = true, site = "https://bencepo.github.io/vendorfloor/",

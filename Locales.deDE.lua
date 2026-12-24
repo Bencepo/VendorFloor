@@ -405,6 +405,22 @@ local de = {
 	["%s checks and buys the next find."] = "%s prüft und kauft den nächsten Fund.",
 	["Set a key binding or put the buy macro on an action bar."] = "Lege eine Tastenbelegung fest oder zieh das Kauf-Makro in eine Aktionsleiste.",
 	["Settings, lists and tools."] = "Einstellungen, Listen und Werkzeuge.",
+	-- round 2 (Dec 24): cheapest bag items, goal planner, crafting info, rarity
+	["Which value counts"] = "Welcher Wert zählt",
+	["Your choice for this item counts. Click the badge to change it."] = "Deine Wahl für diesen Gegenstand zählt. Klick auf das Abzeichen, um sie zu ändern.",
+	["Your choice for this item (gold dot)."] = "Deine Wahl für diesen Gegenstand (goldener Punkt).",
+	["Automatic: the highest value counts."] = "Automatisch: der höchste Wert zählt.",
+	["Click: next value. Right-click: automatic."] = "Klick: nächster Wert. Rechtsklick: automatisch.",
+	["Goal reached: nothing to search."] = "Ziel erreicht: nichts zu suchen.",
+	["The crates and writs of this goal list no materials yet: look at their tooltips once."] = "Die Kisten und Aufträge dieses Ziels nennen noch keine Materialien: sieh dir einmal ihre Tooltips an.",
+	["No crates or writs known yet: pick up a delivery quest or look at a crate's tooltip once. Switch on Crates or Writs above."] = "Noch keine Kisten oder Aufträge bekannt: nimm eine Lieferquest an oder sieh dir einmal den Tooltip einer Kiste an. Schalte oben Kisten oder Aufträge ein.",
+	["No prices for this goal yet: searching every material of its crates and writs. The plan fills in from what is listed."] = "Noch keine Preise für dieses Ziel: alle Materialien seiner Kisten und Aufträge werden gesucht. Der Plan füllt sich mit dem, was angeboten wird.",
+	["To Craft:"] = "Herstellen:",
+	["Profit:"] = "Gewinn:",
+	["(no price data)"] = "(keine Preisdaten)",
+	["Open the auction house to search for the missing reagents."] = "Öffne das Auktionshaus, um nach den fehlenden Reagenzien zu suchen.",
+	["You have every reagent of this recipe in your bags."] = "Du hast alle Reagenzien dieses Rezepts in den Taschen.",
+	["Opens VendorFloor's Buy side with the reagents you are missing:"] = "Öffnet die Kaufen-Seite von VendorFloor mit den Reagenzien, die dir fehlen:",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

@@ -451,3 +451,6 @@ events:SetScript("OnEvent", function(_, event)
 		C_Timer.After(1, RunPendingScan)
 	end
 end)
+
+-- Shared with the files loaded after this one (CraftInfo.lua: the panel in the profession window).
+ns.CraftReagentCost, ns.CraftProductValue = ReagentCost, ProductValue

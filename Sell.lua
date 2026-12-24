@@ -751,7 +751,7 @@ function ns.SellTip(tt, row)
 	end
 	if p.price then
 		local hold = p.hold
-		tt:AddDoubleLine(L["Price per unit"], Money(p.price), 1, 1, 1, hold and 1 or 0.25, hold and 0.35 or 1, hold and 0.35 or 0.25)
+		tt:AddDoubleLine(L["Price per unit"], Money(p.price) .. (hold and (" " .. ns.MARK.loss) or ""), 1, 1, 1, 1, 1, 1)
 		tt:AddLine(L["Set by: %s"]:format(ns.SellRuleText(p) or "?"), 0.7, 0.7, 0.7, true)
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
 		if hold then tt:AddLine(ns.SellHoldText(p), 1, 0.35, 0.35, true) end
@@ -772,7 +772,8 @@ function ns.SellColumns(row)
 	local price = not p.price and "–" or p.hold and ("|cffff5555" .. L["hold"] .. "|r")
 		or (p.rule == "yours" and "* " or "") .. Money(p.price)
 	local low = p.low and ((p.lowOld and "~" or "") .. Money(p.low)) or "–"
-	local net = p.price and not p.hold and ("|cff6cc58c" .. Money(floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit) .. "|r") or "–"
+	-- coin colours and a small arrow (Ben, Dec 24), not the whole number in green
+	local net = p.price and not p.hold and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit) or "–"
 	return (row.flip and FLIP_ICON or "") .. (row.link or row.name), price, low, Money(p.breakEven), net, row.count .. "×"
 end
 

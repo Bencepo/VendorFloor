@@ -354,13 +354,14 @@ end
 
 local FLIP_ICON = "|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\flame:14:14|t "
 
--- The columns: your price, lowest other price, undercut by (red) or matched (yellow), time left, units.
+-- The columns: your price, lowest other price, undercut by (red arrow) or matched (yellow), time left, units.
 function ns.OwnColumns(row)
 	local state, low, gap, _, _, newer = ns.OwnState(row)
 	local lowText = not state and "–" or low and Money(low) or L["none"]
 	local gapText = "–"
 	if state == "under" then
-		gapText = "|cffff5555" .. Money(gap) .. "|r"
+		-- coin colours and a small red arrow (Ben, Dec 24), not the whole number in red
+		gapText = Money(gap) .. " " .. ns.MARK.loss
 	elseif state == "matched" then
 		gapText = "|cffe0c060" .. ((newer or 0) > 0 and L["matched, %d newer"]:format(newer) or L["matched"]) .. "|r"
 	elseif state == "lowest" then

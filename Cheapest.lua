@@ -105,12 +105,48 @@ function Cheap.Value(it)
 		de = ns.DisenchantValue and Try(ns.DisenchantValue, item, nil, 1)
 	end
 	it.de = type(de) == "number" and de > 0 and floor(de * count + 0.5) or nil
-	it.value, it.source = nil, nil
+	it.value, it.source, it.chosen = nil, nil, nil
 	for _, key in ipairs({ "vendor", "market", "de" }) do -- a tie keeps the surer value
 		local v = it[key]
 		if v and (not it.value or v > it.value) then it.value, it.source = v, key end
 	end
+	-- the player's own choice for this item (Ben, Dec 24), where that value exists: an item kept for
+	-- the auction house counts at its auction value and never moves up the list on its vendor price
+	local own = Cheap.Chosen(it.id)
+	if own and it[own] then it.value, it.source, it.chosen = it[own], own, true end
 	return it
+end
+
+-- The value the player picked for an item ID ("vendor", "market", "de"), or nil (the highest counts).
+function Cheap.Chosen(id)
+	local t = db and db.cheapValueOf
+	local v = t and (t[id] or t[tostring(id)])
+	return (v == "vendor" or v == "market" or v == "de") and v or nil
+end
+
+-- Picks which value counts for an item (nil: back to the highest). Saved per item ID.
+function Cheap.Choose(id, key)
+	if not (db and id) then return end
+	if key ~= "vendor" and key ~= "market" and key ~= "de" then key = nil end
+	db.cheapValueOf = db.cheapValueOf or {}
+	db.cheapValueOf[id] = key
+end
+
+-- The next value for the badge's click: the values this stack has, in order, then automatic again.
+function Cheap.NextChoice(it)
+	local have = {}
+	for _, key in ipairs({ "vendor", "market", "de" }) do if it[key] then have[#have + 1] = key end end
+	if #have == 0 then return nil end
+	local cur = it.chosen and it.source or nil
+	if not cur then
+		-- from automatic to the first value that is not the automatic one
+		for _, key in ipairs(have) do if key ~= it.source then return key end end
+		return nil
+	end
+	for i, key in ipairs(have) do
+		if key == cur then return have[i + 1] end -- after the last one: nil, automatic
+	end
+	return nil
 end
 
 -- Known values first, cheapest first; then the stacks without any value.
@@ -185,7 +221,9 @@ function Cheap.Why(it)
 		if v then lines[#lines + 1] = { Cheap.LABEL[key], (key == "de" and "~" or "") .. Money(v), key == it.source } end
 	end
 	if it.bound then lines[#lines + 1] = { L["Soulbound: not for the auction house"] } end
-	if it.value then
+	if it.chosen then
+		lines[#lines + 1] = { L["Your choice for this item counts. Click the badge to change it."] }
+	elseif it.value then
 		lines[#lines + 1] = { L["The highest value you can get counts."] }
 	else
 		lines[#lines + 1] = { L["VendorFloor knows no price for it: no vendor price, no auction price, no disenchant value."] }
@@ -442,10 +480,43 @@ local function MakeRow(list, i)
 	row.qty:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
 	row.worth = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	row.worth:SetJustifyH("RIGHT")
-	row.badge = CreateFrame("Frame", nil, row, "BackdropTemplate")
+	-- the badge says which value counts; a click picks the next value (Vendor, Market, Disenchant,
+	-- then automatic again), right-click goes back to automatic; a gold dot marks the player's choice
+	row.badge = CreateFrame("Button", nil, row, "BackdropTemplate")
 	row.badge:SetHeight(18)
+	row.badge:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	row.badge.text = row.badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	row.badge.text:SetPoint("CENTER")
+	row.badge.pin = row.badge:CreateTexture(nil, "OVERLAY")
+	row.badge.pin:SetTexture((UIlib() and UIlib().Art and UIlib():Art("VendorFloor") or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\") .. "circle")
+	row.badge.pin:SetSize(7, 7)
+	row.badge.pin:SetPoint("CENTER", row.badge, "TOPRIGHT", -1, -1)
+	row.badge.pin:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+	row.badge.pin:Hide()
+	row.badge:SetScript("OnClick", function(_, button)
+		local it = row.entry
+		if not it then return end
+		Cheap.Choose(it.id, button ~= "RightButton" and Cheap.NextChoice(it) or nil)
+		win:Fill()
+		if GameTooltip:GetOwner() == row.badge then row.badge:GetScript("OnEnter")(row.badge) end
+	end)
+	row.badge:SetScript("OnEnter", function(self)
+		local it = row.entry
+		if not it then return end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Which value counts"])
+		for _, key in ipairs({ "vendor", "market", "de" }) do
+			if it[key] then
+				local on = key == it.source
+				local c = on and 1 or 0.7
+				GameTooltip:AddDoubleLine((on and "> " or "") .. Cheap.LABEL[key], (key == "de" and "~" or "") .. Money(it[key]), c, c, c, c, c, c)
+			end
+		end
+		GameTooltip:AddLine(it.chosen and L["Your choice for this item (gold dot)."] or L["Automatic: the highest value counts."], 0.7, 0.7, 0.7, true)
+		GameTooltip:AddLine(L["Click: next value. Right-click: automatic."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	row.badge:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 	-- Ignore, Delete, Sell from the right
 	row.ignore = IconButton(row, "ban", C.muted, C.line)
 	row.ignore:SetPoint("RIGHT", -10, 0)
@@ -500,6 +571,7 @@ local function FillRow(row, it)
 	row.worth:SetTextColor(C.text[1], C.text[2], C.text[3])
 	local label, color = Cheap.Badge(it)
 	row.badge:SetShown(label ~= nil)
+	row.badge.pin:SetShown(it.chosen and true or false)
 	if label and color then
 		row.badge.text:SetText(label)
 		row.badge.text:SetTextColor(color[1], color[2], color[3])
