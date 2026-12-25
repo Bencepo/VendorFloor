@@ -592,12 +592,13 @@ S.Facts = Facts
 function S.ReadBrowse()
 	local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
 	local out = {}
+	if not S.batch then wipe(S.waiting) end -- a new search: the old rows wait for nothing
 	for _, b in ipairs(list) do
 		local key = b.itemKey
 		if type(key) == "table" and key.itemID then
 			local r = { key = key, id = key.itemID, qty = b.totalQuantity or 0, unit = b.minPrice or 0 }
-			if not KeyInfo(r) then r.name, S.missing = "item:" .. r.id, true end
-			if not Facts(r) then S.missing = true end
+			if not KeyInfo(r) then r.name, S.missing, S.waiting[r.id] = "item:" .. r.id, true, true end
+			if not Facts(r) then S.missing, S.waiting[r.id] = true, true end
 			if ns.WaylaidSeen and r.name then ns.WaylaidSeen(r.id, r.name) end
 			r.usual = Usual(key, r.id)
 			out[#out + 1] = r
@@ -1023,18 +1024,65 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	if ns.OnShopBought then pcall(ns.OnShopBought, p.id, p.qty) end
 	if ns.CraftBought then pcall(ns.CraftBought, p.id, p.qty) end
 end
-function ev.ITEM_KEY_ITEM_INFO_RECEIVED()
-	if not S.missing then return end
-	S.missing = false
-	for _, r in ipairs(S.results) do
-		if r.name and r.name:find("^item:") then
-			if not KeyInfo(r) then S.missing = true end
+-- Item data comes in bursts (hundreds of events a second while the auction house loads names,
+-- Auctionator and the bags ask for theirs; Ben's SpikeSpotter log, Dec 25: 40-86 ms per frame for a
+-- minute). Each event only notes its item when a result row waits for it; one flush 0.2 s later reads
+-- just those rows (about 4 ms per frame, the rest on the next frame) and redraws the list once.
+S.waiting, S.arrived = {}, {}
+local FLUSH_DELAY, FLUSH_BUDGET = 0.2, 4
+local function Clock()
+	local f = rawget(_G, "debugprofilestop")
+	return f and f() or 0
+end
+function S.FlushArrived()
+	S.flushAt = nil
+	local arrived = S.arrived
+	if not next(arrived) then return end
+	local t0, changed, resort = Clock(), false, false
+	local start = S.flushRow or 1
+	local results = S.results
+	for i = start, #results do
+		local r = results[i]
+		if r.id and arrived[r.id] then
+			if r.name and r.name:find("^item:") then
+				if KeyInfo(r) then changed = true else S.waiting[r.id] = true end
+			end
+			if not r.header and not r.facts then
+				if Facts(r) then changed, resort = true, true else S.waiting[r.id] = true end
+			end
 		end
-		if r.id and not r.header and not r.facts and not Facts(r) then S.missing = true end
+		if i < #results and Clock() - t0 > FLUSH_BUDGET then
+			-- the rest on the next frame
+			S.flushRow, S.flushChanged = i + 1, (S.flushChanged or changed)
+			S.flushAt = true
+			if C_Timer and C_Timer.After then C_Timer.After(0, S.FlushArrived) end
+			return
+		end
 	end
+	changed = changed or S.flushChanged
+	S.flushRow, S.flushChanged = nil, nil
+	wipe(arrived)
+	S.missing = next(S.waiting) ~= nil
+	if not changed then return end
 	-- a sort by level or DPS takes the values that came in
-	if S.sort.key == "level" or S.sort.key == "dps" then S.SortResults() end
-	ns.RefreshWindow()
+	if resort and (S.sort.key == "level" or S.sort.key == "dps") then S.SortResults() end
+	-- only the rows: the tree, chips and footer did not change
+	if S.panel and S.panel:IsShown() and S.tab == "Search" and S.RenderList then S.RenderList() end
+end
+function ev.ITEM_KEY_ITEM_INFO_RECEIVED(id)
+	if not S.missing then return end
+	id = tonumber(id)
+	if id then
+		if not S.waiting[id] then return end
+		S.waiting[id] = nil
+		S.arrived[id] = true
+	else
+		for wid in pairs(S.waiting) do S.arrived[wid] = true end
+		wipe(S.waiting)
+	end
+	if S.flushAt then return end
+	S.flushAt = true
+	if C_Timer and C_Timer.After then C_Timer.After(FLUSH_DELAY, S.FlushArrived) else S.FlushArrived() end
 end
 ev.GET_ITEM_INFO_RECEIVED = ev.ITEM_KEY_ITEM_INFO_RECEIVED
 function ev.AUCTION_HOUSE_CLOSED()

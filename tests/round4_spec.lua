@@ -247,12 +247,18 @@ describe("round 4 (Dec 24)", function()
 			AH.GetCommoditySearchResultInfo = function() return { unitPrice = 40, quantity = 50 } end
 			AH.GetNumItemSearchResults = function() return 0 end
 			ns.ahOpen = true
+			local offered
+			W.OfferMaterials = function(_, mats) offered = mats end
 			W.FastScanKind("crate")
 			clock.run()
-			-- round 10: a fresh price round, the crate searched as well as its material
-			table.sort(items)
-			assert.same({ 2770, 90002 }, items)
-			assert.truthy(W.status:find("2 of 2 scanned", 1, true))
+			-- round 11: the crate only; its material after the player agrees
+			assert.same({ 90002 }, items)
+			assert.truthy(W.status:find("1 of 1 scanned", 1, true))
+			assert.equal(1, #offered)
+			W.FastScanMaterials(offered)
+			clock.run()
+			assert.same({ 90002, 2770 }, items)
+			assert.truthy(W.status:find("1 of 1 scanned", 1, true))
 			assert.equal(40, W.PriceInfo(2770).unit)
 		end)
 

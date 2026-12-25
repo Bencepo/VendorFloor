@@ -1,8 +1,9 @@
 -- VendorFloor
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
--- Clicks on the crafting tab (Ben, Dec 24): a right-click hides a recipe (Professions > Hidden
--- recipes shows it again); a left-click asks how many to craft, with a suggestion from the whole
+-- Clicks on the crafting tab (Ben, Dec 24): a right-click opens a small menu (round 11: Ignore this
+-- recipe, Show ignored recipes (n) with each one and Show all; the footer's "Ignored (n)" button and
+-- Professions > Ignored recipes bring them back too); a left-click asks how many to craft, with a suggestion from the whole
 -- market, then opens the reagents still missing on the Buy side one after the other (each purchase
 -- stays the player's click) and remembers the product's sale price for the Sell tab (Targets.lua).
 
@@ -50,7 +51,7 @@ function ns.CraftHide(c)
 	if not (c and c.id) then return end
 	Hidden(true)[c.id] = c.recipe or c.name or true
 	ns.craftDirty = true
-	Status(L["Hidden on the crafting tab: %s. Professions > Hidden recipes shows it again."]:format(c.link or c.name or "?"))
+	Status(L["Ignored on the crafting tab: %s. The Ignored button below the list brings it back."]:format(c.link or c.name or "?"))
 end
 
 -- id nil: every hidden recipe of this character.
@@ -64,22 +65,92 @@ function ns.CraftShow(id)
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
--- The "Hidden recipes (n)" entry of the Professions menu (Craft.lua ns.CraftProfMenu).
-function ns.CraftHiddenMenu(root)
-	local h = Hidden()
-	local n = P.HiddenCount()
-	if not h or n == 0 then return end
-	root:CreateDivider()
-	local sub = root:CreateButton(L["Hidden recipes (%d)"]:format(n))
-	local ids = {}
-	for id in pairs(h) do ids[#ids + 1] = id end
-	tsort(ids, function(a, b) return tostring(h[a]) < tostring(h[b]) end)
-	for _, id in ipairs(ids) do
-		local label = type(h[id]) == "string" and h[id] or ("#" .. id)
-		sub:CreateButton(L["Show %s"]:format(label), function() ns.CraftShow(id) end)
+-- The ignored recipes of this character, by name: { { id, label } ... }.
+function P.IgnoredList()
+	local h = Hidden() or {}
+	local out = {}
+	for id, v in pairs(h) do out[#out + 1] = { id = id, label = type(v) == "string" and v or ("#" .. id) } end
+	tsort(out, function(a, b) return a.label < b.label end)
+	return out
+end
+
+-- The ignored recipes as menu entries under root (MenuUtil's description): one per recipe, each
+-- shows it again, then Show all.
+local function IgnoredEntries(sub)
+	for _, e in ipairs(P.IgnoredList()) do
+		local id = e.id
+		sub:CreateButton(L["Show %s"]:format(e.label), function() ns.CraftShow(id) end)
 	end
 	sub:CreateDivider()
 	sub:CreateButton(L["Show all"], function() ns.CraftShow(nil) end)
+end
+P.IgnoredEntries = IgnoredEntries
+
+-- The "Ignored recipes (n)" entry of the Professions menu (Craft.lua ns.CraftProfMenu).
+function ns.CraftHiddenMenu(root)
+	local n = P.HiddenCount()
+	if n == 0 then return end
+	root:CreateDivider()
+	IgnoredEntries(root:CreateButton(L["Ignored recipes (%d)"]:format(n)))
+end
+
+-- The right-click menu of a craft row (round 11, Ben: he could not find where to bring recipes back).
+function P.FillMenu(root, c)
+	root:CreateTitle(c.name or c.recipe or "?")
+	root:CreateButton(L["Ignore this recipe"], function() ns.CraftHide(c) end)
+	local n = P.HiddenCount()
+	if n > 0 then
+		IgnoredEntries(root:CreateButton(L["Show ignored recipes (%d)"]:format(n)))
+	end
+end
+
+function P.Menu(anchor, c)
+	if MenuUtil and MenuUtil.CreateContextMenu then
+		MenuUtil.CreateContextMenu(anchor, function(_, root) P.FillMenu(root, c) end)
+	else
+		ns.CraftHide(c) -- no menus in this client: right-click ignores, as before
+	end
+end
+
+-- The footer's "Ignored (n)" button, only on the crafting tab and with n > 0 (UI.lua RefreshCraft and
+-- ns.Refresh). A click lists the ignored recipes, each one shows it again.
+function P.UpdateIgnored(show)
+	local f = ns.ui
+	if not (f and f.summary and f.action) then return end
+	local n = show and P.HiddenCount() or 0
+	local b = f.ignored
+	if not b and n == 0 then return end
+	if not b then
+		b = ns.FlatButton(f.action:GetParent(), 100, 20)
+		-- on the summary's row, right-aligned with the Professions button
+		b:SetPoint("RIGHT", f.action, "RIGHT", 0, 0)
+		b:SetPoint("BOTTOM", f.summary, "BOTTOM", 0, -3)
+		b:SetScript("OnClick", function(self)
+			if MenuUtil and MenuUtil.CreateContextMenu then
+				MenuUtil.CreateContextMenu(self, function(_, root)
+					root:CreateTitle(L["Ignored recipes"])
+					IgnoredEntries(root)
+				end)
+			else
+				ns.CraftShow(nil)
+			end
+		end)
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(L["Ignored recipes"])
+			GameTooltip:AddLine(L["Recipes you ignored with a right-click. Click to show one again, or all."], 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+		f.ignored = b
+	end
+	b:SetText(L["Ignored (%d)"]:format(n))
+	local fs = b.GetFontString and b:GetFontString()
+	local w = fs and fs.GetStringWidth and fs:GetStringWidth()
+	if type(w) == "number" then b:SetWidth(max(80, floor(w + 0.5) + 20)) end
+	b:SetShown(n > 0)
+	-- the summary line ends left of the button, never under it
+	f.summary:SetPoint("RIGHT", n > 0 and b or f.share, "LEFT", -12, 0)
 end
 
 ---------------------------------------------------------------------------
@@ -221,10 +292,10 @@ function P.Ask(c, again)
 	})
 end
 
--- The crafting tab's rows (Window.lua): left click asks, right click hides.
+-- The crafting tab's rows (Window.lua): left click asks, right click opens the menu.
 function ns.CraftClick(frame, button)
 	local c = frame and frame.craft
 	if not c then return end
-	if button == "RightButton" then return ns.CraftHide(c) end
+	if button == "RightButton" then return P.Menu(frame, c) end
 	P.Ask(c)
 end

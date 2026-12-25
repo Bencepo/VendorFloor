@@ -218,7 +218,7 @@ describe("round 7 (Dec 24)", function()
 			assert.truthy(W.status:find("priced", 1, true))
 		end)
 
-		it("searches every item, what has no recent price first, stackable goods several at once", function()
+		it("searches the crates, then the materials after asking, stackable goods several at once", function()
 			local clock = Clock()
 			rawset(env, "C_Timer", { After = clock.After })
 			local AH = env.C_AuctionHouse
@@ -252,27 +252,30 @@ describe("round 7 (Dec 24)", function()
 				end
 			end
 			db.lows[ns.PlainKey(2775)], db.lows[ns.PlainKey(2772)] = nil, nil
+			local offered
+			W.OfferMaterials = function(_, mats) offered = mats end
 			W.FastScanKind("crate")
 			assert.truthy(W.Progress())
 			clock.run()
 			assert.is_nil(W.fast)
-			-- round 10 (Ben: Fast scan must really scan): every crate and material is searched, the
-			-- ones without a recent price first; saved prices only order the queue
-			local first = { searched[1], searched[2] }
-			table.sort(first)
-			assert.same({ 2772, 2775 }, first)
-			local n, seen = 0, {}
-			for _, c in pairs(w.crates) do
-				if c.kind == "crate" then
-					if not seen[c.id] then seen[c.id], n = true, n + 1 end
-					for _, opt in ipairs(c.options) do
-						for _, m in ipairs(opt.mats) do if not seen[m.id] then seen[m.id], n = true, n + 1 end end
-					end
-				end
-			end
+			-- round 11 (Ben: the material scan made it slow): the crates only, the ones without a recent
+			-- price first; their materials without a recent price are offered afterwards
+			local n = 0
+			for _, c in pairs(w.crates) do if c.kind == "crate" and c.id then n = n + 1 end end
 			assert.equal(n, #searched)
-			assert.is_true(most >= 2) -- stackable goods several at once
 			assert.truthy(W.status:find(("%d of %d scanned"):format(n, n), 1, true))
+			assert.same({ 2772, 2775 }, (function()
+				local ids = {}
+				for _, m in ipairs(offered) do ids[#ids + 1] = m.id end
+				table.sort(ids)
+				return ids
+			end)())
+			W.FastScanMaterials(offered)
+			clock.run()
+			local last = { searched[#searched - 1], searched[#searched] }
+			table.sort(last)
+			assert.same({ 2772, 2775 }, last)
+			assert.is_true(most >= 2) -- stackable goods several at once
 			assert.equal(30, W.PriceInfo(2775).unit)
 		end)
 	end)

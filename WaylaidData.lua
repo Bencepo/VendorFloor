@@ -526,13 +526,24 @@ end
 
 -- The data of a crate arrived: read its tooltip (a moment later: the lines fill in after the event),
 -- and ask again after a pause while the Use line is still missing.
+-- One page redraw for a burst of learned items (round 11: item data comes in bursts).
+function W.ChangeSoon()
+	if not (W.shown and W.OnChange) or W.changeDue then return end
+	if not (C_Timer and C_Timer.After) then return W.OnChange() end
+	W.changeDue = true
+	C_Timer.After(0.2, function()
+		W.changeDue = nil
+		if W.shown and W.OnChange then W.OnChange() end
+	end)
+end
+
 function W.OnItemData(id)
 	if not (id and W.loadTries[id]) then return end
 	local function read()
 		local w = W.DB()
 		if not w or Loaded(w.crates["i:" .. id]) then return end
 		if W.LearnItem(id, nil, true) then
-			if W.shown and W.OnChange then W.OnChange() end
+			W.ChangeSoon()
 		elseif (W.loadTries[id] or 0) < W.LOAD_TRIES and C_Timer and C_Timer.After then
 			C_Timer.After(2, function() W.RequestCrateData(id) end)
 		end
@@ -1690,8 +1701,8 @@ end
 W.Available = Available
 
 -- The items of the crates (or writs) given: the crate items, then every material of every way.
-local function ItemsOf(list, seen, c)
-	if c.id and not c.quest then AddItem(list, seen, c.id, c.name, 1) end
+local function ItemsOf(list, seen, c, matsOnly)
+	if c.id and not c.quest and not matsOnly then AddItem(list, seen, c.id, c.name, 1) end
 	for _, opt in ipairs(c.options or {}) do
 		for _, m in ipairs(opt.mats or {}) do
 			if not m.id and m.name then m.id = W.Resolve(m.name, true) end
@@ -1719,10 +1730,12 @@ function W.ScanOrder(items)
 	return stale
 end
 
--- Every crate (or writ) of a kind and every material of theirs, searched live (the Crates and Writs
--- pages' "Fast scan"; Ben, round 10: it only showed the prices of the last search, it now really
--- scans). The crates and writs on sale are looked up first, then each item gets a live search through
--- the Buy side's queue, the ones on sale and without a recent price first. Shows "n of m scanned".
+-- The crates (or writs) of a kind, searched live (the Crates and Writs pages' "Fast scan"). Round 10
+-- searched every material too, which made it slow (Ben, Dec 25): the materials are the Goal planner's
+-- job, or a second step the player agrees to afterwards (W.OfferMaterials, Waylaid.lua: "Also scan
+-- materials (n)"). The crates and writs on sale are looked up first, then each one gets a live search
+-- through the Buy side's queue, the ones on sale and without a recent price first. Shows "n of m
+-- scanned".
 function W.FastScanKind(kind)
 	if W.fast then return end
 	if not ns.ahOpen then
@@ -1735,28 +1748,60 @@ function W.FastScanKind(kind)
 		learn = LearnTerms(kind == "crate", kind == "writ", true),
 		scanAll = true,
 		build = function(f)
-			local w = W.DB()
-			local first, rest = {}, {}
-			for _, c in pairs(w and w.crates or {}) do
-				if c.kind == kind then
-					W.WritUpdate(c)
-					if Available(c) then first[#first + 1] = c else rest[#rest + 1] = c end
-				end
-			end
-			local byName = function(a, b) return (a.name or "") < (b.name or "") end
-			tsort(first, byName)
-			tsort(rest, byName)
-			local items, seen = {}, {}
-			for _, c in ipairs(first) do ItemsOf(items, seen, c) end
-			for _, c in ipairs(rest) do ItemsOf(items, seen, c) end
-			f.fromData, f.items = 0, #items
+			local items, mats = W.KindItems(kind)
+			f.fromData, f.items, f.mats = 0, #items, mats
 			return W.ScanOrder(items)
 		end,
 		doneText = function(f)
+			f.complete = true
 			if (f.items or 0) == 0 then return W.NothingKnownText(kind == "crate", kind == "writ") end
 			return L["Fast scan done: %s, %d with a price on sale."]:format(W.PricedText(f), f.done or 0)
 		end,
+		onDone = function(f)
+			if f.complete and f.mats and f.mats[1] and W.OfferMaterials then W.OfferMaterials(kind, f.mats) end
+		end,
 	})
+end
+
+-- The crate (or writ) items of a kind, the ones available first, and apart from them the materials
+-- of all of them that have no recent price (W.SplitLive), for the optional second step.
+function W.KindItems(kind)
+	local w = W.DB()
+	local first, rest = {}, {}
+	for _, c in pairs(w and w.crates or {}) do
+		if c.kind == kind then
+			W.WritUpdate(c)
+			if Available(c) then first[#first + 1] = c else rest[#rest + 1] = c end
+		end
+	end
+	local byName = function(a, b) return (a.name or "") < (b.name or "") end
+	tsort(first, byName)
+	tsort(rest, byName)
+	local items, seen, all, seenM = {}, {}, {}, {}
+	for _, list in ipairs({ first, rest }) do
+		for _, c in ipairs(list) do
+			if c.id and not c.quest then AddItem(items, seen, c.id, c.name, 1) end
+			ItemsOf(all, seenM, c, true)
+		end
+	end
+	local mats = {}
+	for _, m in ipairs(all) do
+		if not (m.id and seen[m.id]) then mats[#mats + 1] = m end
+	end
+	return items, W.ScanOrder((W.SplitLive(mats)))
+end
+
+-- The materials of a Fast scan, after the player agreed (round 11): searched live, "n of m scanned".
+function W.FastScanMaterials(mats)
+	if W.fast or not (mats and mats[1]) then return end
+	if not ns.ahOpen then
+		W.status = L["The auction house must be open."]
+		if W.OnChange then W.OnChange() end
+		return
+	end
+	Start(mats, { scanAll = true, doneText = function(f)
+		return L["Fast scan done: %s, %d with a price on sale."]:format(W.PricedText(f), f.done or 0)
+	end })
 end
 
 -- What to say when no crate or writ could be read (none on sale, or tooltips without materials).

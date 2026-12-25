@@ -309,6 +309,7 @@ local function RefreshCraft()
 	ns.ui.action:SetText(#all == 0 and L["Read recipes: open a profession window"]
 		or L["Professions (%d of %d)"]:format(#on, #all))
 	ns.ui.action:SetEnabled(#all > 0)
+	if ns.CraftPlan then ns.CraftPlan.UpdateIgnored(true) end
 	ns.cueReady = false
 	ns.ui.loop:SetChecked(db.loop)
 end
@@ -374,6 +375,7 @@ ns.Refresh = function()
 		tab:SetOn(curTab == "sell" and page == key)
 	end
 	ns.UpdateProgress()
+	if curTab ~= "craft" and ns.CraftPlan then ns.CraftPlan.UpdateIgnored(false) end
 	ns.cachedSell, ns.cachedStats = nil, nil
 	ns.ShowStats(curTab == "sell" and page == "stats")
 	if ns.ShowOwnSummary then ns.ShowOwnSummary(curTab == "sell" and page == "auctions") end
@@ -705,6 +707,7 @@ local function PlaceWindow()
 			ns.ui.body:SetAllPoints(ns.ui)
 		end
 		for _, r in ipairs(standalone) do r:Hide() end
+		ns.SoloEsc(false) -- the auction house has its own Esc
 	else
 		-- away from the auction house (the crafting button of a profession window): a window of its own
 		ns.ui.embedded = false
@@ -720,15 +723,58 @@ local function PlaceWindow()
 			ns.ui.body:SetPoint("TOPLEFT", 12, -30)
 			ns.ui.body:SetPoint("BOTTOMRIGHT", -12, 12)
 		end
-		if db.point then
-			ns.ui:SetPoint(db.point[1], UIParent, db.point[2], db.point[3], db.point[4])
-		else
-			ns.ui:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
-		end
+		ns.PlaceSolo(ns.ui)
 		if db.style == "blizzard" then ns.ui:SetBackdrop(AHT.dialog) else ns.Flat(ns.ui, ns.C.bg, ns.ui.modern and ns.C.line or ns.C.gold) end
 		for _, r in ipairs(standalone) do r:SetShown(not ns.ui.modern) end
 	end
 	AHT.Layout()
+end
+
+-- The window on its own (the crafting button of a profession window; round 11, Ben: it jumped to the
+-- top-right corner of the screen, its X and Esc did not close it). Its place: where the player left
+-- it (db.soloPoint, its centre in UIParent units), else right of the profession window, else right of
+-- the screen's centre; always clamped to the screen. The old db.point (an anchor saved while another
+-- layout was active) is no longer read.
+function ns.PlaceSolo(f)
+	f:ClearAllPoints()
+	if f.SetUserPlaced then pcall(f.SetUserPlaced, f, false) end -- not the game's layout cache
+	local p = db.soloPoint
+	local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+	local prof = rawget(_G, "ProfessionsFrame") or rawget(_G, "TradeSkillFrame")
+	if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
+		and (not (type(sw) == "number" and type(sh) == "number") or (p[1] > 0 and p[2] > 0 and p[1] < sw and p[2] < sh)) then
+		f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", p[1], p[2])
+	elseif prof and prof.IsShown and prof:IsShown() then
+		f:SetPoint("TOPLEFT", prof, "TOPRIGHT", 8, 0)
+	else
+		f:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
+	end
+	f:SetClampedToScreen(true)
+	ns.SoloEsc(true)
+end
+
+-- The window's own move ends here (Window.lua OnDragStop): its centre is kept.
+function ns.SaveSolo(f)
+	local x, y = f:GetCenter()
+	local scale, ui = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
+	if type(x) == "number" and type(y) == "number" and scale and ui and ui > 0 then
+		db.soloPoint = { floor(x * scale / ui + 0.5), floor(y * scale / ui + 0.5) }
+	end
+end
+
+-- Esc closes the window on its own (round 11): its name in UISpecialFrames, as the list windows do
+-- (Lists.lua); key handlers on our frame (SetPropagateKeyboardInput) tainted the game's Esc (#115).
+-- Inside the auction house the name comes out again: there the auction house's own Esc closes both.
+function ns.SoloEsc(on)
+	local list = rawget(_G, "UISpecialFrames")
+	if type(list) ~= "table" then return end
+	local at
+	for i, name in ipairs(list) do if name == "VendorFloorFrame" then at = i break end end
+	if on and not at then
+		table.insert(list, "VendorFloorFrame")
+	elseif not on and at then
+		table.remove(list, at)
+	end
 end
 
 -- Clicks on any other tab (Blizzard's or another addon's) leave VendorFloor: the next
