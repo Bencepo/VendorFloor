@@ -87,7 +87,8 @@ local function Secret(v) return issecretvalue and issecretvalue(v) end
 local function Num(v) if type(v) == "number" and not Secret(v) then return v end end
 
 -- Settings of the Sell tab, with their defaults.
-function ns.SellDuration() return min(max(floor(tonumber(db and db.sellDuration) or 3), 1), 3) end
+-- Default 2 h (Ben, Dec 25): the lowest deposit, and VendorFloor posts to sell quickly.
+function ns.SellDuration() return min(max(floor(tonumber(db and db.sellDuration) or 1), 1), 3) end
 -- The undercut (#119, WoW Forever: the newest auction at the lowest price sells first, so a post
 -- matches the current low): "off" (the default), "step" (one copper) or a percent from 1 to 10.
 -- The old setting (sellUndercut) is not read: 2.0 is unreleased, so it starts off again.
