@@ -19,7 +19,7 @@ ns.WhatsNew = {
 	{ 1, "When this addon causes a Lua error, a small message says so once per error and session (never in combat); a click opens the report." },
 	{ 1, "What's new: after an update, once per version, a window lists the changes of that version. Switch \"Show after an update\" in it; the round sparkle button in the settings header opens it any time." },
 	{ 1, "Share settings: Export gives your settings as one line of text, Import takes such a line and shows each change (\"setting: now -> new\") before anything is applied. Window positions, histories and records are not part of it." },
-	{ 1, "Shared toolkit updated to BencepoUI 34." },
+	{ 1, "Shared toolkit updated to BencepoUI 35: the round buttons in the settings header (What's new, Report a bug, Website) keep at least 14 px from the logo; with a long name they move closer to the edge and get a little smaller instead of touching it, the close button takes the same size." },
 	{ 1, "Settings > Selling in four pages, picked with a small switch under the tabs: Auction house, Tooltip, Sell tab and Bags. Each page fits without scrolling, the window opens on the page you used last, and the window is no longer as tall as the whole Selling tab." },
 	{ 1, "Buy side, Waylaid tab (#101, #119): Waylaid Crates || Craftsman's Writs || Goal planner, VendorFloor's own code and prices." },
 	{ 2, "Each writ's quest can be done once (since the Dec 8 hotfix): the planner takes every writ at most once and leaves out the ones you have done (the game's quest log, else your own turn-ins), so it picks many different writs, cheapest per reputation first. A writ done shows \"done\" in the list." },
@@ -230,4 +230,4 @@ ns.WhatsNew = {
 	{ 1, "Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67)." },
 	{ 1, "The style names (Settings > Appearance > Style) can be translated now." },
 }
-ns.WhatsNewSum = "7b7014ec"
+ns.WhatsNewSum = "3d276b87"
