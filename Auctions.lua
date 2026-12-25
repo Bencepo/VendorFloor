@@ -9,11 +9,18 @@
 -- says how many others match it and, for single auctions, how many of them are newer.
 -- Cancelling is one click on the button per auction, never automatic: the selected one, else the
 -- next undercut one. The button and the tooltip show the deposit you lose. A cancelled Market Flips post's deposit comes off the flip profit.
+-- Speed (Dec 25, "cancelling hangs"): C_AuctionHouse.CancelAuction needs a hardware event (#hwevent), so
+-- it is sent only from the click, never later from an event. A cancel confirmed by AUCTION_CANCELED
+-- removes its row at once and selects the next undercut auction; nothing is read or checked again
+-- (the former QueryOwnedAuctions after each cancel held the throttle, so the next click's cancel was
+-- dropped and the button waited 10 s). A click while the throttle is busy sends nothing and says so;
+-- the button comes back on AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY. A dropped cancel frees its
+-- row at once for the next click.
 
 local _, ns = ...
 local GetItemInfo = ns.GetItemInfo
 local floor, max = math.floor, math.max
-local ipairs, pcall, select, type, wipe = ipairs, pcall, select, type, wipe
+local ipairs, next, pairs, pcall, select, type, wipe = ipairs, next, pairs, pcall, select, type, wipe
 local tsort = table.sort
 
 local AH = C_AuctionHouse
@@ -21,14 +28,19 @@ local L = ns.L or setmetatable({}, { __index = function(_, key) return key end }
 local Money = ns.Money or tostring
 local sell = ns.sell
 
-local SEARCH_WAIT = 8 -- seconds without an answer: that item is skipped
-local CHECK_GAP = 1   -- seconds between two searches of a check
-local CANCEL_WAIT = 10
+local SEARCH_WAIT = 8  -- seconds without an answer: that item is skipped
+local CANCEL_WAIT = 5  -- seconds without AUCTION_CANCELED: the row is free for another click
+local DROP_WINDOW = 2  -- a drop this soon after our cancel counts as our cancel's
+local RECHECK_AGE = 120 -- a check searches again only items not checked within this many seconds
+local READ_DELAY = 0.2 -- OWNED_AUCTIONS_UPDATED often comes in bursts: one read after the last
 local SOLD = Enum and Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
 
 -- rows: your active auctions; results: per item the lowest price of other players and who;
--- check: the check that runs; cancelling: the cancel sent and not confirmed yet
-local own = { rows = {}, sold = {}, results = {}, sel = nil, check = nil, cancelling = nil, read = false }
+-- check: the check that runs; inflight: cancels sent and not confirmed yet, by auction ID;
+-- cancelling: one of them (nil when none); gone: auctions cancelled this visit (a late owned list
+-- must not bring them back); busyAt: when a click found the throttle busy
+local own = { rows = {}, sold = {}, results = {}, sel = nil, check = nil, cancelling = nil, read = false,
+	inflight = {}, gone = {}, busyAt = nil }
 ns.own = own
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
@@ -121,7 +133,7 @@ local function ReadOwned()
 		local key = info.itemKey
 		local id = type(key) == "table" and Num(key.itemID)
 		local status = Num(info.status)
-		if auctionID and id and status ~= SOLD then
+		if auctionID and id and status ~= SOLD and not own.gone[auctionID] then
 			local r = keep[auctionID] or {}
 			local qty = max(Num(info.quantity) or 1, 1)
 			local buyout = Num(info.buyoutAmount)
@@ -242,12 +254,8 @@ local function Answered(q)
 	own.results[q.skey] = { low = a[1] and a[1][1] or nil, seller = seller, at = GetTime(), levels = a, commodity = q.commodity }
 	if a[1] and ns.RecordListing then ns.RecordListing(q.commodity and q.id or q.key, a) end
 	check.done = check.done + 1
-	Refresh()
-	if C_Timer and C_Timer.After then
-		C_Timer.After(CHECK_GAP, function() if own.check == check then NextSearch(check) end end)
-	else
-		NextSearch(check)
-	end
+	-- the next search right away: ns.Send waits for the throttle, no fixed gap (Dec 25)
+	NextSearch(check)
 end
 
 local function Finish(check, text)
@@ -298,15 +306,24 @@ function ns.OwnCheck()
 		ns.SellStatus(L["Reading your auctions … click Check for undercuts again in a moment."])
 		return false
 	end
-	local list, seen = {}, {}
+	-- results are kept for this visit: items checked in the last RECHECK_AGE seconds are left out,
+	-- unless every item was (then a click checks all of them again)
+	local list, seen, all = {}, {}, {}
+	local now = GetTime()
 	for _, r in ipairs(own.rows) do
 		if not seen[r.skey] then
 			seen[r.skey] = true
 			local key = r.commodity and (AH.MakeItemKey and AH.MakeItemKey(r.id)) or r.itemKey
-			if key then list[#list + 1] = { skey = r.skey, key = key, id = r.id, commodity = r.commodity } end
+			if key then
+				local q = { skey = r.skey, key = key, id = r.id, commodity = r.commodity }
+				all[#all + 1] = q
+				local res = own.results[r.skey]
+				if not (res and res.at and now - res.at < RECHECK_AGE) then list[#list + 1] = q end
+			end
 		end
 	end
-	if not list[1] then ns.SellStatus(L["You have no auctions to check."]) return false end
+	if not all[1] then ns.SellStatus(L["You have no auctions to check."]) return false end
+	if not list[1] then list = all end
 	own.check = { list = list, i = 0, done = 0 }
 	NextSearch(own.check)
 	return true
@@ -327,24 +344,69 @@ local function CancelCost(row)
 end
 ns.OwnCancelCost = CancelCost
 
+local function Ready()
+	return not AH.IsThrottledMessageSystemReady or AH.IsThrottledMessageSystemReady() ~= false
+end
+
+local function SetCancelling()
+	own.cancelling = next(own.inflight) and select(2, next(own.inflight)) or nil
+end
+
+local function InFlight(row) return row and own.inflight[row.auctionID] ~= nil end
+
+-- The next undercut auction, in the order of the list, and how many there are; cancels on their way
+-- are left out.
+local function NextUnder()
+	local first, n = nil, 0
+	for _, r in ipairs(own.rows) do
+		if not InFlight(r) and ns.OwnState(r) == "under" then
+			n = n + 1
+			first = first or r
+		end
+	end
+	return first, n
+end
+
+-- Gives up on a cancel without an answer (or dropped): its row can be cancelled again by a click.
+local function Release(c, text)
+	if own.inflight[c.row.auctionID] ~= c then return end
+	own.inflight[c.row.auctionID] = nil
+	SetCancelling()
+	if not own.sel then own.sel = c.row end
+	ns.SellStatus(text)
+	Refresh()
+end
+
+-- Sends one cancel. Only from a click (CancelAuction needs a hardware event).
 function ns.OwnCancel(row)
 	row = row or own.sel
-	if not row or own.cancelling then return false end
+	if not row or InFlight(row) then return false end
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	if AH.CanCancelAuction then
 		local ok, can = pcall(AH.CanCancelAuction, row.auctionID)
 		if ok and can == false then ns.SellStatus(L["This auction cannot be cancelled."]) return false end
 	end
-	local c = { row = row, at = GetTime() }
-	own.cancelling = c
+	-- the throttle busy: a cancel sent now is dropped. Nothing can send it later (no hardware event
+	-- then), so the click says so; a second click a moment later sends anyway (the throttle can stay
+	-- "not ready" after a purchase, Core.lua), and a drop then frees the row at once.
+	local now = GetTime()
+	if not Ready() and not (own.busyAt and now - own.busyAt >= 1) then
+		own.busyAt = own.busyAt or now
+		ns.SellStatus(L["The auction house is busy: click again in a moment."])
+		Refresh()
+		return false
+	end
+	own.busyAt = nil
+	local c = { row = row, at = now }
+	own.inflight[row.auctionID] = c
+	SetCancelling()
+	-- the next click goes to the next auction straight away
+	if own.sel == row then own.sel = nil end
 	AH.CancelAuction(row.auctionID)
 	ns.SellStatus(L["Cancelling %s …"]:format(row.link or row.name))
 	if C_Timer and C_Timer.After then
 		C_Timer.After(CANCEL_WAIT, function()
-			if own.cancelling == c then
-				own.cancelling = nil
-				Refresh()
-			end
+			Release(c, L["No answer to the cancel of %s: click to try again."]:format(row.link or row.name))
 		end)
 	end
 	Refresh()
@@ -352,25 +414,38 @@ function ns.OwnCancel(row)
 end
 
 local function Cancelled(auctionID)
-	local c = own.cancelling
+	if type(auctionID) ~= "number" then return end
+	local c = own.inflight[auctionID]
 	local row = c and c.row
-	if not row or row.auctionID ~= auctionID then
-		row = nil
+	if not row then
 		for _, r in ipairs(own.rows) do if r.auctionID == auctionID then row = r end end
 	end
-	if c and c.row == row then own.cancelling = nil end
+	own.inflight[auctionID] = nil
+	SetCancelling()
+	own.gone[auctionID] = true
 	if not row then return end
 	-- the post is over: out of the open posts, and a flip's deposit off the flip profit (#97, 7a)
 	local lost = ns.CancelledPost and ns.CancelledPost(row.id, row.unit) or row.deposit
 	for i, r in ipairs(own.rows) do
 		if r == row then table.remove(own.rows, i) break end
 	end
-	if own.sel == row then own.sel = nil end
+	-- the next undercut auction is selected: the next click cancels it (no new read or check)
+	if own.sel == row or not own.sel then own.sel = (NextUnder()) end
 	-- short, so the status line keeps it whole (round 8: it was cut); posting again is in the row's tooltip
 	ns.SellStatus(lost and lost > 0 and L["Cancelled: %s. Deposit lost: %s."]:format(row.link or row.name, Money(lost))
 		or L["Cancelled: %s."]:format(row.link or row.name))
-	ns.OwnQuery()
 	Refresh()
+end
+
+-- A throttled message was dropped: our cancel's if one went out just before and has no answer yet.
+local function Dropped()
+	local now, last = GetTime(), nil
+	for _, c in pairs(own.inflight) do
+		if now - c.at <= DROP_WINDOW and (not last or c.at > last.at) then last = c end
+	end
+	if last then
+		Release(last, L["The auction house was busy: click again to cancel %s."]:format(last.row.link or last.row.name))
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -452,24 +527,25 @@ function ns.OwnClick(frame)
 	Refresh()
 end
 
--- The next undercut auction, in the order of the list, and how many there are.
-local function NextUnder()
-	local first, n = nil, 0
-	for _, r in ipairs(own.rows) do
-		if ns.OwnState(r) == "under" then
-			n = n + 1
-			first = first or r
-		end
-	end
-	return first, n
-end
-
 -- The big button (#119): "Check for undercuts" by default; while it runs, stops it. With undercut
 -- auctions found: "Cancel next undercut (n)". With an auction selected: cancels that one, with the
 -- deposit you lose. One cancel per click.
 function ns.OwnActionState()
 	local row = own.sel
-	if own.cancelling then return L["Cancelling …"], false end
+	if row and InFlight(row) then row = nil end
+	if own.busyAt and not row and not own.check then row = (NextUnder()) end
+	if own.busyAt then
+		-- a click found the throttle busy: the button waits for AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY
+		-- (still clickable: a second click sends anyway)
+		return L["Auction house busy …"], row ~= nil
+	end
+	if own.cancelling then
+		-- one on its way: the button stays usable for the next one (never the same one twice)
+		local _, n = NextUnder()
+		if row then n = n + ((ns.OwnState(row) == "under") and 0 or 1) end
+		if n > 0 then return L["Cancelling … (next: %d)"]:format(n), true end
+		return L["Cancelling …"], false
+	end
 	if row then
 		local deposit, cost = CancelCost(row)
 		local lose = (deposit or 0) + (cost or 0)
@@ -483,11 +559,11 @@ function ns.OwnActionState()
 end
 
 function ns.OwnAction()
-	if own.cancelling then return false end
-	if own.sel then return ns.OwnCancel(own.sel) end
-	if own.check then return ns.OwnCheck() end
+	if own.sel and not InFlight(own.sel) then return ns.OwnCancel(own.sel) end
+	if own.check and not own.cancelling then return ns.OwnCheck() end
 	local row = NextUnder()
 	if row then return ns.OwnCancel(row) end
+	if own.cancelling then return false end -- nothing more to cancel: wait for the answer
 	return ns.OwnCheck()
 end
 
@@ -504,10 +580,21 @@ end
 -- Events of our own frame
 ---------------------------------------------------------------------------
 
+local readDue = false
+
+local function ReadNow()
+	readDue = false
+	ReadOwned()
+	if sell.page == "auctions" then Refresh() end
+end
+
 local function OnEvent(_, event, arg)
 	if event == "OWNED_AUCTIONS_UPDATED" then
-		ReadOwned()
-		if sell.page == "auctions" then Refresh() end
+		-- coalesced: one read READ_DELAY after the first of a burst
+		if not (C_Timer and C_Timer.After) then return ReadNow() end
+		if readDue then return end
+		readDue = true
+		C_Timer.After(READ_DELAY, function() if readDue then ReadNow() end end)
 	elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
 		local q = own.check and own.check.q
 		if q and q.commodity and q.id == arg then Answered(q) end
@@ -516,12 +603,25 @@ local function OnEvent(_, event, arg)
 		if q and not q.commodity and type(arg) == "table" and arg.itemID == q.id then Answered(q) end
 	elseif event == "AUCTION_CANCELED" then
 		Cancelled(arg)
+	elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
+		if own.cancelling then Dropped() end
+	elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY" then
+		if own.busyAt then
+			own.busyAt = nil
+			if sell.page == "auctions" then
+				ns.SellStatus(L["Ready: click to cancel."])
+				Refresh()
+			end
+		end
 	elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
 		if sell.page == "auctions" then ns.OwnQuery() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
-		own.check, own.cancelling, own.read = nil, nil, false
+		own.check, own.cancelling, own.read, own.busyAt, readDue = nil, nil, false, nil, false
 		wipe(own.rows)
 		wipe(own.sold)
+		wipe(own.inflight)
+		wipe(own.gone)
+		wipe(own.results) -- undercut results count for one visit
 		own.sel = nil
 	end
 end
@@ -529,11 +629,12 @@ end
 if CreateFrame then
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "OWNED_AUCTIONS_UPDATED", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
-		"AUCTION_CANCELED", "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_CLOSED" }) do
+		"AUCTION_CANCELED", "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_CLOSED",
+		"AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", OnEvent)
 end
 
 -- For the automated tests; unused in the game.
-ns.ownTest = { OnEvent = OnEvent }
+ns.ownTest = { OnEvent = OnEvent, ReadNow = ReadNow }

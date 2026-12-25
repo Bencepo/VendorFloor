@@ -269,7 +269,7 @@ describe("round 8 (Dec 24)", function()
 				return { auctionID = 2, itemKey = { itemID = 7000 }, status = 1, quantity = 1, buyoutAmount = 8000 }
 			end)
 			env.items[7000] = { name = "Bronze Sword", quality = 2, sell = 900, stack = 1, classID = 2 }
-			ns.ownTest.OnEvent(nil, "OWNED_AUCTIONS_UPDATED")
+			ns.ownTest.ReadNow() -- OWNED_AUCTIONS_UPDATED, read at once (the event is coalesced)
 			assert.equal(1, #ns.own.rows)
 			assert.equal(1, #ns.own.sold)
 			local s = ns.OwnSums()

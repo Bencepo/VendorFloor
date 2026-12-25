@@ -307,9 +307,18 @@ end
 if CreateFrame then
 	local ev = CreateFrame("Frame")
 	for _, e in ipairs({ "OWNED_AUCTIONS_UPDATED", "MAIL_INBOX_UPDATE", "UPDATE_PENDING_MAIL" }) do pcall(ev.RegisterEvent, ev, e) end
+	-- coalesced (Dec 25): owned-auction and mail events come in bursts, one redraw after the first
+	-- of them (Auctions.lua reads the owned list 0.2 s after its event, this redraws after that)
+	local due = false
 	ev:SetScript("OnEvent", function(_, event)
 		if event == "MAIL_INBOX_UPDATE" then pcall(ns.SoldFromMail) end
-		if C_Timer and C_Timer.After then C_Timer.After(0, ns.RefreshOwnSummary) else ns.RefreshOwnSummary() end
+		if not (C_Timer and C_Timer.After) then return ns.RefreshOwnSummary() end
+		if due then return end
+		due = true
+		C_Timer.After(0.25, function()
+			due = false
+			ns.RefreshOwnSummary()
+		end)
 	end)
 	-- the mail countdown and the expiring count once a minute while it shows
 	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(30, function() ns.RefreshOwnSummary() end) end
