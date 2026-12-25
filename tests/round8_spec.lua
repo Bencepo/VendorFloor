@@ -306,6 +306,7 @@ describe("round 8 (Dec 24)", function()
 			assert.equal(0.5, b:RingShare("run", 0.5))
 			assert.equal(0.5, b:RingShare("wait", 450))
 			assert.is_nil(b:RingShare("ready"))
+			env.now = 5000 -- GetTime() counts from the computer's start: the ring needs a start above 0
 			db.lastFull = env.time() - 600 -- 5 minutes left
 			b:Paint()
 			assert.equal("wait", b.state)

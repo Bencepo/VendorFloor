@@ -484,19 +484,26 @@ end
 -- Ben: it stood at 100 % for a long while).
 function ns.FullFraction()
 	if not full.active then return nil end
-	local phase = full.phase
+	local phase, v = full.phase, nil
 	if phase == "reading" then
-		return full.count and full.count > 0 and 0.8 * min((full.index or 0) / full.count, 1) or 0
+		v = full.count and full.count > 0 and 0.8 * min((full.index or 0) / full.count, 1) or 0
 	elseif phase == "loading" then
 		full.pendStart = max(full.pendStart or 0, full.pendN or 0)
 		local start = full.pendStart
 		local done = start > 0 and 1 - (full.pendN or 0) / start or 1
-		return 0.8 + 0.15 * min(max(done, 0), 1)
+		v = 0.8 + 0.15 * min(max(done, 0), 1)
 	elseif phase == "finishing" then
+		-- evaluating: two passes over every item (prices, then finds), counted per item
 		local fin = full.fin
-		return fin and fin.stage == 2 and 0.98 or 0.96
+		local total = fin and fin.total or 0
+		local done = fin and (total > 0 and (fin.done or 0) / (2 * total)) or 0
+		v = 0.95 + 0.04 * min(max(done, 0), 1)
 	end
-	return nil
+	if v == nil then return nil end
+	-- never backwards (Dec 25: a share that jumps back looks like a stuck scan)
+	if full.shareMax and full.shareMax > v then v = full.shareMax end
+	full.shareMax = v
+	return v
 end
 
 -- The Full scan button in the header (round 8, Ben chose design A): the same round button as the gear
@@ -565,10 +572,21 @@ function ns.BuildFullRound(f, UI)
 				ring:SetSwipeColor(C.muted[1], C.muted[2], C.muted[3], 0.45)
 				ring:SetReverse(false)
 			end
-			-- a cooldown that started share * span ago and stands still for the eye until the next paint
-			ring:SetCooldown(GetTime() - share * RING_SPAN, RING_SPAN)
-			ring:Show()
-			self.ringShare = share
+			-- a cooldown that started share * span ago and stands still for the eye until the next paint.
+			-- Its start has to stay above 0: GetTime() counts from the computer's start, so with
+			-- the fixed span a computer up for less than share * span seconds got a start below 0
+			-- and the game drew no ring (Dec 25, Ben saw only a bit of it now and then).
+			local now = GetTime()
+			local span = RING_SPAN
+			if now - share * span < 1 then span = (now - 1) / share end
+			if span > 1 then
+				ring:SetCooldown(now - share * span, span)
+				ring:Show()
+				self.ringShare = share
+			else
+				ring:Hide()
+				self.ringShare = nil
+			end
 		else
 			ring:Hide()
 			self.ringShare = nil
@@ -607,10 +625,10 @@ function ns.BuildFullRound(f, UI)
 		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 		self:Paint()
 	end)
-	-- the cooldown counts down every second, the running scan's share more often
+	-- the cooldown counts down every second, the running scan's share ten times a second
 	b:SetScript("OnUpdate", function(self, el)
 		self.tick = (self.tick or 0) + el
-		if self.tick < (self.state == "run" and 0.2 or 1) then return end
+		if self.tick < (self.state == "run" and 0.1 or 1) then return end
 		self.tick = 0
 		self:Paint()
 	end)
