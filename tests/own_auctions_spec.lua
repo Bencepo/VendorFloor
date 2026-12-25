@@ -389,9 +389,22 @@ describe("Sell tab: your auctions (#97)", function()
 			timers = {}
 			ns.SellAction()
 			assert.equal(1, #timers) -- the answer timeout only
+			local before = queried
 			RunTimers()
 			assert.is_nil(O.cancelling)
-			assert.equal(Row(14), O.sel)
+			assert.equal(before + 1, queried)      -- asks for the owned list again instead of jumping back
+			assert.truthy(Row(14))                 -- still listed: can be cancelled again by a click
+		end)
+
+		it("a stack cancelled without a matching event leaves the list instead of coming back (Ben, Dec 25)", function()
+			Checked()
+			timers = {}
+			ns.SellAction()
+			RunTimers()                            -- no AUCTION_CANCELED: the answer timeout
+			for i = #owned, 1, -1 do if owned[i].auctionID == 14 then table.remove(owned, i) end end
+			ns.ownTest.ReadNow()                   -- the fresh owned list no longer has it
+			assert.is_nil(Row(14))
+			assert.is_true(O.sel == nil or O.sel.auctionID ~= 14)
 		end)
 
 		it("a burst of owned-auction updates is read once", function()
