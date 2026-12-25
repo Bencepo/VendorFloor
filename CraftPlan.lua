@@ -195,8 +195,9 @@ function P.UpdateIgnored(show)
 	if not b and not show then return end
 	if not b then
 		b = ns.FlatButton(f.share:GetParent(), 120, 18)
-		b:SetPoint("RIGHT", f.share, "LEFT", -12, 0)
-		b:SetPoint("BOTTOM", f.summary, "BOTTOM", 0, -2)
+		-- right next to Share and anchored to it only: the summary anchors to this button, so the
+		-- button must not depend on the summary (Lua error "Cannot anchor to a region dependent on it")
+		b:SetPoint("BOTTOMRIGHT", f.share, "BOTTOMLEFT", -8, 0)
 		b:SetScript("OnClick", function() ns.ToggleIgnoredRecipes() end)
 		b:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")

@@ -172,6 +172,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### Fixes
 
+- Crafting tab: no Lua error ("Cannot anchor to a region dependent on it") from the Ignored recipes button; it now sits right next to Share.
 - Fix: VendorFloor took 40-90 ms per frame for a minute while the auction house loaded item data (SpikeSpotter). The Buy side's search results went through every row and redrew the whole window for each item data event, also for items not in the list (bags, tooltips, other addons). Now only an item a row waits for counts, the rows are read once 0.2 s later (at most about 4 ms per frame) and only the list is redrawn; the window's own refresh runs at most every 0.2 s, the Waylaid pages once per burst.
 - Fix: the VendorFloor window on its own (the button of the profession window) did not close with its X, jumped to the top-right corner of the screen and ignored Esc. The X works, Esc closes it, and it opens where you left it, else next to the profession window, always on the screen.
 - Fix: Waylaid Goal planner: the route under the plan showed empty boxes instead of arrows (the game font has none): a small chevron now. Long item names in the buy list ("Potion of Demon Sla…") and the note under the plan are never cut: smaller font, else a second line.
