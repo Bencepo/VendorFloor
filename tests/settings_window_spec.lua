@@ -40,12 +40,29 @@ describe("settings window", function()
 			ok, err = pcall(win.SelectTab, win, tab)
 			assert.is_true(ok, tostring(err))
 		end
+		-- every page of a split tab (BencepoUI 34), each with its sections
+		local paged = 0
+		for _, tab in ipairs(win.tabs) do
+			for _, page in ipairs(tab.pages or {}) do
+				ok, err = pcall(win.SelectPage, win, tab.key, page.key)
+				assert.is_true(ok, tostring(err))
+				assert.are.equal(page, tab.shownPage)
+				assert.truthy(#page.sections > 0, tab.key .. "/" .. page.key .. " is empty")
+				for _, sec in ipairs(page.sections) do assert.is_true(sec.open) end
+				paged = paged + 1
+			end
+		end
+		assert.are.equal(4, paged)
+		assert.truthy(win.tabs[3].pages and win.tabs[3].pages.bags)
 	end)
 
 	it("opens a tab on a section", function()
 		Load()
-		local ok, err = pcall(ns.ShowSettingsTab, "sell", "bags")
+		local ok, err = pcall(ns.ShowSettingsTab, "sell", "cheapest")
 		assert.is_true(ok, tostring(err))
+		local win = frames.VendorFloorSettingsFrame
+		assert.are.equal("sell", win.shownTab.key)
+		assert.are.equal("bags", win.shownTab.shownPage.key)
 	end)
 end)
 

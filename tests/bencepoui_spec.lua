@@ -28,9 +28,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 33", function()
+	it("is minor 34", function()
 		local _, minor = Load()
-		assert.are.equal(33, minor)
+		assert.are.equal(34, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -1293,6 +1293,58 @@ describe("BencepoUI", function()
 			again:Tab("a", "Alpha")
 			local tb = again:Tab("b", "Beta")
 			assert.are.equal(tb, again.shownTab)
+		end)
+
+		it("splits a tab into pages (minor 34): sections per page, the page remembered, height per page", function()
+			local db = {}
+			env.UIParent.GetHeight = function() return 2000 end
+			local win = UI:CreateWindow({ name = "Paged", addon = "VendorFloor", tabs = true, db = db, solid = true })
+			win:Tab("a", "Alpha", "bell")
+			local early = win:Section("early", "Early", 40)
+			local pages = win:Tab("a"):SubTabs({ { "p1", "One", "bag" }, { "p2", "Two" }, { key = "p3", label = "Three" } })
+			assert.are.equal(pages.p1, pages[1])
+			assert.are.equal(pages.p3, pages[3])
+			-- what the tab held goes into the first page
+			assert.are.equal(pages.p1, early.page)
+			local s2 = pages.p2:Section("big", "Big", 300)
+			-- tab:Page picks the page for win:Section
+			win:Tab("a"):Page("p3")
+			local s3 = win:Section("three", "Three", 20)
+			local b3 = win:Banner(10)
+			assert.are.equal(pages.p3, s3.page)
+			assert.are.equal(b3, pages.p3.sections[1])
+			win:Tab("b", "Beta")
+			local sb = win:Section("beta", "Beta", 50)
+			win:SelectTab("a")
+			assert.is_true(early.open)
+			assert.is_false(s2.open)
+			assert.is_true(win.tabs[1].switch.shown)
+			win:SelectPage("a", "p2")
+			assert.are.equal("p2", db.uiPage.a)
+			assert.is_true(s2.open)
+			assert.is_false(early.open)
+			assert.is_false(sb.open)
+			-- the tallest page sets the height: its sections, the switch, the chrome (no footer here)
+			assert.are.equal(8 + 28 + 300 + 8 + 36 + 84 + 54 + 1, win.h)
+			-- on another tab the switch hides; ShowSection finds tab and page
+			win:SelectTab("b")
+			assert.is_false(win.tabs[1].switch.shown)
+			assert.are.equal(s3, win:ShowSection("three"))
+			assert.are.equal("p3", db.uiPage.a)
+			assert.is_true(s3.open)
+			-- a click on a segment selects its page
+			local seg
+			for _, f in ipairs(frames.all) do
+				if f.parent == win.tabs[1].switch and not seg then seg = f end
+			end
+			seg.scripts.OnClick(seg)
+			assert.are.equal("p1", db.uiPage.a)
+			assert.is_true(early.open)
+			-- a new window opens the remembered page
+			local again = UI:CreateWindow({ name = "Paged2", addon = "VendorFloor", tabs = true, db = db })
+			again:Tab("a", "Alpha")
+			local p = again:Tab("a"):SubTabs({ { "p1", "One" }, { "p2", "Two" }, { "p3", "Three" } })
+			assert.are.equal(p.p1, again.tabs[1].shownPage)
 		end)
 
 		it("registers an addon: error toast once, report, what's new queue, export and import", function()
