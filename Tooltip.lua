@@ -66,6 +66,26 @@ local function LatestScan(pk)
 end
 ns.TooltipLatest = LatestScan
 
+-- The game redraws an item tooltip while it shows and on every item data event for it, and other
+-- addons fill hidden tooltips for whole lists of items (SpikeSpotter, Dec 25: 1.5-3.5 ms in every
+-- frame of an item data burst). The disenchant value and a bag stack's best value are kept per link
+-- (and slot) for CACHE_KEEP seconds; the cheap lines are read every time.
+local CACHE_KEEP, CACHE_MAX = 5, 400
+local cache, cached = {}, 0
+local function Cached(key, now, fn, ...)
+	local e = cache[key]
+	if e and now - e.at < CACHE_KEEP then return e.v end
+	if not e then
+		if cached >= CACHE_MAX then wipe(cache) cached = 0 end
+		e = {}
+		cache[key] = e
+		cached = cached + 1
+	end
+	e.v, e.at = Try(fn, ...), now
+	return e.v
+end
+function ns.TooltipCacheClear() wipe(cache) cached = 0 end
+
 -- Round 8 (Ben: "the rest only confuses"): Vendor, then Auction (only the most recent scan value,
 -- with its age), then Disenchant. The bag stack's best value and the
 -- watchlist limit follow. The usual price, the stack price and the market value are no longer shown.
@@ -87,13 +107,14 @@ local function AddLines(tip, link)
 	-- green and blue gear, on every character (round 13, Ben: also without Enchanting, e.g. to sell it
 	-- to an enchanter or mail it to one): the expected value of its disenchant results, which never
 	-- depends on the player's skill (Disenchant.lua DeValue)
-	local de = On(db, "de") and Try(ns.DisenchantValue, link) or nil
+	local now = GetTime and GetTime() or 0
+	local de = On(db, "de") and ns.DisenchantValue and Cached(link, now, ns.DisenchantValue, link) or nil
 	local want = db.wishlist and db.wishlist[id]
 	-- a bag stack: which of its values counts (#100, the cheapest bag items)
 	local best
 	if On(db, "best") and ns.CheapSlot and ns.Cheap then
 		local bag, slot = SlotOf(tip)
-		best = bag and Try(ns.CheapSlot, bag, slot)
+		best = bag and Cached(bag .. ":" .. slot .. ":" .. link, now, ns.CheapSlot, bag, slot)
 		if not (best and best.value) then best = nil end
 	end
 	if not (vendor or auction or de or want or best) then return end

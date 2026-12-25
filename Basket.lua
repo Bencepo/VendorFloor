@@ -380,11 +380,33 @@ for _, event in ipairs({ "PLAYER_LOGIN", "MAIL_CLOSED", "BAG_UPDATE_DELAYED", "P
 	"PLAYER_REGEN_ENABLED", "LOOT_CLOSED", "SPELLS_CHANGED", "SKILL_LINES_CHANGED" }) do
 	pcall(events.RegisterEvent, events, event)
 end
-events:SetScript("OnEvent", function(_, event)
+-- Crafting, looting and the mail fire BAG_UPDATE_DELAYED many times in a row: one bag read a
+-- quarter second after the first of a burst (SpikeSpotter, Dec 25). Nothing to do without a basket.
+local bagDue = false
+local function BagsChanged()
+	bagDue = false
+	if not db then return end
+	-- while the mail is open, items arrive one by one: pruning waits until it is closed
+	if not (MailFrame and MailFrame:IsShown()) then Prune() end
+	Create()
+	ns.UpdateBasket()
+end
+local function OnEvent(_, event)
 	if event == "PLAYER_LOGIN" or event == "SPELLS_CHANGED" or event == "SKILL_LINES_CHANGED" then
 		knowsDeCache = nil
 	end
 	if not db then return end
+	if event == "BAG_UPDATE_DELAYED" then
+		if not (db.deBasket and next(db.deBasket)) and not (holder and holder:IsShown()) then return end
+		if bagDue then return end
+		if C_Timer and C_Timer.After then
+			bagDue = true
+			C_Timer.After(0.25, BagsChanged)
+		else
+			BagsChanged()
+		end
+		return
+	end
 	if event == "PLAYER_LOGIN" then
 		Create()
 		if not InCombatLockdown() then Prune() end
@@ -394,12 +416,13 @@ events:SetScript("OnEvent", function(_, event)
 		-- the bags may change in combat: no click may hit an item it was not aimed at
 		Clear()
 		return
-	elseif (event == "BAG_UPDATE_DELAYED" or event == "MAIL_CLOSED") and not (event == "BAG_UPDATE_DELAYED" and MailFrame and MailFrame:IsShown()) then
-		-- while the mail is open, items arrive one by one: pruning waits until it is closed
+	elseif event == "MAIL_CLOSED" then
 		Prune()
 	end
 	Create()
 	ns.UpdateBasket()
-end)
+end
+events:SetScript("OnEvent", OnEvent)
+ns.basketTest = { OnEvent = OnEvent } -- for the tests; unused in the game
 
 _G["BINDING_NAME_" .. BINDING_CLICK] = L["Disenchant next basket item"]

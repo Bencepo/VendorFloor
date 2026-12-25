@@ -306,10 +306,22 @@ local function Fit(fs, text)
 	if ns.Kit and ns.Kit.Fit then ns.Kit.Fit(fs, text, 8) else fs:SetText(text) end
 end
 
+-- One recipe click ran Info.Update three times (Init, the next frame, 0.3 s later) and every bag
+-- change while crafting once more, each reading and pricing the whole recipe (SpikeSpotter, Dec 25):
+-- the same recipe is read again only after READ_KEEP seconds or a bag change (Info.Stale).
+local READ_KEEP = 0.5
+function Info.Stale() Info.readID = nil end
 function Info.Update()
 	if not (panel and form and form:IsShown()) then return end
 	local id = panel.recipeID
-	local r = id and Info.Read(id)
+	local now = GetTime and GetTime() or 0
+	local r
+	if id and id == Info.readID and panel.data and now - (Info.readAt or 0) < READ_KEEP then
+		r = panel.data
+	else
+		r = id and Info.Read(id)
+		Info.readID, Info.readAt = r and id or nil, now
+	end
 	panel.data = r
 	if not r then
 		panel:Hide()
@@ -438,6 +450,13 @@ events:SetScript("OnEvent", function(_, event)
 		pcall(Info.Hook)
 		return
 	end
-	-- the auction house state (ns.ahOpen) is set by VendorFloor.lua on the same events: a moment later
-	if C_Timer and C_Timer.After then C_Timer.After(0, Info.Update) else Info.Update() end
+	-- the window is closed: nothing to draw (the next Init or OnShow reads the recipe anyway)
+	if not (panel and form and form:IsShown()) then return end
+	Info.Stale() -- bags or auction house changed: the next update reads the recipe again
+	if not (C_Timer and C_Timer.After) then Info.Update() return end
+	-- the auction house state (ns.ahOpen) is set by VendorFloor.lua on the same events: a moment later;
+	-- a burst of bag updates while crafting gives one update
+	if Info.updateDue then return end
+	Info.updateDue = true
+	C_Timer.After(0.2, function() Info.updateDue = nil Info.Update() end)
 end)
