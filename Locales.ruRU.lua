@@ -565,7 +565,7 @@ local ru = {
 	["Click: search the current low. Right-click: your price."] = "Клик: найти текущую минимальную цену. Правый клик: ваша цена.",
 	["Click: search this term."] = "Клик: искать этот запрос.",
 	["Click: select (again: deselect). The button cancels it; then post it again from your bags."] = "Клик: выбрать (повторно: снять выбор). Кнопка отменяет лот; затем выставьте его снова из сумок.",
-	["Click: Settings > Sharing."] = "Клик: Настройки > Обмен ценами.",
+	["Click: Settings > Prices."] = "Клик: Настройки > Цены.",
 	["Click: show every way to fill it."] = "Клик: показать все способы его заполнить.",
 	["Click: sort. Right-click: lowest rarity."] = "Клик: сортировка. Правый клик: минимальное качество.",
 	["Click: start the full scan."] = "Клик: запустить полный скан.",
@@ -1124,6 +1124,9 @@ local ru = {
 	["VendorFloor: ignored recipes"] = "VendorFloor: игнорируемые рецепты",
 	["browse scan"] = "обзорный поиск",
 	["see the listings"] = "см. лоты",
+	["General"] = "Общие",
+	["Window"] = "Окно",
+	["Purchases"] = "Покупки",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end
