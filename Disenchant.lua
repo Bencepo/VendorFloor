@@ -550,3 +550,4 @@ ns.AddLearned = AddLearned
 ns.DisenchantValue = DisenchantValue
 ns.IsDisenchantCast = IsDisenchantCast
 ns.ItemID = ItemID
+ns.UnitDeposit = MatDeposit -- one unit, 24 h (Craft.lua: the vendor level of a product)

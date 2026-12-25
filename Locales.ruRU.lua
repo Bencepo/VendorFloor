@@ -1156,6 +1156,11 @@ local ru = {
 	["no price"] = "нет цены",
 	["Sale after the cut"] = "Продажа после комиссии",
 	["shared prices"] = "общие цены",
+	-- round 17
+	["Auction house %s: no more than a merchant pays after the cut and deposit"] = "Аукцион %s: не больше, чем платит торговец после комиссии и залога",
+	["Ignored: a listing at %s, below half the market value %s"] = "Пропущено: лот за %s, ниже половины рыночной цены %s",
+	["median of the daily lows"] = "медиана дневных минимумов",
+	["Passed over: a single unit at %s"] = "Пропущено: одна штука за %s",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

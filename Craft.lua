@@ -172,17 +172,30 @@ end
 local CP = { CUT = AH_CUT }
 ns.CraftPrice = CP
 
--- The price keys a plain item may have been saved under (see Prices.lua ns.NoteLowest).
+-- The price keys of a product or reagent: the plain key (round 17: one key per plain item, see
+-- Finds.lua DealKey), for weapons and armour also the key with the item's own level.
 function CP.Keys(itemID)
 	local out, seen = {}, {}
 	local function add(k)
 		if k ~= nil and not seen[k] then seen[k] = true out[#out + 1] = k end
 	end
 	add(ns.PlainKey and ns.PlainKey(itemID))
-	add(itemID .. ":0:0:0")
-	local lvl = select(4, GetItemInfo(itemID))
-	if type(lvl) == "number" and lvl > 0 then add(itemID .. ":" .. lvl .. ":0:0") end
+	if ns.KeepsLevel and ns.KeepsLevel(itemID) then
+		add(itemID .. ":0:0:0")
+		local lvl = select(4, GetItemInfo(itemID))
+		if type(lvl) == "number" and lvl > 0 then add(itemID .. ":" .. lvl .. ":0:0") end
+	end
 	return out
+end
+
+-- The key the robust value is read from: the first of CP.Keys with a price history.
+function CP.PriceKey(itemID)
+	local keys = CP.Keys(itemID)
+	local db = ns.db
+	for _, k in ipairs(keys) do
+		if db and ((db.lowDays and db.lowDays[k]) or (db.prices and db.prices[k])) then return k end
+	end
+	return keys[1]
 end
 
 -- The auction house price of one unit: price, source ("listing", "low", "usual", "shared",
@@ -220,23 +233,67 @@ function CP.AH(itemID)
 	return nil
 end
 
--- One unit of a reagent: unit price, source ("vendor" or the auction house source) and when the
--- auction house price was seen. The merchant wins a tie.
+-- What a merchant pays for one unit; 0 when the merchant refused it (#56).
+local function MerchantPays(itemID)
+	local sell = select(11, GetItemInfo(itemID)) or 0
+	if sell > 0 and ns.NoVendor and ns.NoVendor(itemID, true) then return 0 end
+	return sell
+end
+
+-- One unit of a reagent: unit price, source ("vendor" or the auction house source), when the
+-- auction house price was seen and the listing passed over (ns.Robust R.Buyable: a lone single
+-- unit far below the robust value). The merchant wins a tie.
 function CP.Reagent(itemID)
 	local ah, src, at = CP.AH(itemID)
+	local skipped
+	if ah and src == "listing" and ns.Robust then
+		local _, _, list = ns.Lowest(itemID)
+		local robust = ns.Robust.Value(CP.PriceKey(itemID))
+		local v
+		v, skipped = ns.Robust.Buyable(ah, list, robust)
+		if not v then
+			ah, src, at = robust, "robust", nil
+		elseif v ~= ah then
+			ah = v
+		end
+	end
 	local vendor = ns.VendorBuyPrice(itemID)
 	if vendor and (not ah or vendor <= ah) then return vendor, "vendor" end
-	if ah then return ah, src, at end
+	if ah then return ah, src, at, skipped end
 	return nil
 end
 
--- One unit of the product: the sale price before the cut (gross), what it brings (net: after the
--- cut, or the merchant's price), the route ("ah" or "vendor"), the auction house source and when.
+-- One unit of the product (round 17: the Sell side's rules, ns.RobustPrice): the auction house
+-- price you would pay now, a troll listing below half the robust value ignored (the next listing at
+-- or above that line, else the robust value); no more than the vendor level (10 % above the
+-- merchant price, at least the break-even on it after the cut and a 24 h deposit): the merchant.
+-- Returns the sale price before the cut (gross), what it brings (net: after the cut, or the
+-- merchant's price), the route ("ah" or "vendor"), the source, when, and the details
+-- { ignored = outlier left out, ahValue = the auction house price when a merchant pays as much,
+-- limit = the vendor level, robust = the robust value }.
 function CP.Product(itemID)
 	local ah, src, at = CP.AH(itemID)
-	local sell = select(11, GetItemInfo(itemID)) or 0
-	if ah and ah * AH_CUT >= sell then return ah, ah * AH_CUT, "ah", src, at end
-	if sell > 0 then return sell, sell, "vendor", "vendor" end
+	local info = {}
+	if ah and ns.RobustPrice then
+		local list = src == "listing" and select(3, ns.Lowest(itemID)) or nil
+		local v, vsrc, ignored, robust, _, _, vat = ns.RobustPrice(itemID, { pk = CP.PriceKey(itemID), low = ah, list = list, at = at, src = src })
+		info.ignored, info.robust = ignored, robust
+		if v then
+			ah, at = v, vat
+			src = (vsrc == "lows" and "robust") or vsrc
+		end
+	end
+	local vendor = MerchantPays(itemID)
+	if vendor > 0 then
+		local deposit = ns.UnitDeposit and ns.UnitDeposit(itemID) or 0
+		local breakEven = math.ceil((vendor + deposit) / AH_CUT)
+		info.limit = ns.Robust and ns.Robust.VendorLimit(vendor, breakEven) or breakEven
+		if not ah or ah <= info.limit then
+			info.ahValue = ah
+			return vendor, vendor, "vendor", "vendor", nil, info
+		end
+	end
+	if ah then return ah, ah * AH_CUT, "ah", src, at, info end
 	return nil
 end
 
@@ -254,7 +311,7 @@ function CP.Recipe(reagents, out, qty, cache)
 			if cache then cache[id] = c end
 		end
 		local unit = c[1]
-		local part = { id = id, qty = n, unit = unit, src = c[2], at = c[3], sub = unit and unit * n or nil }
+		local part = { id = id, qty = n, unit = unit, src = c[2], at = c[3], skipped = c[4], sub = unit and unit * n or nil }
 		r.parts[#r.parts + 1] = part
 		if part.sub then r.cost = r.cost + part.sub else r.priced = false end
 	end
@@ -267,6 +324,8 @@ function CP.Recipe(reagents, out, qty, cache)
 			if cache then cache[key] = p end
 		end
 		r.gross, r.net, r.route, r.src, r.at = p[1], p[2], p[3], p[4], p[5]
+		local info = p[6] or {}
+		r.ignored, r.ahValue, r.vendorLimit, r.robust = info.ignored, info.ahValue, info.limit, info.robust
 	end
 	if r.gross then
 		r.sale = r.gross * r.qty
@@ -279,6 +338,7 @@ end
 
 local SRC_TEXT = {
 	listing = L["cheapest listing"], low = L["low price of a scan"], usual = L["usual price"], shared = L["shared prices"],
+	robust = L["median of the daily lows"],
 	auctionator = L["Auctionator"], vendor = L["merchant"],
 }
 
@@ -312,6 +372,7 @@ function CP.AddBreakdown(tip, r)
 		tip:AddDoubleLine(Name(p.id), p.unit and ("%s × %s = %s"):format(Qty(p.qty), M(p.unit), M(p.sub)) or L["(no price data)"],
 			1, 1, 1, 1, 1, 1)
 		if p.unit then tip:AddLine("   " .. CP.SourceText(p.src, p.at), 0.6, 0.6, 0.6) end
+		if p.skipped then tip:AddLine("   " .. L["Passed over: a single unit at %s"]:format(M(p.skipped)), 0.6, 0.6, 0.6) end
 	end
 	tip:AddDoubleLine(L["To Craft:"], r.priced and M(r.cost) or L["(no price data)"], 1, 0.82, 0, 1, 1, 1)
 	if r.out then
@@ -319,6 +380,12 @@ function CP.AddBreakdown(tip, r)
 		tip:AddDoubleLine(Name(r.out), r.gross and ("%s × %s = %s"):format(Qty(r.qty), M(r.gross), M(r.sale)) or L["(no price data)"],
 			1, 1, 1, 1, 1, 1)
 		if r.gross then tip:AddLine("   " .. CP.SourceText(r.src, r.at), 0.6, 0.6, 0.6) end
+		if r.ignored then
+			tip:AddLine("   " .. L["Ignored: a listing at %s, below half the market value %s"]:format(M(r.ignored), M(r.robust)), 0.6, 0.6, 0.6)
+		end
+		if r.route == "vendor" and r.ahValue then
+			tip:AddLine("   " .. L["Auction house %s: no more than a merchant pays after the cut and deposit"]:format(M(r.ahValue)), 0.6, 0.6, 0.6)
+		end
 		if r.route == "ah" then
 			tip:AddDoubleLine(L["Auction house cut (5%)"], "-" .. M(r.cut), 0.8, 0.8, 0.8, 1, 1, 1)
 			tip:AddDoubleLine(L["Sale after the cut"], M(r.revenue), 0.8, 0.8, 0.8, 1, 1, 1)

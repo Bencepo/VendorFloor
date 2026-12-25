@@ -43,6 +43,8 @@ describe("round 16: craft cost and profit", function()
 		}
 		-- Ben's own sales of Arcanite Bars: 17 of 18 sold, the last one for 25g
 		db.sales = { [ARCANITE] = { price = 250000, priceAt = now - 3600, firstN = 17, expired = 1, posts = 18 } }
+		-- round 17: saved keys like these are merged into one key per item once, at login
+		ns.MigratePriceKeys(db, true)
 	end)
 
 	it("before a fresh search: the full scan's prices, the freshest key, no own sale price or sell rate", function()

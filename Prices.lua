@@ -173,20 +173,70 @@ end
 ---------------------------------------------------------------------------
 local NOW_FRESH = 3 * 86400
 
--- unit: the cheapest unit price seen; at: when (default now). A newer reading always wins.
-function ns.NoteLowest(itemID, unit, at)
+-- The cheapest listings of others in a list of auctions, flat: { unit1, units1, unit2, units2, ... }
+-- by price, at most LADDER prices (units at one price added up). a: rows { unit, units, own } or
+-- { unit = , qty = , own = units of yours }. into: a table to reuse. nil when nobody else sells.
+local LADDER = 4
+function ns.LadderOf(a, into)
+	if type(a) ~= "table" then return nil end
+	local out = into or {}
+	wipe(out)
+	local n = 0 -- prices kept
+	for _, x in ipairs(a) do
+		local unit, units
+		if x.unit ~= nil then
+			unit, units = x.unit, (x.qty or 1) - (x.own or 0)
+		elseif not x[3] then
+			unit, units = x[1], x[2] or 1
+		end
+		if type(unit) == "number" and unit >= 1 and type(units) == "number" and units > 0 then
+			unit = floor(unit + 0.5)
+			local pos = n + 1
+			for i = 1, n do
+				local u = out[2 * i - 1]
+				if u == unit then pos = -i break end
+				if unit < u then pos = i break end
+			end
+			if pos < 0 then
+				out[-2 * pos] = out[-2 * pos] + units
+			elseif pos <= LADDER then
+				for i = math.min(n, LADDER - 1), pos, -1 do
+					out[2 * i + 1], out[2 * i + 2] = out[2 * i - 1], out[2 * i]
+				end
+				out[2 * pos - 1], out[2 * pos] = unit, units
+				n = math.min(n + 1, LADDER)
+				out[2 * LADDER + 1], out[2 * LADDER + 2] = nil, nil
+			end
+		end
+	end
+	if n == 0 then return nil end
+	return out
+end
+
+-- unit: the cheapest unit price seen; at: when (default now); a (optional): the whole list of
+-- auctions it came from, so the next listings are kept too (ns.LadderOf, round 17: a single troll
+-- listing is told from the price you can buy at). A newer reading always wins; a reading without
+-- the list keeps the old ladder while the cheapest price is the same.
+function ns.NoteLowest(itemID, unit, at, a)
 	if not db or type(itemID) ~= "number" or type(unit) ~= "number" or unit < 1 then return end
 	if ns.IsGearInstant and ns.IsGearInstant(itemID) then return end
 	at = at or time()
 	db.buyNow = type(db.buyNow) == "table" and db.buyNow or {}
 	local e = db.buyNow[itemID]
 	if e and (e[2] or 0) > at then return end
+	unit = floor(unit + 0.5)
 	-- a browse read notes every row and is read again on each page: update in place, no new table
-	if type(e) == "table" then
-		e[1], e[2] = floor(unit + 0.5), at
-	else
-		db.buyNow[itemID] = { floor(unit + 0.5), at }
+	if type(e) ~= "table" then
+		e = {}
+		db.buyNow[itemID] = e
 	end
+	local ladder = a and ns.LadderOf(a, type(e[3]) == "table" and e[3] or nil)
+	if ladder then
+		e[3] = ladder
+	elseif e[1] ~= unit then
+		e[3] = nil
+	end
+	e[1], e[2] = unit, at
 end
 
 -- The cheapest unit price of others in a list of auctions { unit, count, own }, or nil.
@@ -198,11 +248,127 @@ function ns.LowestOf(a)
 	return best
 end
 
--- The cheapest listing seen in the last 3 days: unit price and when, or nil.
+-- The cheapest listing seen in the last 3 days: unit price, when, and the next listings (the
+-- flat ladder of ns.LadderOf, nil when only the cheapest price is known); nil without one.
 function ns.Lowest(itemID)
 	local e = db and type(db.buyNow) == "table" and db.buyNow[itemID]
-	if type(e) == "table" and type(e[1]) == "number" and time() - (e[2] or 0) < NOW_FRESH then return e[1], e[2] end
+	if type(e) == "table" and type(e[1]) == "number" and time() - (e[2] or 0) < NOW_FRESH then
+		return e[1], e[2], type(e[3]) == "table" and e[3] or nil
+	end
 	return nil
+end
+
+---------------------------------------------------------------------------
+-- A believable price (round 14 for the Sell side, round 17 shared with the craft product value,
+-- Ben: "the same filter as for the sale price"). One set of rules in ns.Robust:
+-- * robust value (R.Value): the median of the daily lows of the last 14 days, days below half of
+--   that median left out; without daily lows the usual price.
+-- * plausible low (R.Plausible): a low below half the robust value is a troll or mistake listing
+--   and is ignored; the cheapest listing at or above that line counts instead.
+-- * vendor level (R.VendorLimit): up to 10 % above the merchant price, at least the break-even on
+--   it (cut and deposit): the auction house brings no more than a merchant there.
+-- * reagents (R.Buyable): what you pay now is the cheapest listing, you do buy the cheap one. Only
+--   a listing of a single unit below half the robust value is passed over: one unit does not
+--   price a craft (most need several, and the next craft pays the normal price) and such a lone
+--   unit is usually a mistake or bait that is gone before you get there. A stack below the line
+--   is real supply and counts.
+---------------------------------------------------------------------------
+local R = { DAYS = 14, OUTLIER = 0.5, VENDOR_SHARE = 1.10, TINY = 1 }
+ns.Robust = R
+
+local function Median(list)
+	table.sort(list)
+	local n = #list
+	if n % 2 == 1 then return list[(n + 1) / 2] end
+	return (list[n / 2] + list[n / 2 + 1]) / 2
+end
+
+-- The robust value of a price key, the number of days it rests on and its source ("lows" or "usual").
+function R.Value(pk, now)
+	local days = pk and db and db.lowDays and db.lowDays[pk]
+	local list = {}
+	if type(days) == "table" then
+		local today = floor((now or time()) / 86400)
+		for d, v in pairs(days) do
+			if type(d) == "number" and d > today - R.DAYS and type(v) == "number" and v > 0 then list[#list + 1] = v end
+		end
+	end
+	if list[1] then
+		local med, kept = Median(list), {}
+		for _, v in ipairs(list) do if v >= med * R.OUTLIER then kept[#kept + 1] = v end end
+		return floor(Median(kept) + 0.5), #kept, "lows"
+	end
+	local mv, n = nil, 0
+	if pk then mv, n = ns.MarketValue(pk) end
+	if mv then return floor(mv + 0.5), n, "usual" end
+	return nil, 0
+end
+
+-- Entry i of a list of listings: { { unit, units }, ... } or the flat ladder { unit, units, ... }.
+local function Entry(list, i)
+	if type(list[1]) == "number" then return list[2 * i - 1], list[2 * i] end
+	local e = list[i]
+	if type(e) == "table" then return e[1] or e.unit, e[2] or e.qty or 1 end
+	return nil
+end
+
+-- The plausible low: low itself when it is at least half the robust value, else the first listing
+-- (cheapest first) that is. Second result: the low left out as an outlier.
+function R.Plausible(low, list, robust)
+	if not low or not robust then return low end
+	local limit = robust * R.OUTLIER
+	if low >= limit then return low end
+	if type(list) == "table" then
+		for i = 1, 200 do
+			local unit = Entry(list, i)
+			if not unit then break end
+			if unit >= limit then return unit, low end
+		end
+	end
+	return nil, low
+end
+
+-- A reagent's price: the cheapest listing, past lone single units below half the robust value.
+-- Returns the price (nil: every known listing was such a unit) and the first one passed over.
+function R.Buyable(low, list, robust)
+	if not low or not robust or type(list) ~= "table" then return low end
+	local limit, skipped = robust * R.OUTLIER, nil
+	for i = 1, 200 do
+		local unit, units = Entry(list, i)
+		if not unit then break end
+		if unit >= limit or (units or 1) > R.TINY then return unit, skipped end
+		skipped = skipped or unit
+	end
+	if not skipped then return low end
+	return nil, skipped
+end
+
+-- The highest price that still counts as the vendor price: 10 % above it, at least the break-even.
+function R.VendorLimit(vendor, breakEven)
+	return math.max(math.ceil(vendor * R.VENDOR_SHARE), breakEven or 0)
+end
+
+-- The one believable unit price of an item for the Sell side and the craft product.
+-- o (optional): pk (price key, default the plain key), low (the current low; false: none, nil:
+-- the cheapest listing seen, ns.Lowest), list (its listings), at, src (the low's source, default
+-- "listing"), fallback (a value taken as the robust value when there is none), now.
+-- Returns value, source (o.src / "listing", or "lows" / "usual" for the robust value), the
+-- ignored outlier low, robust value, its days, its source ("lows" / "usual"), when the low was seen.
+local NO_OPTS = {}
+function ns.RobustPrice(itemID, o)
+	o = o or NO_OPTS
+	local pk = o.pk or (type(itemID) == "number" and ns.PlainKey(itemID)) or nil
+	local robust, days, from = R.Value(pk, o.now)
+	if not robust and o.fallback then robust, days, from = floor(o.fallback + 0.5), 0, "usual" end
+	local low, list, at = o.low, o.list, o.at
+	if low == nil and type(itemID) == "number" then low, at, list = ns.Lowest(itemID) end
+	if low then
+		local v, ignored = R.Plausible(low, list, robust)
+		if v then return v, o.src or "listing", ignored, robust, days, from, at end
+		return robust, from, ignored, robust, days, from
+	end
+	if robust then return robust, from, nil, robust, days, from end
+	return nil, nil, nil, nil, 0
 end
 
 -- Prices from a checked item's complete list of auctions (pk: price key, itemKey table, or item ID).
@@ -216,7 +382,7 @@ function ns.RecordListing(pk, a)
 	local med, low, rawMed, units = ns.ListingSummary(a)
 	if not med then return end
 	local id, suffix, pet = pk:match("^(%d+):%-?%d+:(%-?%d+):(%-?%d+)$")
-	if id and suffix == "0" and pet == "0" then ns.NoteLowest(tonumber(id), ns.LowestOf(a)) end
+	if id and suffix == "0" and pet == "0" then ns.NoteLowest(tonumber(id), ns.LowestOf(a), nil, a) end
 	StorePrice(pk, med)
 	StoreLow(pk, low, med, a)
 	if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed, nil, units) end
@@ -437,6 +603,128 @@ local function PlainKey(itemID)
 	return DealKey(AH.MakeItemKey and AH.MakeItemKey(itemID) or { itemID = itemID })
 end
 ns.PlainKey = PlainKey
+
+---------------------------------------------------------------------------
+-- Once (round 17): the price keys saved before DealKey wrote one key per plain item. Entries of
+-- one item under "id:0:0:0" and "id:<level>:0:0" are merged into the first form (ns.NormKey):
+--   prices (daily medians):  by day; a day in both takes the entry whose newest day is later
+--   lows (latest low):       the newer reading
+--   lowDays (lowest of a day), marketHistory days (lowest median of a day): by day, the lower one
+--   marketHistory units (largest reading of a day): the larger; scans added; lastDay the later
+--   lastFinds: the keys of the finds kept for the next login
+-- Applied to the live tables and to the other auction house's stash (db.houses). Returns
+-- { keys = items found under more than one key, merged = entries folded away, renamed = keys
+-- that only changed their form }.
+---------------------------------------------------------------------------
+ns.PRICE_KEYS_VERSION = 1
+
+local function NewestDay(h)
+	local n = 0
+	for d in pairs(h) do if type(d) == "number" and d > n then n = d end end
+	return n
+end
+
+local function MergeDays(into, from, lower, intoWins)
+	if type(from) ~= "table" then return end
+	for d, v in pairs(from) do
+		local had = into[d]
+		if had == nil then
+			into[d] = v
+		elseif type(v) == "number" and type(had) == "number" then
+			if lower == "min" then
+				if v < had then into[d] = v end
+			elseif lower == "max" then
+				if v > had then into[d] = v end
+			elseif not intoWins then
+				into[d] = v
+			end
+		end
+	end
+end
+
+local MERGE = {}
+function MERGE.prices(a, b)
+	if type(a) ~= "table" then return b end
+	if type(b) ~= "table" then return a end
+	MergeDays(a, b, nil, NewestDay(a) >= NewestDay(b))
+	return a
+end
+function MERGE.lows(a, b)
+	if type(a) ~= "table" then return b end
+	if type(b) ~= "table" then return a end
+	return ((tonumber(b[2]) or 0) > (tonumber(a[2]) or 0)) and b or a
+end
+function MERGE.lowDays(a, b)
+	if type(a) ~= "table" then return b end
+	if type(b) ~= "table" then return a end
+	MergeDays(a, b, "min")
+	return a
+end
+function MERGE.marketHistory(a, b)
+	if type(a) ~= "table" then return b end
+	if type(b) ~= "table" then return a end
+	a.days = type(a.days) == "table" and a.days or {}
+	MergeDays(a.days, b.days, "min")
+	if type(b.units) == "table" then
+		a.units = type(a.units) == "table" and a.units or {}
+		MergeDays(a.units, b.units, "max")
+	end
+	a.scans = (tonumber(a.scans) or 0) + (tonumber(b.scans) or 0)
+	local la, lb = tonumber(a.lastDay), tonumber(b.lastDay)
+	a.lastDay = (la and lb and math.max(la, lb)) or la or lb
+	return a
+end
+
+-- One table of price keys (field: its merge rule). Counts go into n.
+local function MigrateTable(t, field, n)
+	if type(t) ~= "table" then return end
+	local moves, multi = {}, {}
+	for pk in pairs(t) do
+		local nk = ns.NormKey(pk)
+		if nk ~= pk then moves[#moves + 1] = { pk, nk } end
+	end
+	table.sort(moves, function(x, y) return x[1] < y[1] end) -- the same result on every run
+	for _, m in ipairs(moves) do
+		local old, nk = m[1], m[2]
+		local entry = t[old]
+		t[old] = nil
+		if t[nk] ~= nil then
+			t[nk] = MERGE[field](t[nk], entry)
+			n.merged = n.merged + 1
+			if not multi[nk] then
+				multi[nk] = true
+				n.keys = n.keys + 1
+			end
+		else
+			t[nk] = entry
+			n.renamed = n.renamed + 1
+		end
+	end
+end
+
+local function MigrateFields(t, n)
+	if type(t) ~= "table" then return end
+	for field in pairs(MERGE) do MigrateTable(t[field], field, n) end
+	local last = type(t.lastFinds) == "table" and t.lastFinds.list
+	if type(last) == "table" then
+		for _, d in ipairs(last) do
+			if type(d) == "table" then d.pk, d.k = ns.NormKey(d.pk), ns.NormKey(d.k) end
+		end
+	end
+end
+
+function ns.MigratePriceKeys(data, force)
+	data = data or db
+	if type(data) ~= "table" or (not force and (tonumber(data.priceKeys) or 0) >= ns.PRICE_KEYS_VERSION) then return nil end
+	local n = { keys = 0, merged = 0, renamed = 0 }
+	MigrateFields(data, n)
+	if type(data.houses) == "table" then
+		for _, stash in pairs(data.houses) do MigrateFields(stash, n) end
+	end
+	data.priceKeys = ns.PRICE_KEYS_VERSION
+	wipe(matCache)
+	return n
+end
 
 
 -- Shared with the files loaded after this one.
