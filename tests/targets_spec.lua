@@ -128,7 +128,7 @@ describe("Target prices and crafting clicks", function()
 		before_each(function()
 			local prices = { [100] = 5000, [1] = 300, [2] = 100, [3] = 200 }
 			ns.PlainKey = function(id) return id end
-			ns.PriceLow = function(id) return prices[id] end
+			ns.LowValue = function(id) return prices[id] end
 			ns.FlipVolume = function() return nil end
 			db.vendorBuy = { [2] = 50 } -- vials: cheaper at a merchant
 			db.minProfit = 1

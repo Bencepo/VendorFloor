@@ -169,15 +169,15 @@ describe("round 2 (Dec 24)", function()
 
 		it("sums the reagents at VendorFloor's prices and names what is missing", function()
 			ns.MarketValue = function(pk) if pk == ns.PlainKey(2589) then return 50 end if pk == ns.PlainKey(2996) then return 300 end end
-			ns.PriceLow = function() return nil end
+			ns.LowValue = function() return nil end
 			env.bagCount[2589] = 1
 			local r = ns.CraftInfo.Read(1)
 			assert.equal(100, r.cost)
 			assert.is_true(r.priced)
 			assert.equal(1, #r.missing)
 			assert.equal(1, r.missing[1].n)
-			-- product: 90% of the usual price after the 5% cut
-			assert.equal(157, r.profit) -- 300 x 0.9 x 0.95 - 100
+			-- product: its usual price after the 5% cut (round 16: one price basis, no extra 90%)
+			assert.equal(185, r.profit) -- 300 x 0.95 - 100
 			local terms = ns.CraftInfo.Terms(r)
 			-- round 12: the product first, then the reagents
 			assert.is_true(terms[1].filters.product)
@@ -188,7 +188,7 @@ describe("round 2 (Dec 24)", function()
 
 		it("falls back to Auctionator only where VendorFloor has no price", function()
 			ns.MarketValue = function() return nil end
-			ns.PriceLow = function() return nil end
+			ns.LowValue = function() return nil end
 			ns.AuctionatorValue = function(pk) if pk == ns.PlainKey(2589) then return 70 end end
 			local r = ns.CraftInfo.Read(1)
 			assert.equal(140, r.cost)

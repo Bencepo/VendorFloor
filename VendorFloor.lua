@@ -198,6 +198,11 @@ function ns.PruneDB()
 			end
 		end
 	end
+	if type(db.buyNow) == "table" then
+		for id, e in pairs(db.buyNow) do
+			if type(id) ~= "number" or type(e) ~= "table" or type(e[2]) ~= "number" or e[2] < lowCutoff then db.buyNow[id] = nil end
+		end
+	end
 	local watchCutoff = now - 60 * 86400
 	if type(db.watch) == "table" then
 		for id, w in pairs(db.watch) do

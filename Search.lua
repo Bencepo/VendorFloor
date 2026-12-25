@@ -614,6 +614,10 @@ function S.ReadBrowse()
 			if not Facts(r) then S.missing, S.waiting[r.id] = true, true end
 			if ns.WaylaidSeen and r.name then ns.WaylaidSeen(r.id, r.name) end
 			r.usual = Usual(key, r.id)
+			-- the cheapest listing now, for crafting costs (round 16): plain items only
+			if (key.itemSuffix or 0) == 0 and (key.battlePetSpeciesID or 0) == 0 and r.unit > 0 and ns.NoteLowest then
+				ns.NoteLowest(r.id, r.unit)
+			end
 			out[#out + 1] = r
 		end
 	end
@@ -785,6 +789,11 @@ function S.ReadListings(held)
 	end
 	table.sort(out, ByUnit)
 	S.listings, S.loading = out, false
+	if ns.NoteLowest and (r.key == nil or ((r.key.itemSuffix or 0) == 0 and (r.key.battlePetSpeciesID or 0) == 0)) then
+		for _, a in ipairs(out) do
+			if (a.own or 0) < (a.qty or 1) then ns.NoteLowest(r.id, a.unit) break end
+		end
+	end
 	-- an auction's own link is the one sure read of a variant's DPS (see S.ReadDps): kept per item
 	-- key, and the search result of the same key shows it from now on
 	if r.classID == 2 and S.VariantLink(r.key) then

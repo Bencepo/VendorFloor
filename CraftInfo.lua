@@ -3,7 +3,7 @@
 --
 -- Crafting info in the game's profession window, next to the reagents of the recipe shown:
 -- "To Craft" (the reagents at VendorFloor's prices), "Profit" (what the product brings after the
--- auction house cut, minus that) and "Search", which opens VendorFloor's Buy side with the product
+-- auction house cut, minus that; hover either line for the breakdown) and "Search", which opens VendorFloor's Buy side with the product
 -- (to compare buying it ready-made, round 12) and the reagents, the ones in your bags marked. Prices: VendorFloor's own (Prices.lua, merchant prices of
 -- Craft.lua) first, Auctionator only where VendorFloor has none.
 -- Taint: only hooksecurefunc on the profession frame and frames of our own as its children; no
@@ -14,40 +14,28 @@ local ipairs, pcall, setmetatable, type = ipairs, pcall, setmetatable, type
 local floor, max = math.floor, math.max
 
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
-local AH_CUT = 0.95
 
 local Info = {}
 ns.CraftInfo = Info
 
-local function Atr(itemID)
-	local db = ns.db
-	if db and db.useAuctionator == false then return nil end
-	local pk = ns.PlainKey and ns.PlainKey(itemID)
-	local v = pk and ns.AuctionatorValue and ns.AuctionatorValue(pk)
-	return type(v) == "number" and v > 0 and v or nil
-end
+-- Prices come from Craft.lua's ns.CraftPrice (round 16): one basis for this window, the crafting
+-- tab and its plan. Auctionator's latest price is its last fallback (where VendorFloor has none).
+local function CP() return ns.CraftPrice end
 
--- The two prices of a reagent: the auction house (VendorFloor's low or usual price, Auctionator only
--- when VendorFloor has none) and the merchant (VendorFloor's merchant prices: read at a merchant's
--- window, Craft.lua ns.VendorBuyPrice). Either may be nil.
+-- The two prices of a reagent: the auction house (CraftPrice.AH) and the merchant (VendorFloor's
+-- merchant prices: read at a merchant's window, Craft.lua ns.VendorBuyPrice). Either may be nil.
 function Info.Sources(itemID)
-	local pk = ns.PlainKey and ns.PlainKey(itemID)
-	local ah = pk and ((ns.PriceLow and ns.PriceLow(pk)) or (ns.MarketValue and ns.MarketValue(pk))) or nil
-	if not ah then ah = Atr(itemID) end
+	local ah = CP() and CP().AH(itemID) or nil
 	local vendor = ns.VendorBuyPrice and ns.VendorBuyPrice(itemID) or nil
 	return ah, vendor
 end
 
 -- One unit of a reagent: the cheaper source (auction house or merchant) and which one it is.
 function Info.Unit(itemID)
-	local ah, vendor = Info.Sources(itemID)
-	if ah and vendor then
-		if vendor <= ah then return vendor, "vendor" end
-		return ah, "ah"
-	end
-	if vendor then return vendor, "vendor" end
-	if ah then return ah, "ah" end
-	return nil
+	if not CP() then return nil end
+	local unit, src = CP().Reagent(itemID)
+	if not unit then return nil end
+	return unit, src == "vendor" and "vendor" or "ah"
 end
 
 -- A merchant reagent's mark (#round 3): "cheaper" when the auction house is cheaper than the
@@ -60,13 +48,11 @@ function Info.VendorMark(itemID)
 	return nil, ah, vendor
 end
 
--- One unit of the product after the auction house cut (or at a merchant), else Auctionator's price
--- after the cut.
+-- One unit of the product after the auction house cut (or at a merchant).
 function Info.Value(itemID)
-	local v = ns.CraftProductValue and ns.CraftProductValue(itemID)
-	if v then return v end
-	local a = Atr(itemID)
-	return a and a * AH_CUT or nil
+	if not CP() then return nil end
+	local _, net = CP().Product(itemID)
+	return net
 end
 
 local function Count(itemID)
@@ -76,16 +62,18 @@ local function Count(itemID)
 	return ok and type(n) == "number" and n or 0
 end
 
--- The numbers of one recipe: { out, qty, reagents = { { id, need, have, unit } }, cost, priced,
--- value, profit, missing = { { id, n } } }, or nil when the game gives no schematic.
+-- The numbers of one recipe: { out, qty, reagents = { { id, need, have, unit, src } }, cost, priced,
+-- value (what the products bring after the cut), profit, missing = { { id, n } }, calc (the whole
+-- CraftPrice.Recipe result, for the breakdown) }, or nil when the game gives no schematic.
 function Info.Read(recipeID)
 	local T = C_TradeSkillUI
-	if not (recipeID and T and T.GetRecipeSchematic) then return nil end
+	if not (recipeID and T and T.GetRecipeSchematic and CP()) then return nil end
 	local ok, sch = pcall(T.GetRecipeSchematic, recipeID, false)
 	if not (ok and type(sch) == "table") then return nil end
 	local basicType = Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic
-	local r = { out = sch.outputItemID, reagents = {}, cost = 0, priced = true, missing = {} }
+	local r = { out = sch.outputItemID, reagents = {}, missing = {} }
 	r.qty = ((sch.quantityMin or 1) + (sch.quantityMax or sch.quantityMin or 1)) / 2
+	local list = {}
 	for _, slot in ipairs(sch.reagentSlotSchematics or {}) do
 		local first = slot.reagents and slot.reagents[1]
 		local basic = slot.reagentType == nil or (basicType ~= nil and slot.reagentType == basicType)
@@ -93,17 +81,19 @@ function Info.Read(recipeID)
 		-- types a basic reagent differently must not lose it); optional and finishing slots stay out
 		if first and first.itemID and (basic or slot.required ~= false) then
 			local need = slot.quantityRequired or 1
+			list[#list + 1] = { first.itemID, need }
 			local e = { id = first.itemID, need = need, have = Count(first.itemID) }
-			e.unit, e.src = Info.Unit(first.itemID)
 			r.reagents[#r.reagents + 1] = e
-			if e.unit then r.cost = r.cost + e.unit * need else r.priced = false end
 			if e.have < need then r.missing[#r.missing + 1] = { id = e.id, n = need - e.have } end
 		end
 	end
-	if not r.reagents[1] then r.priced = false end
-	local unitValue = r.out and Info.Value(r.out)
-	r.value = unitValue and unitValue * r.qty or nil
-	r.profit = (r.value and r.priced) and floor(r.value - r.cost + 0.5) or nil
+	local calc = CP().Recipe(list, r.out, r.qty)
+	for i, part in ipairs(calc.parts) do
+		local e = r.reagents[i]
+		e.unit, e.src = part.unit, part.unit and (part.src == "vendor" and "vendor" or "ah") or nil
+	end
+	r.calc, r.cost, r.priced, r.value = calc, calc.cost, calc.priced, calc.revenue
+	r.profit = calc.profit and floor(calc.profit + 0.5) or nil
 	return r
 end
 
@@ -397,6 +387,22 @@ local function Build(f)
 	search:HookScript("OnEnter", Tip)
 	search:HookScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 	panel.search = search
+	-- the breakdown over the two lines (round 16): each reagent, the product, the cut, the profit
+	local hit = CreateFrame("Frame", nil, panel)
+	hit:SetPoint("TOPLEFT", panel.cost, "TOPLEFT", 0, 2)
+	hit:SetPoint("TOPRIGHT", panel.cost, "TOPRIGHT", 0, 2) -- left of the Search button
+	hit:SetPoint("BOTTOM", panel.profit, "BOTTOM", 0, -2)
+	hit:EnableMouse(true)
+	hit:SetScript("OnEnter", function(self)
+		local r = panel.data
+		if not (r and r.calc) then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine(panel.recipeName or L["Reagents"])
+		ns.CraftPrice.AddBreakdown(GameTooltip, r.calc)
+		GameTooltip:Show()
+	end)
+	hit:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	panel.hit = hit
 	if C and C.muted then panel.cost:SetTextColor(C.text[1], C.text[2], C.text[3]) end
 	f:HookScript("OnShow", function() Info.Update() Info.Later() end)
 end

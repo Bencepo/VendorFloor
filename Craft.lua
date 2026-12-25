@@ -9,9 +9,9 @@
 -- whichever is more) minus the reagents (auction house or merchant, whichever is cheaper).
 
 local _, ns = ...
-local ipairs, next, pairs, pcall, select, setmetatable, type, wipe =
-	ipairs, next, pairs, pcall, select, setmetatable, type, wipe
-local max, min = math.max, math.min
+local ipairs, next, pairs, pcall, select, setmetatable, type =
+	ipairs, next, pairs, pcall, select, setmetatable, type
+local floor, max, min = math.floor, math.max, math.min
 local format = string.format
 local tsort = table.sort
 
@@ -155,50 +155,203 @@ function ns.VendorBuyPrice(itemID)
 	return nil
 end
 
--- Merchant reagents cost the merchant price, unless the auction house is cheaper.
-local function ReagentCost(_, itemID)
-	-- buying: the cheapest listings (low price), else the usual price
-	local pk = ns.PlainKey and ns.PlainKey(itemID)
-	local market = pk and ((ns.PriceLow and ns.PriceLow(pk)) or (ns.MarketValue and ns.MarketValue(pk)))
-	local vendor = ns.VendorBuyPrice(itemID)
-	if market and vendor then
-		if vendor <= market then return vendor, "vendor" end
-		return market, "ah"
+---------------------------------------------------------------------------
+-- What a craft costs and brings (round 16, Ben: the numbers did not add up). One function for the
+-- profession window (CraftInfo.lua), the crafting tab and its plan (CraftPlan.lua), so they agree.
+--
+-- One price basis, the price you would pay now on the auction house:
+--   1. the cheapest listing seen in the last 3 days (ns.Lowest: full scan, checks, Buy searches);
+--   2. older data without it: the latest low price (cheapest tenth of the units, 3 days);
+--   3. the usual price; 4. shared prices; 5. Auctionator's latest price.
+-- A reagent costs that or the merchant price, whichever is cheaper (never the bags). The product
+-- sells for that, after the 5% cut, or to a merchant when that pays more.
+-- To Craft = sum of quantity x unit price; Profit = sale price x results per craft x 0.95 - To Craft.
+---------------------------------------------------------------------------
+
+local CP = { CUT = AH_CUT }
+ns.CraftPrice = CP
+
+-- The price keys a plain item may have been saved under (see Prices.lua ns.NoteLowest).
+function CP.Keys(itemID)
+	local out, seen = {}, {}
+	local function add(k)
+		if k ~= nil and not seen[k] then seen[k] = true out[#out + 1] = k end
 	end
-	if vendor then return vendor, "vendor" end
-	if market then return market, "ah" end
+	add(ns.PlainKey and ns.PlainKey(itemID))
+	add(itemID .. ":0:0:0")
+	local lvl = select(4, GetItemInfo(itemID))
+	if type(lvl) == "number" and lvl > 0 then add(itemID .. ":" .. lvl .. ":0:0") end
+	return out
+end
+
+-- The auction house price of one unit: price, source ("listing", "low", "usual", "shared",
+-- "auctionator") and when it was seen (nil when unknown).
+function CP.AH(itemID)
+	if type(itemID) ~= "number" then return nil end
+	if ns.Lowest then
+		local v, at = ns.Lowest(itemID)
+		if v then return v, "listing", at end
+	end
+	local keys = CP.Keys(itemID)
+	local db = ns.db
+	local best, bestAt
+	for _, k in ipairs(keys) do
+		local low = ns.LowValue and ns.LowValue(k)
+		if low then
+			local l = db and db.lows and db.lows[k]
+			local t = type(l) == "table" and l[2] or 0
+			if not best or t > bestAt then best, bestAt = low, t end
+		end
+	end
+	if best then return best, "low", bestAt > 0 and bestAt or nil end
+	for _, k in ipairs(keys) do
+		local usual = ns.MarketValue and ns.MarketValue(k)
+		if usual then return usual, "usual" end
+	end
+	if ns.CommunityPrice then
+		local med, low = ns.CommunityPrice(itemID)
+		if low or med then return low or med, "shared" end
+	end
+	for _, k in ipairs(keys) do
+		local a = ns.AuctionatorValue and ns.AuctionatorValue(k)
+		if type(a) == "number" and a > 0 then return a, "auctionator" end
+	end
 	return nil
 end
 
--- What one unit of the product brings: auction house after the cut, or a merchant.
-local function ProductValue(itemID)
-	-- selling: what a sale has to beat (low price), else 90% of the usual price
-	local pk = ns.PlainKey and ns.PlainKey(itemID)
-	local market = pk and ns.PriceLow and ns.PriceLow(pk)
-	if not market and pk and ns.MarketValue then
-		local med = ns.MarketValue(pk)
-		market = med and med * 0.9
-	end
-	local sold = ns.SoldPrice and ns.SoldPrice(itemID)
-	if sold and (not market or sold < market) then market = sold end
-	local rate = ns.SellRate and ns.SellRate(itemID)
-	if market and rate then market = market * max(rate, 0.3) end
-	local sell = select(11, GetItemInfo(itemID)) or 0
-	local ah = market and market * AH_CUT or nil
-	if ah and ah >= sell then return ah, "ah" end
-	if sell > 0 then return sell, "vendor" end
+-- One unit of a reagent: unit price, source ("vendor" or the auction house source) and when the
+-- auction house price was seen. The merchant wins a tie.
+function CP.Reagent(itemID)
+	local ah, src, at = CP.AH(itemID)
+	local vendor = ns.VendorBuyPrice(itemID)
+	if vendor and (not ah or vendor <= ah) then return vendor, "vendor" end
+	if ah then return ah, src, at end
 	return nil
+end
+
+-- One unit of the product: the sale price before the cut (gross), what it brings (net: after the
+-- cut, or the merchant's price), the route ("ah" or "vendor"), the auction house source and when.
+function CP.Product(itemID)
+	local ah, src, at = CP.AH(itemID)
+	local sell = select(11, GetItemInfo(itemID)) or 0
+	if ah and ah * AH_CUT >= sell then return ah, ah * AH_CUT, "ah", src, at end
+	if sell > 0 then return sell, sell, "vendor", "vendor" end
+	return nil
+end
+
+-- The numbers of one craft. reagents: { { itemID, quantity } ... }; out: the product's item ID;
+-- qty: results per craft (the average for a range). cache (optional): { [itemID] = { ... } } for
+-- many recipes in a row. Returns { parts = { { id, qty, unit, src, at, sub } }, cost, priced,
+-- out, qty, gross, net, route, src, at, sale (gross x qty), cut (5% of it), revenue, profit }.
+function CP.Recipe(reagents, out, qty, cache)
+	local r = { parts = {}, cost = 0, priced = true, out = out, qty = qty or 1 }
+	for _, rg in ipairs(reagents or {}) do
+		local id, n = rg[1], rg[2] or 1
+		local c = cache and cache[id]
+		if not c then
+			c = { CP.Reagent(id) }
+			if cache then cache[id] = c end
+		end
+		local unit = c[1]
+		local part = { id = id, qty = n, unit = unit, src = c[2], at = c[3], sub = unit and unit * n or nil }
+		r.parts[#r.parts + 1] = part
+		if part.sub then r.cost = r.cost + part.sub else r.priced = false end
+	end
+	if not r.parts[1] then r.priced = false end
+	if out then
+		local key = "out:" .. out
+		local p = cache and cache[key]
+		if not p then
+			p = { CP.Product(out) }
+			if cache then cache[key] = p end
+		end
+		r.gross, r.net, r.route, r.src, r.at = p[1], p[2], p[3], p[4], p[5]
+	end
+	if r.gross then
+		r.sale = r.gross * r.qty
+		r.revenue = r.net * r.qty
+		r.cut = r.route == "ah" and r.sale - r.revenue or 0
+	end
+	if r.revenue and r.priced then r.profit = r.revenue - r.cost end
+	return r
+end
+
+local SRC_TEXT = {
+	listing = L["cheapest listing"], low = L["low price of a scan"], usual = L["usual price"], shared = L["shared prices"],
+	auctionator = L["Auctionator"], vendor = L["merchant"],
+}
+
+-- "cheapest listing, 2 h ago" and the like.
+function CP.SourceText(src, at)
+	local text = SRC_TEXT[src] or L["no price"]
+	if not at then return text end
+	local sec = max(time() - at, 0)
+	local ago
+	if sec < 90 then
+		ago = L["just now"]
+	elseif sec < 5400 then
+		ago = L["%d min ago"]:format(floor(sec / 60 + 0.5))
+	elseif sec < 129600 then
+		ago = L["%d h ago"]:format(floor(sec / 3600 + 0.5))
+	else
+		ago = L["%d days ago"]:format(floor(sec / 86400 + 0.5))
+	end
+	return L["%s, %s"]:format(text, ago)
+end
+
+-- The breakdown of CP.Recipe's result in a tooltip: each reagent (quantity x price = subtotal, its
+-- source), To Craft, the product, the auction house cut, the sale after it and the profit.
+function CP.AddBreakdown(tip, r)
+	if not (tip and r) then return end
+	local Money = ns.Money or tostring
+	local function M(c) return c and Money(floor(c + 0.5)) or "–" end
+	local function Name(id) return GetItemInfo(id) or (ns.CraftInfo and ns.CraftInfo.ReagentName and ns.CraftInfo.ReagentName(id)) or ("item:" .. id) end
+	local function Qty(n) return (n == floor(n)) and tostring(n) or format("%.1f", n) end
+	for _, p in ipairs(r.parts or {}) do
+		tip:AddDoubleLine(Name(p.id), p.unit and ("%s × %s = %s"):format(Qty(p.qty), M(p.unit), M(p.sub)) or L["(no price data)"],
+			1, 1, 1, 1, 1, 1)
+		if p.unit then tip:AddLine("   " .. CP.SourceText(p.src, p.at), 0.6, 0.6, 0.6) end
+	end
+	tip:AddDoubleLine(L["To Craft:"], r.priced and M(r.cost) or L["(no price data)"], 1, 0.82, 0, 1, 1, 1)
+	if r.out then
+		tip:AddLine(" ")
+		tip:AddDoubleLine(Name(r.out), r.gross and ("%s × %s = %s"):format(Qty(r.qty), M(r.gross), M(r.sale)) or L["(no price data)"],
+			1, 1, 1, 1, 1, 1)
+		if r.gross then tip:AddLine("   " .. CP.SourceText(r.src, r.at), 0.6, 0.6, 0.6) end
+		if r.route == "ah" then
+			tip:AddDoubleLine(L["Auction house cut (5%)"], "-" .. M(r.cut), 0.8, 0.8, 0.8, 1, 1, 1)
+			tip:AddDoubleLine(L["Sale after the cut"], M(r.revenue), 0.8, 0.8, 0.8, 1, 1, 1)
+		elseif r.route == "vendor" then
+			tip:AddDoubleLine(L["A merchant pays"], M(r.revenue), 0.8, 0.8, 0.8, 1, 1, 1)
+		end
+	end
+	local profit = r.profit and floor(r.profit + 0.5)
+	tip:AddDoubleLine(L["Profit:"], profit and (ns.Gain and ns.Gain(profit) or Money(profit)) or L["(no price data)"], 1, 0.82, 0, 1, 1, 1)
+end
+
+-- Kept for the other files: one reagent unit (price, source), one product unit after the cut (or
+-- the merchant's price) and its route.
+local function ReagentCost(_, itemID)
+	local unit, src = CP.Reagent(itemID)
+	if not unit then return nil end
+	return unit, src == "vendor" and "vendor" or "ah"
+end
+
+local function ProductValue(itemID)
+	local _, net, route = CP.Product(itemID)
+	return net, route
 end
 
 -- Craft results, best first; results.char marks the character they belong to.
 local results, missing = {}, 0
-local costCache, srcCache, valCache, routeCache = {}, {}, {}, {}
 
 ---@param a table
 ---@param b table
 local function byProfit(a, b) return a.profit > b.profit end
 
--- All recipes of this character with a positive profit, best first.
+-- All recipes of this character with a positive profit, best first. Each result carries the
+-- numbers of CraftPrice.Recipe (parts, cost, gross, cut, revenue, profit), so the tab, its tooltip
+-- and the plan show what the profession window shows.
 function ns.CraftResults()
 	local char = CharKey()
 	if not ns.craftDirty and results.char == char then return results, missing end
@@ -210,10 +363,7 @@ function ns.CraftResults()
 	local minProfit = db.minProfit or 1
 	local off = db.craftOff and db.craftOff[char]
 	local hidden = db.craftHidden and db.craftHidden[char] -- right-click on a row (CraftPlan.lua)
-	wipe(costCache)
-	wipe(srcCache)
-	wipe(valCache)
-	wipe(routeCache)
+	local cache = {}
 	-- "?": recipes an older version kept without a profession name; they are also stored
 	-- under their own profession and only doubled the list
 	mine["?"], mine[""] = nil, nil
@@ -224,57 +374,19 @@ function ns.CraftResults()
 			for _, rec in ipairs(recList) do
 				local dup = rec.id and (seen[rec.id] or (hidden and hidden[rec.id]))
 				if rec.id then seen[rec.id] = true end
-				local cost, ok = 0, not dup
-				local recReagents = rec.r
-				for _, r in ipairs(ok and recReagents or {}) do
-					local id = r[1]
-					local unit = costCache[id]
-					if unit == nil then
-						local u, src = ReagentCost(db, id)
-						unit = u or false
-						costCache[id] = unit
-						srcCache[id] = src
-					end
-					if not unit then ok = false break end
-					cost = cost + unit * r[2]
-				end
-				if ok then
-					local outID = rec.out
-					local value = valCache[outID]
-					if value == nil then
-						local v, rt = ProductValue(outID)
-						value = v or false
-						valCache[outID] = value
-						routeCache[outID] = rt
-					end
-					if value then
-						local revenue = value * rec.qty
-						local profit = revenue - cost
-						if profit >= minProfit then
-							local parts = {}
-							for j = 1, #recReagents do
-								local r = recReagents[j]
-								local id = r[1]
-								parts[j] = { id = id, qty = r[2], unit = costCache[id], src = srcCache[id] }
-							end
-							local name, link, _, _, _, _, _, _, _, icon = GetItemInfo(outID)
-							results[#results + 1] = { id = rec.id, prof = prof, recipe = rec.name, out = outID, qty = rec.qty, cost = cost,
-								revenue = revenue, profit = profit, route = routeCache[outID], parts = parts, name = name or rec.name,
-								link = link, icon = icon }
-						end
-					else
+				if not dup then
+					local r = CP.Recipe(rec.r, rec.out, rec.qty, cache)
+					if not r.profit then
 						missing = missing + 1
+					elseif r.profit >= minProfit then
+						local name, link, _, _, _, _, _, _, _, icon = GetItemInfo(rec.out)
+						r.id, r.prof, r.recipe, r.name, r.link, r.icon = rec.id, prof, rec.name, name or rec.name, link, icon
+						results[#results + 1] = r
 					end
-				elseif not dup then
-					missing = missing + 1
 				end
 			end
 		end
 	end
-	wipe(costCache)
-	wipe(srcCache)
-	wipe(valCache)
-	wipe(routeCache)
 	tsort(results, byProfit)
 	return results, missing
 end

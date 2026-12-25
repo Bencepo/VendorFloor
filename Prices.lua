@@ -163,6 +163,43 @@ function ns.LowDepth(pk)
 	return nil
 end
 
+---------------------------------------------------------------------------
+-- The price you would pay now (round 16, Ben: crafting costs did not add up): the cheapest
+-- listing of someone else, per item ID, with the time it was seen. Written by everything that
+-- reads the auction house (full scan, checks, the Buy side's searches and listings) for plain
+-- items (no gear, no pets), kept 3 days, per auction house. Keyed by item ID: the game's item key
+-- of a plain item carries its item level only once its data is loaded ("12359:0:0:0" and
+-- "12359:50:0:0" are the same Thorium Bar), so a price key lookup could find an older price.
+---------------------------------------------------------------------------
+local NOW_FRESH = 3 * 86400
+
+-- unit: the cheapest unit price seen; at: when (default now). A newer reading always wins.
+function ns.NoteLowest(itemID, unit, at)
+	if not db or type(itemID) ~= "number" or type(unit) ~= "number" or unit < 1 then return end
+	if ns.IsGearInstant and ns.IsGearInstant(itemID) then return end
+	at = at or time()
+	db.buyNow = type(db.buyNow) == "table" and db.buyNow or {}
+	local e = db.buyNow[itemID]
+	if e and (e[2] or 0) > at then return end
+	db.buyNow[itemID] = { floor(unit + 0.5), at }
+end
+
+-- The cheapest unit price of others in a list of auctions { unit, count, own }, or nil.
+function ns.LowestOf(a)
+	local best
+	for _, x in ipairs(type(a) == "table" and a or {}) do
+		if not x[3] and type(x[1]) == "number" and x[1] >= 1 and (not best or x[1] < best) then best = x[1] end
+	end
+	return best
+end
+
+-- The cheapest listing seen in the last 3 days: unit price and when, or nil.
+function ns.Lowest(itemID)
+	local e = db and type(db.buyNow) == "table" and db.buyNow[itemID]
+	if type(e) == "table" and type(e[1]) == "number" and time() - (e[2] or 0) < NOW_FRESH then return e[1], e[2] end
+	return nil
+end
+
 -- Prices from a checked item's complete list of auctions (pk: price key, itemKey table, or item ID).
 function ns.RecordListing(pk, a)
 	if type(pk) == "number" then
@@ -173,6 +210,8 @@ function ns.RecordListing(pk, a)
 	if type(pk) ~= "string" or type(a) ~= "table" or #a == 0 then return end
 	local med, low, rawMed, units = ns.ListingSummary(a)
 	if not med then return end
+	local id, suffix, pet = pk:match("^(%d+):%-?%d+:(%-?%d+):(%-?%d+)$")
+	if id and suffix == "0" and pet == "0" then ns.NoteLowest(tonumber(id), ns.LowestOf(a)) end
 	StorePrice(pk, med)
 	StoreLow(pk, low, med, a)
 	if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed, nil, units) end
@@ -347,7 +386,7 @@ end
 -- scan time (#63). db.house names the house whose data is in the usual fields; the data of
 -- the other one waits in db.houses[house]. Data from before the split counts as your faction's.
 ---------------------------------------------------------------------------
-local HOUSE_FIELDS = { "prices", "lows", "marketHistory", "marketDays", "lastFull", "lastFinds" }
+local HOUSE_FIELDS = { "prices", "lows", "buyNow", "marketHistory", "marketDays", "lastFull", "lastFinds" }
 
 local function Readable(v)
 	return type(v) == "string" and not (issecretvalue and issecretvalue(v))

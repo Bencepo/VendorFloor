@@ -287,9 +287,10 @@ P.stepper = stepper
 
 local function Money(c) return ns.Money and ns.Money(c) or tostring(floor(c or 0)) end
 
--- What one product costs on the auction house now: VendorFloor's latest scan or low price, else
--- its usual price; nil when unknown.
+-- What one product costs on the auction house now, on the same basis as the craft's numbers
+-- (Craft.lua ns.CraftPrice.AH: the cheapest listing, else the low or usual price); nil when unknown.
 function P.ProductPrice(id)
+	if id and ns.CraftPrice then return (ns.CraftPrice.AH(id)) end
 	local api = rawget(_G, "VendorFloorAPI")
 	if not (id and type(api) == "table" and api.GetPrice) then return nil end
 	local ok, low, usual = pcall(api.GetPrice, id)
@@ -396,7 +397,7 @@ function P.Start(c, n)
 	-- product, before the cut; only for products sold on the auction house
 	local products = max(floor(n * (c.qty or 1) + 0.5), 1)
 	if ns.Targets and c.route == "ah" and (c.qty or 0) > 0 then
-		ns.Targets.Set(c.out, "craft", products, c.cost / c.qty, c.revenue / c.qty / (ns.AH_CUT or 0.95))
+		ns.Targets.Set(c.out, "craft", products, c.cost / c.qty, c.gross or (c.revenue / c.qty / (ns.AH_CUT or 0.95)))
 	end
 	local ah, merchant = P.Needs(c, n)
 	local parts = {}
