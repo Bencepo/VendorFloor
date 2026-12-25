@@ -12,7 +12,7 @@ ns.WhatsNew = {
 	{ 1, "Buy side, search box: suggestions while you type, your earlier searches first, then item names (the same list as the watchlist's item field). Up/Down choose, Enter takes one and searches it, Esc closes; Enter without a choice searches what you typed." },
 	{ 1, "Every extra window in VendorFloor's chosen style and window look: the watchlist, the ignore list, hidden on the Sell tab, ignored recipes, the item check for flips, the copy and info windows and the export have the header with the logo, the style's colours, buttons and fields, and follow opacity and background colour at once. With the style \"Auction house (Blizzard)\" they keep the game's frames." },
 	{ 1, "Item tooltip: the disenchant value of green and blue gear now shows on every character, also without Enchanting (Settings > General > Tooltip still turns it off)." },
-	{ 1, "Buy side, category tree: a click on a category only opens or closes it, without a search, so you can close it again at once; a click on a sub-category picks it (\"Press Search or Enter\"). The search runs on the Search button, Enter or a double-click on a category or sub-category. The path at the bottom shows what is picked; closing a category keeps the sub-category inside it picked." },
+	{ 1, "Buy side, category tree: the arrow at the right of a category (a little larger now) opens or closes it, nothing else. A click on a category or sub-category selects it as the search filter, in the accent colour and as a small chip next to the Search button, without searching yet: type a term and press Search or Enter, or press Search with an empty box to browse the category. A click on the selected row, a right-click or a click on the chip removes the filter. A double-click selects and searches at once. Closing a category keeps the sub-category inside it selected." },
 	{ 1, "Other addons can use VendorFloor's full scan and prices through VendorFloorAPI (see docs/API.md); TransmogSweep, Bonanza and ProfCD do, and update when a new scan or new prices arrive." },
 	{ 1, "Cheapest bag items (#100), for full bags: Menu > \"Cheapest bag items\", a key binding (Key bindings > AddOns > VendorFloor) or the link in the chat line below." },
 	{ 2, "Your bag stacks, cheapest first, each valued with VendorFloor's own prices: vendor price, auction value after the 5% cut (not for soulbound items; Auctionator's prices where you use them) and, for characters with Enchanting, the disenchant value of green and blue gear. The highest value you can actually get counts; the row says which one, its tooltip shows all of them." },
@@ -238,4 +238,4 @@ ns.WhatsNew = {
 	{ 1, "Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67)." },
 	{ 1, "The style names (Settings > Appearance > Style) can be translated now." },
 }
-ns.WhatsNewSum = "e5a807fd"
+ns.WhatsNewSum = "bf9b4b1b"

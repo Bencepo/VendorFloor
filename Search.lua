@@ -142,31 +142,41 @@ function S.VisibleNodes()
 	return out
 end
 
--- A click in the category tree (Ben, Dec 24: a click must not search; sometimes he only wants to close
--- a category again). A category with children opens or closes, nothing else: the category picked stays
--- picked, also when it sits inside the one closed. A leaf is picked, and the search waits for the Search
--- button, Enter or a double-click. Right-click: no category, the search box alone.
-function S.TreeClick(n, button)
-	if not n then return end
-	if button == "RightButton" then
+-- The category tree (Ben, Dec 25): the arrow at the right of a category opens or closes it and
+-- nothing else (S.TreeToggle). A click on a row selects that category or sub-category as the search
+-- filter (accent colour, the chip next to the search box) without a search; a click on the selected
+-- row deselects it. The search waits for the Search button or Enter (an empty box browses the
+-- category); a double-click selects and searches at once. Right-click: no category.
+function S.TreeToggle(n)
+	if not (n and n.children) then return end
+	S.expanded[n.path] = not S.expanded[n.path]
+	if S.RenderTree then S.RenderTree() end
+end
+
+-- Selects a category as the filter, or none (nil). The search waits.
+function S.SelectNode(n)
+	if n then
+		S.node, S.picked = n, true
+		Status(L["Press Search or Enter"])
+	else
 		S.node, S.picked = nil, nil
-		ns.RefreshShop()
-		return
 	end
-	if n.children then
-		S.expanded[n.path] = not S.expanded[n.path]
-		if S.RenderTree then S.RenderTree() end
-		return
-	end
-	S.node, S.picked = n, true
-	Status(L["Press Search or Enter"])
 	ns.RefreshShop()
 end
 
--- A double-click on a category or a leaf picks it and searches it (a category stays open).
+function S.TreeClick(n, button)
+	if not n then return end
+	if button == "RightButton" or S.node == n then
+		S.SelectNode(nil)
+		return
+	end
+	S.SelectNode(n)
+end
+
+-- A double-click on a row selects it and searches at once (the first click of it already went
+-- through TreeClick, which may have deselected it: selected again here).
 function S.TreeDoubleClick(n)
 	if not n then return end
-	if n.children then S.expanded[n.path] = true end
 	S.node = n
 	S.Search(S.box and S.box:GetText() or S.text)
 end
@@ -1244,6 +1254,7 @@ local function QualityColor(q)
 end
 
 local ROW_H, TREE_H, LIST_TOP, FOOT = 26, 24, -80, 56
+local ARROW_HIT = 20 -- the expand arrow's hit area in the tree (Ben, Dec 25: at least 18x18, inside the 22 px row)
 -- the result columns, left to right; level and DPS as in the game's auction house (DPS only when a
 -- result is a weapon with a known DPS)
 local COLS = { "name", "level", "dps", "qty", "usual", "unit" }
@@ -1462,6 +1473,20 @@ function S.BuildSearch(page)
 	-- while typing the box suggests from that history first, then item names (the watchlist's index)
 	if ns.SearchSuggest then ns.SearchSuggest(box) end
 	S.row1, S.goBtn = row1, go
+	-- the category selected in the tree as a small chip right of Search (Ben, Dec 25): it shows that
+	-- the filter is set; a click removes it
+	local chip = ns.FlatButton(row1, 80, 22)
+	chip:SetPoint("LEFT", go, "RIGHT", 8, 0)
+	chip:SetScript("OnClick", function() S.SelectNode(nil) end)
+	chip:HookScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine(S.node and S.Crumb(S.node) or "")
+		GameTooltip:AddLine(L["Category filter. Click: remove it."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	chip:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	chip:Hide()
+	S.catChip = chip
 
 	-- row 2: the game's filters
 	local row2 = CreateFrame("Frame", nil, page)
@@ -1705,9 +1730,27 @@ local function TreeRow(i)
 	r:SetHeight(TREE_H - 2)
 	r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	r.text:SetJustifyH("LEFT")
-	r.chev = r:CreateTexture(nil, "OVERLAY")
-	r.chev:SetSize(10, 10)
-	r.chev:SetPoint("RIGHT", -8, 0)
+	-- the arrow (Ben, Dec 25): its own button, 20x20 to hit, a 14 px chevron (1.4x the old 10 px);
+	-- a click on it opens or closes the category, never selects or searches
+	local arrow = CreateFrame("Button", nil, r)
+	arrow:SetSize(ARROW_HIT, ARROW_HIT)
+	arrow:SetPoint("RIGHT", -2, 0)
+	arrow:RegisterForClicks("LeftButtonUp")
+	r.chev = arrow:CreateTexture(nil, "OVERLAY")
+	r.chev:SetSize(14, 14)
+	r.chev:SetPoint("CENTER")
+	arrow:SetScript("OnClick", function() if r.node then S.TreeToggle(r.node) end end)
+	-- a quick second click on the arrow toggles again, as a click
+	arrow:SetScript("OnDoubleClick", function() if r.node then S.TreeToggle(r.node) end end)
+	arrow:SetScript("OnEnter", function()
+		r.arrowHover = true
+		r:GetScript("OnEnter")(r)
+	end)
+	arrow:SetScript("OnLeave", function()
+		r.arrowHover = false
+		r:GetScript("OnLeave")(r)
+	end)
+	r.arrow = arrow
 	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	r:SetScript("OnClick", function(self, button)
 		if self.node then S.TreeClick(self.node, button) end
@@ -1721,10 +1764,11 @@ local function TreeRow(i)
 		self.hover = true
 		S.PaintTreeRow(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:AddLine(self.node and self.node.children and L["Click: open or close."]
-			or L["Click: pick this category."], 1, 1, 1, true)
-		GameTooltip:AddLine(L["Double-click: search this category."], 1, 1, 1, true)
-		if S.node then GameTooltip:AddLine(L["Right-click: search without a category."], 1, 1, 1, true) end
+		if self.node then GameTooltip:AddLine(S.Crumb(self.node)) end
+		GameTooltip:AddLine(self.node and self.node.children and L["Click: select · Double-click: search · Arrow: open"]
+			or L["Click: select · Double-click: search"], 1, 1, 1, true)
+		if S.node == self.node then GameTooltip:AddLine(L["Click again or right-click: no category."], 1, 1, 1, true)
+		elseif S.node then GameTooltip:AddLine(L["Right-click: no category."], 1, 1, 1, true) end
 		GameTooltip:Show()
 	end)
 	r:SetScript("OnLeave", function(self)
@@ -1744,15 +1788,20 @@ function S.PaintTreeRow(r)
 	local inPath = false
 	local p = S.node
 	while p do if p == n then inPath = true end p = p.parent end
-	if n.depth == 0 then
+	local accent = (ns.lookTheme and ns.lookTheme.accent) or C.gold
+	if sel then
+		-- the selected filter: in the accent colour, whatever its depth
+		ns.Flat(r, C.goldDim, accent)
+	elseif n.depth == 0 then
 		ns.Flat(r, inPath and C.goldDim or C.panel, (r.hover or inPath) and C.gold or { 0, 0, 0, 0 })
 	else
 		ns.Flat(r, r.hover and C.panel or { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
 	end
-	local c = (sel or (n.depth == 0 and inPath)) and C.gold or (n.depth == 0 and C.text or C.muted)
+	local c = sel and accent or ((n.depth == 0 and inPath) and C.gold or (n.depth == 0 and C.text or C.muted))
 	if r.hover and not sel then c = C.text end
 	r.text:SetTextColor(c[1], c[2], c[3])
-	r.chev:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
+	local a = r.arrowHover and C.text or C.muted
+	r.chev:SetVertexColor(a[1], a[2], a[3], 1)
 end
 
 function S.RenderTree()
@@ -1777,8 +1826,10 @@ function S.RenderTree()
 				r.text:ClearAllPoints()
 				r.text:SetPoint("LEFT", indent, 0)
 				r.text:SetText(n.name)
-				Fit(r.text, w - indent - 22, n.depth == 0 and "GameFontHighlight" or "GameFontHighlightSmall", "GameFontHighlightSmall")
-				r.chev:SetShown(n.children ~= nil)
+				-- the label ends before the arrow's hit area (never under it)
+				local room = w - indent - (n.children and (ARROW_HIT + 6) or 8)
+				Fit(r.text, room, n.depth == 0 and "GameFontHighlight" or "GameFontHighlightSmall", "GameFontHighlightSmall")
+				r.arrow:SetShown(n.children ~= nil)
 				if n.children then r.chev:SetTexture(art .. (S.expanded[n.path] and "chevron_down" or "chevron_right")) end
 				S.PaintTreeRow(r)
 				r:Show()
@@ -2151,8 +2202,22 @@ function S.RarityMenu(anchor)
 end
 
 -- Row 1's width: the box and the button, centred on the page.
+-- The chip of the category selected (or hidden), as wide as its text (never cut).
+function S.PaintChip()
+	local chip = S.catChip
+	if not chip then return end
+	if not S.node then chip:Hide() return end
+	chip:SetText(S.node.name .. "  |T" .. ART .. "close:10:10|t")
+	local fs = chip:GetFontString()
+	if fs then chip:SetWidth(ceil(max(TW(fs) + 20, 40))) end
+	chip:Show()
+end
+
 local function RowWidth()
-	S.row1:SetWidth(S.box:GetWidth() + 8 + S.goBtn:GetWidth())
+	S.PaintChip()
+	local w = S.box:GetWidth() + 8 + S.goBtn:GetWidth()
+	if S.catChip and S.catChip:IsShown() then w = w + 8 + S.catChip:GetWidth() end
+	S.row1:SetWidth(w)
 end
 
 -- Redraws the Search tab (ns.Refresh on the Buy side, Search.lua's own changes).
