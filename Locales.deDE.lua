@@ -1185,6 +1185,9 @@ local de = {
 	["%s: vendor it (%s each). No more items to post."] = "%s: beim Händler verkaufen (%s pro Stück). Nichts mehr zum Einstellen.",
 	["Full scan done"] = "Vollscan fertig",
 	["Skip · vendor it"] = "Weiter · zum Händler",
+	["%s: held, not posted. Next: %s."] = "%s: gehalten, nicht eingestellt. Weiter: %s.",
+	["%s: held, not posted. No more items to post."] = "%s: gehalten, nicht eingestellt. Nichts mehr zum Einstellen.",
+	["Hold · next"] = "Halten · weiter",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

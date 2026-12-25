@@ -1290,8 +1290,6 @@ local function Finish(msg)
 	if f then wipe(f.inflight) end
 	if f and f.onDone then pcall(f.onDone, f) end
 	if W.OnChange then W.OnChange() end
-	-- the header's "Scan running" mark goes at once (Sides.lua)
-	if ns.UpdateSideMark then pcall(ns.UpdateSideMark) end
 end
 W.Finish = Finish
 
@@ -1656,7 +1654,6 @@ local function Start(ids, o)
 		onSale = {}, browseFull = {}, queries = 0, pages = 0, kindTotal = o.kindTotal,
 		build = o.build, onDone = o.onDone, doneText = o.doneText, phase = learnN > 0 and "learn" or "price",
 		priceFrom = (not o.build) and 0 or nil, goal = o.goal, fromData = o.fromData or 0, scanAll = o.scanAll or nil }
-	if ns.UpdateSideMark then pcall(ns.UpdateSideMark) end
 	NextSearch()
 end
 

@@ -121,8 +121,9 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.truthy(ns.SellHoldText(p):find("80% of the market value", 1, true))
 		S.sel = r
 		local text, enabled = ns.SellActionState()
-		assert.equal("Hold: below the floor", text)
-		assert.is_false(enabled)
+		-- round 22: the held row's button goes on to the next item (SellPost itself still refuses)
+		assert.equal("Hold · next", text)
+		assert.is_true(enabled)
 		assert.is_false(ns.SellPost(r))
 		assert.equal(0, #posts)
 		-- the low back above the floor: it posts

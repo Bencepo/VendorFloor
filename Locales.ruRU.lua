@@ -1178,6 +1178,9 @@ local ru = {
 	["%s: vendor it (%s each). No more items to post."] = "%s: продать торговцу (%s за штуку). Больше нечего выставлять.",
 	["Full scan done"] = "Полный скан готов",
 	["Skip · vendor it"] = "Далее · торговцу",
+	["%s: held, not posted. Next: %s."] = "%s: придержано, не выставлено. Далее: %s.",
+	["%s: held, not posted. No more items to post."] = "%s: придержано, не выставлено. Больше нечего выставлять.",
+	["Hold · next"] = "Придержать · далее",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

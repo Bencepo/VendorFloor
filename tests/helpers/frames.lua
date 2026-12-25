@@ -78,6 +78,7 @@ function M.FrameMock(env)
 		frames.all[#frames.all + 1] = f
 		return f
 	end
+	frames.methods = methods -- a test may make a method keep what it is given (round 22)
 	return frames
 end
 

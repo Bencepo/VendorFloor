@@ -80,7 +80,8 @@ local FLIP_ICON = "|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\flame
 
 -- rows: the items shown; search: the item searched for its current low; posting: the post
 -- sent and not confirmed yet; lows: current lows found per row key this session
--- handled: row keys skipped as "Vendor it" this session (round 21): Post next passes them by
+-- handled: row keys skipped this session ("Skip · vendor it", round 21; "Hold · next", round 22):
+-- Post next passes them by
 local sell = { rows = {}, lows = {}, sel = nil, search = nil, posting = nil, handled = {} }
 ns.sell = sell
 
@@ -615,7 +616,9 @@ function ns.SellActionState()
 	if p.hold and p.rule ~= "yours" then
 		-- round 21 (Ben): a vendor verdict no longer stops the list: the button goes to the next item
 		if p.vendor then return L["Skip · vendor it"], true end
-		return p.floorBy == "breakeven" and L["Hold: below break-even"] or L["Hold: below the floor"], false
+		-- round 22 (Ben): a held row does not stop the list either: the button goes to the next item
+		-- and posts nothing (the reason is in the status line and the tooltip)
+		return L["Hold · next"], true
 	end
 	local hours = ns.SellHours()
 	if row.commodity then
@@ -731,7 +734,7 @@ function ns.SellNext(after)
 	for i = start + 1, #rows do
 		local r = rows[i]
 		local p = ns.SellPlan(r)
-		if sell.handled[r.key] then p = nil end -- skipped as "Vendor it" this session (round 21)
+		if sell.handled[r.key] then p = nil end -- skipped this session (rounds 21, 22)
 		-- a vendor verdict from stored prices only is checked live first (round 18)
 		if p and (not (p.hold and p.rule ~= "yours") or (p.vendor == "market" and not sell.lows[r.key])) then
 			sell.sel = r
@@ -841,23 +844,34 @@ function ns.SellAction()
 	if not row then return end
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then ns.SellSearch(row) return end
-	if p.hold and p.rule ~= "yours" and p.vendor then return ns.SellSkip(row) end
+	-- held (vendor verdict, below the floor or the break-even): on to the next item (rounds 21, 22)
+	if p.hold and p.rule ~= "yours" then return ns.SellSkip(row) end
 	ns.SellPost(row, true) -- everything (round 8): a commodity's whole quantity
 end
 
 -- "Skip · vendor it" (round 21, Ben): an item valued at the vendor price is marked as handled for
 -- this session and the next item is selected and searched, as after a post (ns.SellNext). It stays
 -- in the bags for the merchant (Trade.lua's sell button there is unchanged).
+-- "Hold · next" (round 22, Ben): a row held below its floor or break-even goes the same way: marked
+-- as handled for this session, the next item selected and searched, nothing posted; it stays in
+-- the bags for a later session or a market that comes back.
 function ns.SellSkip(row)
 	row = row or sell.sel
 	if not row or sell.posting or sell.search then return nil end
 	local p = row.plan or ns.SellPlan(row)
 	sell.handled[row.key] = true
 	local nextRow = ns.SellNext(row)
-	if nextRow then
-		ns.SellStatus(L["%s: vendor it (%s each). Next: %s."]:format(row.link or row.name, Money(p.vendorPrice or 0), nextRow.link or nextRow.name))
+	local name = row.link or row.name
+	if p.vendor then
+		if nextRow then
+			ns.SellStatus(L["%s: vendor it (%s each). Next: %s."]:format(name, Money(p.vendorPrice or 0), nextRow.link or nextRow.name))
+		else
+			ns.SellStatus(L["%s: vendor it (%s each). No more items to post."]:format(name, Money(p.vendorPrice or 0)))
+		end
+	elseif nextRow then
+		ns.SellStatus(L["%s: held, not posted. Next: %s."]:format(name, nextRow.link or nextRow.name))
 	else
-		ns.SellStatus(L["%s: vendor it (%s each). No more items to post."]:format(row.link or row.name, Money(p.vendorPrice or 0)))
+		ns.SellStatus(L["%s: held, not posted. No more items to post."]:format(name))
 	end
 	if ns.RefreshWindow then ns.RefreshWindow() end
 	return nextRow
