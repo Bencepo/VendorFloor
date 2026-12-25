@@ -2,8 +2,8 @@ local wow = require("tests.helpers.wow")
 
 -- Dec 25 (Ben): the round Full scan button showed no progress, only a bit of the ring now and then.
 -- A whole scan is simulated here: the share rises from 0 to the end without going back, and the
--- button's ring gets it several times a second.
-describe("full scan progress on the round button", function()
+-- button gets it several times a second (round 21: the pill of design D fills with it).
+describe("full scan progress on the Full scan pill", function()
 	local ns, env, T, clock
 	local N = 400
 	local loaded
@@ -48,17 +48,19 @@ describe("full scan progress on the round button", function()
 		T.handlers.AUCTION_HOUSE_SHOW()
 	end)
 
-	it("rises from 0 to the end without going back and paints the ring several times a second", function()
+	it("rises from 0 to the end without going back and fills the pill several times a second", function()
 		local f = Fake()
 		f.art = "art/"
-		local b = ns.BuildFullRound(f, nil)
+		local b = ns.BuildFullPill(f, nil)
 		local onUpdate = b.calls.SetScript and b.calls.SetScript[2]
 		assert.is_function(onUpdate)
 		rawset(b, "tick", 0) -- the fake frame answers unknown fields with a function
-		local cooldowns = {}
-		rawset(b.ring, "SetCooldown", function(_, start, span)
-			cooldowns[#cooldowns + 1] = { at = env.now, start = start, span = span }
-		end)
+		local paints = {}
+		local paint = b.Paint
+		b.Paint = function(self)
+			paint(self)
+			paints[#paints + 1] = { at = env.now, state = self.state, share = self.share }
+		end
 
 		T.StartFull()
 		T.handlers.REPLICATE_ITEM_LIST_UPDATE()
@@ -102,30 +104,21 @@ describe("full scan progress on the round button", function()
 		end
 		assert.is_true(distinct >= 8)
 
-		-- the ring: a start above 0 (the game draws nothing otherwise) and at least 4 paints a second
-		local runCalls = 0
-		for _, c in ipairs(cooldowns) do
-			assert.is_true(c.start > 0)
-			if c.at >= t0 then runCalls = runCalls + 1 end
+		-- the pill: at least 4 paints a second while running, its fill never going back
+		local runCalls, lastShare = 0, -1
+		for _, c in ipairs(paints) do
+			if c.at >= t0 and c.state == "run" then
+				runCalls = runCalls + 1
+				assert.is_true(c.share >= lastShare, "the fill went back")
+				lastShare = c.share
+			end
 		end
 		local seconds = math.max(ticks * 0.05 - (t0 - 5000), 0.05)
 		assert.is_true(runCalls / seconds >= 4, ("only %d paints in %.2f s"):format(runCalls, seconds))
-	end)
-
-	it("keeps the ring's start above 0 on a computer that started a minute ago", function()
-		local f = Fake()
-		f.art = "art/"
-		local b = ns.BuildFullRound(f, nil)
-		local last
-		rawset(b.ring, "SetCooldown", function(_, start, span) last = { start, span } end)
-		env.now = 60
-		T.StartFull()
-		local full = T.Full()
-		full.phase, full.count, full.index = "reading", 100, 75
+		-- right after the end: full, with the tick
 		b:Paint()
-		assert.truthy(last)
-		assert.is_true(last[1] > 0)
-		-- the share the ring shows: elapsed / span
-		assert.is_true(math.abs((env.now - last[1]) / last[2] - 0.6) < 1e-6)
+		assert.equal("done", b.state)
+		assert.equal(1, b.share)
+		assert.equal("Full scan done", b.label)
 	end)
 end)

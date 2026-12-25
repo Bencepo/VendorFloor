@@ -1181,6 +1181,10 @@ local de = {
 	["Thin market: about %d units listed a day, so at most 1."] = "Dünner Markt: etwa %d Stück pro Tag angeboten, daher höchstens 1.",
 	["Thin market: only %d days of listing counts, so at most 1."] = "Dünner Markt: nur %d Tage mit Angebotszahlen, daher höchstens 1.",
 	["Too many of them: no flip."] = "Zu viele davon: kein Flip.",
+	["%s: vendor it (%s each). Next: %s."] = "%s: beim Händler verkaufen (%s pro Stück). Weiter: %s.",
+	["%s: vendor it (%s each). No more items to post."] = "%s: beim Händler verkaufen (%s pro Stück). Nichts mehr zum Einstellen.",
+	["Full scan done"] = "Vollscan fertig",
+	["Skip · vendor it"] = "Weiter · zum Händler",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end
