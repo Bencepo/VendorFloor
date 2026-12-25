@@ -165,6 +165,7 @@ ns.WhatsNew = {
 	{ 1, "Window look (BencepoUI 22): a background colour of your own now also colours the result list and the header bar, darker than the frame so the texts stay readable. The style prompt (Settings > Appearance > Style) is the toolkit's own reload prompt now, and the colour picker offers a light silver grey instead of a second blue." },
 	{ 1, "Simpler code in VendorFloor itself: unused internals removed, repeated code shared, the saved settings read the same way in every file. No visible change." },
 	{ "h", "Fixes" },
+	{ 1, "Crafting tab: no Lua error (\"Cannot anchor to a region dependent on it\") from the Ignored recipes button; it now sits right next to Share." },
 	{ 1, "Fix: VendorFloor took 40-90 ms per frame for a minute while the auction house loaded item data (SpikeSpotter). The Buy side's search results went through every row and redrew the whole window for each item data event, also for items not in the list (bags, tooltips, other addons). Now only an item a row waits for counts, the rows are read once 0.2 s later (at most about 4 ms per frame) and only the list is redrawn; the window's own refresh runs at most every 0.2 s, the Waylaid pages once per burst." },
 	{ 1, "Fix: the VendorFloor window on its own (the button of the profession window) did not close with its X, jumped to the top-right corner of the screen and ignored Esc. The X works, Esc closes it, and it opens where you left it, else next to the profession window, always on the screen." },
 	{ 1, "Fix: Waylaid Goal planner: the route under the plan showed empty boxes instead of arrows (the game font has none): a small chevron now. Long item names in the buy list (\"Potion of Demon Sla…\") and the note under the plan are never cut: smaller font, else a second line." },
@@ -232,4 +233,4 @@ ns.WhatsNew = {
 	{ 1, "Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67)." },
 	{ 1, "The style names (Settings > Appearance > Style) can be translated now." },
 }
-ns.WhatsNewSum = "2cce7af9"
+ns.WhatsNewSum = "02fbac18"
