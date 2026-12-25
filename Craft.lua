@@ -89,6 +89,7 @@ local function ScanRecipes()
 	end
 	ns.craftDirty = true
 	if ns.RefreshWindow then ns.RefreshWindow() end
+	return true
 end
 
 ns.ScanRecipes = ScanRecipes
@@ -556,27 +557,52 @@ local function AddButton()
 end
 
 local events = CreateFrame("Frame")
-for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "MERCHANT_SHOW", "MERCHANT_UPDATE" }) do
+for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED", "MERCHANT_SHOW", "MERCHANT_UPDATE" }) do
 	pcall(events.RegisterEvent, events, event)
 end
-local pending = false
+-- Crafting fires TRADE_SKILL_LIST_UPDATE after every craft, and the full read (a schematic per learned
+-- recipe) took 16-31 ms each time (SpikeSpotter, Dec 25). The list only changes when the window
+-- opens, the profession or the number of recipes changes, or a recipe is learned: the same list
+-- (profession and count) is read again only after RESCAN_AFTER seconds.
+local RESCAN_AFTER = 600
+local pending, force = false, false
+local lastSig, lastAt
+local function RecipeSig()
+	local T = C_TradeSkillUI
+	if not (T and T.GetAllRecipeIDs) then return nil end
+	local ok, ids = pcall(T.GetAllRecipeIDs)
+	if not ok or type(ids) ~= "table" then return nil end
+	local prof = ""
+	if T.GetBaseProfessionInfo then
+		local okP, info = pcall(T.GetBaseProfessionInfo)
+		if okP and type(info) == "table" then prof = tostring(info.professionName or info.parentProfessionName or "") end
+	end
+	return prof .. "#" .. #ids
+end
 local function RunPendingScan()
 	pending = false
-	pcall(ScanRecipes)
+	local sig, now = RecipeSig(), GetTime()
+	if not force and sig and sig == lastSig and lastAt and now - lastAt < RESCAN_AFTER then return end
+	local ok, read = pcall(ScanRecipes)
+	-- only a list that was read counts: a window still loading is read again on its next update
+	if ok and read then force, lastSig, lastAt = false, sig, now end
 end
-events:SetScript("OnEvent", function(_, event)
+local function OnEvent(_, event)
 	if not ns.db then return end
 	if event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
 		pcall(ScanMerchant)
 		return
 	end
 	if event == "TRADE_SKILL_SHOW" then pcall(AddButton) end
+	if event ~= "TRADE_SKILL_LIST_UPDATE" then force = true end
 	-- the list arrives in parts: read it once it has settled
 	if not pending then
 		pending = true
 		C_Timer.After(1, RunPendingScan)
 	end
-end)
+end
+events:SetScript("OnEvent", OnEvent)
+ns.craftTest = { OnEvent = OnEvent, Reset = function() lastSig, lastAt, pending, force = nil, nil, false, false end }
 
 -- Shared with the files loaded after this one (CraftInfo.lua: the panel in the profession window).
 ns.CraftReagentCost, ns.CraftProductValue = ReagentCost, ProductValue

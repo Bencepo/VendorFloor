@@ -181,7 +181,12 @@ function ns.NoteLowest(itemID, unit, at)
 	db.buyNow = type(db.buyNow) == "table" and db.buyNow or {}
 	local e = db.buyNow[itemID]
 	if e and (e[2] or 0) > at then return end
-	db.buyNow[itemID] = { floor(unit + 0.5), at }
+	-- a browse read notes every row and is read again on each page: update in place, no new table
+	if type(e) == "table" then
+		e[1], e[2] = floor(unit + 0.5), at
+	else
+		db.buyNow[itemID] = { floor(unit + 0.5), at }
+	end
 end
 
 -- The cheapest unit price of others in a list of auctions { unit, count, own }, or nil.
