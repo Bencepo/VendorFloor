@@ -856,7 +856,6 @@ local de = {
 	["ON SALE"] = "IM ANGEBOT",
 	["On the Buy side a purchase asks first, with a red warning, when the price per unit is this many percent over VendorFloor's usual price. Every other purchase stays one click. 0 never asks."] = "Auf der Kaufen-Seite fragt ein Kauf zuerst nach, mit einer roten Warnung, wenn der Preis pro Stück so viele Prozent über VendorFloors üblichem Preis liegt. Jeder andere Kauf bleibt ein Klick. 0 fragt nie.",
 	["One click: looks up the Waylaid crates and Craftsman's Writs on sale, reads what each asks for, prices the crates and materials worth it and shows the cheapest plan, talents counted. Takes a few seconds; the bar shows how far it is. Then Buy materials opens the listings; every purchase stays one click."] = "Ein Klick: sucht die angebotenen Waylaid-Kisten und Handwerkeraufträge, liest, was jede verlangt, bepreist die lohnenden Kisten und Materialien und zeigt den günstigsten Plan, Talente eingerechnet. Dauert ein paar Sekunden; der Balken zeigt den Fortschritt. Dann öffnet „Materialien kaufen“ die Angebote; jeder Kauf bleibt ein Klick.",
-	["One step (1 silver)"] = "Ein Schritt (1 Silber)",
 	["Only %d for sale"] = "Nur %d im Angebot",
 	["Only your own auctions"] = "Nur deine eigenen Auktionen",
 	["Open a merchant to sell."] = "Öffne einen Händler zum Verkaufen.",
@@ -1144,6 +1143,18 @@ local de = {
 	["Right-click: remove from the history."] = "Rechtsklick: aus dem Verlauf entfernen.",
 	["Search history"] = "Suchverlauf",
 	["When"] = "Wann",
+	["A vendor pays per unit"] = "Ein Händler zahlt pro Stück",
+	["At a vendor (%d×)"] = "Beim Händler (%d×)",
+	["Auction house price left out"] = "Auktionshauspreis nicht verwendet",
+	["Ignored as an outlier: %s (below half the market value)."] = "Als Ausreißer ignoriert: %s (unter der Hälfte des Marktwerts).",
+	["Market value (daily lows, %d days)"] = "Marktwert (Tagestiefs, %d Tage)",
+	["One step (1 copper)"] = "Ein Schritt (1 Kupfer)",
+	["Slow: under %d%% of your auctions of it sold."] = "Langsam: unter %d%% deiner Auktionen davon wurden verkauft.",
+	["the vendor price"] = "der Händlerpreis",
+	["Vendor it: %s each"] = "Beim Händler verkaufen: %s pro Stück",
+	["Vendor it: the auction house sells it at about the vendor price (%s). After the cut and the deposit a post gains nothing."] = "Beim Händler verkaufen: Im Auktionshaus geht es etwa zum Händlerpreis (%s) weg. Nach Gebühr und Anzahlung bringt eine Auktion nichts.",
+	["Vendor it: under %d%% of your auctions of it sold. A vendor pays %s."] = "Beim Händler verkaufen: unter %d%% deiner Auktionen davon wurden verkauft. Ein Händler zahlt %s.",
+	["your recent sales"] = "deine letzten Verkäufe",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

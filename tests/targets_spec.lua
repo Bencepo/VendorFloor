@@ -102,8 +102,8 @@ describe("Target prices and crafting clicks", function()
 			local r = Row(7000)
 			S.lows[r.key] = { low = 7000 }
 			local p = ns.SellPlan(r)
-			assert.equal(9500, p.breakEven) -- 9000 / 0.95, whole silver up
-			assert.equal(9500, p.price)
+			assert.equal(9474, p.breakEven) -- 9000 / 0.95, whole copper up
+			assert.equal(9474, p.price)
 			assert.equal("breakeven", p.floorBy)
 			assert.is_false(p.hold)
 		end)
