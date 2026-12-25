@@ -28,9 +28,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 34", function()
+	it("is minor 35", function()
 		local _, minor = Load()
-		assert.are.equal(34, minor)
+		assert.are.equal(35, minor)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -1411,6 +1411,95 @@ describe("BencepoUI", function()
 			f = UI:ShowImport("VendorFloor", { offer = true })
 			f:Hide()
 			assert.is_true(sv.offerSkip["Ben-Forever"])
+		end)
+	end)
+	describe("header buttons keep their distance from the logo (minor 35)", function()
+		local UI, env
+
+		-- frames with a real width and names measured at 15.5 px a letter (Cinzel 22 in game) (the mock answers 0)
+		local function Measuring(e)
+			local made = e.CreateFrame
+			e.CreateFrame = function(...)
+				local f = made(...)
+				local idx = getmetatable(f).__index
+				f.SetWidth = function(o, w)
+					o.w = w
+					local h = o.scripts.OnSizeChanged
+					if h then h(o, w, o.h) end
+				end
+				f.GetWidth = function(o) return o.w or 0 end
+				f.CreateFontString = function(o, ...)
+					local fs = idx(o, "CreateFontString")(o, ...)
+					fs.GetStringWidth = function(s) return #(s.text or "") * 15.5 end
+					return fs
+				end
+				f.SetPoint = function(o, p, rel, rp, x, y)
+					o.pt = { p, rel, rp, x, y }
+				end
+				return f
+			end
+		end
+
+		before_each(function()
+			local ui, _, e = Load(true)
+			UI, env = ui, e
+			Measuring(env)
+		end)
+
+		local function LeftButtons(frames, win)
+			local list = {}
+			for _, f in ipairs(frames) do
+				if f.parent == win and f.pt and f.pt[1] == "LEFT" and f.pt[3] == "TOPLEFT" then list[#list + 1] = f end
+			end
+			table.sort(list, function(a, b) return a.pt[4] < b.pt[4] end)
+			return list
+		end
+
+		-- the logo's left edge: the window's centre minus name / 2 - 25 + 10 + 40 + 3 (its ring)
+		local function Check(title, width, n)
+			local all = {}
+			local made = env.CreateFrame
+			env.CreateFrame = function(...)
+				local f = made(...)
+				all[#all + 1] = f
+				return f
+			end
+			local win = UI:CreateWindow({ name = "Head" .. title .. n, title = title, addon = "VendorFloor", tabs = true,
+				width = width, site = n == 3 and "https://example.org" or nil })
+			local W = win:GetWidth()
+			local crest = W / 2 - (#title * 15.5 / 2 + 28)
+			local list = LeftButtons(all, win)
+			assert.are.equal(n, #list)
+			local last = list[#list]
+			local size = win.headButtonSize
+			assert.truthy(size >= 22)
+			assert.truthy(last.pt[4] + size + UI.HEAD_GAP <= crest + 0.001)
+			-- the name stays clear of the close button on the right
+			assert.truthy(W / 2 + 25 + #title * 15.5 / 2 + UI.HEAD_GAP <= W - 14 - size + 0.001)
+			return win, size, list
+		end
+
+		it("full size with room, smaller when short, the window wider only for a very long name", function()
+			local win, size = Check("Short", 470, 3)
+			assert.are.equal(30, size)
+			assert.are.equal(470, win:GetWidth())
+			-- TransmogSweep in Ben's screenshot: the compass touched the logo
+			win, size = Check("TransmogSweep", 470, 3)
+			assert.truthy(size < 30)
+			assert.are.equal(470, win:GetWidth())
+			-- two buttons still fit at full size, only closer to the edge
+			win, size = Check("TransmogSweep", 470, 2)
+			assert.are.equal(470, win:GetWidth())
+			assert.are.equal(30, size)
+			win = Check("AVeryLongAddonNameIndeed", 470, 3)
+			assert.truthy(win:GetWidth() > 470)
+		end)
+
+		it("fits again when the window gets narrower", function()
+			local win = Check("TransmogSweep", 600, 3)
+			assert.are.equal(30, win.headButtonSize)
+			win:SetWidth(470)
+			assert.truthy(win.headButtonSize < 30)
 		end)
 	end)
 end)
