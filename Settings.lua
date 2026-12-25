@@ -443,7 +443,7 @@ local function BuildSettings()
 		function(v) return ns.SellHours(v) .. " h" end)
 	sec:Dropdown(270, -8, L["Undercut"], 190, {
 		{ "off", L["Off: post at the current low"] },
-		{ "step", L["One step (1 silver)"] },
+		{ "step", L["One step (1 copper)"] },
 		{ 1, "1 %" }, { 2, "2 %" }, { 3, "3 %" }, { 5, "5 %" }, { 10, "10 %" },
 	}, function() return ns.SellUndercut() end,
 		function(v)

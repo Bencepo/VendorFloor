@@ -831,7 +831,6 @@ local ru = {
 	["ON SALE"] = "ВЫСТАВЛЕНО",
 	["On the Buy side a purchase asks first, with a red warning, when the price per unit is this many percent over VendorFloor's usual price. Every other purchase stays one click. 0 never asks."] = "На стороне «Покупка» покупка сначала спрашивает подтверждение с красным предупреждением, если цена за штуку на столько процентов выше обычной цены VendorFloor. Любая другая покупка остаётся одним кликом. 0 — никогда не спрашивать.",
 	["One click: looks up the Waylaid crates and Craftsman's Writs on sale, reads what each asks for, prices the crates and materials worth it and shows the cheapest plan, talents counted. Takes a few seconds; the bar shows how far it is. Then Buy materials opens the listings; every purchase stays one click."] = "Один клик: ищет выставленные ящики Waylaid и заказы ремесленников, читает, что каждый требует, оценивает подходящие ящики и материалы и показывает самый дешёвый план с учётом талантов. Занимает несколько секунд; полоса показывает прогресс. Затем «Купить материалы» открывает лоты; каждая покупка остаётся одним кликом.",
-	["One step (1 silver)"] = "Один шаг (1 серебряная)",
 	["Only %d for sale"] = "Выставлено только %d",
 	["Only your own auctions"] = "Только ваши лоты",
 	["Open a merchant to sell."] = "Откройте окно торговца, чтобы продать.",
@@ -1137,6 +1136,18 @@ local ru = {
 	["Right-click: remove from the history."] = "Правый клик: удалить из истории.",
 	["Search history"] = "История поиска",
 	["When"] = "Когда",
+	["A vendor pays per unit"] = "Торговец платит за штуку",
+	["At a vendor (%d×)"] = "У торговца (%d×)",
+	["Auction house price left out"] = "Цена аукциона не учтена",
+	["Ignored as an outlier: %s (below half the market value)."] = "Пропущено как выброс: %s (ниже половины рыночной цены).",
+	["Market value (daily lows, %d days)"] = "Рыночная цена (дневные минимумы, дней: %d)",
+	["One step (1 copper)"] = "Один шаг (1 медная)",
+	["Slow: under %d%% of your auctions of it sold."] = "Медленно: продано менее %d%% ваших аукционов с этим предметом.",
+	["the vendor price"] = "цена у торговца",
+	["Vendor it: %s each"] = "Продать торговцу: %s за штуку",
+	["Vendor it: the auction house sells it at about the vendor price (%s). After the cut and the deposit a post gains nothing."] = "Продать торговцу: на аукционе он продаётся примерно по цене торговца (%s). После комиссии и залога выставление ничего не даёт.",
+	["Vendor it: under %d%% of your auctions of it sold. A vendor pays %s."] = "Продать торговцу: продано менее %d%% ваших аукционов с этим предметом. Торговец платит %s.",
+	["your recent sales"] = "ваши последние продажи",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

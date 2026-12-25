@@ -144,15 +144,16 @@ describe("Sell tab: prices, search and posting (#96)", function()
 	it("posts at the current low by default; an undercut only when set (#119)", function()
 		assert.equal("off", ns.SellUndercut())
 		assert.equal(10000, ns.PriceAtLow(10000)) -- matched
-		assert.equal(9900, ns.PriceAtLow(9950)) -- whole silver, not above the low
+		assert.equal(9950, ns.PriceAtLow(9950)) -- copper prices (round 14): exactly the low
 		db.sellUndercut = 5 -- the old setting is not read: still off
 		assert.equal(10000, ns.PriceAtLow(10000))
 		db.sellUnder = "step"
-		assert.equal(9900, ns.PriceAtLow(10000))
-		assert.equal(9900, ns.PriceAtLow(9950))
+		assert.equal(9999, ns.PriceAtLow(10000)) -- one copper below
+		assert.equal(9949, ns.PriceAtLow(9950))
+		assert.equal(1, ns.PriceAtLow(1)) -- never below one copper
 		db.sellUnder = 5
 		assert.equal(9500, ns.PriceAtLow(10000))
-		assert.equal(100, ns.PriceAtLow(50)) -- never below one silver
+		assert.equal(47, ns.PriceAtLow(50)) -- copper prices (round 14), no 1 silver minimum
 		db.sellUnder = 40
 		assert.equal(10, ns.SellUndercut()) -- at most 10%
 	end)
@@ -205,7 +206,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		S.lows[r.key] = { low = 3000 }
 		local p = ns.SellPlan(r)
 		assert.equal(3300, p.price) -- 10% above the low
-		assert.equal(3700, p.breakEven) -- 3500 / 0.95, in whole silver
+		assert.equal(3685, p.breakEven) -- 3500 / 0.95, in whole copper up
 		assert.is_true(p.hold)
 		assert.truthy(ns.SellHoldText(p):find("price paid, deposit and cut", 1, true))
 		local _, price = ns.SellColumns(r)
@@ -226,7 +227,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		S.lows[r.key] = { low = 3000 }
 		ns.SellSetPrice(7000, 3050)
 		local p = ns.SellPlan(r)
-		assert.equal(3100, p.price) -- whole silver
+		assert.equal(3050, p.price) -- copper prices (round 14)
 		assert.equal("yours", p.rule)
 		assert.equal(3300, p.suggested)
 		assert.is_true(p.hold)

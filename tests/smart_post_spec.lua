@@ -143,7 +143,7 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.equal(0, #sent) -- no search, no post
 		ns.SellSetFloor(7001, 2550)
 		local p = ns.SellPlan(r)
-		assert.equal(2600, p.floor) -- whole silver, up
+		assert.equal(2550, p.floor) -- copper prices (round 14)
 		assert.equal("yours", p.floorBy)
 		assert.is_false(p.hold) -- 2900 is above your floor
 		ns.SellSetFloor(7001, 3500)
@@ -166,7 +166,7 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.same({ 7001, 7004, 7000 }, { rows[1].id, rows[2].id, rows[3].id }) -- by name
 		local ore, linen = Row(7001), Row(7004)
 		db.prices = { [ns.PlainKey(7004)] = { 9000, 9000, 9000 } }
-		S.lows[linen.key] = { low = 1000 }
+		S.lows[linen.key] = { low = 6000 } -- below the floor (7200), no outlier (round 14: not under half of 9000)
 		S.lows[ore.key] = { low = 4500 }
 		S.sel = ore
 		ns.SellAction()

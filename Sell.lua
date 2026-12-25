@@ -70,7 +70,7 @@ local min, tsort = math.min, table.sort
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
 local Money = ns.Money or tostring
 
-local SILVER = 100            -- the auction house takes whole silver per unit
+local COPPER = 1              -- WoW Forever takes copper prices per unit (round 14: Ben's posts at 19c sold)
 local DURATIONS = { 2, 8, 24 } -- hours of the post durations 1, 2, 3 on WoW Forever (#96)
 local SEARCH_WAIT = 8         -- seconds without an answer to a search: given up
 local POST_WAIT = 10          -- seconds without a confirmed post: the button is free again
@@ -89,7 +89,7 @@ local function Num(v) if type(v) == "number" and not Secret(v) then return v end
 -- Settings of the Sell tab, with their defaults.
 function ns.SellDuration() return min(max(floor(tonumber(db and db.sellDuration) or 3), 1), 3) end
 -- The undercut (#119, WoW Forever: the newest auction at the lowest price sells first, so a post
--- matches the current low): "off" (the default), "step" (one silver) or a percent from 1 to 10.
+-- matches the current low): "off" (the default), "step" (one copper) or a percent from 1 to 10.
 -- The old setting (sellUndercut) is not read: 2.0 is unreleased, so it starts off again.
 function ns.SellUndercut()
 	local v = db and db.sellUnder
@@ -102,21 +102,102 @@ function ns.SellFlipCap() return min(max(floor(tonumber(db and db.sellFlipCap) o
 function ns.SellHours(duration) return DURATIONS[duration or ns.SellDuration()] end
 function ns.SellPostNext() return not (db and db.sellPostNext == false) end
 
--- Whole silver: down for a price that has to stay below another, up for a floor.
-local function Silver(price, up)
-	if up then return ceil(price / SILVER) * SILVER end
-	return floor(price / SILVER) * SILVER
+-- Whole copper: down for a price that has to stay below another, up for a floor. Until round 14
+-- every price was rounded to whole silver and nothing went below 1 silver: Malachite and Scorpid
+-- Stinger (market 15-20 copper) were proposed at 1 silver, where nobody buys them.
+local function Coin(price, up)
+	if up then return ceil(price / COPPER) * COPPER end
+	return floor(price / COPPER) * COPPER
 end
 
--- The price at the current low, in whole silver: the low itself (matched), or with an undercut
--- set, one step or that percent below it.
+-- The price at the current low: the low itself (matched), or with an undercut set, one copper or
+-- that percent below it.
 function ns.PriceAtLow(low)
 	local under = ns.SellUndercut()
-	if under == "off" then return max(Silver(low), SILVER) end
+	if under == "off" then return max(Coin(low), COPPER) end
 	local price = under == "step" and low - 1 or floor(low * (100 - under) / 100)
-	price = Silver(price)
-	if price >= low then price = Silver(low) - SILVER end
-	return max(price, SILVER)
+	price = Coin(price)
+	if price >= low then price = Coin(low) - COPPER end
+	return max(price, COPPER)
+end
+
+---------------------------------------------------------------------------
+-- The market value behind a proposal (round 14, Ben: Malachite was proposed at 1 silver while it
+-- sits at the vendor price on the auction house and never sells higher)
+-- * robust value: the median of the daily lows of the last 14 days, days below half of that median
+--   left out; without daily lows the usual price.
+-- * plausible low: the cheapest listing at or above half the robust value; cheaper ones are
+--   outliers (a single troll or mistake listing) and are ignored, never matched.
+-- * vendor level: a price up to 10 % above the vendor price, or below the break-even on the vendor
+--   price (cut and deposit), gains nothing at the auction house: "Vendor it".
+-- * proof: your own sales above that level (at least 5 sold, two thirds of your ended auctions)
+--   allow the auction house at your last sale price.
+-- * slow: under a fifth of your ended auctions found a buyer: vendor it as well.
+---------------------------------------------------------------------------
+local M = { DAYS = 14, OUTLIER = 0.5, VENDOR_SHARE = 1.10, PROOF_SALES = 5, PROOF_RATE = 2 / 3, SLOW_RATE = 0.2 }
+ns.SellMarket = M
+
+local function Median(list)
+	tsort(list)
+	local n = #list
+	if n % 2 == 1 then return list[(n + 1) / 2] end
+	return (list[n / 2] + list[n / 2 + 1]) / 2
+end
+
+-- The robust value of a price key, the number of days it rests on and its source ("lows" or "usual").
+function M.Robust(pk, now)
+	local days = pk and db and db.lowDays and db.lowDays[pk]
+	local list = {}
+	if type(days) == "table" then
+		local today = floor((now or time()) / 86400)
+		for d, v in pairs(days) do
+			if type(d) == "number" and d > today - M.DAYS and type(v) == "number" and v > 0 then list[#list + 1] = v end
+		end
+	end
+	if list[1] then
+		local med, kept = Median(list), {}
+		for _, v in ipairs(list) do if v >= med * M.OUTLIER then kept[#kept + 1] = v end end
+		return floor(Median(kept) + 0.5), #kept, "lows"
+	end
+	local mv, n = nil, 0
+	if pk and ns.MarketValue then mv, n = ns.MarketValue(pk) end
+	if mv then return floor(mv + 0.5), n, "usual" end
+	return nil, 0
+end
+
+-- The plausible low: low itself when it is at least half the robust value, else the first listing
+-- (list: { unit, units } cheapest first) that is. Second result: the low left out as an outlier.
+function M.PlausibleLow(low, list, robust)
+	if not low or not robust then return low end
+	local limit = robust * M.OUTLIER
+	if low >= limit then return low end
+	if type(list) == "table" then
+		for _, e in ipairs(list) do
+			if e[1] >= limit then return e[1], low end
+		end
+	end
+	return nil, low
+end
+
+-- The highest price that still counts as the vendor price: 10 % above it, at least the break-even.
+function M.VendorLimit(vendor, breakEven)
+	return max(ceil(vendor * M.VENDOR_SHARE), breakEven or 0)
+end
+
+-- Your last sale price when your own sales prove buyers above limit, else nil.
+function M.Proof(id, limit)
+	local e = db and db.sales and db.sales[id]
+	local price = ns.SoldPrice and ns.SoldPrice(id)
+	local rate = ns.SellRate and ns.SellRate(id)
+	if e and price and price > limit and rate and rate >= M.PROOF_RATE and (e.firstN or 0) >= M.PROOF_SALES then
+		return price
+	end
+end
+
+-- The share of your ended auctions that sold when it is under a fifth (no buyers), else nil.
+function M.Slow(id)
+	local rate = ns.SellRate and ns.SellRate(id)
+	if rate and rate < M.SLOW_RATE then return rate end
 end
 
 local function PriceKey(row)
@@ -145,6 +226,7 @@ local function PerDay(row)
 end
 
 -- The current low of a row: from its search this session, else the last scanned low (old = true).
+-- Third result: the search (its list of listings).
 local function LowOf(row)
 	local s = sell.lows[row.key]
 	if s then return s.low, false, s end
@@ -170,7 +252,7 @@ function ns.SellPlan(row)
 	local units = row.commodity and row.count or 1
 	p.units, p.deposit = units, row.deposit or 0
 	p.breakEven, p.basis = ns.BreakEven(row.id, p.deposit, units)
-	p.breakEven = Silver(p.breakEven, true)
+	p.breakEven = Coin(p.breakEven, true)
 	p.perDay, p.perDayFrom = PerDay(row)
 	-- everything goes up (round 8, Ben: with many of an item only a few were posted): a commodity in
 	-- one auction of the whole quantity, other items one auction per click until none is left
@@ -179,25 +261,28 @@ function ns.SellPlan(row)
 	p.postDeposit = units > 0 and floor(p.deposit * p.post / units + 0.5) or p.deposit
 	local _, paid, flipMV = ns.FlipHolding(row.id)
 	p.paid = paid
-	local low, old = LowOf(row)
+	local low, old, search = LowOf(row)
+	-- the robust value and the plausible low (round 14): an outlier low is shown, never matched
+	p.robust, p.robustDays, p.robustFrom = M.Robust(PriceKey(row))
+	p.mv = flipMV or MarketValueOf(row)
+	if not p.robust and p.mv and not flipMV then p.robust, p.robustDays, p.robustFrom = floor(p.mv + 0.5), 0, "usual" end
+	low, p.ignored = M.PlausibleLow(low, search and search.list, p.robust)
 	p.low, p.lowOld = low, old
 	local own = db and db.sellPrices and db.sellPrices[row.id]
 	if flipMV then
-		p.mv = flipMV
 		if not low then
-			p.price, p.rule = Silver(flipMV), "market"
+			p.price, p.rule = Coin(flipMV), "market"
 		elseif low > flipMV then
 			p.price, p.rule = ns.PriceAtLow(low), "low"
 		else
-			local cap = Silver(floor(low * (100 + ns.SellFlipCap()) / 100))
-			if flipMV > cap then p.price, p.rule = cap, "cap" else p.price, p.rule = Silver(flipMV), "market" end
+			local cap = Coin(floor(low * (100 + ns.SellFlipCap()) / 100))
+			if flipMV > cap then p.price, p.rule = cap, "cap" else p.price, p.rule = Coin(flipMV), "market" end
 		end
 	else
-		p.mv = MarketValueOf(row)
 		if low then
 			p.price, p.rule = ns.PriceAtLow(low), "low"
-		elseif p.mv then
-			p.price, p.rule = Silver(p.mv), "market"
+		elseif p.robust then
+			p.price, p.rule = Coin(p.robust), "market"
 		end
 	end
 	-- a remembered target (Targets.lua, Ben, Dec 24): the sale price a flip purchase or a craft was
@@ -206,7 +291,7 @@ function ns.SellPlan(row)
 	local target, tUnits, tKind = nil, nil, nil
 	if ns.Targets then target, tUnits, tKind = ns.Targets.Get(row.id) end
 	if target then
-		target = max(Silver(target, true), p.breakEven)
+		target = max(Coin(target, true), p.breakEven)
 		p.target, p.targetUnits, p.targetKind = target, tUnits, tKind
 		if low and low > target then
 			p.price, p.rule = max(ns.PriceAtLow(low), target), "low"
@@ -215,9 +300,32 @@ function ns.SellPlan(row)
 			if low and low < target then p.below = low end
 		end
 	end
-	if own then p.suggested, p.price, p.rule = p.price, own, "yours" end
+	-- the vendor level (round 14, Ben: many items sit on the auction house at the vendor price and
+	-- never sell higher): no auction house price above it without proof from your own sales
+	local vendor = VendorPrice(row.id)
+	if not flipMV and not target and vendor > 0 then
+		local limit = M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil)
+		p.vendorPrice, p.vendorLimit = vendor, limit
+		local slow = M.Slow(row.id)
+		p.slow = slow
+		if slow or (p.robust and p.robust <= limit) or (p.price and p.price <= limit) then
+			local proof = not slow and M.Proof(row.id, limit)
+			if proof then
+				p.price, p.rule = Coin(proof), "sold"
+			else
+				p.vendor, p.ahPrice = slow and "slow" or "market", p.price
+				p.price, p.rule = vendor, "vendor"
+			end
+		end
+	elseif vendor <= 0 then
+		p.slow = M.Slow(row.id)
+	end
+	if own then p.suggested, p.price, p.rule, p.vendor = p.price, own, "yours", nil end
 	local ownFloor = db and db.sellFloors and db.sellFloors[row.id]
-	local share = p.mv and Silver(ceil(p.mv * FLOOR_SHARE), true)
+	-- 80 % of the robust value (round 14: the usual price is the median of all listings, Scorpid
+	-- Stinger's 34c against a low of 20c held it); a flip keeps its market value at purchase
+	local base = flipMV or p.robust or p.mv
+	local share = base and Coin(ceil(base * FLOOR_SHARE), true)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
 	elseif target then
@@ -228,8 +336,8 @@ function ns.SellPlan(row)
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 	end
 	if p.price then
-		p.price = max(p.price, SILVER)
-		p.hold = ns.SellHold(p.price, p.floor)
+		p.price = max(p.price, COPPER)
+		p.hold = p.vendor and true or ns.SellHold(p.price, p.floor)
 	end
 	return p
 end
@@ -242,6 +350,8 @@ local RULE_TEXT = {
 	yours = L["your price"],
 	target = L["your target from the purchase"],
 	craftTarget = L["your target from the crafting tab"],
+	sold = L["your recent sales"],
+	vendor = L["the vendor price"],
 }
 
 function ns.SellRuleText(p)
@@ -254,6 +364,13 @@ end
 
 -- Why a row is held: the reason for the tooltip and the status line.
 function ns.SellHoldText(p)
+	if p.vendor == "slow" then
+		return L["Vendor it: under %d%% of your auctions of it sold. A vendor pays %s."]:format(floor(M.SLOW_RATE * 100),
+			Money(p.vendorPrice))
+	elseif p.vendor then
+		return L["Vendor it: the auction house sells it at about the vendor price (%s). After the cut and the deposit a post gains nothing."]
+			:format(Money(p.vendorPrice))
+	end
 	if p.floorBy == "yours" then
 		return L["Hold: %s is below your floor %s."]:format(Money(p.price), Money(p.floor))
 	elseif p.floorBy == "market" then
@@ -491,7 +608,7 @@ local function SearchAnswered(s)
 	local row = s.row
 	local n = 0
 	for _, e in ipairs(a) do n = n + e[2] end
-	sell.lows[row.key] = { low = a[1] and a[1][1] or nil, units = n, auctions = #a, ownLow = ownLow, at = GetTime() }
+	sell.lows[row.key] = { low = a[1] and a[1][1] or nil, units = n, auctions = #a, ownLow = ownLow, at = GetTime(), list = a }
 	if a[1] and ns.RecordListing then ns.RecordListing(s.commodity and s.id or s.key, a) end
 	-- units other players list near the low (up to the market value, at least 10% above the low, #87)
 	local flipMV = select(3, ns.FlipHolding(row.id))
@@ -522,6 +639,7 @@ function ns.SellActionState()
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then return L["Search the current low"], true end
 	if p.hold and p.rule ~= "yours" then
+		if p.vendor then return L["Vendor it: %s each"]:format(Money(p.vendorPrice)), false end
 		return p.floorBy == "breakeven" and L["Hold: below break-even"] or L["Hold: below the floor"], false
 	end
 	local hours = ns.SellHours()
@@ -654,14 +772,14 @@ end
 
 function ns.SellSetPrice(id, price)
 	db.sellPrices = db.sellPrices or {}
-	db.sellPrices[id] = (price and price > 0) and Silver(price, true) or nil
+	db.sellPrices[id] = (price and price > 0) and Coin(price, true) or nil
 	for _, r in ipairs(sell.rows) do if r.id == id then ns.SellPlan(r) end end
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
 function ns.SellSetFloor(id, price)
 	db.sellFloors = db.sellFloors or {}
-	db.sellFloors[id] = (price and price > 0) and Silver(price, true) or nil
+	db.sellFloors[id] = (price and price > 0) and Coin(price, true) or nil
 	for _, r in ipairs(sell.rows) do if r.id == id then ns.SellPlan(r) end end
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
@@ -761,13 +879,22 @@ function ns.SellTip(tt, row)
 		tt:AddLine(L["Market Flips purchase: %d still to sell"]:format(row.flip), 0.88, 0.66, 0.23)
 		Line(L["Price paid per unit"], p.paid)
 		Line(L["Market value when bought"], p.mv)
+	elseif p.robustFrom == "lows" then
+		Line(L["Market value (daily lows, %d days)"]:format(p.robustDays or 0), p.robust)
 	else
 		Line(L["Market value"], p.mv)
 	end
 	if p.low then
 		Line(p.lowOld and L["Current low (last scan)"] or L["Current low"], p.low)
-	else
+	elseif not p.ignored then
 		tt:AddDoubleLine(L["Current low"], L["no auctions by other players"], 0.7, 0.7, 0.7, 1, 1, 1)
+	end
+	if p.ignored then
+		tt:AddLine(L["Ignored as an outlier: %s (below half the market value)."]:format(Money(p.ignored)), 0.7, 0.7, 0.7, true)
+	end
+	Line(L["Vendor price"], p.vendorPrice)
+	if p.slow and not p.vendor then
+		tt:AddLine(L["Slow: under %d%% of your auctions of it sold."]:format(floor(M.SLOW_RATE * 100)), 1, 0.82, 0, true)
 	end
 	local s = sell.lows[row.key]
 	if s and s.ownLow then Line(L["Your cheapest auction"], s.ownLow) end
@@ -800,12 +927,18 @@ function ns.SellTip(tt, row)
 	end
 	if p.price then
 		local hold = p.hold
-		tt:AddDoubleLine(L["Price per unit"], Money(p.price) .. (hold and (" " .. ns.MARK.loss) or ""), 1, 1, 1, 1, 1, 1)
+		local mark = hold and not p.vendor and (" " .. ns.MARK.loss) or ""
+		tt:AddDoubleLine(p.vendor and L["A vendor pays per unit"] or L["Price per unit"], Money(p.price) .. mark, 1, 1, 1, 1, 1, 1)
 		tt:AddLine(L["Set by: %s"]:format(ns.SellRuleText(p) or "?"), 0.7, 0.7, 0.7, true)
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
+		if p.vendor and p.ahPrice then Line(L["Auction house price left out"], p.ahPrice) end
 		if hold then tt:AddLine(ns.SellHoldText(p), 1, 0.35, 0.35, true) end
 		local net = floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit
-		Line(L["After cut and deposit (%d×)"]:format(p.post), net)
+		if p.vendor then
+			Line(L["At a vendor (%d×)"]:format(p.post), p.price * p.post)
+		else
+			Line(L["After cut and deposit (%d×)"]:format(p.post), net)
+		end
 		if p.paid then Line(L["Profit (%d×)"]:format(p.post), net - p.paid * p.post, 0.25, 1, 0.25) end
 	else
 		tt:AddLine(L["No price yet: click to search the current low."], 0.7, 0.7, 0.7, true)
@@ -818,7 +951,8 @@ end
 function ns.SellColumns(row)
 	if row.auctionID then return ns.OwnColumns(row) end
 	local p = ns.SellPlan(row)
-	local price = not p.price and "–" or p.hold and ("|cffff5555" .. L["hold"] .. "|r")
+	local price = not p.price and "–" or p.vendor and ("|cffb0b0b0" .. L["vendor"] .. "|r")
+		or p.hold and ("|cffff5555" .. L["hold"] .. "|r")
 		or (p.rule == "yours" and "* " or "") .. Money(p.price)
 	local low = p.low and ((p.lowOld and "~" or "") .. (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low))) or "–"
 	-- coin colours and a small arrow (Ben, Dec 24), not the whole number in green
@@ -867,4 +1001,4 @@ if CreateFrame then
 end
 
 -- For the automated tests; unused in the game.
-ns.sellTest = { OnEvent = OnEvent, Silver = Silver }
+ns.sellTest = { OnEvent = OnEvent, Coin = Coin }
