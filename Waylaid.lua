@@ -124,7 +124,8 @@ local function OptionTip(o)
 	for _, m in ipairs(o.mats or {}) do
 		local p = m.id and W.PriceInfo(m.id)
 		if p then
-			local src = ({ full = L["full scan"], listing = L["fast scan"], low = L["latest low price"], usual = L["usual price"], vendor = L["vendor"] })[p.src] or p.src
+			local src = p.browse and L["browse scan"]
+				or ({ full = L["full scan"], listing = L["fast scan"], low = L["latest low price"], usual = L["usual price"], vendor = L["vendor"] })[p.src] or p.src
 			lines[#lines + 1] = { m.name, Est(Kit.Money(p.unit), p.est) .. " · " .. src .. (p.at and (" · " .. Ago(p.at)) or "") }
 		else
 			lines[#lines + 1] = { m.name, L["no price yet: run the fast scan"] }
@@ -154,7 +155,7 @@ local function CostSource(best)
 	if (m.fromBags or 0) > 0 and (m.cost or 0) == 0 then return L["in your bags"] end
 	local p = m.id and W.PriceInfo(m.id)
 	if not p then return "" end
-	local src = p.browse and L["fast scan"] or W.SrcName(p.src)
+	local src = p.browse and L["browse scan"] or W.SrcName(p.src)
 	return p.at and (src .. " · " .. Ago(p.at)) or src
 end
 W.CostSource = CostSource
@@ -321,7 +322,7 @@ local function BuildList(f)
 		W.goalStatus = false
 		W.FastScanKind(view.mode == 2 and "writ" or "crate")
 	end)
-	Kit.Tip(fast, L["Fast scan"], L["A fresh price round: looks up the crates (or writs) on sale, then searches the auction house for every crate or writ, the ones without a recent price first. Shows how many are scanned. Afterwards it offers to scan their materials too; the Goal planner scans the materials of its plan. A running Profit scan pauses for it and goes on afterwards."])
+	Kit.Tip(fast, L["Fast scan"], L["A fresh price round: one auction house search finds every crate (or writ) on sale with its lowest price at once; the ones not listed count as not on sale. Afterwards it offers to scan their materials too; the Goal planner scans the materials of its plan. A running Profit scan pauses for it and goes on afterwards."])
 	ui.fast = fast
 	local favor = Kit.Text(lists, { template = "GameFontHighlightSmall" })
 	favor:SetPoint("LEFT", sw, "RIGHT", 18, 5)

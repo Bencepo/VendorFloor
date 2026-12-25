@@ -179,8 +179,11 @@ describe("round 2 (Dec 24)", function()
 			-- product: 90% of the usual price after the 5% cut
 			assert.equal(157, r.profit) -- 300 x 0.9 x 0.95 - 100
 			local terms = ns.CraftInfo.Terms(r)
-			assert.equal("Linen Cloth", terms[1].term)
-			assert.equal(1, terms[1].filters.qty)
+			-- round 12: the product first, then the reagents
+			assert.is_true(terms[1].filters.product)
+			assert.equal(r.out, terms[1].filters.id)
+			assert.equal("Linen Cloth", terms[2].term)
+			assert.equal(1, terms[2].filters.qty)
 		end)
 
 		it("falls back to Auctionator only where VendorFloor has no price", function()

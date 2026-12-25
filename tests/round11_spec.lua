@@ -125,30 +125,19 @@ describe("round 11 (Dec 25)", function()
 			for _, c in ipairs(n.items) do if c.label == label then return c end end
 		end
 
-		it("right-click menu: Ignore this recipe, then Show ignored recipes (n) with each one and Show all", function()
+		it("right-click menu: Ignore this recipe, then Ignored recipes (n) opens the list (round 12)", function()
 			local a = { id = 11, name = "Elixir A", recipe = "Elixir A" }
-			local b = { id = 12, name = "Elixir B", recipe = "Elixir B" }
 			local root = Root()
 			P.FillMenu(root, a)
-			assert.is_nil(Find(root, "Show ignored recipes (0)"))
+			assert.truthy(Find(root, "Ignored recipes (0)"))
 			Find(root, "Ignore this recipe").fn()
 			assert.equal(1, P.HiddenCount())
-			root = Root()
-			P.FillMenu(root, b)
-			Find(root, "Ignore this recipe").fn()
-			assert.equal(2, P.HiddenCount())
+			local shown = 0
+			ns.ShowIgnoredRecipes = function() shown = shown + 1 end
 			root = Root()
 			P.FillMenu(root, a)
-			local sub = Find(root, "Show ignored recipes (2)")
-			assert.truthy(sub)
-			assert.truthy(Find(sub, "Show Elixir A"))
-			Find(sub, "Show Elixir B").fn()
-			assert.equal(1, P.HiddenCount())
-			assert.equal("Elixir A", P.IgnoredList()[1].label)
-			root = Root()
-			P.FillMenu(root, b)
-			Find(Find(root, "Show ignored recipes (1)"), "Show all").fn()
-			assert.equal(0, P.HiddenCount())
+			Find(root, "Ignored recipes (1)").fn()
+			assert.equal(1, shown)
 		end)
 
 		it("the right-click of a row opens the menu, not hides at once", function()

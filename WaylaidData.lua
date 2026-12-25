@@ -1264,7 +1264,7 @@ local STEP_WAIT = 0.1 -- between two queries (the throttle of ns.Send decides th
 local FRESH = 600     -- a listing read this long ago is not searched again by the goal planner
 local BROWSE_KEEP = 300 -- the crates and writs on sale are looked up again after this
 local READ_WAIT = 3   -- seconds the item data of the crates found may take to arrive
-local MAX_PAGES = 4   -- browse pages read per term
+local MAX_PAGES = 20  -- browse pages read per term (round 12: one look-up per kind reads every crate or writ on sale)
 local NextSearch
 
 W.crateAH = {}   -- itemID -> { min, qty, at } of a crate or writ on sale (the browse answer)
@@ -1410,6 +1410,7 @@ local function LearnBrowsed(cur)
 				f.found[id] = { name = name, key = key }
 				local unit, qty = tonumber(b.minPrice), tonumber(b.totalQuantity) or 1
 				if unit and unit > 0 then
+					f.onSale[id] = true
 					W.crateAH[id] = { unit, qty, Now() }
 					local l = W.listings[id]
 					-- the cheapest one as a listing of one unit until its own search reads them all; a single
@@ -1422,8 +1423,17 @@ local function LearnBrowsed(cur)
 		end
 	end
 	local full = not AH.HasFullBrowseResults or AH.HasFullBrowseResults()
-	if not full and (cur.page or 1) < MAX_PAGES and AH.RequestMoreBrowseResults then
+	f.pages = (f.pages or 0) + 1
+	if full then
+		f.browseFull[cur.learn] = true -- every match is in: what is missing is not on sale
+	elseif (cur.page or 1) < MAX_PAGES and AH.RequestMoreBrowseResults then
 		table.insert(f.ids, f.i + 1, { learn = cur.learn, more = true, page = (cur.page or 1) + 1 })
+	end
+	if f.kindTotal then
+		local n = 0
+		for _ in pairs(f.onSale) do n = n + 1 end
+		f.matched = n
+		W.status = L["Fast scan: page %d, %d of %d on sale …"]:format(f.pages, min(n, f.kindTotal), f.kindTotal)
 	end
 	if W.OnChange then W.OnChange() end
 	Next()
@@ -1441,6 +1451,7 @@ local function Ask(f, cur, send, pipelined)
 			return
 		end
 		cur.sent = true
+		f.queries = (f.queries or 0) + 1
 		if f.sending == cur then f.sending = nil end
 		send()
 		if pipelined then
@@ -1490,6 +1501,10 @@ end
 function W.Progress()
 	local f = W.fast
 	if not f then return nil end
+	if f.phase == "learn" and f.kindTotal then
+		-- one look-up for every crate or writ (round 12): the share of them found on sale so far
+		return 0.9 * min((f.matched or 0) / max(f.kindTotal, 1), 1)
+	end
 	if f.phase == "learn" then return 0.25 * min(f.i / max(f.learnN or 1, 1), 1) end
 	if f.phase == "read" then return 0.3 end
 	local n = #f.ids - (f.priceFrom or 0)
@@ -1579,7 +1594,7 @@ NextSearch = function()
 				f.phase = "learn"
 				local cur = { learn = m.learn, page = m.page, browse = true }
 				f.cur = cur
-				W.status = L["Looking for Waylaid crates and writs on sale …"]
+				if not (f.kindTotal and m.more) then W.status = L["Looking for Waylaid crates and writs on sale …"] end
 				if W.OnChange then W.OnChange() end
 				if m.more then
 					Ask(f, cur, function() AH.RequestMoreBrowseResults() end)
@@ -1634,6 +1649,7 @@ local function Start(ids, o)
 	if o.build then list[#list + 1] = { expand = true } end
 	for _, m in ipairs(ids) do list[#list + 1] = m end
 	W.fast = { ids = list, i = 0, done = 0, asked = 0, nIn = 0, inflight = {}, tried = {}, found = {}, learnN = learnN,
+		onSale = {}, browseFull = {}, queries = 0, pages = 0, kindTotal = o.kindTotal,
 		build = o.build, onDone = o.onDone, doneText = o.doneText, phase = learnN > 0 and "learn" or "price",
 		priceFrom = (not o.build) and 0 or nil, goal = o.goal, fromData = o.fromData or 0, scanAll = o.scanAll or nil }
 	if ns.UpdateSideMark then pcall(ns.UpdateSideMark) end
@@ -1665,7 +1681,8 @@ local function LearnTerms(crates, writs, force)
 		if force or not W.browsedAt[term] or Now() - W.browsedAt[term] > BROWSE_KEEP then terms[#terms + 1] = term end
 	end
 	if crates then add("Waylaid") end
-	if writs then add("Writ") end
+	-- "Craftsman's Writ", not "Writ" (round 12): fewer other items, fewer pages
+	if writs then add("Craftsman's Writ") end
 	return terms
 end
 W.LearnTerms = LearnTerms
@@ -1730,12 +1747,16 @@ function W.ScanOrder(items)
 	return stale
 end
 
--- The crates (or writs) of a kind, searched live (the Crates and Writs pages' "Fast scan"). Round 10
--- searched every material too, which made it slow (Ben, Dec 25): the materials are the Goal planner's
--- job, or a second step the player agrees to afterwards (W.OfferMaterials, Waylaid.lua: "Also scan
--- materials (n)"). The crates and writs on sale are looked up first, then each one gets a live search
--- through the Buy side's queue, the ones on sale and without a recent price first. Shows "n of m
--- scanned".
+-- The crates (or writs) of a kind on sale (the Crates and Writs pages' "Fast scan"). Round 12 (Ben,
+-- Dec 25: slow, every writ of 150 searched one by one): one browse look-up by name per kind
+-- ("Waylaid" for crates, "Craftsman's Writ" for writs), paged until the auction house has given every
+-- match (HasFullBrowseResults), gives the lowest price and the quantity of each one on sale at once;
+-- they are matched to the known entries by item ID. Rule for an entry missing from a complete
+-- answer: not on sale (an empty listing, no search). Only when the answer stayed incomplete (no
+-- answer, or MAX_PAGES reached) the missing entries without a recent price get their own search.
+-- The browse price is the cheapest auction (tooltip source "browse scan"); buying several still
+-- reads the item's listings. The materials stay a second step the player agrees to afterwards
+-- (W.OfferMaterials, Waylaid.lua: "Also scan materials (n)"), or the Goal planner's job.
 function W.FastScanKind(kind)
 	if W.fast then return end
 	if not ns.ahOpen then
@@ -1744,21 +1765,46 @@ function W.FastScanKind(kind)
 		return
 	end
 	W.LearnAll(true)
+	local terms = LearnTerms(kind == "crate", kind == "writ", true)
+	local term = terms[1]
+	local total = 0
+	local w = W.DB()
+	for _, c in pairs(w and w.crates or {}) do
+		if c.kind == kind and c.id and not c.quest then total = total + 1 end
+	end
 	Start({}, {
-		learn = LearnTerms(kind == "crate", kind == "writ", true),
-		scanAll = true,
+		learn = terms,
+		kindTotal = total,
 		build = function(f)
 			local items, mats = W.KindItems(kind)
-			f.fromData, f.items, f.mats = 0, #items, mats
-			return W.ScanOrder(items)
+			f.items, f.mats = #items, mats
+			f.complete = term ~= nil and f.browseFull[term] or false
+			f.onSaleN, f.notListed = 0, 0
+			local live = {}
+			for _, m in ipairs(items) do
+				if m.id and f.onSale[m.id] then
+					f.onSaleN = f.onSaleN + 1
+				elseif m.id and f.complete then
+					-- not in the complete answer: not on sale right now
+					W.crateAH[m.id] = nil
+					W.SetListing(m.id, {})
+					f.notListed = f.notListed + 1
+				elseif not f.complete and (not m.id or W.NeedsLive(m.id)) then
+					live[#live + 1] = m
+				end
+			end
+			f.scanAll = live[1] and true or nil
+			return W.ScanOrder(live)
 		end,
 		doneText = function(f)
-			f.complete = true
+			f.finished = true
 			if (f.items or 0) == 0 then return W.NothingKnownText(kind == "crate", kind == "writ") end
-			return L["Fast scan done: %s, %d with a price on sale."]:format(W.PricedText(f), f.done or 0)
+			local text = L["Fast scan done: %d of %d on sale (auction house queries: %d)."]:format(f.onSaleN or 0, f.items, f.queries or 0)
+			if f.scanAll then text = text .. " " .. W.PricedText(f) end
+			return text
 		end,
 		onDone = function(f)
-			if f.complete and f.mats and f.mats[1] and W.OfferMaterials then W.OfferMaterials(kind, f.mats) end
+			if f.finished and f.mats and f.mats[1] and W.OfferMaterials then W.OfferMaterials(kind, f.mats) end
 		end,
 	})
 end
@@ -2410,7 +2456,7 @@ end
 
 -- The plan as a shopping list: one line per item to buy (crates and writs first, then materials) with
 -- count, unit price, total and where the price comes from.
-local SRC_NAMES = { full = "full scan", listing = "fast scan", low = "latest low price", usual = "usual price",
+local SRC_NAMES = { full = "full scan", listing = "fast scan", browse = "browse scan", low = "latest low price", usual = "usual price",
 	vendor = "vendor", community = "shared prices", craft = "crafted" }
 function W.SrcName(src) return L[SRC_NAMES[src] or "price"] end
 function W.BuyList(plan)
@@ -2446,7 +2492,7 @@ function W.BuyList(plan)
 		local p = W.PriceInfo(id)
 		local z = zoneOf[id] or ""
 		plan.buy[#plan.buy + 1] = { id = id, name = (GetItemInfo(id)) or names[id] or W.KnownName(id) or ("#" .. id), count = n, crate = crate or nil,
-			total = total, unit = total and n > 0 and total / n or nil, src = p and (p.browse and "listing" or p.src), est = est or (p and p.est) or nil,
+			total = total, unit = total and n > 0 and total / n or nil, src = p and (p.browse and "browse" or p.src), est = est or (p and p.est) or nil,
 			zone = z ~= "" and z or nil }
 	end
 	local crates, mats = {}, {}
@@ -2493,7 +2539,7 @@ function W.EmptyRows(plan)
 			local total, est = W.Cost(id, n)
 			local p = W.PriceInfo(id)
 			out[#out + 1] = { id = id, name = (GetItemInfo(id)) or W.KnownName(id) or ("#" .. id), count = n,
-				total = total, unit = total and n > 0 and total / n or nil, src = p and (p.browse and "listing" or p.src),
+				total = total, unit = total and n > 0 and total / n or nil, src = p and (p.browse and "browse" or p.src),
 				est = est or (p and p.est) or nil }
 		end
 	end
@@ -2551,7 +2597,7 @@ function W.BuyGroups(plan, zoneRank)
 			it.total = it.crateCost
 			it.unit = it.crateCost / it.bought
 			local p = W.PriceInfo(it.id)
-			it.src = p and (p.browse and "listing" or p.src)
+			it.src = p and (p.browse and "browse" or p.src)
 		end
 		for _, mm in ipairs(it.mats) do
 			if mm.id then
@@ -2559,7 +2605,7 @@ function W.BuyGroups(plan, zoneRank)
 				local p = W.PriceInfo(mm.id)
 				mm.total, mm.est = total, est or (p and p.est) or nil
 				mm.unit = total and mm.count > 0 and total / mm.count or nil
-				mm.src = p and (p.browse and "listing" or p.src)
+				mm.src = p and (p.browse and "browse" or p.src)
 				local craft = W.CraftCostOf(mm.id, mm.count)
 				if craft and (not total or craft < total) then mm.total, mm.unit, mm.src, mm.est = craft, craft / mm.count, "craft", nil end
 			end

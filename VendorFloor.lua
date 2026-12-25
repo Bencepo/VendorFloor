@@ -423,7 +423,9 @@ function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 	end
 	-- our last query again: at most three times (the drop may also be another addon's message)
 	local tries = (ns.dropResends or 0) + 1
-	if ns.lastSend and tries <= 3 and (scan.active or buy.state == "verifying" or craft.active) then
+	-- Waylaid's Fast scan too (round 12): its browse look-up must not wait for the timeout
+	local waylaid = ns.Waylaid and ns.Waylaid.fast
+	if ns.lastSend and tries <= 3 and (scan.active or buy.state == "verifying" or craft.active or waylaid) then
 		Send(ns.lastSend, true)
 		ns.dropResends = tries
 	end

@@ -356,9 +356,21 @@ local function ProfPanel(anchor)
 		c:Show()
 	end
 	for i = #names + 1, #profPanel.checks do profPanel.checks[i]:Hide() end
+	-- the ignored recipes' list (CraftPlan.lua), as in the menu
+	local ign = profPanel.ignored
+	if not ign then
+		ign = CreateFrame("Button", nil, profPanel, "UIPanelButtonTemplate")
+		ign:SetHeight(22)
+		ign:SetPoint("BOTTOMLEFT", 8, 8)
+		ign:SetPoint("BOTTOMRIGHT", -8, 8)
+		ign:SetScript("OnClick", function() if ns.ShowIgnoredRecipes then ns.ShowIgnoredRecipes() end end)
+		profPanel.ignored = ign
+	end
+	local n = ns.CraftPlan and ns.CraftPlan.HiddenCount() or 0
+	ign:SetText(L["Ignored recipes (%d)"]:format(n))
 	profPanel:ClearAllPoints()
 	profPanel:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 2)
-	profPanel:SetSize(180, 16 + #names * 24)
+	profPanel:SetSize(200, 16 + #names * 24 + 28)
 	return profPanel
 end
 
