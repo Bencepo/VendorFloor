@@ -144,6 +144,8 @@ function ns.RecordBuy(itemID, qty, cost, value, mode)
 		f.ts = floor(((f.ts or now) * f.units + now * qty) / (f.units + qty))
 		f.units, f.cost, f.value = f.units + qty, f.cost + (cost or 0), f.value + (value or 0)
 		db.flipBought[itemID] = f
+		-- the sale price the net profit was counted with: the Sell tab proposes it (Targets.lua)
+		if ns.Targets then ns.Targets.Set(itemID, "flip", qty, (cost or 0) / qty, ns.Targets.FromNet(value, qty)) end
 		Changed()
 		return
 	end
@@ -208,6 +210,7 @@ function ns.RecordFlipSale(itemID, qty, unit)
 	local f = db and db.flipBought and db.flipBought[itemID]
 	if not (f and f.units > 0 and qty and qty > 0 and unit and unit > 0) then return end
 	qty = min(qty, f.units)
+	if ns.Targets then ns.Targets.Consume(itemID, qty, "flip") end
 	local income = floor(unit * qty * (ns.AH_CUT or 0.95) + 0.5)
 	local cost = floor(f.cost / f.units * qty + 0.5)
 	local value = floor((f.value or 0) / f.units * qty + 0.5)

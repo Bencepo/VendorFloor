@@ -1007,6 +1007,7 @@ function ev.COMMODITY_PURCHASE_SUCCEEDED()
 	local bought = S.qty
 	if r then S.Open(r) end -- the auctions as they are now
 	if r and ns.OnShopBought then pcall(ns.OnShopBought, r.id, bought) end
+	if r and ns.CraftBought then pcall(ns.CraftBought, r.id, bought) end -- crafting tab (CraftPlan.lua)
 end
 function ev.COMMODITY_PURCHASE_FAILED()
 	if S.buying ~= "confirming" and S.buying ~= "quoting" then return end
@@ -1020,6 +1021,7 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	S.sent[auctionID] = nil
 	Status(L["Bought: %s ×%d for %s."]:format(p.name or "?", p.qty, Money(p.cost)))
 	if ns.OnShopBought then pcall(ns.OnShopBought, p.id, p.qty) end
+	if ns.CraftBought then pcall(ns.CraftBought, p.id, p.qty) end
 end
 function ev.ITEM_KEY_ITEM_INFO_RECEIVED()
 	if not S.missing then return end

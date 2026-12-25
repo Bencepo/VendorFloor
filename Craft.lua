@@ -209,6 +209,7 @@ function ns.CraftResults()
 	if not mine then return results, missing end
 	local minProfit = db.minProfit or 1
 	local off = db.craftOff and db.craftOff[char]
+	local hidden = db.craftHidden and db.craftHidden[char] -- right-click on a row (CraftPlan.lua)
 	wipe(costCache)
 	wipe(srcCache)
 	wipe(valCache)
@@ -221,7 +222,7 @@ function ns.CraftResults()
 		local recList = not (off and off[prof]) and p.list
 		if recList then
 			for _, rec in ipairs(recList) do
-				local dup = rec.id and seen[rec.id]
+				local dup = rec.id and (seen[rec.id] or (hidden and hidden[rec.id]))
 				if rec.id then seen[rec.id] = true end
 				local cost, ok = 0, not dup
 				local recReagents = rec.r
@@ -257,7 +258,7 @@ function ns.CraftResults()
 								parts[j] = { id = id, qty = r[2], unit = costCache[id], src = srcCache[id] }
 							end
 							local name, link, _, _, _, _, _, _, _, icon = GetItemInfo(outID)
-							results[#results + 1] = { prof = prof, recipe = rec.name, out = outID, qty = rec.qty, cost = cost,
+							results[#results + 1] = { id = rec.id, prof = prof, recipe = rec.name, out = outID, qty = rec.qty, cost = cost,
 								revenue = revenue, profit = profit, route = routeCache[outID], parts = parts, name = name or rec.name,
 								link = link, icon = icon }
 						end
@@ -376,6 +377,7 @@ function ns.CraftProfMenu(anchor)
 					return MenuResponse and MenuResponse.Refresh
 				end)
 			end
+			if ns.CraftHiddenMenu then ns.CraftHiddenMenu(root) end -- hidden recipes (CraftPlan.lua)
 		end)
 		return
 	end
