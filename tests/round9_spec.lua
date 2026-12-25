@@ -129,14 +129,14 @@ describe("round 9 (Dec 24)", function()
 			}
 			rawset(AH, "GetNumOwnedAuctions", function() return #list end)
 			rawset(AH, "GetOwnedAuctionInfo", function(i) return list[i] end)
-			ns.ownTest.OnEvent(nil, "OWNED_AUCTIONS_UPDATED")
+			ns.ownTest.ReadNow() -- OWNED_AUCTIONS_UPDATED, read at once (the event is coalesced)
 			assert.equal(100, ns.own.rows[1].unit)
 			-- sold: the game gives the whole sale as buyout (2000 for 20 at 100), twice in the list
 			list = {
 				{ auctionID = 7, itemKey = { itemID = 2589 }, status = 1, quantity = 20, buyoutAmount = 2000, timeLeftSeconds = 3000 },
 				{ auctionID = 7, itemKey = { itemID = 2589 }, status = 1, quantity = 20, buyoutAmount = 2000, timeLeftSeconds = 3000 },
 			}
-			ns.ownTest.OnEvent(nil, "OWNED_AUCTIONS_UPDATED")
+			ns.ownTest.ReadNow() -- OWNED_AUCTIONS_UPDATED, read at once (the event is coalesced)
 			assert.equal(1, #ns.own.sold)
 			assert.equal(2000, ns.own.sold[1].amount) -- was 2000 × 20
 			assert.equal(1900, ns.OwnSums().mail)

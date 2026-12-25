@@ -42,7 +42,7 @@ describe("Sell tab: your auctions (#97)", function()
 
 	local function Show()
 		ns.SetSellPage("auctions")
-		ns.ownTest.OnEvent(nil, "OWNED_AUCTIONS_UPDATED")
+		ns.ownTest.ReadNow() -- OWNED_AUCTIONS_UPDATED, read at once (the event is coalesced)
 	end
 
 	local function Row(auctionID)
@@ -100,12 +100,10 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.equal(7004, sent[1].itemID)
 		assert.is_true(ns.OwnBusy())
 		Answer(7004, {})
-		RunTimers() -- the gap between two searches
 		assert.equal(2, #sent)
 		assert.equal(7000, sent[2].itemID)
 		-- your own 1400 and a warband alt's 1300 do not count; another player sells at 1450
 		Answer(7000, { { 1300, 5, 0, "Alt", true }, { 1400, 10, 10 }, { 1450, 30, 0, "Rival" } })
-		RunTimers()
 		assert.is_false(ns.OwnChecking())
 		local state, low, gap, seller = ns.OwnState(Row(11))
 		assert.equal("under", state)
@@ -163,7 +161,7 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.is_nil(O.cancelling)
 		assert.equal(0, #db.open) -- the post is over
 		assert.equal(400, db.fliptotal.deposits) -- off the flip profit (7a)
-		assert.equal(2, queried) -- your auctions are read again
+		assert.equal(1, queried) -- nothing is read again after a cancel (Dec 25)
 	end)
 
 	it("the big button checks, then cancels the next undercut auction, one per click (#119)", function()
@@ -178,9 +176,7 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.is_true(ns.OwnChecking())
 		assert.equal("Stop the check (1 of 2)", (ns.OwnActionState()))
 		Answer(7004, {})
-		RunTimers()
 		Answer(7000, { { 1450, 30, 0, "Rival" } })
-		RunTimers()
 		assert.is_false(ns.OwnChecking())
 		assert.equal("Cancel next undercut (1)", (ns.OwnActionState()))
 		-- a selected auction goes first; a second click on it deselects
@@ -209,9 +205,7 @@ describe("Sell tab: your auctions (#97)", function()
 		rawset(AH, "GetNumItemSearchResults", function() return #results end)
 		rawset(AH, "GetItemSearchResultInfo", function(_, i) return results[i] end)
 		ns.ownTest.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7002 })
-		RunTimers()
 		Answer(7000, { { 1500, 30, 0, "Rival" }, { 1600, 5 } })
-		RunTimers()
 		local state, low, gap, _, n, newer = ns.OwnState(Row(11))
 		assert.equal("matched", state)
 		assert.equal(1500, low)
@@ -254,5 +248,182 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.equal("sell", ns.SellPage())
 		ns.SellAction() -- nothing selected in the bags: no cancel
 		assert.equal(0, #cancels)
+	end)
+
+	-- Dec 25 (Ben: "cancelling on undercut is very slow or hangs")
+	describe("cancel speed", function()
+		local status
+		local ready
+
+		-- two undercut items (Iron Bar, Silk Cloth) and one at the lowest price (Bronze Sword)
+		local function Checked()
+			Owned(11, 7000, 20, 1500)
+			Owned(14, 7004, 5, 300)
+			Owned(15, 7002, 1, 90000)
+			Show()
+			ns.OwnCheck()
+			rawset(AH, "GetNumItemSearchResults", function() return 0 end)
+			ns.ownTest.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7002 })
+			Answer(7004, { { 250, 10, 0, "Rival" } })
+			Answer(7000, { { 1450, 30, 0, "Rival" } })
+			assert.is_false(ns.OwnChecking())
+			assert.equal(3, #sent)
+		end
+
+		before_each(function()
+			ready = true
+			rawset(AH, "IsThrottledMessageSystemReady", function() return ready end)
+			local orig = ns.SellStatus
+			ns.SellStatus = function(t) status = t return orig(t) end
+		end)
+
+		it("the next search of a check goes out as soon as the answer is read: no fixed gap", function()
+			Owned(11, 7000, 20, 1500)
+			Owned(14, 7004, 5, 300)
+			Show()
+			timers = {}
+			ns.OwnCheck()
+			assert.equal(1, #sent)
+			Answer(7004, {})
+			assert.equal(2, #sent) -- no timer in between
+			assert.equal(2, #timers) -- only the two answer timeouts
+		end)
+
+		it("a confirmed cancel removes the row and selects the next undercut auction, nothing is read or checked again", function()
+			Checked()
+			assert.equal("Cancel next undercut (2)", (ns.OwnActionState()))
+			ns.SellAction()
+			assert.same({ 14 }, cancels) -- Iron Bar comes first in the list
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 14)
+			assert.is_nil(Row(14))
+			assert.equal(Row(11), O.sel) -- the next undercut one, selected
+			assert.truthy((ns.OwnActionState()):find("^Cancel %("))
+			assert.equal(1, queried) -- no new read of your auctions
+			assert.equal(3, #sent) -- no new check
+			ns.SellAction()
+			assert.same({ 14, 11 }, cancels)
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
+			assert.is_nil(O.sel) -- the sword is the lowest: nothing more to cancel
+			assert.equal("Check for undercuts", (ns.OwnActionState()))
+		end)
+
+		it("an owned list that still has the cancelled auction does not bring it back", function()
+			Checked()
+			ns.SellAction()
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 14)
+			ns.ownTest.ReadNow() -- the game's list, not updated yet
+			assert.is_nil(Row(14))
+			assert.equal(2, #O.rows)
+		end)
+
+		it("two quick clicks give two cancels in order, never the same one twice", function()
+			Checked()
+			ns.SellAction()
+			assert.equal("Cancelling … (next: 1)", (ns.OwnActionState()))
+			assert.is_true((select(2, ns.OwnActionState())))
+			ns.SellAction() -- before the first answer
+			assert.same({ 14, 11 }, cancels)
+			local text, enabled = ns.OwnActionState()
+			assert.equal("Cancelling …", text)
+			assert.is_false(enabled)
+			ns.SellAction() -- nothing left to cancel: no third one
+			assert.same({ 14, 11 }, cancels)
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 14)
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
+			assert.is_nil(Row(14))
+			assert.is_nil(Row(11))
+			assert.is_nil(O.cancelling)
+			assert.is_false(ns.OwnBusy())
+		end)
+
+		it("a click while the throttle is busy sends nothing and says so; READY brings the button back", function()
+			Checked()
+			ready = false
+			assert.is_false(ns.SellAction())
+			assert.same({}, cancels) -- a cancel now would be dropped
+			assert.equal("The auction house is busy: click again in a moment.", status)
+			assert.equal("Auction house busy …", (ns.OwnActionState()))
+			ready = true
+			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY")
+			assert.equal("Ready: click to cancel.", status)
+			assert.equal("Cancel next undercut (2)", (ns.OwnActionState()))
+			ns.SellAction()
+			assert.same({ 14 }, cancels)
+		end)
+
+		it("a throttle stuck on busy: a second click a moment later sends anyway", function()
+			Checked()
+			ready = false
+			ns.SellAction()
+			assert.same({}, cancels)
+			env.now = env.now + 1.5
+			ns.SellAction()
+			assert.same({ 14 }, cancels)
+		end)
+
+		it("a dropped cancel frees its row at once and the next click sends it again, once", function()
+			Checked()
+			ns.SellAction()
+			assert.same({ 14 }, cancels)
+			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+			assert.is_nil(O.cancelling)
+			assert.equal(Row(14), O.sel)
+			assert.truthy(status:find("click again to cancel", 1, true))
+			assert.same({ 14 }, cancels) -- nothing sent without a click (CancelAuction needs one)
+			ns.SellAction()
+			assert.same({ 14, 14 }, cancels)
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 14)
+			assert.is_nil(Row(14))
+		end)
+
+		it("a drop long after the cancel is not taken for it", function()
+			Checked()
+			ns.SellAction()
+			env.now = env.now + 3
+			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+			assert.truthy(O.cancelling)
+		end)
+
+		it("a cancel without an answer frees its row after 5 s, not 10", function()
+			Checked()
+			timers = {}
+			ns.SellAction()
+			assert.equal(1, #timers) -- the answer timeout only
+			RunTimers()
+			assert.is_nil(O.cancelling)
+			assert.equal(Row(14), O.sel)
+		end)
+
+		it("a burst of owned-auction updates is read once", function()
+			Owned(11, 7000, 20, 1500)
+			ns.SetSellPage("auctions")
+			local reads = 0
+			rawset(AH, "GetNumOwnedAuctions", function() reads = reads + 1 return #owned end)
+			timers = {}
+			for _ = 1, 5 do ns.ownTest.OnEvent(nil, "OWNED_AUCTIONS_UPDATED") end
+			assert.equal(0, reads)
+			assert.equal(1, #timers)
+			RunTimers()
+			assert.equal(1, reads)
+			assert.equal(1, #O.rows)
+		end)
+
+		it("results count for the visit: a second check searches only items not checked recently", function()
+			Checked()
+			Owned(16, 7004, 5, 280) -- same item as a checked one: no new search for it
+			env.items[7006] = { name = "Gold Bar", quality = 1, sell = 600, stack = 20 }
+			Owned(17, 7006, 2, 900)
+			ns.ownTest.ReadNow()
+			ns.OwnCheck()
+			assert.equal(4, #sent)
+			assert.equal(7006, sent[4].itemID)
+			Answer(7006, {})
+			assert.is_false(ns.OwnChecking())
+			-- everything checked within the last two minutes: a click checks all again
+			ns.OwnCheck()
+			assert.equal(5, #sent)
+			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_CLOSED")
+			assert.is_nil(next(O.results))
+		end)
 	end)
 end)

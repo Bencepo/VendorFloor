@@ -176,6 +176,8 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - Simpler code in VendorFloor itself: unused internals removed, repeated code shared, the saved settings read the same way in every file. No visible change.
 
 ### Fixes
+- Sell > Your auctions, cancelling undercut auctions was slow or hung (Ben, Dec 25): after each cancel VendorFloor read your auctions again, which kept the auction house busy, so the next cancel was dropped and the button showed "Cancelling …" for 10 seconds. Now a cancel removes its row as soon as the game confirms it and selects the next undercut auction, so the next click cancels it at once; nothing is read or checked again. You can click for the next one while a cancel is on its way (never the same one twice). When the auction house is busy the click says so and the button is ready again a moment later; a cancel the auction house dropped or did not answer within 5 seconds can be clicked again at once. Still one click per cancel: the game only lets a click cancel an auction.
+- Your auctions, Check for undercuts: the searches follow each other as fast as the auction house allows (no 1 s pause between items), results stay for the visit and a second check searches only items not checked in the last two minutes (all of them when every item was). Bursts of owned-auction updates are read once.
 - Auctions are posted for 2 hours by default (was 24): the lowest deposit, for quick sales. A duration you picked yourself stays.
 - Fix: the Full scan button showed no progress, only a bit of its ring now and then. It now fills with the real progress (auctions read, item data loaded, auctions evaluated), ten times a second, and never goes back.
 
