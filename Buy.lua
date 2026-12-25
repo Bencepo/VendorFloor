@@ -49,8 +49,11 @@ ns.Verify = function(d, purpose)
 		d.key, d.triedPlain = d.plainKey, true
 	end
 	local chain = buy.chain
+	-- a big find shown at once stays one while more of it is bought (BigFind.lua)
+	local big = purpose == "buy" and buy.big and buy.deal == d or nil
 	wipe(buy)
 	buy.state, buy.deal, buy.t, buy.purpose, buy.chain = "verifying", d, GetTime(), purpose, purpose == "buy" and chain or nil
+	buy.big = big
 	ns.tries = 0
 	ns.Log("search %s (%s, key %s:%s:%s)", tostring(d.name), purpose, tostring(d.key and d.key.itemID), tostring(d.key and d.key.itemLevel), tostring(d.key and d.key.itemSuffix))
 	Send(function() AH.SendSearchQuery(d.key, SORTS, true) end)
@@ -68,7 +71,8 @@ function ns.PumpCheck()
 	ns.pumpingCheck = true
 	local started, popped = false, false
 	while queue[1] do
-		local d = table.remove(queue, 1)
+		-- a big candidate first, the biggest of them (BigFind.lua), else the queue's order
+		local d = ns.TakeBig and ns.TakeBig(queue) or table.remove(queue, 1)
 		popped = true
 		if not d.dropped then
 			scan.checked = (scan.checked or 0) + 1
@@ -138,6 +142,11 @@ local function FinishCheck(d, offer)
 		SortDeals()
 		SaveFinds()
 		changed = true
+		-- a big find is shown at once and the round waits for the player (BigFind.lua)
+		if not d.search and ns.PresentBig and ns.PresentBig(d) then
+			queued[d.k] = nil
+			return
+		end
 	else
 		if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
 		if deals[d.k] then
@@ -574,7 +583,8 @@ end
 -- A find has nothing left to buy. Right after a purchase the next find of the list is
 -- checked at once, so the next click buys it (as in TransmogSweep).
 function ns.Gone(msg)
-	local chain = buy.chain
+	-- after a big find shown at once the round goes on where it stopped, no other find is opened
+	local chain = buy.chain and not buy.big
 	ns.ResetBuy(msg)
 	if not (chain and ns.ahOpen and ns.ui and ns.ui:IsShown()) then return end
 	local d = View()[1]

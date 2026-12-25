@@ -93,9 +93,11 @@ end
 function ns.SortList(list)
 	local s = db and db.sort
 	local get = s and ns.SORT_FIELDS[s.key]
-	if not get then return end
-	ns.sortGet, ns.sortDesc = get, s.desc
-	table.sort(list, ns.SortCmp)
+	if get then
+		ns.sortGet, ns.sortDesc = get, s.desc
+		table.sort(list, ns.SortCmp)
+	end
+	if ns.PinBig then ns.PinBig(list) end -- a big find shown at once stays on top (BigFind.lua)
 end
 
 function ns.SortBy(key)

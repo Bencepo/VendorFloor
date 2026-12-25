@@ -68,7 +68,10 @@ local defaults = {
 	sellButton = true,    -- the "Sell purchases" button at merchants
 	tooltip = true,       -- VendorFloor's values in item tooltips (#119, 8a: on by default)
 	useAuctionator = true, -- Auctionator's latest prices where VendorFloor has none of its own (Prices.lua)
-	confirmOver = 50,     -- Buy side (#119 5a): ask first when the unit price is this many percent over the usual price (0: never)
+	confirmOver = 50,
+	bigOn = true,         -- big finds shown at once, the round waits (BigFind.lua, round 23)
+	bigProfit = 2500,     -- big find: profit from 25 silver (copper)
+	bigPercent = 50,      -- or a price at least this many percent below its value (0: off)     -- Buy side (#119 5a): ask first when the unit price is this many percent over the usual price (0: never)
 }
 local db
 -- Every file keeps db as an upvalue of its own; ns.SetDB updates them all at once.
@@ -112,7 +115,10 @@ end
 ns.CmpScore = function(x, y) return x.score > y.score end
 -- Vendor, disenchant and watchlist finds are checked before Market Flips: flips have the
 -- larger gap to their target and would otherwise use up the round's checks first.
+-- Big finds (BigFind.lua, round 23) go before everything else, the biggest first.
 ns.CmpQueue = function(a, b)
+	local ba, bb = ns.BigScore and ns.BigScore(a) or 0, ns.BigScore and ns.BigScore(b) or 0
+	if ba ~= bb then return ba > bb end
 	local fa, fb = a.mode == "flips", b.mode == "flips"
 	if fa ~= fb then return fb end
 	-- nil and false both mean "not a commodity": compared raw, nil ~= false made both orders

@@ -30,6 +30,7 @@ Variants.lua
 Finds.lua
 Scan.lua
 Buy.lua
+BigFind.lua
 Prices.lua
 Targets.lua
 AtrImport.lua

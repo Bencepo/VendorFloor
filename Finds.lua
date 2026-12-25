@@ -728,11 +728,12 @@ end
 -- Watchlist finds ("wish") have a sound, a switch and a minute of their own, so a vendor
 -- alert just before never swallows the item you are waiting for.
 local lastAlert = {}
-local function Alert(kind)
+-- now: a big find (BigFind.lua), played at once whatever the minute says.
+local function Alert(kind, now)
 	kind = kind or "find"
 	local wish = kind == "wish"
 	if wish and not db.wishSound then return end
-	if GetTime() - (lastAlert[kind] or 0) < 60 then return end
+	if not now and GetTime() - (lastAlert[kind] or 0) < 60 then return end
 	lastAlert[kind] = GetTime()
 	if wish then
 		-- on the Master channel like the ready sound: heard even with game sounds turned down

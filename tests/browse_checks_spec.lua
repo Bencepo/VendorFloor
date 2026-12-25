@@ -49,6 +49,7 @@ describe("checks during the browse", function()
 		T.Init()
 		db = ns.db
 		db.tab, db.minProfit, db.minPercent, db.minSlot = "vendor", 100, 0, 0
+		db.bigOn = false -- these cases test the urgent checks without big finds (big_find_spec.lua)
 		env.now = 100
 		label, played = nil, 0
 		env.PlaySound = function() played = played + 1 end
