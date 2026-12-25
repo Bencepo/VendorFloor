@@ -688,7 +688,6 @@ local de = {
 	["Goal planner"] = "Zielplaner",
 	["Goal reached."] = "Ziel erreicht.",
 	["Graphite (neutral)"] = "Graphit (neutral)",
-	["Green and blue gear, only for characters with Enchanting."] = "Grüne und blaue Ausrüstung, nur für Charaktere mit Verzauberkunst.",
 	["Grey items"] = "Graue Gegenstände",
 	["grey quality"] = "graue Qualität",
 	["Hand in at"] = "Abgeben bei",
@@ -1134,6 +1133,17 @@ local de = {
 	["VendorFloor: ignored recipes"] = "VendorFloor: ignorierte Rezepte",
 	["browse scan"] = "Übersichtssuche",
 	["see the listings"] = "siehe Angebote",
+	["%d searches"] = "%d Suchen",
+	["1 search"] = "1 Suche",
+	["Clear history"] = "Verlauf leeren",
+	["Clear the whole search history?"] = "Den ganzen Suchverlauf leeren?",
+	["Click: search again on the Search tab."] = "Klick: auf dem Reiter Suche erneut suchen.",
+	["Green and blue gear: what disenchanting one brings, also on characters without Enchanting."] = "Grüne und blaue Ausrüstung: was das Entzaubern einbringt, auch auf Charakteren ohne Verzauberkunst.",
+	["No searches yet. What you search on the Search tab shows here."] = "Noch keine Suchen. Was du auf dem Reiter Suche suchst, erscheint hier.",
+	["Removes every search of the history. Favourites on the Shopping lists tab stay."] = "Entfernt alle Suchen aus dem Verlauf. Favoriten auf dem Reiter Einkaufslisten bleiben.",
+	["Right-click: remove from the history."] = "Rechtsklick: aus dem Verlauf entfernen.",
+	["Search history"] = "Suchverlauf",
+	["When"] = "Wann",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

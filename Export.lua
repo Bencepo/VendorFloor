@@ -69,53 +69,34 @@ function ns.JsonEncode(v)
 	return tconcat(out)
 end
 
-local EXPORT_BACKDROP = {
-	bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-	edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-	edgeSize = 16,
-	insets = { left = 4, right = 4, top = 4, bottom = 4 },
-}
 local EXPORT_HINT = L["Press Ctrl+C, then paste it at %s (\"Website link\" above). Esc closes."]:format(SITE)
 
 local exportFrame
 local function showExport(text, summary, hint, url)
 	if not exportFrame then
-		local win = CreateFrame("Frame", "VendorFloorExportFrame", UIParent, "BackdropTemplate")
-		win:SetSize(560, 360)
+		-- in VendorFloor's look like every extra window (round 13, Lists.lua ns.DialogWindow)
+		local win = ns.DialogWindow("VendorFloorExportFrame", 560, 360)
 		win:SetPoint("CENTER")
-		win:SetFrameStrata("DIALOG")
-		win:SetClampedToScreen(true)
-		win:SetMovable(true)
-		win:EnableMouse(true)
-		win:RegisterForDrag("LeftButton")
-		win:SetScript("OnDragStart", win.StartMoving)
-		win:SetScript("OnDragStop", win.StopMovingOrSizing)
-		if win.SetBackdrop then
-			win:SetBackdrop(EXPORT_BACKDROP)
-		end
-		win.title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		win.title:SetPoint("TOPLEFT", 14, -12)
 		win.title:SetText(TITLE)
-		win.info = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		win.info:SetPoint("TOPLEFT", 14, -30)
-		win.info:SetPoint("RIGHT", -40, 0)
-		win.info:SetJustifyH("LEFT")
-		local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
-		close:SetPoint("TOPRIGHT", -2, -2)
 		-- addons cannot open a browser: the button shows the page link selected for Ctrl+C
-		local link = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-		link:SetSize(110, 22)
-		link:SetPoint("RIGHT", close, "LEFT", -4, 0)
+		local link = ns.DialogButton(win, 110, 22)
+		link:SetPoint("TOPRIGHT", -14, -30 - win.dy)
 		link:SetText(L["Website link"])
+		if ns.FitButton then ns.FitButton(link, 110) end
 		link:SetScript("OnClick", function()
 			local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 			if UI and win.url then
-				UI:ShowLink(nil, L["Website link"], win.url, L["Press Ctrl+C, then paste it in your browser."])
+				UI:ShowLink(ns.ui and ns.ui.T, L["Website link"], win.url, L["Press Ctrl+C, then paste it in your browser."])
 			end
 		end)
 		win.link = link
+		win.info = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		win.info:SetPoint("TOPLEFT", 14, -30 - win.dy)
+		win.info:SetPoint("RIGHT", link, "LEFT", -8, 0)
+		win.info:SetJustifyH("LEFT")
+		win.info:SetWordWrap(true)
 		local scroll = CreateFrame("ScrollFrame", "VendorFloorExportScroll", win, "UIPanelScrollFrameTemplate")
-		scroll:SetPoint("TOPLEFT", 14, -64)
+		scroll:SetPoint("TOPLEFT", 14, -64 - win.dy)
 		scroll:SetPoint("BOTTOMRIGHT", -34, 14)
 		local edit = CreateFrame("EditBox", nil, scroll)
 		edit:SetMultiLine(true)
@@ -131,7 +112,6 @@ local function showExport(text, summary, hint, url)
 		edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
 		scroll:SetScrollChild(edit)
 		win.edit = edit
-		tinsert(UISpecialFrames, "VendorFloorExportFrame")
 		exportFrame = win
 	end
 	exportFrame.text = text

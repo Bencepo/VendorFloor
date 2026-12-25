@@ -14,7 +14,6 @@ ns.ShareDB(function(value) db = value end)
 local L, Money = ns.L, ns.Money
 local buy, craft, full, scan = ns.buy, ns.craft, ns.full, ns.scan
 
-local RECENT_MAX = 8      -- recent searches kept
 local MAX_RESULTS = 500   -- browse results read at most (more pages are asked for up to this)
 local SEND_WAIT = 0.6     -- seconds after a stopped Profit scan before our query goes out
 local ANSWER_WAIT = 10    -- seconds a query may take
@@ -388,7 +387,11 @@ function S.Search(text, inBatch)
 	S.text = (S.text or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	if S.text ~= "" then
 		if ns.AddRecentSearch then
-			ns.AddRecentSearch(S.text) -- Shopping.lua keeps the recent searches
+			-- Shopping.lua keeps the recent searches and the search history (with the filters, round 13)
+			ns.AddRecentSearch(S.text, {
+				exact = S.exact, minLevel = S.minLevel, maxLevel = S.maxLevel, usable = S.usable,
+				quality = (RARITY[S.rarity or 1] or RARITY[1])[1] - 1, cat = S.node and S.node.path or nil,
+			})
 		else
 			db.recentSearches = db.recentSearches or {}
 			local list = db.recentSearches
@@ -396,7 +399,7 @@ function S.Search(text, inBatch)
 				if list[i]:lower() == S.text:lower() then table.remove(list, i) end
 			end
 			table.insert(list, 1, S.text)
-			for i = #list, RECENT_MAX + 1, -1 do list[i] = nil end
+			for i = #list, 9, -1 do list[i] = nil end
 		end
 	end
 	if S.text == "" and not S.node then
@@ -1429,7 +1432,7 @@ function S.BuildSearch(page)
 	page:SetAllPoints()
 	S.pages.Search = page
 
-	-- row 1: search box, Search, recent searches as chips
+	-- row 1: search box and Search
 	local row1 = CreateFrame("Frame", nil, page)
 	row1:SetHeight(28)
 	row1:SetPoint("TOP", 0, -12)
@@ -1455,30 +1458,9 @@ function S.BuildSearch(page)
 	go:SetWidth(max(90, ceil(go:GetFontString():GetStringWidth() + 32)))
 	go:SetPoint("LEFT", box, "RIGHT", 8, 0)
 	go:SetScript("OnClick", function() box:ClearFocus() S.Search(box:GetText()) end)
-	S.chips = {}
-	for i = 1, 4 do
-		local c = ns.FlatButton(row1, 80, 26)
-		c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-		c:SetScript("OnClick", function(self, button)
-			if button == "RightButton" then
-				local list = db.recentSearches or {}
-				for k = #list, 1, -1 do if list[k] == self.term then table.remove(list, k) end end
-				ns.RefreshShop()
-				return
-			end
-			box:SetText(self.term)
-			S.Search(self.term)
-		end)
-		c:HookScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-			GameTooltip:AddLine(self.term or "")
-			GameTooltip:AddLine(L["Click: search again. Right-click: remove."], 1, 1, 1, true)
-			GameTooltip:Show()
-		end)
-		c:HookScript("OnLeave", function() GameTooltip:Hide() end)
-		c:Hide()
-		S.chips[i] = c
-	end
+	-- round 13: the recent searches moved to their own tab (Search history, SearchHistory.lua);
+	-- while typing the box suggests from that history first, then item names (the watchlist's index)
+	if ns.SearchSuggest then ns.SearchSuggest(box) end
 	S.row1, S.goBtn = row1, go
 
 	-- row 2: the game's filters
@@ -2168,32 +2150,9 @@ function S.RarityMenu(anchor)
 	m:Show()
 end
 
--- The chips with recent searches as far as there is room on the row.
-local function RenderChips()
-	local recent = db and db.recentSearches or {}
-	local room = (S.panel:GetWidth() or 0) - 24 - S.box:GetWidth() - 8 - S.goBtn:GetWidth()
-	local x = S.goBtn
-	local used = S.box:GetWidth() + 8 + S.goBtn:GetWidth()
-	for i, c in ipairs(S.chips) do
-		local term = recent[i]
-		c.term = term
-		if term then
-			c:SetText(term)
-			local cw = ceil(TW(c:GetFontString()) + 24)
-			c:SetWidth(cw)
-			room = room - cw - 8
-			c:SetShown(room >= 0)
-			if room >= 0 then
-				c:ClearAllPoints()
-				c:SetPoint("LEFT", x, "RIGHT", 8, 0)
-				x = c
-				used = used + 8 + cw
-			end
-		else
-			c:Hide()
-		end
-	end
-	S.row1:SetWidth(used)
+-- Row 1's width: the box and the button, centred on the page.
+local function RowWidth()
+	S.row1:SetWidth(S.box:GetWidth() + 8 + S.goBtn:GetWidth())
 end
 
 -- Redraws the Search tab (ns.Refresh on the Buy side, Search.lua's own changes).
@@ -2202,7 +2161,7 @@ function ns.RefreshShop()
 	for _, b in ipairs(S.tabButtons) do b:Paint() end
 	if S.tab ~= "Search" then return end
 	if not S.nodes[1] then S.nodes = S.ReadCategories() end
-	RenderChips()
+	RowWidth()
 	S.RenderTree()
 	S.RenderList()
 	S.RefreshFooter()

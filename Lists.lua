@@ -253,16 +253,27 @@ local SUGGEST_BACKDROP = {
 	insets = { left = 4, right = 4, top = 4, bottom = 4 },
 }
 
--- Attaches a suggestion list to an item field. Up/Down choose, Tab or Enter take one.
-local function Suggest(box)
+-- Attaches a suggestion list to an item field. Up/Down choose, Tab or Enter take one, Esc closes.
+-- o (round 13, the Buy side's search box): source(text) -> items { name, link, icon, sub } instead
+-- of the item names, delay (seconds after the last key, default 0.2), noPreselect (nothing chosen
+-- until Up/Down or the mouse: Enter then runs the box's own action), onTake(item) after a pick.
+local function Suggest(box, o)
+	o = o or {}
+	local source, delay = o.source or Matches, o.delay or 0.2
 	local list = CreateFrame("Frame", nil, box, "BackdropTemplate")
-	list:SetBackdrop(SUGGEST_BACKDROP)
-	list:SetBackdropColor(0, 0, 0, 0.95)
+	-- in VendorFloor's style colours (round 13), the game's tooltip look with the Blizzard style
+	local modern = ns.DialogModern and ns.DialogModern() and ns.C and ns.Flat
+	if modern then
+		ns.Flat(list, ns.C.panel, ns.C.line)
+	else
+		list:SetBackdrop(SUGGEST_BACKDROP)
+		list:SetBackdropColor(0, 0, 0, 0.95)
+	end
 	list:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -6, 0)
 	list:SetWidth(260)
 	list:SetFrameStrata("FULLSCREEN_DIALOG")
 	list:Hide()
-	list.rows, list.items, list.sel = {}, {}, 1
+	list.rows, list.items, list.sel = {}, {}, o.noPreselect and 0 or 1
 	for i = 1, MAX_SUGGEST do
 		local b = CreateFrame("Button", nil, list)
 		b:SetHeight(18)
@@ -275,10 +286,16 @@ local function Suggest(box)
 		b.text:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
 		b.text:SetPoint("RIGHT")
 		b.text:SetJustifyH("LEFT")
+		b.text:SetWordWrap(false)
 		b.hl = b:CreateTexture(nil, "BACKGROUND")
 		b.hl:SetAllPoints()
-		b.hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		b.hl:SetBlendMode("ADD")
+		if modern then
+			local g = ns.C.goldDim
+			b.hl:SetColorTexture(g[1], g[2], g[3], 1)
+		else
+			b.hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+			b.hl:SetBlendMode("ADD")
+		end
 		b.hl:Hide()
 		b:SetScript("OnEnter", function() list:Select(i) end)
 		b:SetScript("OnClick", function() list:Take(i) end)
@@ -292,13 +309,14 @@ local function Suggest(box)
 		local it = self.items[i or self.sel]
 		if not it then return false end
 		box.picking = true
-		box:SetText(it.link or it.name)
+		box:SetText(o.source and it.name or it.link or it.name)
 		box.picking = false
 		self:Hide()
+		if o.onTake then o.onTake(it) end
 		return true
 	end
 	function list:Update()
-		self.items = Matches(box:GetText())
+		self.items = source(box:GetText())
 		for i, b in ipairs(self.rows) do
 			local it = self.items[i]
 			if it then
@@ -311,15 +329,16 @@ local function Suggest(box)
 		end
 		self:SetHeight(12 + #self.items * 18)
 		self:SetShown(#self.items > 0 and box:HasFocus())
-		self:Select(1)
+		self:Select(o.noPreselect and 0 or 1)
 	end
 	-- matches once typing pauses, not on every key
 	box:HookScript("OnTextChanged", function(_, user)
 		if not user or box.picking then return end
 		list.pending = (list.pending or 0) + 1
 		local n = list.pending
-		C_Timer.After(0.2, function() if n == list.pending and box:HasFocus() then list:Update() end end)
+		C_Timer.After(delay, function() if n == list.pending and box:HasFocus() then list:Update() end end)
 	end)
+	box:HookScript("OnEscapePressed", function() list:Hide() end)
 	box:HookScript("OnEditFocusGained", function()
 		focused[box] = list
 		BuildIndex(function() if box:HasFocus() then list:Update() end end)
@@ -328,7 +347,7 @@ local function Suggest(box)
 	box:HookScript("OnTabPressed", function() if list:IsShown() then list:Take() end end)
 	box:HookScript("OnArrowPressed", function(_, key)
 		if not list:IsShown() then return end
-		if key == "UP" then list:Select(max(1, list.sel - 1)) elseif key == "DOWN" then list:Select(min(#list.items, list.sel + 1)) end
+		if key == "UP" then list:Select(max(o.noPreselect and 0 or 1, list.sel - 1)) elseif key == "DOWN" then list:Select(min(#list.items, list.sel + 1)) end
 	end)
 	box:SetAltArrowKeyMode(false)
 	box.suggest = list
@@ -354,14 +373,68 @@ local DIALOG_BACKDROP = {
 	insets = { left = 11, right = 12, top = 12, bottom = 11 },
 }
 
+-- The extra windows (lists, item check, copy text, info, export, ignored recipes) in VendorFloor's
+-- own look (round 13, Ben: "every extra window should match its parent addon"): with a VendorFloor
+-- style a BencepoUI window with the compact header (logo and name), the style's colours (ns.C,
+-- the same tables as the main window), the window look's opacity and background live through the
+-- library's paint, the accent from the style; with the style "Auction house (Blizzard)" the game's
+-- own frame, as the auction house window then has. w.dy: how much lower the content starts than
+-- under the game's title bar, so one layout serves both.
+local HEAD_H = 40
+local function Modern()
+	local db = ns.db
+	return not (db and db.style == "blizzard")
+end
+ns.DialogModern = Modern
+
+local function LibUI() return _G.LibStub and _G.LibStub("BencepoUI-1.0", true) end
+
+-- The header title: "VendorFloor: " left out (the logo stands next to it), a smaller font until it
+-- fits between the logo and the close button (texts are never cut).
+local function TitleProxy(w, fs, width)
+	local proxy = { raw = "" }
+	function proxy:SetText(text)
+		self.raw = text or ""
+		local shown = tostring(self.raw):gsub("^VendorFloor:%s*", "")
+		if shown ~= "" then shown = shown:sub(1, 1):upper() .. shown:sub(2) end
+		fs:SetText(shown)
+		local font, _, flags = fs:GetFont()
+		local size = 15
+		local room = width - 2 * (HEAD_H - 14 + 8) - 2 * 40
+		if font then
+			fs:SetFont(font, size, flags)
+			while (fs:GetStringWidth() or 0) > room and size > 10 do
+				size = size - 1
+				fs:SetFont(font, size, flags)
+			end
+		end
+	end
+	function proxy:GetText() return self.raw end
+	w.headTitleProxy = proxy
+	return proxy
+end
+
 local function DialogWindow(name, width, height)
-	local ok, w = pcall(CreateFrame, "Frame", name, UIParent, "BasicFrameTemplateWithInset")
+	local UI, C = LibUI(), ns.C
+	local w
+	if Modern() and UI and type(UI.CreateWindow) == "function" and C then
+		local dy = HEAD_H + 6 - 30
+		w = UI:CreateWindow({ name = name, addon = "VendorFloor", title = "VendorFloor", compact = HEAD_H,
+			width = width, height = height + dy, theme = C, accent = C.gold })
+		w.modern, w.dy = true, dy
+		w.title = w.headTitle and TitleProxy(w, w.headTitle, width) or w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		w:SetScript("OnDragStop", w.StopMovingOrSizing)
+		return w
+	end
+	local ok
+	ok, w = pcall(CreateFrame, "Frame", name, UIParent, "BasicFrameTemplateWithInset")
 	if not ok or not w then
 		w = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
 		w:SetBackdrop(DIALOG_BACKDROP)
 		local close = CreateFrame("Button", nil, w, "UIPanelCloseButton")
 		close:SetPoint("TOPRIGHT", -4, -4)
 	end
+	w.dy = 0
 	w:SetSize(width, height)
 	w:SetFrameStrata("DIALOG")
 	w:SetClampedToScreen(true)
@@ -370,10 +443,31 @@ local function DialogWindow(name, width, height)
 	w:RegisterForDrag("LeftButton")
 	w:SetScript("OnDragStart", w.StartMoving)
 	w:SetScript("OnDragStop", w.StopMovingOrSizing)
-	w.title = w.TitleText or w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	if not w.TitleText then w.title:SetPoint("TOP", 0, -16) end
+	local titleText = type(w.TitleText) == "table" and w.TitleText or nil
+	w.title = titleText or w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	if not titleText then w.title:SetPoint("TOP", 0, -16) end
 	tinsert(UISpecialFrames, name) -- Escape closes it
 	return w
+end
+
+-- A button of an extra window: VendorFloor's flat button in its styles, the game's in the Blizzard one.
+local function DialogButton(parent, width, height)
+	if Modern() and ns.FlatButton then return ns.FlatButton(parent, width, height) end
+	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	b:SetSize(width, height)
+	return b
+end
+
+-- An input field in the style's colours (the game's frame in the Blizzard style).
+local function StyleBox(box)
+	local C = ns.C
+	if not (Modern() and C and ns.Flat) then return box end
+	for _, part in ipairs({ box.Left, box.Middle, box.Right }) do if type(part) == "table" and part.Hide then part:Hide() end end
+	ns.Flat(box, C.well, C.line)
+	box:SetTextInsets(6, 6, 0, 0)
+	box:HookScript("OnEditFocusGained", function(self) ns.Flat(self, C.well, C.gold) end)
+	box:HookScript("OnEditFocusLost", function(self) ns.Flat(self, C.well, C.line) end)
+	return box
 end
 
 -- A button as wide as its text needs (translations are often longer), at least minWidth.
@@ -392,7 +486,7 @@ local function ListWindow(name, title, topHeight)
 	w.title:SetText(title)
 
 	w.offset, w.rows, w.items = 0, {}, {}
-	local top = -30 - topHeight
+	local top = -30 - w.dy - topHeight
 	for i = 1, ROWS do
 		local row = CreateFrame("Frame", nil, w)
 		row:SetHeight(ROW_H)
@@ -402,8 +496,7 @@ local function ListWindow(name, title, topHeight)
 		row.icon:SetSize(ROW_H - 4, ROW_H - 4)
 		row.icon:SetPoint("LEFT", 2, 0)
 		row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		row.remove = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-		row.remove:SetSize(70, 20)
+		row.remove = DialogButton(row, 70, 20)
 		row.remove:SetPoint("RIGHT", 0, 0)
 		row.remove:SetText(L["Remove"])
 		FitButton(row.remove, 70)
@@ -480,7 +573,7 @@ local function ListWindow(name, title, topHeight)
 		self.items = self:Items()
 		self:Render()
 	end
-	w:SetScript("OnShow", function(self) self:Fill() end)
+	w:HookScript("OnShow", function(self) self:Fill() end)
 	w:Hide()
 	return w
 end
@@ -507,7 +600,7 @@ local function InputBox(parent, width, label)
 	fs:SetWordWrap(false)
 	fs:SetText(label)
 	box:SetScript("OnEscapePressed", box.ClearFocus)
-	return box
+	return StyleBox(box)
 end
 
 ---------------------------------------------------------------------------
@@ -534,10 +627,9 @@ function ns.ToggleIgnoreList()
 			return ByName(list)
 		end
 		local box = InputBox(ignoreWin, 260, L["Item (shift-click, name or ID)"])
-		box:SetPoint("TOPLEFT", 22, -54)
+		box:SetPoint("TOPLEFT", 22, -54 - ignoreWin.dy)
 		Suggest(box)
-		local hide = CreateFrame("Button", nil, ignoreWin, "UIPanelButtonTemplate")
-		hide:SetSize(90, 22)
+		local hide = DialogButton(ignoreWin, 90, 22)
 		hide:SetPoint("LEFT", box, "RIGHT", 8, 0)
 		hide:SetText(L["Hide"])
 		FitButton(hide, 90)
@@ -560,8 +652,7 @@ function ns.ToggleIgnoreList()
 		hide:SetScript("OnClick", Hide)
 		box:SetScript("OnEnterPressed", function() OnEnter(box, Hide) end)
 		ignoreWin.box = box
-		local clear = CreateFrame("Button", nil, ignoreWin, "UIPanelButtonTemplate")
-		clear:SetSize(120, 22)
+		local clear = DialogButton(ignoreWin, 120, 22)
 		clear:SetPoint("BOTTOMRIGHT", -14, 10)
 		clear:SetText(L["Show all again"])
 		clear:SetScript("OnClick", function()
@@ -596,8 +687,7 @@ function ns.ToggleSellHidden()
 			end
 			return ByName(list)
 		end
-		local clear = CreateFrame("Button", nil, sellHiddenWin, "UIPanelButtonTemplate")
-		clear:SetSize(120, 22)
+		local clear = DialogButton(sellHiddenWin, 120, 22)
 		clear:SetPoint("BOTTOMRIGHT", -14, 10)
 		clear:SetText(L["Show all again"])
 		FitButton(clear, 120)
@@ -689,7 +779,7 @@ function ns.ToggleWishlist()
 			return ByName(list)
 		end
 		itemBox = InputBox(wishWin, 170, L["Item (shift-click, name or ID)"])
-		itemBox:SetPoint("TOPLEFT", 22, -54)
+		itemBox:SetPoint("TOPLEFT", 22, -54 - wishWin.dy)
 		Suggest(itemBox)
 		local priceBox = InputBox(wishWin, 90, L["Max. price/unit"])
 		wishWin.priceBox = priceBox
@@ -697,8 +787,7 @@ function ns.ToggleWishlist()
 		local qtyBox = InputBox(wishWin, 40, L["Units"])
 		qtyBox:SetPoint("LEFT", priceBox, "RIGHT", 12, 0)
 		qtyBox:SetNumeric(true)
-		local add = CreateFrame("Button", nil, wishWin, "UIPanelButtonTemplate")
-		add:SetSize(64, 22)
+		local add = DialogButton(wishWin, 64, 22)
 		add:SetPoint("LEFT", qtyBox, "RIGHT", 8, 0)
 		add:SetText(L["Add"])
 		-- a longer button text (translations) widens the window instead of running over its edge
@@ -793,17 +882,16 @@ function ns.ToggleFlipSearch()
 		flipWin:SetToplevel(true)
 		flipWin.title:SetText(L["VendorFloor: check an item for a flip"])
 		local box = InputBox(flipWin, 260, L["Item (shift-click, name or ID)"])
-		box:SetPoint("TOPLEFT", 22, -54)
+		box:SetPoint("TOPLEFT", 22, -54 - flipWin.dy)
 		Suggest(box)
 		flipWin.box = box
-		local check = CreateFrame("Button", nil, flipWin, "UIPanelButtonTemplate")
-		check:SetSize(90, 22)
+		local check = DialogButton(flipWin, 90, 22)
 		check:SetPoint("LEFT", box, "RIGHT", 8, 0)
 		check:SetText(L["Check"])
 		FitButton(check, 90)
 		flipWin.icon = flipWin:CreateTexture(nil, "ARTWORK")
 		flipWin.icon:SetSize(20, 20)
-		flipWin.icon:SetPoint("TOPLEFT", 18, -88)
+		flipWin.icon:SetPoint("TOPLEFT", 18, -88 - flipWin.dy)
 		flipWin.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		flipWin.icon:Hide()
 		flipWin.item = flipWin:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -812,7 +900,7 @@ function ns.ToggleFlipSearch()
 		flipWin.item:SetJustifyH("LEFT")
 		flipWin.item:SetWordWrap(false)
 		flipWin.result = flipWin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		flipWin.result:SetPoint("TOPLEFT", 18, -116)
+		flipWin.result:SetPoint("TOPLEFT", 18, -116 - flipWin.dy)
 		flipWin.result:SetPoint("BOTTOMRIGHT", -18, 14)
 		flipWin.result:SetJustifyH("LEFT")
 		flipWin.result:SetJustifyV("TOP")
@@ -851,7 +939,7 @@ function ns.ShowCopy(title, text)
 		hint:SetPoint("BOTTOMLEFT", 16, 12)
 		hint:SetText(L["Ctrl+C copies the text. Paste it into your bug report."])
 		local sf = CreateFrame("ScrollFrame", nil, w, "UIPanelScrollFrameTemplate")
-		sf:SetPoint("TOPLEFT", 16, -32)
+		sf:SetPoint("TOPLEFT", 16, -32 - w.dy)
 		sf:SetPoint("BOTTOMRIGHT", -34, 30)
 		local box = CreateFrame("EditBox", nil, sf)
 		box:SetMultiLine(true)
@@ -875,8 +963,12 @@ end
 
 -- The list window and its button helper, for the cheapest bag items (Cheapest.lua, #100).
 ns.ListWindow = ListWindow
+-- The extra windows in VendorFloor's look (round 13): Window.lua's info, Export.lua, CraftPlan.lua.
+ns.DialogWindow, ns.DialogButton, ns.StyleBox = DialogWindow, DialogButton, StyleBox
 ns.FitButton = FitButton
 
+-- For the Buy side's search box (SearchHistory.lua): the item name matches and the index behind them.
+ns.ItemMatches, ns.ItemIndexBuild = Matches, BuildIndex
 -- For the Buy side's tabs: item from a typed text, the suggestion list, Enter in an item field.
 ns.ItemFromText = ItemID
 ns.ItemSuggest = Suggest
