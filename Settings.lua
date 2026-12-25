@@ -173,10 +173,18 @@ local function BuildSettings()
 		tabs = true, site = "https://bencepo.github.io/vendorfloor/",
 	})
 	local w = settingsWin
+	-- menu audit (Dec 25): Selling's pages Auction house and Tooltip became the new first tab General;
+	-- a saved page of the old layout opens its new place (the tab key "share" stays, its label is Prices)
+	if db.uiTab == "sell" and type(db.uiPage) == "table" and (db.uiPage.sell == "ah" or db.uiPage.sell == "tooltip") then
+		db.uiTab = "general"
+		db.uiPage.general, db.uiPage.sell = db.uiPage.sell, nil
+	elseif type(db.uiPage) == "table" and (db.uiPage.sell == "ah" or db.uiPage.sell == "tooltip") then
+		db.uiPage.sell = nil
+	end
 	-- tabs (BencepoUI 33), in this order; each section below picks its tab with w:Tab(key)
-	for _, t in ipairs({ { "buy", L["Buying"], "coin" }, { "profit", L["Profit"], "chart" }, { "sell", L["Selling"], "bag" },
-		{ "flips", L["Flips"], "flame" }, { "alerts", L["Alerts"], "bell" }, { "share", L["Sharing"], "users" },
-		{ "look", L["Look"], "palette" } }) do
+	for _, t in ipairs({ { "general", L["General"], "gear" }, { "buy", L["Buying"], "coin" }, { "profit", L["Profit"], "chart" },
+		{ "sell", L["Selling"], "bag" }, { "flips", L["Flips"], "flame" }, { "alerts", L["Alerts"], "bell" },
+		{ "share", L["Prices"], "users" }, { "look", L["Look"], "palette" } }) do
 		w:Tab(t[1], t[2], t[3])
 	end
 	w:Tab("buy")
@@ -245,18 +253,19 @@ local function BuildSettings()
 	local sec = w:Section("alerts", L["Alerts"], 146, "bell")
 	Check(sec, 16, -8, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
 		function() return db.sound end, function(v) db.sound = v end)
-	Check(sec, 16, -32, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
+	-- each alert switch next to its sound (menu audit); the taskbar flash under the find alert it goes with
+	Check(sec, 16, -54, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
 		function() return db.wishSound end, function(v) db.wishSound = v and true or false end)
-	Check(sec, 16, -56, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
+	Check(sec, 16, -100, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
 		function() return db.readySound end, function(v) db.readySound = v end)
-	Check(sec, 16, -80, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
+	Check(sec, 16, -32, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
 		function() return db.flash end, function(v) db.flash = v end)
 	SoundPick(sec, -6, L["Find sound"], "findSoundPick", "RAID_WARNING", "SFX")
 	SoundPick(sec, -52, L["Watchlist sound"], "wishSoundPick", "ALARM_CLOCK_WARNING_3", "Master")
 	SoundPick(sec, -98, L["Ready sound"], "readySoundPick", "READY_CHECK", "Master")
 
 	w:Tab("look")
-	sec = w:Section("style", L["Appearance"], 56, "palette")
+	sec = w:Section("style", L["Window"], 56, "palette")
 	sec:Dropdown(16, -6, L["Style"], 200, function()
 		local list = {}
 		for _, st in ipairs(ns.STYLES) do list[#list + 1] = { st[1], st[2] } end
@@ -268,6 +277,12 @@ local function BuildSettings()
 	end, L["Colours of the VendorFloor window and of this window. Applies after reloading the interface."])
 	sec:Text(270, -10, L["A new style applies after reloading the interface (/reload)."], 230)
 	sec:WindowLook(UI:Look(db))
+	-- the minimap switch sits here in every Bencepo addon (menu audit, Dec 25)
+	sec = w:Section("general", L["General"], 32, "gear")
+	Check(sec, 16, -8, L["Minimap button"], L["Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way."],
+		function() return not (db.minimap and db.minimap.hide) end, function(v)
+			if v == (db.minimap and db.minimap.hide or false) then ns.ToggleMinimap() end
+		end)
 
 	w:Tab("buy")
 	sec = w:Section("scanning", L["Scanning"], 46, "search")
@@ -306,7 +321,7 @@ local function BuildSettings()
 		end, L["Disenchant finds need this profit in percent of the price on top of the other minimums: their value is an estimate. 0 turns it off."], 190, percent)
 	sec:Text(16, -128, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
 
-	sec = w:Section("limits", L["Limits"], 86, "clock")
+	sec = w:Section("limits", L["Limits"], 126, "clock")
 	Slider(sec, 16, -8, L["Spending limit per session (gold)"], 0, 1000, 10, function() return db.spendLimit or 0 end,
 		function(v) db.spendLimit = v end, L["VendorFloor stops buying once this session's purchases reach it. 0 turns it off."], 190,
 		function(v) return v > 0 and (v .. " g") or L["off"] end)
@@ -320,51 +335,43 @@ local function BuildSettings()
 			ns.RefreshWindow()
 		end, L["Hides finds whose cheapest purchase costs more, and buys stackable goods only up to it. 0 turns it off."], 190,
 		function(v) local c = ns.MAX_PRICE_STEPS[v + 1] or 0; return c > 0 and Money(c) or L["off"] end)
-	Slider(sec, 270, -48, L["Units per purchase (stackable goods)"], 0, #ns.MAX_UNIT_STEPS - 1, 1,
+	-- the Buy side (#119 5a): a question first when an item costs far more than usual (a buying safety
+	-- setting, next to the max price since the menu audit)
+	Slider(sec, 270, -48, L["Ask before buying far over usual"], 0, 200, 10, function() return db.confirmOver or 50 end,
+		function(v) db.confirmOver = v end,
+		L["On the Buy side a purchase asks first, with a red warning, when the price per unit is this many percent over VendorFloor's usual price. Every other purchase stays one click. 0 never asks."], 190,
+		function(v) return v > 0 and ("+" .. v .. "%") or L["off"] end)
+	Slider(sec, 16, -88, L["Units per purchase (stackable goods)"], 0, #ns.MAX_UNIT_STEPS - 1, 1,
 		function() return ns.StepIndex(ns.MAX_UNIT_STEPS, db.maxUnits) end,
 		function(v) db.maxUnits = ns.MAX_UNIT_STEPS[v + 1] or 0 end,
 		L["Buys at most this many units of stackable goods per click. Off buys every unit below the price. Single auctions are sold whole and stay as they are."], 190,
 		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
 
-	-- Selling in pages (BencepoUI 34, Ben's design A: a small switch inside the tab, each page fits)
-	local sellPages = w:Tab("sell"):SubTabs({ { "ah", L["Auction house"], "gavel" }, { "tooltip", L["Tooltip"], "eye" },
-		{ "sell", L["Sell tab"], "bag" }, { "bags", L["Bags"], "trash" } })
-	sec = sellPages.ah:Section("ah", L["Auction house"], 162, "gavel")
-	Check(sec, 16, -8, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
+	-- General (menu audit, Dec 25): how VendorFloor shows up in the auction house, and in item tooltips
+	local genPages = w:Tab("general"):SubTabs({ { "ah", L["Auction house"], "gavel" }, { "tooltip", L["Tooltip"], "eye" } })
+	sec = genPages.ah:Section("ah", L["Auction house"], 84, "gavel")
+	-- where the auction house opens (Ben, Dec 24: Sell > Sell to sell quickly)
+	local starts = {}
+	for i, e in ipairs(ns.START_TABS or {}) do starts[i] = { e[1], e[2] } end
+	sec:Dropdown(16, -6, L["Start on"], 200, starts, function() return ns.StartTab() end,
+		function(v) db.startTab = v ~= "last" and v or nil end,
+		L["The side and page VendorFloor shows when you open the auction house; its tab is selected even when another addon (Auctionator) selects its own. Last used keeps the one you had open."])
+	Check(sec, 16, -58, L["Open VendorFloor when the auction house opens"], L["Selects VendorFloor's tab whenever the auction house opens, also with Start on at Last used (then on the page you had open). A click on another tab right away is never undone."],
+		function() return db.openVF == true end, function(v) db.openVF = v and true or nil end)
+	Check(sec, 270, -14, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
 		function() return AHT.SmallTab() end, function(v)
 			db.smallTab = v and true or false
 			AHT.SizeTab()
 		end)
-	Check(sec, 16, -32, L["Values in item tooltips"], L["Adds VendorFloor's values to item tooltips: vendor price, the latest auction price and the disenchant value, and your watchlist limit. Settings > Tooltip switches each line."],
-		function() return db.tooltip end, function(v) db.tooltip = v and true or false end)
-	Check(sec, 16, -56, L["Minimap button"], L["Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way."],
-		function() return not (db.minimap and db.minimap.hide) end, function(v)
-			if v == (db.minimap and db.minimap.hide or false) then ns.ToggleMinimap() end
-		end)
-	Check(sec, 270, -8, L["Sell button at merchants"], L["Shows \"Sell purchases\" next to the merchant window. Off, sell them yourself or with another addon: sales still count in the ledger."],
-		function() return db.sellButton ~= false end, function(v) ns.SetSellButton(v) end)
-	local forget = sec:Button(L["Forget unsold purchases"], 200, AskForget,
-		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])
-	forget:SetPoint("TOPLEFT", 270, -34)
-	-- where the auction house opens (Ben, Dec 24: Sell > Sell to sell quickly)
-	local starts = {}
-	for i, e in ipairs(ns.START_TABS or {}) do starts[i] = { e[1], e[2] } end
-	sec:Dropdown(16, -84, L["Start on"], 200, starts, function() return ns.StartTab() end,
-		function(v) db.startTab = v ~= "last" and v or nil end,
-		L["The side and page VendorFloor shows when you open the auction house; its tab is selected even when another addon (Auctionator) selects its own. Last used keeps the one you had open."])
-	Check(sec, 16, -130, L["Open VendorFloor when the auction house opens"], L["Selects VendorFloor's tab whenever the auction house opens, also with Start on at Last used (then on the page you had open). A click on another tab right away is never undone."],
-		function() return db.openVF == true end, function(v) db.openVF = v and true or nil end)
-	-- the Buy side (#119 5a): a question first when an item costs far more than usual
-	Slider(sec, 270, -74, L["Ask before buying far over usual"], 0, 200, 10, function() return db.confirmOver or 50 end,
-		function(v) db.confirmOver = v end,
-		L["On the Buy side a purchase asks first, with a red warning, when the price per unit is this many percent over VendorFloor's usual price. Every other purchase stays one click. 0 never asks."], 190,
-		function(v) return v > 0 and ("+" .. v .. "%") or L["off"] end)
 
-	-- Tooltip lines (#119 item 4): each one can be switched off (Tooltip.lua)
-	sec = sellPages.tooltip:Section("tooltip", L["Tooltip"], 86, "eye")
-	for i, line in ipairs(ns.TOOLTIP_LINES or {}) do
+	-- Tooltip: the master switch on top, then each line (#119 item 4; Tooltip.lua)
+	local lines = ns.TOOLTIP_LINES or {}
+	sec = genPages.tooltip:Section("tooltip", L["Tooltip"], 42 + math.ceil(#lines / 2) * 24 + 6, "eye")
+	Check(sec, 16, -8, L["Values in item tooltips"], L["Adds VendorFloor's values to item tooltips: vendor price, the latest auction price and the disenchant value, and your watchlist limit. Settings > Tooltip switches each line."],
+		function() return db.tooltip end, function(v) db.tooltip = v and true or false end)
+	for i, line in ipairs(lines) do
 		local key = line[1]
-		Check(sec, i % 2 == 1 and 16 or 270, -8 - floor((i - 1) / 2) * 24, line[2], line[3],
+		Check(sec, i % 2 == 1 and 16 or 270, -42 - floor((i - 1) / 2) * 24, line[2], line[3],
 			function() return not (db.tipOff and db.tipOff[key]) end,
 			function(v)
 				db.tipOff = db.tipOff or {}
@@ -372,11 +379,14 @@ local function BuildSettings()
 			end)
 	end
 
+	-- Selling in pages (BencepoUI 34, Ben's design A: a small switch inside the tab, each page fits)
+	local sellPages = w:Tab("sell"):SubTabs({ { "sell", L["Sell tab"], "bag" }, { "bags", L["Bags"], "trash" } })
+
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	if mcfg then
 		w:Tab("flips")
-		sec = w:Section("flips", L["Market Flips"], 240, "flame")
+		sec = w:Section("flips", L["Market Flips"], 196, "flame")
 		Check(sec, 16, -8, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
 		Slider(sec, 16, -36, L["Minimum discount below market value"], 10, 90, 5, function() return mcfg.minDiscountPct end,
@@ -420,35 +430,6 @@ local function BuildSettings()
 				mcfg.minListings = v
 				ns.RefreshWindow()
 			end, L["A listing with fewer auctions by other players is a thin market: no flip. Applies from the next check of a flip."], 190)
-		-- Auctionator's price history into VendorFloor's own (#97)
-		local atrNote = sec:Text(270, -200, "", 230)
-		local function ShowImportNote()
-			local r = db.atrImport
-			if ns.ImportingAuctionator() then
-				atrNote:SetText(L["Importing …"])
-			elseif r then
-				atrNote:SetText(L["Imported %s: %d items, %d days (%s)."]:format(date("%d %b %Y %H:%M", r.at or 0),
-					r.items or 0, r.days or 0, r.realm or "?"))
-			elseif ns.CanImportAuctionator() then
-				atrNote:SetText(L["Not imported yet."])
-			else
-				atrNote:SetText(L["Auctionator is not loaded."])
-			end
-		end
-		local importAtr = sec:Button(L["Import Auctionator history"], 200, function()
-			local ok, why = ns.ImportAuctionator(function()
-				ShowImportNote()
-				ns.RefreshWindow()
-			end)
-			if not ok then
-				atrNote:SetText(why == "off" and L["Market Flips are off."] or why == "running" and L["Importing …"]
-					or L["Auctionator is not loaded."])
-			else
-				ShowImportNote()
-			end
-		end, L["Copies Auctionator's price history of this realm (daily lows and listed amounts) into VendorFloor's own Market Flips history, so it keeps working without Auctionator. Days VendorFloor already has keep its own reading. Auctionator's data is only read. Into your faction auction house's history."])
-		importAtr:SetPoint("TOPLEFT", 16, -196)
-		ShowImportNote()
 	end
 
 	-- the Sell tab (#96): duration, undercut (off by default, #119), how far above the current low a flip may go
@@ -477,22 +458,63 @@ local function BuildSettings()
 	Check(sec, 270, -54, L["Post next"], L["After a post, select the next item in the list that is not held and search its current low. Posting it still takes your click on the button."],
 		function() return ns.SellPostNext() end, function(v) db.sellPostNext = v and true or false end)
 
+	-- purchases still to sell: the merchant's sell button and forgetting them (were under Auction house)
+	sec = sellPages.sell:Section("purchases", L["Purchases"], 40, "coin")
+	Check(sec, 16, -10, L["Sell button at merchants"], L["Shows \"Sell purchases\" next to the merchant window. Off, sell them yourself or with another addon: sales still count in the ledger."],
+		function() return db.sellButton ~= false end, function(v) ns.SetSellButton(v) end)
+	local forget = sec:Button(L["Forget unsold purchases"], 200, AskForget,
+		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])
+	forget:SetPoint("TOPLEFT", 270, -8)
+
 	-- Bags: the cheapest bag items (#100, Cheapest.lua)
 	w:Tab("sell"):Page("bags")
 	if ns.CheapSettings then ns.CheapSettings(w) end
 
+	-- Prices (was Sharing, menu audit): both outside price sources, and the Auctionator history import
 	w:Tab("share")
-	sec = w:Section("community", L["Community prices"], 88, "users")
+	sec = w:Section("community", L["Community prices"], 40, "users")
 	Check(sec, 16, -8, L["Share prices in game"], L["Exchanges auction prices with other VendorFloor players of your faction over a hidden addon channel: you send what you see on your auction house (item, price, day) and your most frequent finds, and get theirs. No gold, purchases or ledger. Others see your character name as the sender, as with any addon message. Pauses in combat and instances. A shared price counts from 3 players."],
 		function() return db.peerShare == true end, function(v) ns.SetPeerShare(v) end)
 	sec:Text(270, -8, L["Prices come from VendorFloor players online now: the more share, the better it works."], 230)
-	Check(sec, 16, -52, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its prices. Market Flips: the median of the daily lows in Auctionator's price history (from 3 days), when it covers more days than VendorFloor's own history; its latest price alone makes no flips. Disenchant materials and the crafting tab: its latest price (at most 3 days old) where VendorFloor has none. Not used for gear."],
+	sec = w:Section("auctionator", "Auctionator", mcfg and 82 or 40, "chart")
+	Check(sec, 16, -8, L["Prices from Auctionator"], L["When Auctionator is installed, VendorFloor uses its prices. Market Flips: the median of the daily lows in Auctionator's price history (from 3 days), when it covers more days than VendorFloor's own history; its latest price alone makes no flips. Disenchant materials and the crafting tab: its latest price (at most 3 days old) where VendorFloor has none. Not used for gear."],
 		function() return db.useAuctionator ~= false end, function(v)
 			db.useAuctionator = v and true or false
 			wipe(ns.matCache)
 			ns.RefreshWindow()
 		end)
-	sec:Text(270, -54, ns.AuctionatorAPI() and L["Auctionator found."] or L["Auctionator is not installed."], 230)
+	sec:Text(270, -10, ns.AuctionatorAPI() and L["Auctionator found."] or L["Auctionator is not installed."], 230)
+	if mcfg then
+		-- Auctionator's price history into VendorFloor's own (#97)
+		local atrNote = sec:Text(270, -50, "", 230)
+		local function ShowImportNote()
+			local r = db.atrImport
+			if ns.ImportingAuctionator() then
+				atrNote:SetText(L["Importing …"])
+			elseif r then
+				atrNote:SetText(L["Imported %s: %d items, %d days (%s)."]:format(date("%d %b %Y %H:%M", r.at or 0),
+					r.items or 0, r.days or 0, r.realm or "?"))
+			elseif ns.CanImportAuctionator() then
+				atrNote:SetText(L["Not imported yet."])
+			else
+				atrNote:SetText(L["Auctionator is not loaded."])
+			end
+		end
+		local importAtr = sec:Button(L["Import Auctionator history"], 200, function()
+			local ok, why = ns.ImportAuctionator(function()
+				ShowImportNote()
+				ns.RefreshWindow()
+			end)
+			if not ok then
+				atrNote:SetText(why == "off" and L["Market Flips are off."] or why == "running" and L["Importing …"]
+					or L["Auctionator is not loaded."])
+			else
+				ShowImportNote()
+			end
+		end, L["Copies Auctionator's price history of this realm (daily lows and listed amounts) into VendorFloor's own Market Flips history, so it keeps working without Auctionator. Days VendorFloor already has keep its own reading. Auctionator's data is only read. Into your faction auction house's history."])
+		importAtr:SetPoint("TOPLEFT", 16, -46)
+		ShowImportNote()
+	end
 	-- footer: Export and Import of the settings (BencepoUI 33)
 	w:Footer()
 end

@@ -131,7 +131,7 @@ function ns.InitSide()
 	db.tab = side == "buy" and ns.BuyTab() or side
 end
 
--- Where the auction house opens (Settings > Sell > Auction house, "Start on", db.startTab; Ben,
+-- Where the auction house opens (Settings > General > Auction house, "Start on", db.startTab; Ben,
 -- Dec 24: Sell > Sell to sell quickly). "last" (or nothing) keeps the side and page used last.
 ns.START_TABS = {
 	{ "last", L["Last used"] },
@@ -413,7 +413,7 @@ end
 
 -- The sharing pill in the header (Ben's option 1, Dec 24): a soft green dot and "<n> sharing", n the
 -- players whose prices came in today through price sharing (Comm.lua ns.ShareToday). Sharing off: a
--- grey dot and "Sharing off". A click opens Settings > Sharing; the tooltip has the numbers.
+-- grey dot and "Sharing off". A click opens Settings > Prices; the tooltip has the numbers.
 local SOFT_GREEN = { 0.45, 0.85, 0.45 }
 function ns.BuildSharePill(parent, art)
 	local C = ns.C
@@ -464,7 +464,7 @@ function ns.BuildSharePill(parent, art)
 		else
 			GameTooltip:AddLine(L["Sharing is off: you neither send nor receive prices."], 1, 1, 1, true)
 		end
-		GameTooltip:AddLine(L["Click: Settings > Sharing."], 0.7, 0.7, 0.7, true)
+		GameTooltip:AddLine(L["Click: Settings > Prices."], 0.7, 0.7, 0.7, true)
 		GameTooltip:Show()
 	end)
 	pill:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
