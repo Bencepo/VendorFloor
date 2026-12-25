@@ -27,6 +27,12 @@ describe("big finds", function()
 		})
 	end
 
+	local timers
+	local function RunTimers()
+		local due = timers
+		timers = {}
+		for _, fn in ipairs(due) do fn() end
+	end
 	local function Key(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end
 	local function Result(id, price) return { itemKey = Key(id), minPrice = price, totalQuantity = 1 } end
 	local function Item(id, sell) env.items[id] = { name = "Item " .. id, quality = 1, classID = 15, sell = sell } end
@@ -53,7 +59,9 @@ describe("big finds", function()
 		played, printed, visible = 0, {}, true
 		env.PlaySound = function() played = played + 1 end
 		env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, s) printed[#printed + 1] = s end }
-		env.C_Timer = { After = function(_, fn) fn() end }
+		-- timers run when the test says so (RunTimers): some re-arm themselves
+		timers = {}
+		env.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
 		env.GetMoney = function() return 10000000 end
 		sent = { browse = 0, more = 0, search = {}, bids = {} }
 		page, full, listings = {}, false, {}
@@ -71,6 +79,7 @@ describe("big finds", function()
 		AH.PlaceBid = function(id) sent.bids[#sent.bids + 1] = id end
 		T.SetUI(FakeUI())
 		T.handlers.AUCTION_HOUSE_SHOW()
+		timers = {} -- the tab set-up after the show is not part of these tests
 	end)
 
 	-- a page with a small find (2 s profit) and a big one (30 s profit) in the middle of the browse
@@ -114,6 +123,7 @@ describe("big finds", function()
 		assert.same({ 71020 }, sent.bids)
 		listings[7102] = nil
 		T.handlers.AUCTION_HOUSE_PURCHASE_COMPLETED(71020)
+		RunTimers()
 		assert.is_nil(T.Buy().state)
 		assert.is_nil(DealOf(7102))
 		T.Tick()                                  -- presentation over, the paused browse goes on

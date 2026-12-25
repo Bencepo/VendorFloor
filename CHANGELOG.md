@@ -177,6 +177,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 - Simpler code in VendorFloor itself: unused internals removed, repeated code shared, the saved settings read the same way in every file. No visible change.
 
 ### Fixes
+- Several auctions of an item at the same price: VendorFloor bought the first and moved on to the next item. On Profit a find now counts every auction at its price (the game lists equal auctions of an item that does not stack as one row), so after a purchase it stays on the item and the next click buys the next auction, within the flip plan's quantity; stackable goods buy every unit at or below the price. On Buy, a row of equal auctions keeps the rest after a purchase (the button says "Buy for" one auction's price, not "Buy 3×"), reads the listing again and the next click buys the next one; a click on a row of stackable goods takes the rows after it at the same price too. Still one click per purchase.
 - Auctions are posted for 2 hours by default (was 24): the lowest deposit, for quick sales. A duration you picked yourself stays.
 - Fix: the Full scan button showed no progress, only a bit of its ring now and then. It now fills with the real progress (auctions read, item data loaded, auctions evaluated), ten times a second, and never goes back.
 

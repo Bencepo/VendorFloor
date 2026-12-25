@@ -171,6 +171,7 @@ ns.WhatsNew = {
 	{ 1, "Window look (BencepoUI 22): a background colour of your own now also colours the result list and the header bar, darker than the frame so the texts stay readable. The style prompt (Settings > Appearance > Style) is the toolkit's own reload prompt now, and the colour picker offers a light silver grey instead of a second blue." },
 	{ 1, "Simpler code in VendorFloor itself: unused internals removed, repeated code shared, the saved settings read the same way in every file. No visible change." },
 	{ "h", "Fixes" },
+	{ 1, "Several auctions of an item at the same price: VendorFloor bought the first and moved on to the next item. On Profit a find now counts every auction at its price (the game lists equal auctions of an item that does not stack as one row), so after a purchase it stays on the item and the next click buys the next auction, within the flip plan's quantity; stackable goods buy every unit at or below the price. On Buy, a row of equal auctions keeps the rest after a purchase (the button says \"Buy for\" one auction's price, not \"Buy 3×\"), reads the listing again and the next click buys the next one; a click on a row of stackable goods takes the rows after it at the same price too. Still one click per purchase." },
 	{ 1, "Auctions are posted for 2 hours by default (was 24): the lowest deposit, for quick sales. A duration you picked yourself stays." },
 	{ 1, "Fix: the Full scan button showed no progress, only a bit of its ring now and then. It now fills with the real progress (auctions read, item data loaded, auctions evaluated), ten times a second, and never goes back." },
 	{ 1, "Prices of items that do not stack (round 18, Ben: Green Silk Pack showed \"24, 66s 98c, 2s 79c each\"): the game groups equal auctions of such an item into one row, the count is the number of auctions and the buyout the price of one of them. VendorFloor divided the buyout by that count. Now only a real stack divides its buyout; the Buy side's listings, price checks, the Sell tab's search, your auctions' undercut check, the crafting price check and Waylaid's searches all show the price of one bag." },
@@ -256,4 +257,4 @@ ns.WhatsNew = {
 	{ 1, "Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67)." },
 	{ 1, "The style names (Settings > Appearance > Style) can be translated now." },
 }
-ns.WhatsNewSum = "7c82ef72"
+ns.WhatsNewSum = "1faeec50"
