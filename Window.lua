@@ -126,39 +126,43 @@ function ns.LayoutModern(f)
 	f.fullPill:SetFrameLevel(head:GetFrameLevel() + 5)
 	f.close:Hide()
 	f.mhead = head
-	-- Buy | Profit | Sell right of the name (#119), above the header like the round buttons; it, the
-	-- "Scan running" mark and the sharing pill get the room left between the name and the Full scan
-	-- pill, so no text is cut in a narrow window. Order of giving way: the name, then the Full scan
-	-- pill's compact form (smaller font, only as wide as its text), then the switch's icons and
-	-- larger font, then the "Scan running" words (the dot stays), last the sharing pill (the
-	-- footer's "Sharing prices" line says the same).
+	-- Buy | Profit | Sell right of the name (#119), above the header like the round buttons; the
+	-- sharing pill right of it (round 22, Ben: back where the "Scan running" mark was). Both get the
+	-- room left between the name and the Full scan pill, so no text is cut in a narrow window. The
+	-- sharing pill's room is kept first, so it always shows; order of giving way: the name, then the
+	-- Full scan pill's compact form (smaller font, only as wide as its text), then the switch's icons
+	-- and larger font.
 	f.side:SetParent(head)
 	f.side:SetFrameLevel(head:GetFrameLevel() + 5)
 	local function Place(w, compact)
 		local pw = f.fullPill:SetCompact(compact) + 8
 		local nameW = name:GetStringWidth() or 0
 		local left = 14 + 36 + 10 + nameW + 18
-		-- the round buttons (close and gear: 12 + 28 + 8 + 28 + 8) and the Full scan pill
-		local room = w - left - 84 - pw
+		-- the round buttons (close and gear: 12 + 28 + 8 + 28 + 8), the Full scan pill and the
+		-- sharing pill
+		local fixed = 84 + pw + f.side:ShareNeed()
+		local room = w - left - fixed
 		name:SetShown(room >= 220)
 		if not name:IsShown() then
 			left = 14 + 36 + 14
-			room = w - left - 84 - pw
+			room = w - left - fixed
 		end
 		f.side:ClearAllPoints()
 		f.side:SetPoint("LEFT", head, "LEFT", left, 0)
-		f.side:Fit(32, max(room - 20, 120))
-		return room - f.side:GetWidth()
+		f.side:Fit(32, max(room - 10, 120))
+		return room - f.side:GetWidth(), name:IsShown()
 	end
 	local function LayoutHeader()
 		local w = head:GetWidth() or 0
 		if w <= 0 then return end
-		local rest = Place(w, false)
-		if not f.side:ShareFits(rest) then
-			rest = Place(w, true)
-			if not f.side:ShareFits(rest) then rest = Place(w, false) end -- no gain: the full pill
+		local rest, named = Place(w, false)
+		if rest < 0 or not named then
+			-- the compact Full scan pill only where it brings the name back or keeps the switch inside
+			local rest2, named2 = Place(w, true)
+			if not ((named2 and not named) or (rest < 0 and rest2 >= 0)) then Place(w, false) end
 		end
-		f.side:MarkRoom(rest)
+		-- the sharing pill's room was kept above: it shows (nil = no limit)
+		f.side:PlaceShare(nil)
 	end
 	head:SetScript("OnSizeChanged", LayoutHeader)
 	f:HookScript("OnShow", LayoutHeader)
@@ -1050,31 +1054,11 @@ local function BuildUI()
 	f.summary:SetJustifyH("LEFT")
 	f.summary:SetWordWrap(false)
 
-	-- price sharing: how many VendorFloor players of the faction share right now
-	f.peers = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	f.peers:SetPoint("BOTTOMRIGHT", f.share, "BOTTOMLEFT", -12, 6) -- same row as the status line
-	f.peers:SetJustifyH("RIGHT")
-	f.peers:SetWordWrap(false)
-	local peersHit = CreateFrame("Button", nil, body)
-	peersHit:SetAllPoints(f.peers)
-	peersHit:SetScript("OnEnter", function(self)
-		local online, week = 0, 0
-		if ns.PeerCounts then online, week = ns.PeerCounts() end
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Share prices in game"])
-		if db.peerShare then
-			GameTooltip:AddLine(L["VendorFloor players of your faction who sent prices or finds: %d in the last 35 minutes, %d in the last 7 days. A shared price counts from 3 players: the more share, the better it works."]:format(online, week), 1, 1, 1, true)
-		else
-			GameTooltip:AddLine(L["Off. Click to open the settings: Community prices > \"Share prices in game\"."], 1, 1, 1, true)
-		end
-		GameTooltip:Show()
-	end)
-	peersHit:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
-	peersHit:SetScript("OnClick", function() if ns.ToggleSettings then ns.ToggleSettings() end end)
-
 	f.status = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	f.status:SetPoint("BOTTOMLEFT", 6, 12)
-	f.status:SetPoint("RIGHT", f.peers, "LEFT", -12, 0)
+	-- the whole row up to Share (round 22: the "Sharing prices" line went, the sharing pill sits in
+	-- the header; in Blizzard's look it takes this row's right end, Sides.lua sw:ShareInFooter)
+	f.status:SetPoint("RIGHT", f.share, "LEFT", -12, 0)
 	f.status:SetJustifyH("LEFT")
 	f.status:SetWordWrap(false)
 	f.status:SetText(ns.statusText)
@@ -1087,7 +1071,6 @@ local function BuildUI()
 		if second >= 1 then
 			second = 0
 			ns.UpdateFullButton()
-			if ns.UpdatePeers then ns.UpdatePeers() end
 		end
 		if elapsed >= 0.1 then
 			elapsed = 0
@@ -1105,24 +1088,7 @@ local function BuildUI()
 	f:Hide()
 	ns.ui = f
 	ns.UpdateSideControls()
-	if ns.UpdatePeers then ns.UpdatePeers() end
 	f:HookScript("OnShow", function() if ns.ShowIntro then ns.ShowIntro() end end)
-end
-
--- The price sharing line under the list, refreshed every second while the tab is open.
-function ns.UpdatePeers()
-	local f = ns.ui
-	if not (f and f.peers) then return end
-	local text
-	if not db.peerShare then
-		text = L["Price sharing off"]
-	else
-		local online = ns.PeerCounts and ns.PeerCounts() or 0
-		text = online == 0 and L["Sharing prices: no one else online yet"]
-			or online == 1 and L["Sharing prices: 1 player online"]
-			or L["Sharing prices: %d players online"]:format(online)
-	end
-	if f.peers:GetText() ~= text then f.peers:SetText(text) end
 end
 
 -- A simple text window (statistics, your disenchants, your auctions).

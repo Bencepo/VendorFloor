@@ -706,7 +706,6 @@ function ns.UpdateFullButton()
 	if ns.fullPill then ns.fullPill:Paint() end
 	if not ns.ui then return end
 	UpdateScanButton()
-	if ns.UpdateSideMark then ns.UpdateSideMark() end
 	ns.UpdateSellButton()
 	if full.active then
 		ns.ui.full:SetText(L["Full scan"])

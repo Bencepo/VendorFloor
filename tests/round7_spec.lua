@@ -296,7 +296,7 @@ describe("round 7 (Dec 24)", function()
 		end)
 	end)
 
-	describe("the Scan running mark", function()
+	describe("ns.ScanActive (the former Scan running mark)", function()
 		local T
 		before_each(function()
 			Load(WAYLAID, function(e)

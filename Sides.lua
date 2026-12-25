@@ -52,8 +52,8 @@ function ns.BuyRunning()
 	return (scan.active or scan.nextAt or full.active or craft.active or queue[1] or buy.state) and true or false
 end
 
--- What the header's "Scan running" mark shows (round 7, Ben: it stayed after the full scan had
--- finished): true only while something reads the auction house now: the full scan, a Profit scan
+-- Whether something reads the auction house now (round 7; the header's "Scan running" mark that
+-- showed it went in round 22, the Full scan pill shows the progress): true only while something reads the auction house now: the full scan, a Profit scan
 -- round, its checks of finds, the crafting price check, the Waylaid fast scan or a search of the Buy
 -- side. Not while continuous mode only waits for its next round, nor for a find that waits for its
 -- click, nor with the auction house closed. Second value: what runs.
@@ -431,7 +431,6 @@ function ns.BuildSharePill(parent, art)
 	text:SetPoint("LEFT", dot, "RIGHT", 5, 0)
 	text:SetWordWrap(false)
 	pill.text = text
-	local fits = true
 	function pill:Paint()
 		local on, players = false, 0
 		if ns.ShareToday then on, players = ns.ShareToday() end
@@ -440,13 +439,18 @@ function ns.BuildSharePill(parent, art)
 		text:SetText(on and L["%d sharing"]:format(players) or L["Sharing off"])
 		local tc = on and C.text or C.muted
 		text:SetTextColor(tc[1], tc[2], tc[3])
-		self:SetWidth(ceil(text:GetStringWidth()) + 30)
+		local w = ceil(text:GetStringWidth()) + 30
+		if self:GetWidth() ~= w then
+			self:SetWidth(w)
+			-- a longer count needs more room: the menu look lays its header out again
+			if self.laidOut and ns.LayoutHeader then ns.LayoutHeader() end
+		end
 	end
-	function pill:Place(anchor, room)
-		fits = room and true or false
+	-- point, relative point and offsets on anchor; fits false hides it
+	function pill:Place(anchor, point, rel, x, y, fits)
 		self:ClearAllPoints()
-		self:SetPoint("LEFT", anchor, "RIGHT", 10, 0)
-		self:SetShown(fits)
+		self:SetPoint(point, anchor, rel, x, y)
+		self:SetShown(fits and true or false)
 	end
 	pill:SetScript("OnClick", function() if ns.ShowSettingsTab then ns.ShowSettingsTab("share") end end)
 	pill:SetScript("OnEnter", function(self)
@@ -493,64 +497,28 @@ function ns.BuildSides(f)
 		if ns.Side() ~= "buy" and ns.BuyRunning() then tt:AddLine(L["The Profit scan is running."], C.gold[1], C.gold[2], C.gold[3]) end
 	end)
 	sw:SetPoint("TOPLEFT", 6, -12)
-	-- the "Scan running" mark: a gold dot right of the switch, pulsing, with its text where there is
-	-- room; shown while something reads the auction house (ns.ScanActive), on every side
-	local mark = CreateFrame("Frame", nil, sw)
-	mark:SetSize(8, 8)
-	mark:SetPoint("LEFT", sw, "RIGHT", 10, 0)
-	local dot = mark:CreateTexture(nil, "OVERLAY")
-	dot:SetSize(8, 8)
-	dot:SetPoint("LEFT")
-	dot:SetTexture(art .. "circle")
-	dot:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
-	local label = mark:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	label:SetPoint("LEFT", dot, "RIGHT", 6, 0)
-	label:SetText(L["Scan running"])
-	label:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
-	label:Hide()
-	local pulse = mark:CreateAnimationGroup()
-	pulse:SetLooping("BOUNCE")
-	local fade = pulse:CreateAnimation("Alpha")
-	fade:SetFromAlpha(1)
-	fade:SetToAlpha(0.35)
-	fade:SetDuration(0.8)
-	mark:SetScript("OnShow", function() pulse:Play() end)
-	mark:SetScript("OnHide", function() pulse:Stop() end)
-	mark:Hide()
 	local pill = ns.BuildSharePill(sw, art)
-	-- the menu look gives the room it has (ns.LayoutHeader). The sharing pill comes first (round 21,
-	-- Ben: it stays in the header), after the mark's dot; the "Scan running" words only where there
-	-- is room left for them too.
-	local lastRoom
-	local function ShareNeed() return pill:GetWidth() + 14 end
-	-- whether the sharing pill fits into room (with the dot of a running scan in front of it)
-	function sw:ShareFits(room)
-		return room == nil or room - (mark:IsShown() and 18 or 0) >= ShareNeed()
+	-- Where the sharing pill sits (round 22, Ben: the "Scan running" mark went, the Full scan pill
+	-- shows the progress): in the menu look right of the switch, in the header; ns.LayoutHeader keeps
+	-- room for it before the name and the switch's icons, so it always shows. Blizzard's look has no
+	-- header (the scan buttons sit right of the switch): there it takes the footer's place left of
+	-- Share, where the old "Sharing prices" line was.
+	function sw:ShareNeed() return ceil(pill:GetWidth()) + 10 end
+	-- whether the pill fits into room (nil: no limit)
+	function sw:ShareFits(room) return room == nil or room >= self:ShareNeed() end
+	function sw:PlaceShare(room)
+		pill:SetParent(self)
+		pill.laidOut = true
+		pill:Place(self, "LEFT", "RIGHT", 10, 0, self:ShareFits(room))
+		if f.status and f.share then f.status:SetPoint("RIGHT", f.share, "LEFT", -12, 0) end
 	end
-	function sw:MarkRoom(room)
-		lastRoom = room
-		local w = ceil(label:GetStringWidth()) + 14
-		local share = self:ShareFits(room)
-		local rest = room and (room - (share and ShareNeed() or 0))
-		label:SetShown(rest == nil or rest >= w + 10)
-		mark:SetWidth(label:IsShown() and w or 8)
-		pill:Place(mark:IsShown() and mark or sw, share)
-	end
-	local update = sw.Update
-	function sw:Update()
-		update(self)
-		ns.UpdateSideMark()
-	end
-	function ns.UpdateSideMark()
-		local on = ns.ScanActive()
-		if mark:IsShown() ~= on then
-			mark:SetShown(on)
-			-- the dot takes room: the menu look lays its header out again (the Full scan pill may
-			-- go compact for the sharing pill)
-			if ns.LayoutHeader and lastRoom ~= nil then ns.LayoutHeader() else sw:MarkRoom(lastRoom) end
-		end
+	function sw:ShareInFooter()
+		pill:SetParent(f.body)
+		pill.laidOut = nil
+		pill:Place(f.share, "BOTTOMRIGHT", "BOTTOMLEFT", -12, 3, true)
+		if f.status then f.status:SetPoint("RIGHT", pill, "LEFT", -12, 0) end
 	end
 	sw:Fit(24, 138) -- Blizzard's left column; the menu look fits it again in its header
-	sw:MarkRoom(0)
-	f.side, f.sideMark = sw, mark
+	if f.share then sw:ShareInFooter() else sw:PlaceShare(nil) end
+	f.side, f.sharePill = sw, pill
 end
