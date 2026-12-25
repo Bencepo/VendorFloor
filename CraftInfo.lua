@@ -3,8 +3,8 @@
 --
 -- Crafting info in the game's profession window, next to the reagents of the recipe shown:
 -- "To Craft" (the reagents at VendorFloor's prices), "Profit" (what the product brings after the
--- auction house cut, minus that) and "Search", which opens VendorFloor's Buy side with exactly the
--- reagents still missing in your bags. Prices: VendorFloor's own (Prices.lua, merchant prices of
+-- auction house cut, minus that) and "Search", which opens VendorFloor's Buy side with the product
+-- (to compare buying it ready-made, round 12) and the reagents, the ones in your bags marked. Prices: VendorFloor's own (Prices.lua, merchant prices of
 -- Craft.lua) first, Auctionator only where VendorFloor has none.
 -- Taint: only hooksecurefunc on the profession frame and frames of our own as its children; no
 -- field or global of the game is written.
@@ -124,11 +124,22 @@ local function ReagentName(id)
 end
 Info.ReagentName = ReagentName
 
--- The search terms for every reagent of the recipe, in its order (Ben, Dec 24: a reagent in the bags,
+-- The search terms for the product and every reagent of the recipe, in its order (Ben, Dec 24: a reagent in the bags,
 -- Soul Dust, was left out): exact names, the amount still missing; a reagent you have enough of is
 -- searched too and its group says "in bags (n)".
+--
+-- The product comes first (round 12, Ben: Bolt of Mageweave with Mageweave Cloth, to compare buying
+-- it ready-made with crafting it): its group says "Product" and what crafting one costs.
 function Info.Terms(r)
 	local terms = {}
+	local product = r and r.out and ReagentName(r.out)
+	if product then
+		local note = L["Product"]
+		if r.priced and (r.qty or 0) > 0 and ns.Money then
+			note = L["Product · crafting one costs %s"]:format(ns.Money(floor(r.cost / r.qty + 0.5)))
+		end
+		terms[1] = { term = product, filters = { exact = true, id = r.out, note = note, product = true } }
+	end
 	for _, e in ipairs(r and r.reagents or {}) do
 		local name = ReagentName(e.id)
 		if name then
@@ -344,7 +355,9 @@ local function Tip(self)
 	elseif not (r and r.reagents[1]) then
 		GameTooltip:AddLine(L["This recipe needs no reagents."], 1, 1, 1, true)
 	else
-		GameTooltip:AddLine(L["Opens VendorFloor's Buy side with every reagent of this recipe, one group each:"], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Opens VendorFloor's Buy side with the product and every reagent of this recipe, one group each:"], 1, 1, 1, true)
+		local product = r.out and ReagentName(r.out)
+		if product then GameTooltip:AddLine(("%s · %s"):format(product, L["Product"]), 1, 0.82, 0) end
 		for _, e in ipairs(r.reagents) do
 			local name = ReagentName(e.id) or ("#" .. e.id)
 			local short = max((e.need or 1) - (e.have or 0), 0)

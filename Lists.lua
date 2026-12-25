@@ -458,9 +458,11 @@ local function ListWindow(name, title, topHeight)
 			row.id = it and it.id
 			row.removeFn = it and it.remove or nil
 			if it then
-				local _, link, _, _, _, _, _, _, _, icon = GetItemInfo(it.id)
-				row.icon:SetTexture(icon or 134400)
-				row.text:SetText(link or it.text or ("item:" .. it.id))
+				-- an entry without item (an ignored recipe whose product is unknown) shows its own text and icon
+				local link, icon
+				if it.id then _, link, _, _, _, _, _, _, _, icon = GetItemInfo(it.id) end
+				row.icon:SetTexture(icon or it.icon or 134400)
+				row.text:SetText(link or it.text or ("item:" .. tostring(it.id)))
 				row.detail:SetText(it.detail or "")
 				row:Show()
 			else
@@ -473,7 +475,7 @@ local function ListWindow(name, title, topHeight)
 		ns.Rehover(self.rows)
 	end
 
-	-- items: { id, text, detail, remove = function }
+	-- items: { id, text, detail, icon, remove = function }; id nil: no item tooltip
 	function w:Fill()
 		self.items = self:Items()
 		self:Render()

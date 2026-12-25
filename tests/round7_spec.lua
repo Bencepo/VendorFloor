@@ -258,12 +258,12 @@ describe("round 7 (Dec 24)", function()
 			assert.truthy(W.Progress())
 			clock.run()
 			assert.is_nil(W.fast)
-			-- round 11 (Ben: the material scan made it slow): the crates only, the ones without a recent
-			-- price first; their materials without a recent price are offered afterwards
+			-- round 12: one browse look-up for every crate, none on sale in its complete answer: no item
+			-- search, each one not on sale; their materials without a recent price are offered afterwards
 			local n = 0
 			for _, c in pairs(w.crates) do if c.kind == "crate" and c.id then n = n + 1 end end
-			assert.equal(n, #searched)
-			assert.truthy(W.status:find(("%d of %d scanned"):format(n, n), 1, true))
+			assert.equal(0, #searched)
+			assert.truthy(W.status:find(("0 of %d on sale (auction house queries: 1)"):format(n), 1, true))
 			assert.same({ 2772, 2775 }, (function()
 				local ids = {}
 				for _, m in ipairs(offered) do ids[#ids + 1] = m.id end

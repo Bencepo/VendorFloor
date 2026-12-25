@@ -1,9 +1,9 @@
 -- VendorFloor
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
--- Clicks on the crafting tab (Ben, Dec 24): a right-click opens a small menu (round 11: Ignore this
--- recipe, Show ignored recipes (n) with each one and Show all; the footer's "Ignored (n)" button and
--- Professions > Ignored recipes bring them back too); a left-click asks how many to craft, with a suggestion from the whole
+-- Clicks on the crafting tab (Ben, Dec 24): a right-click opens a small menu (Ignore this recipe,
+-- Ignored recipes (n)); the ignored recipes are listed in a window of their own (round 12), opened by
+-- the tab's "Ignored recipes (n)" button, that menu and Professions > Ignored recipes; a left-click asks how many to craft, with a suggestion from the whole
 -- market, then opens the reagents still missing on the Buy side one after the other (each purchase
 -- stays the player's click) and remembers the product's sale price for the Sell tab (Targets.lua).
 
@@ -51,7 +51,7 @@ function ns.CraftHide(c)
 	if not (c and c.id) then return end
 	Hidden(true)[c.id] = c.recipe or c.name or true
 	ns.craftDirty = true
-	Status(L["Ignored on the crafting tab: %s. The Ignored button below the list brings it back."]:format(c.link or c.name or "?"))
+	Status(L["Ignored on the crafting tab: %s. \"Ignored recipes\" next to the summary brings it back."]:format(c.link or c.name or "?"))
 end
 
 -- id nil: every hidden recipe of this character.
@@ -63,94 +63,156 @@ function ns.CraftShow(id)
 	if not next(h) then db.craftHidden[ns.CharKey()] = nil end
 	ns.craftDirty = true
 	if ns.RefreshWindow then ns.RefreshWindow() end
+	if P.win and P.win:IsShown() then P.win:Fill() end
 end
 
--- The ignored recipes of this character, by name: { { id, label } ... }.
+-- The recipe as VendorFloor read it from the profession window: its profession and product.
+local function RecipeOf(id)
+	local db = DB()
+	local mine = db and db.recipes and db.recipes[ns.CharKey()]
+	for prof, p in pairs(mine or {}) do
+		for _, rec in ipairs(type(p) == "table" and p.list or {}) do
+			if rec.id == id then return rec, prof end
+		end
+	end
+	return nil, nil
+end
+
+-- The ignored recipes of this character, by name: { { id, label, prof, out } ... }.
 function P.IgnoredList()
 	local h = Hidden() or {}
 	local out = {}
-	for id, v in pairs(h) do out[#out + 1] = { id = id, label = type(v) == "string" and v or ("#" .. id) } end
+	for id, v in pairs(h) do
+		local rec, prof = RecipeOf(id)
+		local label = type(v) == "string" and v or (rec and rec.name) or ("#" .. id)
+		out[#out + 1] = { id = id, label = label, prof = prof, out = rec and rec.out }
+	end
 	tsort(out, function(a, b) return a.label < b.label end)
 	return out
 end
 
--- The ignored recipes as menu entries under root (MenuUtil's description): one per recipe, each
--- shows it again, then Show all.
-local function IgnoredEntries(sub)
+-- The list window of the ignored recipes (round 12, Ben: still no place to see and change them):
+-- Lists.lua's window, one row per recipe (product icon, name, profession) with Restore, and
+-- Restore all. Opened by the crafting tab's "Ignored recipes (n)" button, the Professions menu and
+-- the right-click menu of a craft row.
+function P.Items()
+	local list = {}
+	local icon = C_Item and C_Item.GetItemIconByID
 	for _, e in ipairs(P.IgnoredList()) do
 		local id = e.id
-		sub:CreateButton(L["Show %s"]:format(e.label), function() ns.CraftShow(id) end)
+		list[#list + 1] = { id = e.out, text = e.label, detail = e.prof or "", icon = e.out and icon and icon(e.out) or nil,
+			remove = function() ns.CraftShow(id) end }
 	end
-	sub:CreateDivider()
-	sub:CreateButton(L["Show all"], function() ns.CraftShow(nil) end)
+	return list
 end
-P.IgnoredEntries = IgnoredEntries
 
--- The "Ignored recipes (n)" entry of the Professions menu (Craft.lua ns.CraftProfMenu).
+local function FitWidth(button, minWidth)
+	local fs = button.GetFontString and button:GetFontString()
+	local tw = fs and fs.GetStringWidth and fs:GetStringWidth()
+	if type(tw) == "number" then button:SetWidth(max(minWidth, floor(tw + 24))) end
+end
+
+function P.Window()
+	if P.win or not ns.ListWindow then return P.win end
+	local w = ns.ListWindow("VendorFloorIgnoredRecipesFrame", L["VendorFloor: ignored recipes"], 46)
+	w.empty:SetText(L["No ignored recipes."])
+	-- the row's button brings the recipe back
+	for _, row in ipairs(w.rows) do
+		row.remove:SetText(L["Restore"])
+		FitWidth(row.remove, 70)
+	end
+	function w:Items() return P.Items() end
+	local all = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
+	all:SetSize(110, 22)
+	all:SetPoint("TOPRIGHT", -16, -34)
+	all:SetText(L["Restore all"])
+	FitWidth(all, 110)
+	all:SetScript("OnClick", function() ns.CraftShow(nil) end)
+	w.restoreAll = all
+	-- how to ignore one: left of Restore all, wraps instead of being cut
+	local hint = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	hint:SetPoint("TOPLEFT", 18, -36)
+	hint:SetPoint("RIGHT", all, "LEFT", -10, 0)
+	hint:SetJustifyH("LEFT")
+	hint:SetWordWrap(true)
+	hint:SetText(L["Right-click a recipe in the list to ignore it."])
+	w.hint = hint
+	local render = w.Render
+	function w:Render()
+		render(self)
+		self.restoreAll:SetEnabled(#(self.items or {}) > 0)
+	end
+	P.win = w
+	return w
+end
+
+function ns.ToggleIgnoredRecipes()
+	local w = P.Window()
+	if not w then return end
+	if w:IsShown() then w:Hide() else w:Show() end
+end
+
+function ns.ShowIgnoredRecipes()
+	local w = P.Window()
+	if not w then return end
+	if w:IsShown() then w:Fill() else w:Show() end
+end
+
+-- The "Ignored recipes (n)" entry of the Professions menu (Craft.lua ns.CraftProfMenu): opens the list.
 function ns.CraftHiddenMenu(root)
-	local n = P.HiddenCount()
-	if n == 0 then return end
 	root:CreateDivider()
-	IgnoredEntries(root:CreateButton(L["Ignored recipes (%d)"]:format(n)))
+	root:CreateButton(L["Ignored recipes (%d)"]:format(P.HiddenCount()), function() ns.ShowIgnoredRecipes() end)
 end
 
--- The right-click menu of a craft row (round 11, Ben: he could not find where to bring recipes back).
+-- The right-click menu of a craft row.
 function P.FillMenu(root, c)
 	root:CreateTitle(c.name or c.recipe or "?")
 	root:CreateButton(L["Ignore this recipe"], function() ns.CraftHide(c) end)
-	local n = P.HiddenCount()
-	if n > 0 then
-		IgnoredEntries(root:CreateButton(L["Show ignored recipes (%d)"]:format(n)))
-	end
+	root:CreateButton(L["Ignored recipes (%d)"]:format(P.HiddenCount()), function() ns.ShowIgnoredRecipes() end)
 end
 
+-- MenuUtil is in Forever's client (1.60.1: Chattynator and Questie call it without a check); without
+-- it the right-click ignores at once and says in chat where it comes back.
 function P.Menu(anchor, c)
 	if MenuUtil and MenuUtil.CreateContextMenu then
 		MenuUtil.CreateContextMenu(anchor, function(_, root) P.FillMenu(root, c) end)
 	else
-		ns.CraftHide(c) -- no menus in this client: right-click ignores, as before
+		ns.CraftHide(c)
+		if DEFAULT_CHAT_FRAME then
+			DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99VendorFloor:|r " ..
+				L["Ignored %s. Restore it in \"Ignored recipes\" on the crafting tab."]:format(c.link or c.name or c.recipe or "?"))
+		end
 	end
 end
 
--- The footer's "Ignored (n)" button, only on the crafting tab and with n > 0 (UI.lua RefreshCraft and
--- ns.Refresh). A click lists the ignored recipes, each one shows it again.
+-- The crafting tab's "Ignored recipes (n)" button (round 12): always shown on that tab, n may be 0,
+-- on the summary's row at its right end (the summary ends left of it, never under it). Round 11 put
+-- it over the gold above the buy button, where Ben could not see it. A click opens the list.
 function P.UpdateIgnored(show)
 	local f = ns.ui
-	if not (f and f.summary and f.action) then return end
-	local n = show and P.HiddenCount() or 0
+	if not (f and f.summary and f.share) then return end
 	local b = f.ignored
-	if not b and n == 0 then return end
+	if not b and not show then return end
 	if not b then
-		b = ns.FlatButton(f.action:GetParent(), 100, 20)
-		-- on the summary's row, right-aligned with the Professions button
-		b:SetPoint("RIGHT", f.action, "RIGHT", 0, 0)
-		b:SetPoint("BOTTOM", f.summary, "BOTTOM", 0, -3)
-		b:SetScript("OnClick", function(self)
-			if MenuUtil and MenuUtil.CreateContextMenu then
-				MenuUtil.CreateContextMenu(self, function(_, root)
-					root:CreateTitle(L["Ignored recipes"])
-					IgnoredEntries(root)
-				end)
-			else
-				ns.CraftShow(nil)
-			end
-		end)
+		b = ns.FlatButton(f.share:GetParent(), 120, 18)
+		b:SetPoint("RIGHT", f.share, "LEFT", -12, 0)
+		b:SetPoint("BOTTOM", f.summary, "BOTTOM", 0, -2)
+		b:SetScript("OnClick", function() ns.ToggleIgnoredRecipes() end)
 		b:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:AddLine(L["Ignored recipes"])
-			GameTooltip:AddLine(L["Recipes you ignored with a right-click. Click to show one again, or all."], 1, 1, 1, true)
+			GameTooltip:AddLine(L["Recipes you ignored with a right-click. Click to see them and restore one, or all."], 1, 1, 1, true)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 		f.ignored = b
 	end
-	b:SetText(L["Ignored (%d)"]:format(n))
+	b:SetText(L["Ignored recipes (%d)"]:format(P.HiddenCount()))
 	local fs = b.GetFontString and b:GetFontString()
 	local w = fs and fs.GetStringWidth and fs:GetStringWidth()
-	if type(w) == "number" then b:SetWidth(max(80, floor(w + 0.5) + 20)) end
-	b:SetShown(n > 0)
-	-- the summary line ends left of the button, never under it
-	f.summary:SetPoint("RIGHT", n > 0 and b or f.share, "LEFT", -12, 0)
+	if type(w) == "number" then b:SetWidth(max(100, floor(w + 0.5) + 20)) end
+	b:SetShown(show and true or false)
+	f.summary:SetPoint("RIGHT", show and b or f.share, "LEFT", -12, 0)
 end
 
 ---------------------------------------------------------------------------
@@ -213,10 +275,65 @@ function P.Needs(c, n)
 	return ah, merchant
 end
 
--- One step after the other, like Waylaid's "Buy all": the first reagent's auctions open with its
--- amount, the next after its purchase.
+-- One step after the other, like Waylaid's "Buy all": the product first (round 12, Ben: compare
+-- buying it ready-made with crafting it), then the first reagent's auctions open with its amount,
+-- the next after its purchase. Each purchase stays the player's click on the Search tab.
 local stepper = { list = nil, i = 0 }
 P.stepper = stepper
+
+local function Money(c) return ns.Money and ns.Money(c) or tostring(floor(c or 0)) end
+
+-- What one product costs on the auction house now: VendorFloor's latest scan or low price, else
+-- its usual price; nil when unknown.
+function P.ProductPrice(id)
+	local api = rawget(_G, "VendorFloorAPI")
+	if not (id and type(api) == "table" and api.GetPrice) then return nil end
+	local ok, low, usual = pcall(api.GetPrice, id)
+	if not ok then return nil end
+	return tonumber(low) or tonumber(usual)
+end
+
+-- "Buy ready-made: x, craft: y" for the product step.
+function P.CompareText(c, n, products)
+	local unit = P.ProductPrice(c.out)
+	local craft = (c.cost or 0) * n
+	local ready = unit and Money(unit * products) or L["see the listings"]
+	return L["Buy ready-made: %s, craft: %s (reagents for %d crafts)."]:format(ready, Money(craft), n)
+end
+
+local function CloseAsk()
+	local f = stepper.popup
+	stepper.popup = nil
+	if f and f.Hide then
+		stepper.closing = true
+		f:Hide()
+		stepper.closing = nil
+	end
+end
+
+local function Done(msg)
+	stepper.list = nil
+	CloseAsk()
+	Status(msg)
+end
+
+-- The product step's question: skip to the reagents, or stop.
+local function AskProduct(e)
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Confirm) then return end
+	stepper.popup = UI:Confirm(ns.ui and ns.ui.T, {
+		title = Name(e.id), key = "craftProduct",
+		text = L["Product: %s ×%d."]:format(Name(e.id), e.left) .. "\n" .. stepper.compare .. "\n"
+			.. L["Buy it on the Search tab, or skip it and buy the reagents."],
+		accept = L["Skip: buy reagents"], cancel = L["Stop"],
+		onAccept = function() stepper.popup = nil P.Skip() end,
+		onCancel = function()
+			if stepper.closing then return end
+			stepper.popup = nil
+			if stepper.list then Done(L["Stopped."]) end
+		end,
+	})
+end
 
 function P.Step()
 	local list = stepper.list
@@ -224,14 +341,36 @@ function P.Step()
 	stepper.i = stepper.i + 1
 	local e = list[stepper.i]
 	if not e then
-		stepper.list = nil
-		Status(L["Reagents bought for %s. The Sell tab proposes its target price once crafted."]:format(stepper.name or "?"))
+		Done(L["Reagents bought for %s. The Sell tab proposes its target price once crafted."]:format(stepper.name or "?"))
 		return
 	end
 	if ns.ShopOpenItem then ns.ShopOpenItem(e.id, e.left) end
+	if e.product then
+		if ns.Print then ns.Print(L["Product: %s ×%d."]:format(Name(e.id), e.left) .. " " .. stepper.compare) end
+		AskProduct(e)
+		return
+	end
+	local reagents = #list - (list[1] and list[1].product and 1 or 0)
+	local at = stepper.i - (list[1] and list[1].product and 1 or 0)
 	local msg = L["Reagents %d of %d: %s ×%d. Click Buy on the Search tab; the next one opens after the purchase."]
-		:format(stepper.i, #list, Name(e.id), e.left)
+		:format(at, reagents, Name(e.id), e.left)
 	if ns.Print then ns.Print(msg) end
+end
+
+-- The product step skipped: the reagents for the products still missing (some may have been bought
+-- ready-made meanwhile).
+function P.Skip()
+	local e = stepper.list and stepper.list[stepper.i]
+	if not (e and e.product) then return end
+	CloseAsk()
+	local c = stepper.c
+	local crafts = c and max(math.ceil(e.left / max(c.qty or 1, 0.01) - 1e-9), 0) or 0
+	if crafts < stepper.n and c then
+		local ah = P.Needs(c, crafts)
+		for i = #stepper.list, stepper.i + 1, -1 do stepper.list[i] = nil end
+		for _, r in ipairs(ah) do stepper.list[#stepper.list + 1] = { id = r.id, left = r.need } end
+	end
+	P.Step()
 end
 
 -- Search.lua tells every purchase of the Buy side.
@@ -240,15 +379,19 @@ function ns.CraftBought(id, qty)
 	if not (e and e.id == id) then return end
 	e.left = e.left - (tonumber(qty) or 1)
 	if e.left > 0 then return end
+	if e.product then
+		-- every product bought ready-made: no reagents needed
+		return Done(L["Bought %s ready-made: no reagents needed."]:format(Name(e.id)))
+	end
 	if C_Timer and C_Timer.After then C_Timer.After(0.8, P.Step) else P.Step() end
 end
 
--- n crafts of c: remember the product's sale price, then the reagents still missing.
+-- n crafts of c: remember the product's sale price, then the product and the reagents still missing.
 function P.Start(c, n)
 	-- the target: what the profit was counted with (Craft.lua ProductValue, after the cut) per
 	-- product, before the cut; only for products sold on the auction house
+	local products = max(floor(n * (c.qty or 1) + 0.5), 1)
 	if ns.Targets and c.route == "ah" and (c.qty or 0) > 0 then
-		local products = max(floor(n * c.qty + 0.5), 1)
 		ns.Targets.Set(c.out, "craft", products, c.cost / c.qty, c.revenue / c.qty / (ns.AH_CUT or 0.95))
 	end
 	local ah, merchant = P.Needs(c, n)
@@ -267,7 +410,10 @@ function P.Start(c, n)
 		Status(L["Open the auction house to buy: %s."]:format(tconcat(parts, ", ")))
 		return ah
 	end
-	stepper.list, stepper.i, stepper.name = {}, 0, c.name
+	CloseAsk()
+	stepper.list, stepper.i, stepper.name, stepper.c, stepper.n = {}, 0, c.name, c, n
+	stepper.compare = P.CompareText(c, n, products)
+	if c.out then stepper.list[1] = { id = c.out, left = products, product = true } end
 	for _, e in ipairs(ah) do stepper.list[#stepper.list + 1] = { id = e.id, left = e.need } end
 	P.Step()
 	return ah
