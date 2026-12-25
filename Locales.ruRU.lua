@@ -658,7 +658,6 @@ local ru = {
 	["Goal reached."] = "Цель достигнута.",
 	["Goal reached: nothing to search."] = "Цель достигнута: искать нечего.",
 	["Graphite (neutral)"] = "Графит (нейтральный)",
-	["Green and blue gear, only for characters with Enchanting."] = "Зелёная и синяя экипировка, только для персонажей с наложением чар.",
 	["Grey items"] = "Серые предметы",
 	["grey quality"] = "серое качество",
 	["Hand in at"] = "Сдать у",
@@ -1127,6 +1126,17 @@ local ru = {
 	["General"] = "Общие",
 	["Window"] = "Окно",
 	["Purchases"] = "Покупки",
+	["%d searches"] = "Поисков: %d",
+	["1 search"] = "1 поиск",
+	["Clear history"] = "Очистить историю",
+	["Clear the whole search history?"] = "Очистить всю историю поиска?",
+	["Click: search again on the Search tab."] = "Клик: искать снова на вкладке «Поиск».",
+	["Green and blue gear: what disenchanting one brings, also on characters without Enchanting."] = "Зелёная и синяя экипировка: сколько даст распыление, также для персонажей без наложения чар.",
+	["No searches yet. What you search on the Search tab shows here."] = "Поисков пока нет. Здесь появится то, что вы ищете на вкладке «Поиск».",
+	["Removes every search of the history. Favourites on the Shopping lists tab stay."] = "Удаляет все поиски из истории. Избранное на вкладке «Списки покупок» остаётся.",
+	["Right-click: remove from the history."] = "Правый клик: удалить из истории.",
+	["Search history"] = "История поиска",
+	["When"] = "Когда",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

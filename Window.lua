@@ -1142,22 +1142,12 @@ function ns.ShowInfo(titleText, lines, builder, attempt)
 		end
 	end
 	if not info then
-		info = CreateFrame("Frame", "VendorFloorInfoFrame", UIParent, "BackdropTemplate")
-		info:SetSize(500, 400)
+		-- in VendorFloor's look like every extra window (round 13, Lists.lua ns.DialogWindow): logo
+		-- header, the style's colours and the window look; the game's frame in the Blizzard style
+		info = ns.DialogWindow("VendorFloorInfoFrame", 500, 400)
 		info:SetPoint("CENTER")
-		info:SetFrameStrata("DIALOG")
-		if db.style == "blizzard" then info:SetBackdrop(AHT.dialog) else Flat(info, C.bg, C.gold) end
-		info:SetMovable(true)
-		info:EnableMouse(true)
-		info:RegisterForDrag("LeftButton")
-		info:SetScript("OnDragStart", info.StartMoving)
-		info:SetScript("OnDragStop", info.StopMovingOrSizing)
-		info.title = info:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-		info.title:SetPoint("TOPLEFT", 20, -18)
-		local close = CreateFrame("Button", nil, info, "UIPanelCloseButton")
-		close:SetPoint("TOPRIGHT", -6, -6)
 		local sf = CreateFrame("ScrollFrame", nil, info, "UIPanelScrollFrameTemplate")
-		sf:SetPoint("TOPLEFT", 20, -44)
+		sf:SetPoint("TOPLEFT", 20, -36 - info.dy)
 		sf:SetPoint("BOTTOMRIGHT", -38, 18)
 		local content = CreateFrame("Frame", nil, sf)
 		content:SetSize(430, 10)
@@ -1168,7 +1158,6 @@ function ns.ShowInfo(titleText, lines, builder, attempt)
 		info.text:SetJustifyH("LEFT")
 		info.text:SetSpacing(4)
 		info.content = content
-		tinsert(UISpecialFrames, "VendorFloorInfoFrame")
 	end
 	info.title:SetText(titleText)
 	info.text:SetText(table.concat(lines, "\n"))

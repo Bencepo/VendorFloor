@@ -3,7 +3,7 @@
 --
 -- VendorFloor's values in item tooltips (#119 item 4, Ben's answer 8a: on by default, each line can
 -- be switched off in Settings > Tooltip): vendor price, the most recent auction price with its age
--- and the disenchant value (only for characters with Enchanting), in this order (round 8); also the
+-- and the disenchant value (on every character, round 13: Ben, Dec 25), in this order (round 8); also the
 -- best value of a bag stack and your watchlist limit.
 -- Hooked only through TooltipDataProcessor (or HookScript on older clients), never by replacing.
 
@@ -67,7 +67,7 @@ end
 ns.TooltipLatest = LatestScan
 
 -- Round 8 (Ben: "the rest only confuses"): Vendor, then Auction (only the most recent scan value,
--- with its age), then Disenchant (characters with Enchanting). The bag stack's best value and the
+-- with its age), then Disenchant. The bag stack's best value and the
 -- watchlist limit follow. The usual price, the stack price and the market value are no longer shown.
 local function AddLines(tip, link)
 	local db = ns.db
@@ -84,7 +84,10 @@ local function AddLines(tip, link)
 	end
 	local auction, auctionAt
 	if pk and On(db, "auction") then auction, auctionAt = LatestScan(pk) end
-	local de = On(db, "de") and HasEnchanting() and Try(ns.DisenchantValue, link) or nil -- green and blue gear
+	-- green and blue gear, on every character (round 13, Ben: also without Enchanting, e.g. to sell it
+	-- to an enchanter or mail it to one): the expected value of its disenchant results, which never
+	-- depends on the player's skill (Disenchant.lua DeValue)
+	local de = On(db, "de") and Try(ns.DisenchantValue, link) or nil
 	local want = db.wishlist and db.wishlist[id]
 	-- a bag stack: which of its values counts (#100, the cheapest bag items)
 	local best
@@ -110,7 +113,7 @@ ns.TooltipAddLines = AddLines -- for the tests
 ns.TOOLTIP_LINES = {
 	{ "vendor", L["Vendor"], L["What a merchant pays for one."] },
 	{ "auction", L["Auction"], L["The most recent auction price VendorFloor saw (your last full scan or search) and how old it is."] },
-	{ "de", L["Disenchant"], L["Green and blue gear, only for characters with Enchanting."] },
+	{ "de", L["Disenchant"], L["Green and blue gear: what disenchanting one brings, also on characters without Enchanting."] },
 	{ "best", L["Worth most as"], L["For a stack in your bags: the highest value you can get for it (vendor, market or disenchant), as in the cheapest bag items."] },
 }
 

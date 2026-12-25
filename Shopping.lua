@@ -8,6 +8,8 @@
 --
 -- db.shopLists = { { name = "...", items = { { term, exact, minLevel, maxLevel, quality, maxPrice, qty, id } } } }
 -- db.recentSearches = { "term", ... } (newest first), db.favSearches = { [term] = true }
+-- db.searchHistory = { { term, at, f = { exact, minLevel, maxLevel, quality, usable, cat } }, ... }
+-- (newest first, round 13: the Buy side's Search history tab, SearchHistory.lua)
 --
 -- The Search tab (Buy side) runs the searches: ns.BuySearchList(list of { term, filters }) when it
 -- has one, else ns.BuySearchTerm(term, filters) per term. It reports its own searches through
@@ -24,6 +26,7 @@ ns.Shopping = S
 
 S.TAG = "VFSL1"
 S.MAX_RECENT = 12
+S.MAX_HISTORY = 40
 S.QUALITIES = {}
 for i, name in ipairs({ "Poor", "Common", "Uncommon", "Rare", "Epic" }) do
 	S.QUALITIES[i - 1] = _G["ITEM_QUALITY" .. (i - 1) .. "_DESC"] or name -- the client's own names
@@ -38,8 +41,16 @@ local function DB()
 	if type(db.shopLists) ~= "table" then db.shopLists = {} end
 	if type(db.recentSearches) ~= "table" then db.recentSearches = {} end
 	if type(db.favSearches) ~= "table" then db.favSearches = {} end
+	if type(db.searchHistory) ~= "table" then
+		-- the recent searches of older versions start the history, without a time
+		db.searchHistory = {}
+		for i, term in ipairs(db.recentSearches) do
+			if type(term) == "string" then db.searchHistory[i] = { term = term } end
+		end
+	end
 	return db
 end
+S.DB = DB
 
 function S.Lists() local db = DB() return db and db.shopLists or {} end
 
@@ -75,7 +86,34 @@ function S.FilterText(it)
 	return tconcat(parts, " · ")
 end
 
-function ns.AddRecentSearch(term)
+-- The filters an entry of the search history keeps (only those set).
+local HISTORY_KEYS = { "exact", "minLevel", "maxLevel", "quality", "usable", "cat" }
+local function HistoryFilters(filters)
+	if type(filters) ~= "table" then return nil end
+	local f, any = {}, false
+	for _, k in ipairs(HISTORY_KEYS) do
+		local v = filters[k]
+		-- quality 0 (poor) is the lowest rarity, i.e. no filter
+		if v == "" or v == false or (k == "quality" and (tonumber(v) or 0) <= 0) then v = nil end
+		if k == "minLevel" or k == "maxLevel" then v = tonumber(v) end
+		if v ~= nil then f[k], any = v, true end
+	end
+	return any and f or nil
+end
+S.HistoryFilters = HistoryFilters
+
+-- The same search: same term (any case) and the same filters.
+local function SameSearch(e, term, f)
+	if type(e) ~= "table" or type(e.term) ~= "string" or e.term:lower() ~= term:lower() then return false end
+	local a, b = e.f or {}, f or {}
+	for _, k in ipairs(HISTORY_KEYS) do if a[k] ~= b[k] then return false end end
+	return true
+end
+
+-- A search was run: on top of the recent searches (the chips here, the term only) and of the
+-- search history (term, filters, time). filters: the Search tab's (exact, minLevel, maxLevel,
+-- quality, usable, cat = the category's path).
+function ns.AddRecentSearch(term, filters)
 	local db = DB()
 	if not db or type(term) ~= "string" then return end
 	term = term:gsub("^%s+", ""):gsub("%s+$", "")
@@ -84,11 +122,49 @@ function ns.AddRecentSearch(term)
 	for i = #r, 1, -1 do if r[i] == term then tremove(r, i) end end
 	tinsert(r, 1, term)
 	for i = #r, S.MAX_RECENT + 1, -1 do r[i] = nil end
+	local h, f = db.searchHistory, HistoryFilters(filters)
+	for i = #h, 1, -1 do if SameSearch(h[i], term, f) then tremove(h, i) end end
+	tinsert(h, 1, { term = term, at = time and time() or nil, f = f })
+	for i = #h, S.MAX_HISTORY + 1, -1 do h[i] = nil end
+	if ui and ui.root:IsVisible() then S.Refresh() end
+	if ns.SearchHistory and ns.SearchHistory.Changed then ns.SearchHistory.Changed() end
+end
+
+-- The search history, newest first.
+function S.History()
+	local db = DB()
+	return db and db.searchHistory or {}
+end
+
+-- Removes one entry of the history; its term leaves the recent searches when no other entry has it.
+function S.RemoveHistory(i)
+	local db = DB()
+	if not db then return end
+	local h = db.searchHistory
+	local e = h[i]
+	if not e then return end
+	tremove(h, i)
+	local still = false
+	for _, o in ipairs(h) do if o.term == e.term then still = true break end end
+	if not still then
+		local r = db.recentSearches
+		for k = #r, 1, -1 do if r[k] == e.term then tremove(r, k) end end
+	end
+	if ui and ui.root:IsVisible() then S.Refresh() end
+end
+
+-- Empties the history and the recent searches (the favourites stay).
+function S.ClearHistory()
+	local db = DB()
+	if not db then return end
+	db.searchHistory = {}
+	db.recentSearches = {}
 	if ui and ui.root:IsVisible() then S.Refresh() end
 end
 
 local function SearchOne(term, filters)
-	ns.AddRecentSearch(term)
+	-- the Search tab reports the search itself, with its filters (round 13: once, not twice)
+	if not ns.BuySearchTerm then ns.AddRecentSearch(term, filters) end
 	if ns.BuySearchTerm then
 		ns.BuySearchTerm(term, filters)
 	elseif filters and filters.id and ns.BuySearchItem then

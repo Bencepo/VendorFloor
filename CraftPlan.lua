@@ -122,16 +122,16 @@ function P.Window()
 		FitWidth(row.remove, 70)
 	end
 	function w:Items() return P.Items() end
-	local all = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
+	local all = ns.DialogButton and ns.DialogButton(w, 110, 22) or CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
 	all:SetSize(110, 22)
-	all:SetPoint("TOPRIGHT", -16, -34)
+	all:SetPoint("TOPRIGHT", -16, -34 - (w.dy or 0))
 	all:SetText(L["Restore all"])
 	FitWidth(all, 110)
 	all:SetScript("OnClick", function() ns.CraftShow(nil) end)
 	w.restoreAll = all
 	-- how to ignore one: left of Restore all, wraps instead of being cut
 	local hint = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	hint:SetPoint("TOPLEFT", 18, -36)
+	hint:SetPoint("TOPLEFT", 18, -36 - (w.dy or 0))
 	hint:SetPoint("RIGHT", all, "LEFT", -10, 0)
 	hint:SetJustifyH("LEFT")
 	hint:SetWordWrap(true)
@@ -195,9 +195,12 @@ function P.UpdateIgnored(show)
 	if not b and not show then return end
 	if not b then
 		b = ns.FlatButton(f.share:GetParent(), 120, 18)
-		-- right next to Share and anchored to it only: the summary anchors to this button, so the
-		-- button must not depend on the summary (Lua error "Cannot anchor to a region dependent on it")
-		b:SetPoint("BOTTOMRIGHT", f.share, "BOTTOMLEFT", -8, 0)
+		-- round 13 (Ben's screenshot: in the middle of the footer, over the sharing line): at the
+		-- right end, above Share and flush with its right edge, so neither the summary nor
+		-- "Sharing prices" lies under it. Anchored to Share only: the summary anchors to this
+		-- button, so the button must never depend on the summary (#146, "Cannot anchor to a region
+		-- dependent on it").
+		b:SetPoint("BOTTOMRIGHT", f.share, "TOPRIGHT", 0, 4)
 		b:SetScript("OnClick", function() ns.ToggleIgnoredRecipes() end)
 		b:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
