@@ -251,8 +251,11 @@ local function TooltipLines(id)
 	local ok, data = pcall(T.GetItemByID, id)
 	if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
 	local out = {}
-	for i, line in ipairs(data.lines) do
-		if i > 1 then
+	-- a plain count, not ipairs: Lua 5.4 (the test runner's) follows __index in ipairs, and the test mock's
+	-- stub tables answer every index
+	for i = 2, #data.lines do
+		local line = rawget(data.lines, i)
+		if type(line) == "table" then
 			out[#out + 1] = line.leftText
 			if line.rightText and line.rightText ~= "" then out[#out + 1] = line.rightText end
 		end
