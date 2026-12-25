@@ -180,12 +180,14 @@ local function PlanFlipFind(d, list)
 	local plan = ns.FlipPlan and ns.FlipPlan(d.pk or d.key, list)
 	if not (plan and plan.ok) then
 		d.flipMax, d.flipCap, d.flipUnits, d.flipWhy, d.flipFlat = nil, nil, nil, plan and plan.why, plan and plan.flat
+		d.flipQty = plan and plan.qty -- a listing mostly below the market value says so (round 20)
 		return false
 	end
 	d.flipMax, d.vendor, d.flipNext, d.flipResale, d.flipWhy, d.flipFlat = plan.maxUnit, plan.net, plan.next, plan.resale, nil, nil
 	d.flipCap = plan.cap -- a limited item: the units you may still carry (#95)
 	-- the units that count and may be bought: what the market takes in a few days (#95)
 	d.flipUnits, d.flipPerDay, d.flipVolumeSource = plan.units, plan.perDay, plan.volumeSource
+	d.flipQty = plan.qty -- how many and why (round 20, Market:FlipQty)
 	return true
 end
 ns.PlanFlipFind = PlanFlipFind

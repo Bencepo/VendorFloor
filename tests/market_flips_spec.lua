@@ -474,7 +474,7 @@ describe("Market Flips in VendorFloor", function()
 
 	it("a full scan lists auctions far below the market value as flips", function()
 		local pk = ns.PlainKey(7000)
-		db.marketHistory[pk] = { days = { [19997] = 10000, [19998] = 10000, [19999] = 10000 }, scans = 3, lastDay = 19999 }
+		db.marketHistory[pk] = { days = { [19997] = 10000, [19998] = 10000, [19999] = 10000 }, scans = 3, lastDay = 19999, units = { [19997] = 10, [19998] = 10, [19999] = 10 } }
 		local full = T.Full()
 		full.items = { [pk] = { key = { itemID = 7000, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
 			plainKey = pk, id = 7000, vendor = 150, name = "Silk Cloth",
@@ -536,7 +536,7 @@ describe("Market Flips in VendorFloor", function()
 
 	it("a check of a commodity flip counts only the auctions below the next price level (#95)", function()
 		local pk = ns.PlainKey(7000)
-		db.marketHistory[pk] = { days = { [19997] = 100000, [19998] = 100000, [19999] = 100000 }, scans = 3, lastDay = 19999 }
+		db.marketHistory[pk] = { days = { [19997] = 100000, [19998] = 100000, [19999] = 100000 }, scans = 3, lastDay = 19999, units = { [19997] = 30, [19998] = 30, [19999] = 30 } } -- 9 sell in 3 days
 		local rows = { { unitPrice = 30000, quantity = 4, numOwnerItems = 0 }, { unitPrice = 60000, quantity = 3, numOwnerItems = 0 },
 			{ unitPrice = 90000, quantity = 20, numOwnerItems = 0 } }
 		local AH = env.C_AuctionHouse
@@ -588,7 +588,7 @@ describe("Market Flips in VendorFloor", function()
 			assert.equal("listed", d.flipVolumeSource)
 			assert.equal((8550 - 3000) * 2 + (8550 - 3500), d.profit)
 			assert.equal(17, db.marketHistory[pk].units[20000])
-			assert.truthy(lines(d):find("Sells about 1.0 a day (10% of the units listed on a day): at most 3 units count, what sells in 3 days.", 1, true))
+			assert.truthy(lines(d):find("Buy 3 of 5: the market takes about 1.0 a day (10% of the units listed on a day), 3-day window.", 1, true))
 		end)
 
 		it("uses your own sales of the item where you sell it", function()
@@ -605,7 +605,7 @@ describe("Market Flips in VendorFloor", function()
 
 		it("a check of a commodity flip buys no more than the volume", function()
 			local rows = { { unitPrice = 3000, quantity = 2, numOwnerItems = 0 }, { unitPrice = 3500, quantity = 5, numOwnerItems = 0 },
-				{ unitPrice = 9000, quantity = 3, numOwnerItems = 0 } }
+				{ unitPrice = 9000, quantity = 20, numOwnerItems = 0 } }
 			local AH = env.C_AuctionHouse
 			AH.GetNumCommoditySearchResults = function() return #rows end
 			AH.GetCommoditySearchResultInfo = function(_, i) return rows[i] end
@@ -645,7 +645,7 @@ describe("Market Flips in VendorFloor", function()
 			env.C_Item.GetItemUniquenessByID = function(id) return unique[id] == true end
 			env.C_Item.GetItemCount = function(id) return owned[id] or 0 end
 			pk = ns.PlainKey(7000)
-			db.marketHistory[pk] = { days = { [19997] = 100000, [19998] = 100000, [19999] = 100000 }, scans = 3, lastDay = 19999 }
+			db.marketHistory[pk] = { days = { [19997] = 100000, [19998] = 100000, [19999] = 100000 }, scans = 3, lastDay = 19999, units = { [19997] = 10, [19998] = 10, [19999] = 10 } }
 		end)
 
 		local list = { { 30000, 1 }, { 30000, 1 }, { 30000, 1 }, { 90000, 5 } }
@@ -739,7 +739,7 @@ describe("Market Flips in VendorFloor", function()
 
 		before_each(function()
 			pk = ns.PlainKey(7000)
-			db.marketHistory[pk] = { days = { [19997] = 100000, [19998] = 100000, [19999] = 100000 }, scans = 3, lastDay = 19999 }
+			db.marketHistory[pk] = { days = { [19997] = 100000, [19998] = 100000, [19999] = 100000 }, scans = 3, lastDay = 19999, units = { [19997] = 30, [19998] = 30, [19999] = 30 } } -- 9 sell in 3 days
 			AH = env.C_AuctionHouse
 			rows, sent = {}, 0
 			AH.GetNumCommoditySearchResults = function() return #rows end
