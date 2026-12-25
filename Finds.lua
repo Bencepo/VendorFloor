@@ -16,11 +16,42 @@ local queued, scan = ns.queued, ns.scan
 -- Finds
 ---------------------------------------------------------------------------
 
+-- One price key per item (round 17, Ben: plain items had two price keys). The game's item key of a
+-- plain item carries its item level only once the item's data is loaded ("12363:0:0:0" and
+-- "12363:60:0:0" are the same Thorium Bar), so every key of an item that is no weapon or armour,
+-- has no suffix and no battle pet, is written and read with level 0. Weapons and armour keep their
+-- level: one item ID can be on sale at several levels (random suffixes, Variants.lua). The item
+-- class is read from the client's item table (GetItemInfoInstant needs no loaded data), cached.
+-- An item the client does not know keeps its key as it is (nothing is merged on a guess).
+local keepsLevel = {} -- itemID -> true (weapon or armour, or unknown to the client) / false
+local function KeepsLevel(id)
+	local g = keepsLevel[id]
+	if g == nil then
+		local classID = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(id))
+		if classID == nil then return true end -- unknown to the client: kept, asked again next time
+		g = classID == 2 or classID == 4
+		keepsLevel[id] = g
+	end
+	return g
+end
+ns.KeepsLevel = KeepsLevel
+
 -- Finds of the disenchant tab get their own keys, so one item can be in two tabs.
 local function DealKey(key, mode)
-	local k = (key.itemID or 0) .. ":" .. (key.itemLevel or 0) .. ":" .. (key.itemSuffix or 0) .. ":" .. (key.battlePetSpeciesID or 0)
+	local id, level, suffix, pet = key.itemID or 0, key.itemLevel or 0, key.itemSuffix or 0, key.battlePetSpeciesID or 0
+	if level ~= 0 and suffix == 0 and pet == 0 and not KeepsLevel(id) then level = 0 end
+	local k = id .. ":" .. level .. ":" .. suffix .. ":" .. pet
 	if mode and mode ~= "vendor" then k = mode .. "|" .. k end
 	return k
+end
+
+-- A price key as text ("12363:60:0:0", also "flips|12363:60:0:0") in the one form DealKey writes.
+-- Anything else comes back unchanged.
+function ns.NormKey(pk)
+	if type(pk) ~= "string" then return pk end
+	local mode, id, level, rest = pk:match("^(%a*|?)(%d+):(%-?%d+):(0:0)$")
+	if not id or level == "0" or KeepsLevel(tonumber(id)) then return pk end
+	return mode .. id .. ":0:" .. rest
 end
 
 -- Disenchant finds are grouped by item: every level and suffix of an item disenchants

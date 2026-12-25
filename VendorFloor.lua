@@ -264,6 +264,11 @@ function handlers.ADDON_LOADED(name)
 	db.total.sold, db.total.soldCost = db.total.sold or 0, db.total.soldCost or 0
 	db.bought = db.bought or {}  -- itemID -> { units, cost }: bought and not sold yet
 	pcall(ns.ApplyStyle)
+	-- one price key per plain item (round 17): the old duplicates merged once, before pruning
+	if ns.MigratePriceKeys then
+		local ok, err = pcall(ns.MigratePriceKeys, db)
+		if not ok then Print(tostring(err)) end
+	end
 	pcall(ns.PruneDB)
 	pcall(ns.SeedHot)
 	if db.deBasket == nil then

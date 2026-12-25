@@ -1163,6 +1163,11 @@ local de = {
 	["no price"] = "kein Preis",
 	["Sale after the cut"] = "Verkauf nach Gebühr",
 	["shared prices"] = "geteilte Preise",
+	-- round 17
+	["Auction house %s: no more than a merchant pays after the cut and deposit"] = "Auktionshaus %s: nicht mehr, als ein Händler nach Gebühr und Anzahlung zahlt",
+	["Ignored: a listing at %s, below half the market value %s"] = "Ignoriert: ein Angebot zu %s, unter der Hälfte des Marktwerts %s",
+	["median of the daily lows"] = "Median der Tagestiefstpreise",
+	["Passed over: a single unit at %s"] = "Übergangen: ein einzelnes Stück zu %s",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

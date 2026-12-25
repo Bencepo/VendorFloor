@@ -195,7 +195,7 @@ local function PriceItem(pk, it)
 		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed, nil, units) end
 		-- the price you would pay now (crafting, round 16): plain items only
 		if not it.plainKey and (it.key and (it.key.itemSuffix or 0) == 0 and (it.key.battlePetSpeciesID or 0) == 0) then
-			ns.NoteLowest(it.id, ns.LowestOf(it.a))
+			ns.NoteLowest(it.id, ns.LowestOf(it.a), nil, it.a)
 		end
 	end
 	-- Waylaid crates, writs and their materials get the whole ladder (WaylaidData.lua), as after a fast
@@ -431,7 +431,7 @@ local function ReadCraftPrice(id)
 		local pk = PlainKey(id)
 		StorePrice(pk, med)
 		StoreLow(pk, low, med, a)
-		ns.NoteLowest(id, ns.LowestOf(a))
+		ns.NoteLowest(id, ns.LowestOf(a), nil, a)
 		if ns.Market and rawMed then ns.Market:RecordObservation(db, pk, rawMed, nil, units) end
 		wipe(matCache)
 		craft.found = craft.found + 1

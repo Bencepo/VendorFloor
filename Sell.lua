@@ -134,55 +134,12 @@ end
 --   allow the auction house at your last sale price.
 -- * slow: under a fifth of your ended auctions found a buyer: vendor it as well.
 ---------------------------------------------------------------------------
-local M = { DAYS = 14, OUTLIER = 0.5, VENDOR_SHARE = 1.10, PROOF_SALES = 5, PROOF_RATE = 2 / 3, SLOW_RATE = 0.2 }
+-- The robust value, the plausible low and the vendor level are ns.Robust (Prices.lua, round 17:
+-- shared with the craft product value); M keeps the Sell side's own numbers and the old names.
+local R = ns.Robust
+local M = { DAYS = R.DAYS, OUTLIER = R.OUTLIER, VENDOR_SHARE = R.VENDOR_SHARE, PROOF_SALES = 5, PROOF_RATE = 2 / 3, SLOW_RATE = 0.2 }
 ns.SellMarket = M
-
-local function Median(list)
-	tsort(list)
-	local n = #list
-	if n % 2 == 1 then return list[(n + 1) / 2] end
-	return (list[n / 2] + list[n / 2 + 1]) / 2
-end
-
--- The robust value of a price key, the number of days it rests on and its source ("lows" or "usual").
-function M.Robust(pk, now)
-	local days = pk and db and db.lowDays and db.lowDays[pk]
-	local list = {}
-	if type(days) == "table" then
-		local today = floor((now or time()) / 86400)
-		for d, v in pairs(days) do
-			if type(d) == "number" and d > today - M.DAYS and type(v) == "number" and v > 0 then list[#list + 1] = v end
-		end
-	end
-	if list[1] then
-		local med, kept = Median(list), {}
-		for _, v in ipairs(list) do if v >= med * M.OUTLIER then kept[#kept + 1] = v end end
-		return floor(Median(kept) + 0.5), #kept, "lows"
-	end
-	local mv, n = nil, 0
-	if pk and ns.MarketValue then mv, n = ns.MarketValue(pk) end
-	if mv then return floor(mv + 0.5), n, "usual" end
-	return nil, 0
-end
-
--- The plausible low: low itself when it is at least half the robust value, else the first listing
--- (list: { unit, units } cheapest first) that is. Second result: the low left out as an outlier.
-function M.PlausibleLow(low, list, robust)
-	if not low or not robust then return low end
-	local limit = robust * M.OUTLIER
-	if low >= limit then return low end
-	if type(list) == "table" then
-		for _, e in ipairs(list) do
-			if e[1] >= limit then return e[1], low end
-		end
-	end
-	return nil, low
-end
-
--- The highest price that still counts as the vendor price: 10 % above it, at least the break-even.
-function M.VendorLimit(vendor, breakEven)
-	return max(ceil(vendor * M.VENDOR_SHARE), breakEven or 0)
-end
+M.Robust, M.PlausibleLow, M.VendorLimit = R.Value, R.Plausible, R.VendorLimit
 
 -- Your last sale price when your own sales prove buyers above limit, else nil.
 function M.Proof(id, limit)
@@ -263,10 +220,11 @@ function ns.SellPlan(row)
 	p.paid = paid
 	local low, old, search = LowOf(row)
 	-- the robust value and the plausible low (round 14): an outlier low is shown, never matched
-	p.robust, p.robustDays, p.robustFrom = M.Robust(PriceKey(row))
 	p.mv = flipMV or MarketValueOf(row)
-	if not p.robust and p.mv and not flipMV then p.robust, p.robustDays, p.robustFrom = floor(p.mv + 0.5), 0, "usual" end
-	low, p.ignored = M.PlausibleLow(low, search and search.list, p.robust)
+	local value, src
+	value, src, p.ignored, p.robust, p.robustDays, p.robustFrom = ns.RobustPrice(row.id, {
+		pk = PriceKey(row), low = low or false, list = search and search.list, fallback = not flipMV and p.mv or nil })
+	low = src == "listing" and value or nil
 	p.low, p.lowOld = low, old
 	local own = db and db.sellPrices and db.sellPrices[row.id]
 	if flipMV then
