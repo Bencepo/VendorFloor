@@ -24,6 +24,10 @@ Market.TREND_DAYS = 3 -- a falling market (#95): the market value is at most the
 Market.VOLUME_SHARE = 0.1 -- without own sales: the market takes about this share of the listed units a day (#95)
 Market.VOLUME_DAYS_DEFAULT = 3 -- flips count what sells in this many days (Settings, 1 to 7)
 Market.MIN_LISTINGS_DEFAULT = 3 -- auctions by other players a listing needs (Settings, 1 to 10)
+-- How many to buy (round 20, Ben: "9 patterns of Living Breastplate is insane"), Market:FlipQty
+Market.THIN_LISTED = 5 -- a thin market: fewer units than this listed on a usual day
+Market.CHEAP_HALF = 0.5 -- cheap units above this share of the listing: half the units, lower confidence
+Market.CHEAP_SKIP = 0.8 -- at or above this share: the market value is out of date, no flip
 
 local floor = math.floor
 local max = math.max
@@ -354,7 +358,7 @@ local function ByUnit(p, q) return p[1] < q[1] end
 -- them, or below the market value when that is lower. When the whole listing sits at its low,
 -- nothing is left above it: no flip, the market value is out of date.
 -- list: { { unit price, units, own }, ... } of one item, in any order (left as it is).
--- Returns a plan: ok, why ("days", "discount", "net", "listings", "volume", "level"), flat (the whole listing at one price), maxUnit (the dearest unit price to
+-- Returns a plan: ok, why ("days", "discount", "net", "listings", "volume", "level", "stale"), flat (the whole listing at one price), maxUnit (the dearest unit price to
 -- buy), units, cost, next (next price level), resale (the price it sells at), net (per unit after
 -- the cut), marketValue and days.
 -- cap (optional): the most units to buy (an item you may carry only a few of, #95). Only whole
@@ -363,7 +367,10 @@ local function ByUnit(p, q) return p[1] < q[1] end
 -- keeps the cheapest that many units; units and cost count only those (why "volume" below 1).
 -- A listing with fewer auctions by other players than Settings > Market Flips asks is a thin
 -- market (why "listings").
-function Market:PlanFlip(db, stats, list, cap, volume)
+-- o (optional, round 20): what is known of the item for Market:FlipQty (kind, perDay, source,
+-- unitDays, listed). With it the units to buy follow FlipQty instead of volume alone, plan.qty
+-- holds its reasons, and a listing mostly below the market value is no flip (why "stale").
+function Market:PlanFlip(db, stats, list, cap, volume, o)
 	local plan = { ok = false, units = 0, cost = 0 }
 	if not (stats and stats.ready and IsFiniteNumber(stats.marketValue) and stats.marketValue > 0) or type(list) ~= "table" then
 		plan.why = "days"
@@ -420,9 +427,23 @@ function Market:PlanFlip(db, stats, list, cap, volume)
 			local fits, net = self:JudgeFlipFast(db, planStats, unit)
 			if fits then
 				plan.ok, plan.why, plan.maxUnit, plan.next, plan.resale, plan.net = true, nil, unit, nextUnit, planStats.marketValue, net
+				local limit = volume
+				if o then
+					local cheap, supply = 0, 0
+					for i = 1, n do
+						supply = supply + planList[i][2]
+						if i <= k then cheap = cheap + planList[i][2] end
+					end
+					o.confidence = stats.confidence
+					limit, plan.qty = self:FlipQty(db, o, cheap, supply, volume)
+					if limit < 1 then
+						plan.ok, plan.why, plan.maxUnit, plan.next, plan.resale, plan.net = false, "stale", nil, nil, nil, nil
+						break
+					end
+				end
 				for i = 1, k do
 					local take = planList[i][2]
-					if volume then take = min(take, volume - plan.units) end
+					if limit then take = min(take, limit - plan.units) end
 					if take <= 0 then break end
 					plan.units = plan.units + take
 					plan.cost = plan.cost + planList[i][1] * take
@@ -433,9 +454,57 @@ function Market:PlanFlip(db, stats, list, cap, volume)
 		end
 	end
 	-- nothing above the low: the whole listing sits at one price
-	if not plan.ok and planList[n][1] <= planList[1][1] then plan.flat = true end
+	if not plan.ok and plan.why ~= "stale" and planList[n][1] <= planList[1][1] then plan.flat = true end
 	ClearArray(planList)
 	return plan
+end
+
+local LOWER = { High = "Medium", Medium = "Low", Low = "Low" }
+
+-- How many units of a flip to buy (round 20). Explainable and careful:
+-- - recipes, gear and other items that do not stack: 1, unless your own sales show more than one a
+--   day; then what sells in the days of Settings > Market Flips;
+-- - stackable goods: what the market takes in those days (volume, ns.FlipVolume);
+-- - a thin market (fewer days of listing counts than the minimum days, or fewer than THIN_LISTED
+--   units listed on a usual day; not with your own sales): at most 1;
+-- - cheap units above CHEAP_HALF of the listing: half of it and the confidence one step lower; at
+--   CHEAP_SKIP or more: 0, the market value is probably out of date;
+-- - never more than the cheap units.
+-- o: kind ("recipe", "gear", "single", "stack"), perDay, source ("sales", "listed"), unitDays,
+-- listed, confidence. cheap: the units below the price level it sells at; supply: all units of
+-- other players. Returns the units and the reasons { want, cheap, supply, kind, rule, perDay,
+-- source, days, thin ("days", "listed"), unitDays, listed, stale ("half", "skip"), confidence }.
+function Market:FlipQty(db, o, cheap, supply, volume)
+	local days = self:VolumeDays(db)
+	local perDay = IsFiniteNumber(o.perDay) and o.perDay > 0 and o.perDay or nil
+	local q = { cheap = cheap, supply = supply, kind = o.kind or "single", perDay = perDay, source = o.source,
+		days = days, unitDays = o.unitDays or 0, listed = o.listed }
+	local want
+	if q.kind == "stack" then
+		want, q.rule = volume or 1, "sells"
+	elseif o.source == "sales" and perDay and perDay > 1 then
+		want, q.rule = max(1, floor(perDay * days)), "sells"
+	else
+		want, q.rule = 1, q.kind
+	end
+	if o.source ~= "sales" then
+		if q.unitDays < self:MinDays(db) then
+			q.thin = "days"
+		elseif not (IsFiniteNumber(o.listed) and o.listed >= Market.THIN_LISTED) then
+			q.thin = "listed"
+		end
+	end
+	if q.thin then want = min(want, 1) end
+	local share = supply > 0 and cheap / supply or 0
+	if share >= Market.CHEAP_SKIP then
+		q.stale, want = "skip", 0
+	elseif share > Market.CHEAP_HALF then
+		q.stale, want = "half", max(1, floor(want / 2))
+		q.confidence = LOWER[o.confidence or "Low"] or "Low"
+	end
+	want = max(0, min(want, cheap))
+	q.want = want
+	return want, q
 end
 
 -- The flip check of a unit price against ready stats (GetStats). Separate from EvaluateFlip so
@@ -473,7 +542,7 @@ function Market:EvaluateFlip(db, itemKey, buyoutUnitPrice, nowTs, stats)
 end
 
 -- The units other players list on a day, the median over the days of the market value window
--- (#95, the volume cap), or nil before any day has a count.
+-- (#95, the volume cap), or nil before any day has a count; then the number of days with a count.
 function Market:ListedPerDay(db, itemKey, nowTs)
 	local okDB = self:EnsureDB(db)
 	if not okDB or not itemKey or IsSecret(itemKey) then return nil end
@@ -487,9 +556,9 @@ function Market:ListedPerDay(db, itemKey, nowTs)
 			scratchRecent[#scratchRecent + 1] = n
 		end
 	end
-	local med = Median(scratchRecent)
+	local med, n = Median(scratchRecent), #scratchRecent
 	ClearArray(scratchRecent)
-	return med
+	return med, n
 end
 
 -- Days with any price reading in the market value window: the empty Market Flips tab says how far

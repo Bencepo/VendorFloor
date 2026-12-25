@@ -1170,6 +1170,17 @@ local de = {
 	["Ignored: a listing at %s, below half the market value %s"] = "Ignoriert: ein Angebot zu %s, unter der Hälfte des Marktwerts %s",
 	["median of the daily lows"] = "Median der Tagestiefstpreise",
 	["Passed over: a single unit at %s"] = "Übergangen: ein einzelnes Stück zu %s",
+	["Buy %d of %d: gear rarely sells more than one."] = "%d von %d kaufen: Ausrüstung verkauft sich selten mehr als einmal.",
+	["Buy %d of %d: items that do not stack rarely sell more than one."] = "%d von %d kaufen: Nicht stapelbare Gegenstände verkaufen sich selten mehr als einmal.",
+	["Buy %d of %d: no sales known yet."] = "%d von %d kaufen: noch keine Verkäufe bekannt.",
+	["Buy %d of %d: recipes rarely sell more than one."] = "%d von %d kaufen: Rezepte verkaufen sich selten mehr als einmal.",
+	["Buy %d of %d: the market takes about %s a day (%s), %d-day window."] = "%d von %d kaufen: Der Markt nimmt etwa %s pro Tag ab (%s), Zeitraum %d Tage.",
+	["Cheap units %d of %d listed: the market value may be out of date."] = "Günstig: %d von %d angebotenen Stück. Der Marktwert ist womöglich veraltet.",
+	["most of the listing lies below the market value, which is probably out of date"] = "fast das ganze Angebot liegt unter dem Marktwert, der vermutlich veraltet ist",
+	["So only half of them, and the confidence is one step lower."] = "Deshalb nur die Hälfte davon, und die Zuverlässigkeit eine Stufe niedriger.",
+	["Thin market: about %d units listed a day, so at most 1."] = "Dünner Markt: etwa %d Stück pro Tag angeboten, daher höchstens 1.",
+	["Thin market: only %d days of listing counts, so at most 1."] = "Dünner Markt: nur %d Tage mit Angebotszahlen, daher höchstens 1.",
+	["Too many of them: no flip."] = "Zu viele davon: kein Flip.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

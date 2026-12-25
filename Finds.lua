@@ -156,6 +156,7 @@ function ns.FlipWhyText(why)
 	if why == "level" then return L["no price level far enough above it"] end
 	if why == "listings" then return L["too few auctions by other players"] end
 	if why == "volume" then return L["too few sell a day"] end
+	if why == "stale" then return L["most of the listing lies below the market value, which is probably out of date"] end
 	if why == "grey" then return L["grey quality"] end
 	if why == "soulbound" then return L["soulbound on pickup"] end
 	if why == "quest" then return L["starts a quest or quest item"] end
@@ -183,8 +184,30 @@ function ns.FlipPlan(key, list)
 	if type(key) == "table" then key = DealKey(key) end
 	local stats = ns.FlipStats(key)
 	if not (stats and stats.ready) then return nil end
-	local volume, perDay, source = ns.FlipVolume(key)
-	local plan = ns.Market:PlanFlip(db, stats, list, cap, volume)
+	return ns.FlipPlanWith(key, stats, list, cap)
+end
+
+-- The kind of an item for the units to buy (round 20, Market:FlipQty): "recipe" (item class 9),
+-- "gear" (weapons, armour), "single" (does not stack, or no item info yet) or "stack".
+function ns.FlipKind(id)
+	if type(id) ~= "number" then return "single" end
+	local name, _, _, _, _, _, _, stack, _, _, _, classID = GetItemInfo(id)
+	if not name then return "single" end
+	if classID == 9 then return "recipe" end
+	if classID == 2 or classID == 4 then return "gear" end
+	if not (type(stack) == "number" and stack > 1) then return "single" end
+	return "stack"
+end
+
+-- The flip plan of a listing with ready stats (ns.FlipPlan, the full scan): the volume (#95) and
+-- what is known of the item decide how many units to buy (round 20, plan.qty).
+function ns.FlipPlanWith(pk, stats, list, cap)
+	if type(pk) == "table" then pk = DealKey(pk) end
+	local volume, perDay, source = ns.FlipVolume(pk)
+	local listed, unitDays = ns.Market:ListedPerDay(db, pk)
+	local o = { kind = ns.FlipKind(tonumber(tostring(pk):match("^(%d+)"))), perDay = perDay, source = source,
+		listed = listed, unitDays = unitDays or 0 }
+	local plan = ns.Market:PlanFlip(db, stats, list, cap, volume, o)
 	plan.perDay, plan.volumeSource = perDay, source
 	return plan
 end
@@ -250,7 +273,9 @@ function ns.FlipLines(d, add)
 		add(L["Prices are falling: the market value is the median of the last %d days, below the median of the whole window (%s)."]:format(
 			ns.Market.TREND_DAYS, Money(r.windowValue)), 1, 0.82, 0)
 	end
-	if d.flipPerDay then
+	if d.flipQty then
+		ns.FlipQtyLines(d.flipQty, add)
+	elseif d.flipPerDay then
 		add(L["Sells about %s a day (%s): at most %d units count, what sells in %d days."]:format(
 			d.flipPerDay >= 10 and tostring(floor(d.flipPerDay + 0.5)) or ("%.1f"):format(d.flipPerDay),
 			d.flipVolumeSource == "sales" and L["your own sales"] or L["10% of the units listed on a day"],
@@ -271,9 +296,45 @@ function ns.FlipLines(d, add)
 			L[r.confidence or "Low"]), 0.7, 0.7, 0.7)
 	else
 		add(L["Price history: %d days, %d readings (confidence: %s)."]:format(r.days, r.scans,
-			L[r.confidence or "Low"]), 0.7, 0.7, 0.7)
+			L[d.flipQty and d.flipQty.confidence or r.confidence or "Low"]), 0.7, 0.7, 0.7)
 	end
 	return true
+end
+
+-- The reasons for the units of a flip (round 20, Market:FlipQty) as tooltip lines: how many of
+-- the cheap units to buy and why, a thin market, a listing mostly below the market value.
+function ns.FlipQtyLines(q, add)
+	local function per(v) return v >= 10 and tostring(floor(v + 0.5)) or ("%.1f"):format(v) end
+	local gold, warn = { 0.88, 0.66, 0.23 }, { 1, 0.55, 0.4 }
+	if (q.want or 0) > 0 then
+		local text
+		if q.rule == "recipe" then
+			text = L["Buy %d of %d: recipes rarely sell more than one."]:format(q.want, q.cheap)
+		elseif q.rule == "gear" then
+			text = L["Buy %d of %d: gear rarely sells more than one."]:format(q.want, q.cheap)
+		elseif q.rule == "single" then
+			text = L["Buy %d of %d: items that do not stack rarely sell more than one."]:format(q.want, q.cheap)
+		elseif q.perDay then
+			text = L["Buy %d of %d: the market takes about %s a day (%s), %d-day window."]:format(q.want, q.cheap,
+				per(q.perDay), q.source == "sales" and L["your own sales"] or L["10% of the units listed on a day"], q.days)
+		else
+			text = L["Buy %d of %d: no sales known yet."]:format(q.want, q.cheap)
+		end
+		add(text, gold[1], gold[2], gold[3])
+	end
+	if q.thin == "days" then
+		add(L["Thin market: only %d days of listing counts, so at most 1."]:format(q.unitDays or 0), warn[1], warn[2], warn[3])
+	elseif q.thin == "listed" then
+		add(L["Thin market: about %d units listed a day, so at most 1."]:format(floor(q.listed or 0)), warn[1], warn[2], warn[3])
+	end
+	if q.stale then
+		add(L["Cheap units %d of %d listed: the market value may be out of date."]:format(q.cheap, q.supply), warn[1], warn[2], warn[3])
+		if q.stale == "half" then
+			add(L["So only half of them, and the confidence is one step lower."], warn[1], warn[2], warn[3])
+		else
+			add(L["Too many of them: no flip."], warn[1], warn[2], warn[3])
+		end
+	end
 end
 
 -- The result of an item check (ns.SearchFlip) as lines { text, r, g, b }, the verdict first.

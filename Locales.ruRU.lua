@@ -1163,6 +1163,17 @@ local ru = {
 	["Ignored: a listing at %s, below half the market value %s"] = "Пропущено: лот за %s, ниже половины рыночной цены %s",
 	["median of the daily lows"] = "медиана дневных минимумов",
 	["Passed over: a single unit at %s"] = "Пропущено: одна штука за %s",
+	["Buy %d of %d: gear rarely sells more than one."] = "Купить %d из %d: снаряжение редко продаётся больше одного.",
+	["Buy %d of %d: items that do not stack rarely sell more than one."] = "Купить %d из %d: несоставляемые предметы редко продаются больше одного.",
+	["Buy %d of %d: no sales known yet."] = "Купить %d из %d: продажи пока неизвестны.",
+	["Buy %d of %d: recipes rarely sell more than one."] = "Купить %d из %d: рецепты редко продаются больше одного.",
+	["Buy %d of %d: the market takes about %s a day (%s), %d-day window."] = "Купить %d из %d: рынок берёт около %s в день (%s), окно %d дн.",
+	["Cheap units %d of %d listed: the market value may be out of date."] = "Дешёвых %d из %d выставленных: рыночная цена, возможно, устарела.",
+	["most of the listing lies below the market value, which is probably out of date"] = "почти всё предложение ниже рыночной цены, которая, вероятно, устарела",
+	["So only half of them, and the confidence is one step lower."] = "Поэтому только половина, а надёжность на ступень ниже.",
+	["Thin market: about %d units listed a day, so at most 1."] = "Узкий рынок: около %d шт. выставлено в день, поэтому не больше 1.",
+	["Thin market: only %d days of listing counts, so at most 1."] = "Узкий рынок: данные о предложении лишь за %d дн., поэтому не больше 1.",
+	["Too many of them: no flip."] = "Слишком много: не флип.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

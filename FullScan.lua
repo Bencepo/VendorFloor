@@ -228,7 +228,7 @@ local function JudgeItem(fin, pk, it)
 		if mode == "de" then AddVariant(g, it.key, unit) end
 		if mode == "flips" and plan then
 			g.flipMax, g.flipNext, g.flipResale, g.flipCap = plan.maxUnit, plan.next, plan.resale, plan.cap
-			g.flipUnits, g.flipPerDay, g.flipVolumeSource = plan.units, plan.perDay, plan.volumeSource
+			g.flipUnits, g.flipPerDay, g.flipVolumeSource, g.flipQty = plan.units, plan.perDay, plan.volumeSource, plan.qty
 		end
 	end
 	local de = DisenchantValue(it.link or it.id, full.items)
@@ -254,10 +254,9 @@ local function JudgeItem(fin, pk, it)
 			-- the rule may read the tooltip; a limited item plans at most what you may still carry
 			local block, cap = ns.FlipBlock(it.id)
 			if not block then
-				local volume, perDay, source = ns.FlipVolume(pk)
-				plan = ns.Market:PlanFlip(db, stats, it.a, cap, volume)
+				-- how many to buy: volume, kind of item, thin market, cheap share (round 20)
+				plan = ns.FlipPlanWith(pk, stats, it.a, cap)
 				if plan.ok then
-					plan.perDay, plan.volumeSource = perDay, source
 					-- the units at the dearest price that still count: the volume cap may keep only
 					-- some of them (#95)
 					plan.atMax = plan.units
@@ -327,7 +326,7 @@ local function FinishLists()
 			d.price, d.count, d.profit, d.listed, d.fullAt, d.stale = g.price, g.count, g.profit, g.listed, now, false
 			d.vendor, d.mode, d.pk = g.vendor, g.mode, g.pk
 			d.flipMax, d.flipNext, d.flipResale, d.flipCap = g.flipMax, g.flipNext, g.flipResale, g.flipCap
-			d.flipUnits, d.flipPerDay, d.flipVolumeSource = g.flipUnits, g.flipPerDay, g.flipVolumeSource
+			d.flipUnits, d.flipPerDay, d.flipVolumeSource, d.flipQty = g.flipUnits, g.flipPerDay, g.flipVolumeSource, g.flipQty
 			if g.variants then d.variants, d.key, d.vi, d.triedPlain = g.variants, g.key, 1, nil end
 			d.plainKey = d.plainKey or g.plainKey
 		else
