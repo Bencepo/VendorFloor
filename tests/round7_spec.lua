@@ -218,7 +218,7 @@ describe("round 7 (Dec 24)", function()
 			assert.truthy(W.status:find("priced", 1, true))
 		end)
 
-		it("searches only what has no recent price, stackable goods several at once", function()
+		it("searches every item, what has no recent price first, stackable goods several at once", function()
 			local clock = Clock()
 			rawset(env, "C_Timer", { After = clock.After })
 			local AH = env.C_AuctionHouse
@@ -256,10 +256,23 @@ describe("round 7 (Dec 24)", function()
 			assert.truthy(W.Progress())
 			clock.run()
 			assert.is_nil(W.fast)
-			table.sort(searched)
-			assert.same({ 2772, 2775 }, searched)
-			assert.equal(2, most) -- both under way at once
-			assert.truthy(W.status:find("of", 1, true) and W.status:find("priced", 1, true))
+			-- round 10 (Ben: Fast scan must really scan): every crate and material is searched, the
+			-- ones without a recent price first; saved prices only order the queue
+			local first = { searched[1], searched[2] }
+			table.sort(first)
+			assert.same({ 2772, 2775 }, first)
+			local n, seen = 0, {}
+			for _, c in pairs(w.crates) do
+				if c.kind == "crate" then
+					if not seen[c.id] then seen[c.id], n = true, n + 1 end
+					for _, opt in ipairs(c.options) do
+						for _, m in ipairs(opt.mats) do if not seen[m.id] then seen[m.id], n = true, n + 1 end end
+					end
+				end
+			end
+			assert.equal(n, #searched)
+			assert.is_true(most >= 2) -- stackable goods several at once
+			assert.truthy(W.status:find(("%d of %d scanned"):format(n, n), 1, true))
 			assert.equal(30, W.PriceInfo(2775).unit)
 		end)
 	end)

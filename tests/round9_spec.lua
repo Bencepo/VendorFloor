@@ -162,11 +162,9 @@ describe("round 9 (Dec 24)", function()
 			assert.same({ "Duskwood", "Stranglethorn Vale", "Wetlands", "Arathi Highlands" }, order)
 			-- another continent is far
 			assert.is_true(W.Dist(W.ZonePos("Wetlands"), W.ZonePos("Ashenvale")) > W.Dist(W.ZonePos("Wetlands"), W.ZonePos("Stranglethorn Vale")))
-			-- the travel cost: nothing on the route, a neighbour about the zone gold, far more
-			local visited = { Wetlands = true }
-			assert.equal(0, W.TravelCost("Wetlands", visited, nil, 10000))
-			assert.is_true(W.TravelCost("Arathi Highlands", visited, nil, 10000) < W.TravelCost("Tanaris", visited, nil, 10000))
-			assert.equal(10000, W.TravelCost("Riverglades", visited, nil, 10000)) -- no position: one zone
+			-- round 10: an NPC without a game map rectangle stands at its zone's centre
+			assert.same(W.ZonePos("Wetlands"), W.NpcPos("Wetlands", 50, 37.8))
+			assert.is_nil(W.NpcPos("Riverglades", 76.8, 54))
 		end)
 
 		it("clusters the turn-ins and shows the stops in route order", function()
@@ -184,7 +182,7 @@ describe("round 9 (Dec 24)", function()
 			local picked = {}
 			for _, s in ipairs(plan.steps) do picked[s.c.key] = true end
 			assert.is_true(picked.C) -- without a route: the cheapest, wherever
-			o.route, o.zoneGold = true, 10000
+			o.route = true
 			plan = W.Plan(o)
 			picked = {}
 			for _, s in ipairs(plan.steps) do picked[s.c.key] = true end
@@ -197,8 +195,8 @@ describe("round 9 (Dec 24)", function()
 			local second
 			for _, r in ipairs(rows) do if r.header and r ~= rows[1] then second = r end end
 			assert.truthy(second.cells[1]:find("2. Arathi Highlands", 1, true))
-			-- the zone gold off: travel weighs nothing
-			o.zoneGold = 0
+			-- the route off: the cheapest, wherever
+			o.route = false
 			plan = W.Plan(o)
 			picked = {}
 			for _, s in ipairs(plan.steps) do picked[s.c.key] = true end

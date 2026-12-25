@@ -86,6 +86,8 @@ function W.DB()
 		if w.use[k] == nil then w.use[k] = true end
 	end
 	if w.netCost == nil then w.netCost = true end
+	-- round 10: the "Gold per extra zone" slider is gone (routes stay within a cost band instead)
+	w.use.zoneGold = nil
 	if W.seededFor ~= w then
 		W.seededFor = w
 		W.SeedStatic(w)
@@ -346,6 +348,8 @@ function W.SeedStatic(w)
 		-- where it is handed in and whether it can be done again (round 8): about the quest, so also
 		-- for a writ whose requirements the game showed
 		c.questID, c.npc, c.zone, c.once = d.quest, d.npc, d.zone, d.once or nil
+		-- the turn-in NPC's place in its zone (round 10, Wowhead's map data): the route goes by it
+		c.npcX, c.npcY, c.npcID = d.x, d.y, d.npcID
 		-- the Coin Pouch's money from Wowhead's comments (round 9): an estimate until a turn-in tells it
 		c.wowPouch, c.wowPouchN = d.pouch, d.pouchN
 	end
@@ -1487,6 +1491,11 @@ end
 function W.PricedText(f)
 	f = f or W.fast
 	if not f then return "" end
+	-- the Crates and Writs pages' Fast scan (round 10): every item searched live, counted as scanned
+	if f.scanAll then
+		local n = #f.ids - (f.priceFrom or 0)
+		return L["%d of %d scanned"]:format(min(f.asked or 0, max(n, 0)), max(n, 0))
+	end
 	local total = (f.fromData or 0) + #f.ids - (f.priceFrom or 0)
 	return L["%d of %d priced"]:format((f.fromData or 0) + f.done, max(total, 0))
 end
@@ -1615,7 +1624,7 @@ local function Start(ids, o)
 	for _, m in ipairs(ids) do list[#list + 1] = m end
 	W.fast = { ids = list, i = 0, done = 0, asked = 0, nIn = 0, inflight = {}, tried = {}, found = {}, learnN = learnN,
 		build = o.build, onDone = o.onDone, doneText = o.doneText, phase = learnN > 0 and "learn" or "price",
-		priceFrom = (not o.build) and 0 or nil, goal = o.goal, fromData = o.fromData or 0 }
+		priceFrom = (not o.build) and 0 or nil, goal = o.goal, fromData = o.fromData or 0, scanAll = o.scanAll or nil }
 	if ns.UpdateSideMark then pcall(ns.UpdateSideMark) end
 	NextSearch()
 end
@@ -1698,9 +1707,22 @@ local function Terms(crates, writs, force)
 end
 W.Terms = Terms
 
--- Every material of the known crates of a kind (the Crates and Writs pages' "Fast scan", Ben, Dec 24:
--- it said "No materials to scan" with no crate known: it now learns them first). The ones on sale
--- first; prices from VendorFloor's data where they are recent, searches only for the rest.
+-- The order of a fresh price round (round 10): what has no recent price first, then the rest; saved
+-- prices only order the queue, every item is searched.
+function W.ScanOrder(items)
+	local stale, fresh = {}, {}
+	for _, m in ipairs(items) do
+		if not m.id and m.name then m.id = W.Resolve(m.name, true) end
+		if m.id and not W.NeedsLive(m.id) then fresh[#fresh + 1] = m else stale[#stale + 1] = m end
+	end
+	for _, m in ipairs(fresh) do stale[#stale + 1] = m end
+	return stale
+end
+
+-- Every crate (or writ) of a kind and every material of theirs, searched live (the Crates and Writs
+-- pages' "Fast scan"; Ben, round 10: it only showed the prices of the last search, it now really
+-- scans). The crates and writs on sale are looked up first, then each item gets a live search through
+-- the Buy side's queue, the ones on sale and without a recent price first. Shows "n of m scanned".
 function W.FastScanKind(kind)
 	if W.fast then return end
 	if not ns.ahOpen then
@@ -1710,7 +1732,8 @@ function W.FastScanKind(kind)
 	end
 	W.LearnAll(true)
 	Start({}, {
-		learn = Terms(kind == "crate", kind == "writ", true),
+		learn = LearnTerms(kind == "crate", kind == "writ", true),
+		scanAll = true,
 		build = function(f)
 			local w = W.DB()
 			local first, rest = {}, {}
@@ -1726,13 +1749,12 @@ function W.FastScanKind(kind)
 			local items, seen = {}, {}
 			for _, c in ipairs(first) do ItemsOf(items, seen, c) end
 			for _, c in ipairs(rest) do ItemsOf(items, seen, c) end
-			local live, fromData = W.SplitLive(items)
-			f.fromData, f.items = fromData, #items
-			return live
+			f.fromData, f.items = 0, #items
+			return W.ScanOrder(items)
 		end,
 		doneText = function(f)
 			if (f.items or 0) == 0 then return W.NothingKnownText(kind == "crate", kind == "writ") end
-			return L["Fast scan done: %s (%d from saved prices, %d searched)."]:format(W.PricedText(f), f.fromData or 0, f.asked or 0)
+			return L["Fast scan done: %s, %d with a price on sale."]:format(W.PricedText(f), f.done or 0)
 		end,
 	})
 end
@@ -1926,10 +1948,10 @@ function W.TurnIn(c)
 	return c.npc, c.zone
 end
 
--- "Plan a short route" (round 9, replaces "Prefer fewer turn-in places" and its fixed 1 gold per
--- place): a zone not on the route yet costs the "Gold per extra zone" (o.zoneGold, default 1 gold)
--- for each neighbouring zone's distance to the nearest stop (WaylaidRoute.lua W.TravelCost). Only in
--- the ranking, never in the total. Crates all go to the faction camp: no route for them.
+-- "Plan a short route" (round 10, Ben: no gold per zone): among the turn-ins that reach the goal at a
+-- reasonable price (up to W.ROUTE_BAND over the cheapest set), the densest cluster near the player
+-- (WaylaidRoute.lua W.RouteChoose); then the stops in route order. Crates all go to the faction camp:
+-- no route for them.
 
 local function CrateCost(c, o, used, bagCrates)
 	if not c.id or c.quest then return 0, false, 0, false end
@@ -1939,6 +1961,50 @@ local function CrateCost(c, o, used, bagCrates)
 	return cost, false, short or 0, est
 end
 W.CrateCost = CrateCost
+
+-- The faction camp: { npc, zone, scribe, scribeID, x, y } (Wowhead's guides; the scribe sells the
+-- Forged Delivery Receipts).
+function W.Camp()
+	local camp = W.STATIC.CRATE_TURNIN
+	local group = UnitFactionGroup and UnitFactionGroup("player")
+	return camp and (camp[group or ""] or camp.Alliance) or nil
+end
+
+-- The empty crate a Forged Delivery Receipt needs (round 10, Ben: receipts were counted as free).
+-- Any Waylaid Crate works and gives the same +50 reputation (Wowhead, item 262902 and its comments), so
+-- the cheapest one: from the bags first (o.bags), else the cheapest on the auction house or at a
+-- merchant (W.Cost). Returns id, cost, fromBags, short (beyond the listing), est; nil when no crate
+-- has a price.
+function W.EmptyCrate(o, used, bagCrates)
+	local w = W.DB()
+	local best
+	for _, c in pairs(w and w.crates or {}) do
+		local id = c.kind == "crate" and not c.quest and c.id
+		if id then
+			if o and o.bags and (bagCrates and bagCrates[id] or 0) > 0 then
+				if not best or not best.bags or id < best.id then best = { id = id, cost = 0, bags = true } end
+			elseif not (best and best.bags) then
+				local cost, est, short = W.Cost(id, 1, used and used[id] or 0)
+				local late = (short or 0) > 0
+				if cost and (not best or (best.late and not late) or (late == best.late and (cost < best.cost or (cost == best.cost and id < best.id)))) then
+					best = { id = id, cost = cost, est = est, late = late }
+				end
+			end
+		end
+	end
+	if not best then return nil end
+	return best.id, best.cost, best.bags or false, best.late or false, best.est
+end
+
+-- A crate to search when no empty crate has a price: the lowest crate known.
+function W.AnyCrate()
+	local w = W.DB()
+	local id
+	for _, c in pairs(w and w.crates or {}) do
+		if c.kind == "crate" and not c.quest and c.id and (not id or c.id < id) then id = c.id end
+	end
+	return id
+end
 
 -- o: { kind = "favor" | "rep", missing = n, crates, writs, cash, bags, crateCost }. A favor goal plans
 -- with crates, a reputation goal with writs (round 7: crates give no reputation, writs no favor; the
@@ -1978,7 +2044,7 @@ function W.Plan(o)
 	if not entries[1] then plan.reason = "none" end
 	if o.bags and C_Item and C_Item.GetItemCount then
 		for _, e in ipairs(entries) do
-			for _, opt in ipairs(e.c.options or {}) do
+			for _, opt in ipairs(e.c and e.c.options or {}) do
 				for _, m in ipairs(opt.mats) do
 					if m.id and not bags[m.id] then bags[m.id] = C_Item.GetItemCount(m.id) or 0 end
 				end
@@ -1990,14 +2056,21 @@ function W.Plan(o)
 		for id, n in pairs(W.bagCounts or {}) do bagCrates[id] = n end
 	end
 	local left = o.missing
-	-- reputation: the favor you have turns into receipts first, for free
+	local route = (o.route or o.places) and kind == "writ"
+	local start = route and (o.start or (W.PlayerPos and W.PlayerPos())) or nil
+	plan.start = start
+	-- reputation: the favor you have buys Forged Delivery Receipts (15 favor each); each one goes on an
+	-- empty crate (the cheapest one, round 10) and is ranked with the writs by its cost per reputation
 	if o.kind == "rep" and (o.haveFavor or 0) >= W.RECEIPT_FAVOR then
-		local n = floor(o.haveFavor / W.RECEIPT_FAVOR)
-		local rep = n * W.RECEIPT_REP * W.RepFactor()
-		plan.receipts = n
-		plan.steps[#plan.steps + 1] = { receipt = true, times = n, gives = rep, cost = 0 }
-		left = left - rep
-		plan.achieved = plan.achieved + rep
+		local camp = W.Camp()
+		entries[#entries + 1] = { receipt = true, key = "receipt", gives = W.RECEIPT_REP * W.RepFactor(),
+			cap = floor(o.haveFavor / W.RECEIPT_FAVOR), npc = camp and camp.scribe or nil, zone = camp and camp.zone or nil,
+			pos = route and camp and W.NpcPos(camp.zone, camp.x, camp.y) or nil }
+	end
+	if route then
+		for _, e in ipairs(entries) do
+			if e.c then e.pos = W.NpcPos(e.zone, e.c.npcX, e.c.npcY) end
+		end
 	end
 	-- what has no price: listed so the player can search it (the plan goes on with the rest)
 	local missingPrice = {}
@@ -2013,24 +2086,27 @@ function W.Plan(o)
 		e.count = max(e.count, count or 1)
 	end
 	local byKey = {}
-	local visited, places = {}, 0
-	local route = (o.route or o.places) and kind == "writ" and W.TravelCost ~= nil
-	local start = route and (o.start or (W.PlayerPos and W.PlayerPos())) or nil
-	local perZone = o.zoneGold or W.ZONE_GOLD or 10000
-	plan.start = start
-	local function Travel(zone)
-		if not (route and zone) then return 0 end
-		return W.TravelCost(zone, visited, start, perZone)
-	end
+	local visited, places, points = {}, 0, {}
 	local function Rank(b)
-		b.travel = Travel(b.e.zone)
-		b.rank = (b.net + b.travel) / b.e.gives
+		b.rank = b.net / b.e.gives
 		return b
 	end
 	-- The cheapest turn-in for one entry now: { e, opt, cost, net, per, rank, mats, est, late, crate,
-	-- crateBags } or nil. rank adds the place cost for a zone not visited yet.
+	-- crateBags } or nil (a receipt: its empty crate in crateId).
 	local function Eval(e)
 		if e.cap and (e.taken or 0) >= e.cap then return nil end
+		if e.receipt then
+			local id, cost, fromBags, late, est = W.EmptyCrate(o, used, bagCrates)
+			if not id then
+				if not e.noted then
+					e.noted = true
+					NoPrice(W.AnyCrate(), L["Waylaid Crate (empty, for a receipt)"], e.cap, true)
+				end
+				return nil
+			end
+			return Rank({ e = e, cost = cost, net = cost, per = cost / e.gives, mats = {}, crate = cost, crateId = id,
+				crateBags = fromBags, late = late, est = est })
+		end
 		local cash, pouch = W.Cashback(e.c)
 		---@type number|nil, boolean|nil, number|nil, boolean|nil
 		local crate, crateBags, crateShort, crateEst = 0, false, 0, false
@@ -2078,6 +2154,34 @@ function W.Plan(o)
 		local b = Eval(e)
 		if b then cands[#cands + 1] = b end
 	end
+	-- a short route (round 10): only the turn-ins of the densest cluster near the player within the cost band
+	if route and cands[1] then
+		local rc = {}
+		for _, b in ipairs(cands) do
+			local e = b.e
+			if e.receipt then
+				for i = 1, e.cap do rc[#rc + 1] = { key = "receipt#" .. i, zone = e.zone, pos = e.pos, cost = b.net, gives = e.gives } end
+			else
+				rc[#rc + 1] = { key = e.c.key, zone = e.zone, pos = e.pos, cost = b.net, gives = e.gives }
+			end
+		end
+		local keep, budget, cheapest = W.RouteChoose(rc, left, start)
+		plan.routeBudget, plan.cheapest = budget, cheapest
+		local nRec = 0
+		for k in pairs(keep) do if k:find("^receipt#") then nRec = nRec + 1 end end
+		local kept = {}
+		for _, b in ipairs(cands) do
+			if b.e.receipt then
+				if nRec > 0 then
+					b.e.cap = nRec
+					kept[#kept + 1] = b
+				end
+			elseif keep[b.e.c.key] then
+				kept[#kept + 1] = b
+			end
+		end
+		cands = kept
+	end
 	tsort(cands, Before)
 	local function Insert(b)
 		local i = #cands + 1
@@ -2094,7 +2198,41 @@ function W.Plan(o)
 			Insert(best)
 			best = nil
 		end
-		if best then
+		if best and best.e.receipt then
+			local e, id = best.e, best.crateId
+			if best.crateBags then
+				bagCrates[id] = bagCrates[id] - 1
+				plan.bagsUsed[id] = (plan.bagsUsed[id] or 0) + 1
+				plan.bagsValue = plan.bagsValue + ((W.PriceInfo(id) or {}).unit or 0)
+			else
+				used[id] = (used[id] or 0) + 1
+				plan.crates[id] = (plan.crates[id] or 0) + 1
+			end
+			local st = byKey.receipt
+			if not st then
+				st = { receipt = true, times = 0, gives = 0, cost = 0, empty = {}, fromBags = 0, npc = e.npc, zone = e.zone }
+				byKey.receipt = st
+				plan.steps[#plan.steps + 1] = st
+			end
+			st.times, st.gives, st.cost = st.times + 1, st.gives + e.gives, st.cost + best.net
+			if best.crateBags then st.fromBags = st.fromBags + 1 else st.empty[id] = (st.empty[id] or 0) + 1 end
+			st.est = st.est or best.est
+			plan.receipts = st.times
+			plan.total = plan.total + best.net
+			plan.achieved = plan.achieved + e.gives
+			left = left - e.gives
+			e.taken = (e.taken or 0) + 1
+			if e.zone and not visited[e.zone] then
+				visited[e.zone] = true
+				places = places + 1
+			end
+			if e.zone then
+				points[e.zone] = points[e.zone] or {}
+				points[e.zone][#points[e.zone] + 1] = e.pos
+			end
+			local again = Eval(e)
+			if again then Insert(again) end
+		elseif best then
 			local e = best.e
 			local cid = e.c.id
 			if o.crateCost and cid and not e.c.quest then
@@ -2134,33 +2272,72 @@ function W.Plan(o)
 			plan.achieved = plan.achieved + e.gives
 			left = left - e.gives
 			e.taken = (e.taken or 0) + 1
-			local newPlace = e.zone and not visited[e.zone]
 			if e.zone and not visited[e.zone] then
 				visited[e.zone] = true
 				places = places + 1
 			end
-			-- the entry again (crates repeat); a new stop brings every zone near it closer: the travel part of
-			-- each candidate's rank is worked out again (no new pricing: the costs did not change)
+			if e.zone then
+				points[e.zone] = points[e.zone] or {}
+				points[e.zone][#points[e.zone] + 1] = e.pos
+			end
+			-- the entry again (crates repeat)
 			local again = Eval(e)
 			if again then Insert(again) end
-			if newPlace and route then
-				for _, b in ipairs(cands) do Rank(b) end
-				tsort(cands, Before)
-			end
 		end
 	end
 	plan.places = places
 	plan.short = left > 0 and left or nil
-	-- the stops in the order of the route, from where the player stands (round 9)
+	-- the cluster did not reach the goal after all (materials shared, listings too short): the cheapest
+	-- plan instead, its stops still in route order
+	if route and plan.short and not o.noRouteRetry then
+		local o2 = {}
+		for k, v in pairs(o) do o2[k] = v end
+		o2.route, o2.places, o2.noRouteRetry, o2.start = false, false, true, start
+		local p2 = W.Plan(o2)
+		if not p2.short then
+			p2.routeFallback = true
+			W.OrderStops(p2, start, true)
+			return p2
+		end
+	end
+	-- the stops in the order of the route, from where the player stands (round 9; round 10: by the
+	-- turn-in NPCs' places)
 	if route and places > 0 then
-		local zones = {}
-		for z in pairs(visited) do zones[#zones + 1] = z end
-		tsort(zones)
-		plan.route, plan.routeLength = W.RouteOrder(zones, start)
+		plan.stopPoints = points
+		W.OrderStops(plan, start)
 	end
 	W.BuyList(plan)
+	if plan.steps[1] and plan.reason == "none" then plan.reason = nil end
 	if not plan.reason and not plan.steps[1] then plan.reason = plan.noPrice[1] and "noprice" or "none" end
 	return plan
+end
+
+-- Puts a plan's stops in route order from the start (plan.route, plan.routeLength); rebuild: the plan
+-- was made without a route (its NPC places are looked up again) and its buy list is built again.
+function W.OrderStops(plan, start, rebuild)
+	local zones, points = {}, plan.stopPoints or {}
+	local seen = {}
+	for _, s in ipairs(plan.steps or {}) do
+		local z = s.zone
+		if z and not seen[z] then
+			seen[z] = true
+			zones[#zones + 1] = z
+		end
+		if z and rebuild then
+			points[z] = points[z] or {}
+			local c = s.c
+			local camp = s.receipt and W.Camp()
+			points[z][#points[z] + 1] = c and W.NpcPos(z, c.npcX, c.npcY) or (camp and W.NpcPos(z, camp.x, camp.y)) or nil
+		end
+	end
+	if not zones[1] then return end
+	tsort(zones)
+	plan.stopPoints = points
+	plan.route, plan.routeLength = W.RouteOrder(zones, start, function(z) return W.StopPos(z, points[z]) end)
+	if rebuild then
+		plan.buy = {}
+		W.BuyList(plan)
+	end
 end
 
 -- The plan for the planner page, reused while nothing changed (round 8: switching Favor | Reputation
@@ -2169,7 +2346,7 @@ W.PLAN_KEEP = 30
 W.planCache = {}
 function W.CachedPlan(o)
 	local key = table.concat({ tostring(o.kind), tostring(floor(o.missing or 0)), tostring(o.crates), tostring(o.writs),
-		tostring(o.cash), tostring(o.bags), tostring(o.places), tostring(o.route), tostring(o.zoneGold), tostring(o.haveFavor or 0), tostring(o.crateCost), tostring(W.planVersion),
+		tostring(o.cash), tostring(o.bags), tostring(o.places), tostring(o.route), tostring(o.haveFavor or 0), tostring(o.crateCost), tostring(W.planVersion),
 		tostring(ns.db and ns.db.lastFull) }, "|")
 	local now = GetTime and GetTime() or 0
 	local e = W.planCache[key]
@@ -2223,7 +2400,7 @@ function W.BuyList(plan)
 		local total, est = W.Cost(id, n)
 		local p = W.PriceInfo(id)
 		local z = zoneOf[id] or ""
-		plan.buy[#plan.buy + 1] = { id = id, name = (GetItemInfo(id)) or names[id] or ("#" .. id), count = n, crate = crate or nil,
+		plan.buy[#plan.buy + 1] = { id = id, name = (GetItemInfo(id)) or names[id] or W.KnownName(id) or ("#" .. id), count = n, crate = crate or nil,
 			total = total, unit = total and n > 0 and total / n or nil, src = p and (p.browse and "listing" or p.src), est = est or (p and p.est) or nil,
 			zone = z ~= "" and z or nil }
 	end
@@ -2248,7 +2425,35 @@ function W.BuyList(plan)
 	for i = mi, #mats do line(mats[i], plan.mats[mats[i]]) end
 	plan.placeOrder, plan.placeNpcs = order, npcOf
 	plan.groups = W.BuyGroups(plan, zoneRank)
+	plan.empty = W.EmptyRows(plan)
 	return plan.buy
+end
+
+-- The empty crates the receipts of a plan need (round 10), as buy list lines under the receipts:
+-- { { id, name, count, total, unit, src, est } }, the cheapest first.
+function W.KnownName(id)
+	local w = W.DB()
+	local c = w and w.crates["i:" .. id]
+	if c and c.name then return c.name end
+	for _, e in pairs(w and w.crates or {}) do
+		if e.id == id and e.name then return e.name end
+	end
+	return nil
+end
+
+function W.EmptyRows(plan)
+	local out = {}
+	for _, s in ipairs(plan.steps or {}) do
+		for id, n in pairs(s.receipt and s.empty or {}) do
+			local total, est = W.Cost(id, n)
+			local p = W.PriceInfo(id)
+			out[#out + 1] = { id = id, name = (GetItemInfo(id)) or W.KnownName(id) or ("#" .. id), count = n,
+				total = total, unit = total and n > 0 and total / n or nil, src = p and (p.browse and "listing" or p.src),
+				est = est or (p and p.est) or nil }
+		end
+	end
+	tsort(out, function(a, b) return (a.unit or math.huge) < (b.unit or math.huge) end)
+	return out
 end
 
 -- The short name of a crate or writ in the buy list (round 9: "Waylaid Crate: …" was cut): the part

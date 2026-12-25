@@ -39,6 +39,17 @@ local function PlaceText(npc, zone)
 	return npc and (npc .. ", " .. zone) or zone
 end
 local MAP_ICON = "Interface\\Icons\\INV_Misc_Map_01"
+local RECEIPT_ICON = "Interface\\Icons\\INV_Misc_Note_02"
+
+-- Between two stops of the route: a small chevron (round 10: the game font has no arrow sign, Ben's
+-- screenshot showed empty boxes for "→").
+local function RouteSep()
+	local lib = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	local art = lib and lib.Art and lib:Art("VendorFloor")
+	if type(art) == "string" then return " |T" .. art .. "chevron_right:10:10:0:0|t " end
+	return " > "
+end
+W.RouteSep = RouteSep
 
 local function MatText(mats)
 	local parts = {}
@@ -310,7 +321,7 @@ local function BuildList(f)
 		W.goalStatus = false
 		W.FastScanKind(view.mode == 2 and "writ" or "crate")
 	end)
-	Kit.Tip(fast, L["Fast scan"], L["Looks up the crates (or writs) on sale and reads what they ask for, then searches the auction house for their materials, one item after the other. A running Profit scan pauses for it and goes on afterwards."])
+	Kit.Tip(fast, L["Fast scan"], L["A fresh price round: looks up the crates (or writs) on sale, then searches the auction house for every crate or writ and every material of theirs, the ones without a recent price first. Shows how many are scanned. A running Profit scan pauses for it and goes on afterwards."])
 	ui.fast = fast
 	local favor = Kit.Text(lists, { template = "GameFontHighlightSmall" })
 	favor:SetPoint("LEFT", sw, "RIGHT", 18, 5)
@@ -368,19 +379,11 @@ end
 
 local RANK_NAMES = { L["Friendly"], L["Honored"], L["Revered"], L["Exalted"] }
 
--- "Gold per extra zone" (round 9): copper, 0 to 5 gold in steps of 50 silver, default 1 gold.
-W.ZONE_GOLD_MAX = 50000
-function W.ZoneGold()
-	local v = tonumber(W.DB().use.zoneGold)
-	if not v then return W.ZONE_GOLD or 10000 end
-	return min(max(v, 0), W.ZONE_GOLD_MAX)
-end
-
 local function GoalOptions()
 	local w = W.DB()
 	local missing, have = W.GoalNeed()
 	return { kind = w.goal.kind, missing = missing, have = have, crates = w.use.crates, writs = w.use.writs,
-		cash = w.use.cash, bags = w.use.bags, route = w.use.places, zoneGold = W.ZoneGold(), haveFavor = W.Favor() or 0, crateCost = true }
+		cash = w.use.cash, bags = w.use.bags, route = w.use.places, haveFavor = W.Favor() or 0, crateCost = true }
 end
 
 -- What the plan does with an item: the turn-ins it is for (tooltip of a buy line).
@@ -472,6 +475,7 @@ local function PlanRows(plan, kind)
 					local lines = { title, g.npcs[1] and tconcat(g.npcs, ", ") or nil }
 					if plan.route then
 						lines[#lines + 1] = L["Stop %d of %d on the route, from where you stand, nearest first."]:format(g.stop, #plan.route)
+						lines[#lines + 1] = L["Turn-ins close together, at most a quarter dearer than the cheapest plan."]
 					end
 					return lines
 				end,
@@ -495,8 +499,23 @@ local function PlanRows(plan, kind)
 	end
 	for _, s in ipairs(plan.steps) do
 		if s.receipt then
-			rows[#rows + 1] = { cells = { L["Forged Delivery Receipts"], tostring(s.times), "", Kit.Money(0), "", "" },
-				subs = { L["from the favor you have (15 favor → 50 rep, estimate)"], "", "", "", "", "" } }
+			-- round 10: each receipt goes on an empty crate, the cheapest one (Ben: they were counted as free)
+			local camp = W.Camp()
+			rows[#rows + 1] = { cells = { L["Forged Delivery Receipts"], tostring(s.times), "", Est(Kit.Money(floor((s.cost or 0) + 0.5)), s.est), "", "" },
+				subs = { L["15 favor and an empty crate each, 50 rep (estimate)"], "", "", "", "", "" },
+				icon = RECEIPT_ICON,
+				tip = function()
+					local lines = { L["Forged Delivery Receipts"], { L["Amount"], tostring(s.times) },
+						L["Bought with the Merchant's Favor you have (15 each) from the Uncertified Scribe at the faction camp. Each one goes on an empty Waylaid Crate, any crate: the cheapest one is planned. +50 reputation each (estimate)."] }
+					if camp then lines[#lines + 1] = { L["Hand in at"], PlaceText(camp.scribe, camp.zone) } end
+					if (s.fromBags or 0) > 0 then lines[#lines + 1] = L["%d empty crates from your bags."]:format(s.fromBags) end
+					return lines
+				end }
+			local holder = { count = s.times, short = L["Forged Delivery Receipts"] }
+			for _, m in ipairs(plan.empty or {}) do
+				local r = PlanMatRow(holder, m)
+				rows[#rows + 1] = r
+			end
 		end
 	end
 	local bagParts = {}
@@ -567,7 +586,6 @@ local function RefreshGoal()
 	local missing, have, _, known = W.GoalNeed()
 	Kit.Fit(ui.have, known and L["You have %s · %s to go"]:format(floor(have or 0), floor(missing)) or L["Not read from the game yet"])
 	for _, s in ipairs(ui.switches) do s:Update() end
-	if ui.zoneRow then ui.zoneRow:Update() end
 	local anyGame = false
 	for i, t in ipairs(W.TALENTS) do
 		local rank, src = W.Talent(t.key)
@@ -590,12 +608,15 @@ local function RefreshGoal()
 	Kit.Fit(ui.per, plan.achieved > 0 and (Kit.Money(floor(plan.total / plan.achieved * perN + 0.5)) .. " " .. unit) or "")
 	local note = L["Favor from Waylaid Crates, cheapest per favor first, crate and materials counted, talents too."]
 	if g.kind == "rep" then note = L["Reputation from Craftsman's Writs, cheapest per reputation first, writ and item counted, Forged Delivery Receipts and talents too."] end
+	-- the route and about how far it is (round 10; the stops are numbered in the list above)
 	if plan.route and plan.route[2] then
-		note = note .. " " .. L["Route: %s."]:format(tconcat(plan.route, " → "))
+		note = note .. " " .. L["Route: %d stops, about %d zones: %s."]:format(#plan.route, W.RouteZones(plan.routeLength), W.RouteText(plan.route, RouteSep()))
+		if plan.routeFallback then note = note .. " " .. L["(the cheapest plan: the turn-ins close together did not reach the goal)"] end
 	end
 	if not plan.steps[1] and plan.reason then note = W.PlanEmptyText(plan, o) end
 	if plan.short then note = note .. " " .. Kit.Hex(Kit.RED) .. L["%d still missing: not enough known crates or prices."]:format(floor(plan.short + 0.5)) .. "|r" end
-	ui.note:SetText(note)
+	-- never cut (Ben, round 10): the note shrinks until it fits its three lines
+	W.FitNote(ui.note, note)
 	local status = (W.fast and W.fast.goal or (W.status and W.status ~= "" and W.goalStatus)) and W.status or nil
 	local lines = #(plan.buy or {})
 	Kit.Fit(ui.needed, status or (lines > 0 and L["%d items to buy, %d without a price."]:format(lines, #(plan.noPrice or {})) or ""))
@@ -729,9 +750,9 @@ local function BuildGoal(f)
 		{ "writs", L["Craftsman's Writs"], L["Plans with the writs VendorFloor knows; crafting or buying, whichever is cheaper."] },
 		{ "cash", L["Count cashback"], L["Takes the learned cashback and pouches off the cost."] },
 		{ "bags", L["Use items in your bags"], L["Materials you already own are used first."] },
-		{ "places", L["Plan a short route"], L["Reputation: picks writs whose turn-ins lie close together and orders the stops as a route from where you stand (nearest first, then shortened). A zone not on the route yet counts as the gold per extra zone below for each neighbouring zone's distance (another continent: about five zones), so a small saving does not send you across the world. Only for choosing: the total stays the real cost. Crates all go to the faction camp."] },
+		{ "places", L["Plan a short route"], L["Reputation: among the writs that reach your goal for at most a quarter more than the cheapest plan, picks the turn-ins closest together near you (by the turn-in NPCs' places) and orders the stops as a route from where you stand. The total stays the real cost. Crates all go to the faction camp."] },
 	}
-	local SW = 21 -- switch rows (round 9: tighter, room for the zone gold slider)
+	local SW = 22 -- switch rows
 	for i, o in ipairs(opts) do
 		local key = o[1]
 		local s = Kit.Switch(left, o[2], function() return W.DB().use[key] end, function(v)
@@ -741,10 +762,7 @@ local function BuildGoal(f)
 		s:SetPoint("TOPLEFT", 14, -152 - (i - 1) * SW)
 		ui.switches[i] = s
 	end
-	-- "Gold per extra zone" (round 9): how much travel weighs against gold in the route
-	local zoneRow = ns.WaylaidZoneSlider(left, -152 - #opts * SW)
-	ui.zoneRow = zoneRow
-	local below = -152 - #opts * SW - 24
+	local below = -152 - #opts * SW - 4
 	local talentTitle = Kit.Text(left, { color = C().muted })
 	talentTitle:SetPoint("TOPLEFT", 14, below - 4)
 	talentTitle:SetPoint("RIGHT", -14, 0)
@@ -804,9 +822,9 @@ local function BuildGoal(f)
 	per:SetWidth(160)
 	ui.per = per
 	local note = Kit.Text(right, { color = C().muted, wrap = true })
-	note:SetPoint("BOTTOMLEFT", 14, 10)
+	note:SetPoint("BOTTOMLEFT", 14, 6)
 	note:SetPoint("RIGHT", right, "RIGHT", -190, 0)
-	note:SetHeight(46)
+	note:SetHeight(54)
 	note:SetJustifyV("MIDDLE")
 	ui.note = note
 	-- footer
@@ -844,62 +862,19 @@ local function BuildGoal(f)
 	local _ = w
 end
 
--- The "Gold per extra zone" row: a label, a thin slider (0 to 5 gold in 50 silver steps) and the
--- amount, in the left panel under the switches. Dimmed while "Plan a short route" is off.
-function ns.WaylaidZoneSlider(parent, y)
-	local row = CreateFrame("Frame", nil, parent)
-	row:SetHeight(22)
-	row:SetPoint("TOPLEFT", 14, y)
-	row:SetPoint("RIGHT", -14, 0)
-	local label = Kit.Text(row, {})
-	label:SetPoint("LEFT")
-	label:SetWidth(96)
-	Kit.Fit(label, L["Gold per extra zone"])
-	local value = Kit.Text(row, { justify = "RIGHT" })
-	value:SetPoint("RIGHT")
-	value:SetWidth(44)
-	local sl = CreateFrame("Slider", nil, row)
-	sl:SetOrientation("HORIZONTAL")
-	sl:SetHeight(14)
-	sl:SetPoint("LEFT", label, "RIGHT", 6, 0)
-	sl:SetPoint("RIGHT", value, "LEFT", -6, 0)
-	local track = sl:CreateTexture(nil, "BACKGROUND")
-	track:SetTexture("Interface\\Buttons\\WHITE8X8")
-	track:SetHeight(3)
-	track:SetPoint("LEFT")
-	track:SetPoint("RIGHT")
-	track:SetVertexColor(C().well[1], C().well[2], C().well[3], 1)
-	local thumb = sl:CreateTexture(nil, "OVERLAY")
-	thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
-	thumb:SetSize(8, 12)
-	thumb:SetVertexColor(C().gold[1], C().gold[2], C().gold[3], 1)
-	sl:SetThumbTexture(thumb)
-	sl:SetMinMaxValues(0, W.ZONE_GOLD_MAX / 5000)
-	sl:SetValueStep(1)
-	if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
-	local function Show(v) Kit.Fit(value, v > 0 and Kit.Money(v) or L["off"]) end
-	sl:SetScript("OnValueChanged", function(_, v)
-		v = floor(v + 0.5) * 5000
-		Show(v)
-		if row.updating then return end
-		W.DB().use.zoneGold = v
-		ns.WaylaidRefresh()
-	end)
-	sl:SetScript("OnMouseWheel", function(self, delta) self:SetValue(self:GetValue() + delta) end)
-	sl:EnableMouseWheel(true)
-	row:EnableMouse(true)
-	Kit.Tip(row, L["Gold per extra zone"], L["How much a neighbouring zone not on the route yet counts when the plan picks writs; farther zones count more by their distance. More: fewer, closer stops. Off: the cheapest writs wherever they are. Only for choosing, the total stays the real cost."])
-	function row:Update()
-		local on = W.DB().use.places
-		row.updating = true
-		local v = W.ZoneGold()
-		sl:SetValue(v / 5000)
-		Show(v)
-		row.updating = false
-		row:SetAlpha(on and 1 or 0.45)
-		sl:EnableMouse(on and true or false)
+-- A wrapped text that never cuts (round 10): the font gets smaller until the whole text fits the
+-- height the text has (word wrap on), down to 7 points.
+function W.FitNote(fs, text)
+	fs:SetText(text or "")
+	local font, size, flags = fs:GetFont()
+	fs.vfSize = fs.vfSize or size
+	if font and fs.vfSize and size ~= fs.vfSize then fs:SetFont(font, fs.vfSize, flags) size = fs.vfSize end
+	local h = fs:GetHeight()
+	if not (font and size and h and h > 0 and fs.GetStringHeight) then return end
+	while (fs:GetStringHeight() > h + 0.5 or (fs.IsTruncated and fs:IsTruncated())) and size > 7 do
+		size = size - 1
+		fs:SetFont(font, size, flags)
 	end
-	return row
 end
 
 -- A thin gold bar for the run under way (W.Progress): over the footer text (under), or over the

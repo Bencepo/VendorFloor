@@ -333,6 +333,8 @@ function handlers.AUCTION_HOUSE_SHOW()
 	end
 	C_Timer.After(0, Open)
 	C_Timer.After(0.3, Open) -- once more, should the auction house switch to its own tab late
+	-- VendorFloor's tab wins over other addons' tabs (round 10): Start on, or "Open VendorFloor"
+	if ns.ForceStart then ns.ForceStart() end
 end
 
 function handlers.AUCTION_HOUSE_CLOSED()

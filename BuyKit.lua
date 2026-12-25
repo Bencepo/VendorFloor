@@ -472,7 +472,16 @@ function Kit.Table(parent, cols, rowH)
 							fs.vfBase = fs.vfSize or size
 						end
 						if fs.vfBase then fs.vfSize = small and fs.vfBase - 2 or fs.vfBase end
-						Kit.Fit(fs, row.cells[j] or "")
+						fs:SetWordWrap(false)
+						fs:SetHeight(0)
+						Kit.Fit(fs, row.cells[j] or "", 7)
+						-- still too wide at the smallest size (round 10, "Potion of Demon Sla…"): two lines
+						-- where the row has no small text under it, never cut
+						if not hasSub and fs:GetStringWidth() > max(w, 10) + 0.5 then
+							fs:SetWordWrap(true)
+							if fs.SetMaxLines then fs:SetMaxLines(2) end
+							fs:SetHeight(rowH - 4)
+						end
 						Kit.Color(fs, row.colors and row.colors[j] or C().text)
 						Kit.Fit(sub, hasSub and row.subs[j] or "", 7)
 						Kit.Color(sub, row.subColors and row.subColors[j] or C().muted)
