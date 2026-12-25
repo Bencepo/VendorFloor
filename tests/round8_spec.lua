@@ -81,7 +81,7 @@ describe("round 8 (Dec 24)", function()
 			Writ(W, "Z", 9003, "Wetlands")
 			W.listings[9001] = { a = { { 900, 5 } }, at = os.time() }
 			W.listings[9002] = { a = { { 1000, 5 } }, at = os.time() }
-			W.listings[9003] = { a = { { 1500, 5 } }, at = os.time() }
+			W.listings[9003] = { a = { { 1400, 5 } }, at = os.time() }
 			local o = { kind = "rep", missing = 350, writs = true, crateCost = false }
 			local plan = W.Plan(o)
 			assert.equal("Craftsman's Writ: Y", plan.steps[2].c.name) -- cheaper, but a second place
@@ -89,9 +89,9 @@ describe("round 8 (Dec 24)", function()
 			o.places = true
 			plan = W.Plan(o)
 			assert.equal("Craftsman's Writ: X", plan.steps[1].c.name)
-			assert.equal("Craftsman's Writ: Z", plan.steps[2].c.name) -- 5 silver more, one place
+			assert.equal("Craftsman's Writ: Z", plan.steps[2].c.name) -- 4 silver more (within the band), one place
 			assert.equal(1, plan.places)
-			assert.equal(2400, plan.total) -- the real cost, without the place penalty
+			assert.equal(2300, plan.total) -- the real cost
 			for _, e in ipairs(plan.buy) do assert.equal("Wetlands", e.zone) end
 			-- two places: the buy list follows the order of the visits
 			Writ(W, "Q", 9004, "Duskwood")

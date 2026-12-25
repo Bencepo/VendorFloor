@@ -740,7 +740,15 @@ function AHT.HookOthers()
 		for _, tab in ipairs(list) do
 			if tab ~= AHT.tab and not AHT.hooked[tab] then
 				AHT.hooked[tab] = true
-				tab:HookScript("OnClick", function() db.hidden = true end)
+				tab:HookScript("OnClick", function(self)
+					-- another addon selecting its own tab right after the show is not the player (round 10)
+					local f = ns.StartForce
+					if f and not f.stopped then
+						f.OtherClicked(self)
+						if not f.stopped then return end
+					end
+					db.hidden = true
+				end)
 			end
 		end
 	end

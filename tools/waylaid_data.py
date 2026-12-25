@@ -19,6 +19,11 @@ def q(s):
     return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def num(v):
+    """A coordinate as written in the table (no trailing .0)."""
+    return ("%.1f" % v).rstrip("0").rstrip(".")
+
+
 def bundle(x):
     """[count, name, itemID] -> { itemID, count, name } ({ name, count } while the ID is unknown)."""
     count, name = x[0], x[1]
@@ -59,7 +64,9 @@ def build(data):
         "-- WRITS[id] = { item, itemID, count, rep, faction, favor, rank (J/E/A), quest, npc, zone, once, src }",
         "--   once: the quest can be done one time only (Wowhead, Dec 8 hotfix); npc and zone: where it is handed in",
         "--   pouch: the Coin Pouch's money (copper, the median of pouchN reports in Wowhead's comments; round 9)",
-        "-- CRATE_TURNIN = { Alliance = { npc, zone }, Horde = { npc, zone }, repeatable }: the faction camp",
+        "--   x, y: the turn-in NPC in its zone (0-100, Wowhead's map data; round 10), npcID: that NPC",
+        "-- CRATE_TURNIN = { Alliance = { npc, zone, scribe, scribeID, x, y }, Horde = { ... }, repeatable, receipt }: the",
+        "--   faction camp; scribe: the Uncertified Scribe there (sells Forged Delivery Receipts), x, y: the scribe in the zone",
         "-- CRATES[id] = { name, level, bundles = { { itemID, count, name } }, favor, rep, cash, src }",
         "--   cash: the money a turn-in pays (copper, from Wowhead's comments; round 9), where reported",
         "-- SEALED[id] = rank: random writ containers, no plan",
@@ -86,6 +93,10 @@ def build(data):
             parts.append("npc = " + q(w["npc"]))
         if w.get("zone"):
             parts.append("zone = " + q(w["zone"]))
+        if w.get("x") is not None and w.get("y") is not None:
+            parts.append("x = %s, y = %s" % (num(w["x"]), num(w["y"])))
+        if w.get("npcID"):
+            parts.append("npcID = %d" % w["npcID"])
         if w.get("repeatable") is False:
             parts.append("once = true")
         if w.get("pouch"):
@@ -104,8 +115,14 @@ def build(data):
     if ct:
         out.append("\tCRATE_TURNIN = {")
         for side in ("Alliance", "Horde"):
-            out.append("\t\t%s = { npc = %s, zone = %s }," % (side, q(ct[side]["npc"]), q(ct[side]["zone"])))
+            t = ct[side]
+            extra = ""
+            if t.get("scribe"):
+                extra = ", scribe = %s, scribeID = %d, x = %s, y = %s" % (q(t["scribe"]), t["scribeID"], num(t["x"]), num(t["y"]))
+            out.append("\t\t%s = { npc = %s, zone = %s%s }," % (side, q(t["npc"]), q(t["zone"]), extra))
         out.append("\t\trepeatable = %s," % ("true" if ct.get("repeatable") else "false"))
+        if ct.get("receipt"):
+            out.append("\t\treceipt = %d, -- Forged Delivery Receipt: on any empty Waylaid Crate, +50 reputation" % ct["receipt"]["itemID"])
         out.append("\t},")
     out.append("\tSEALED = {")
     for s in sorted(data["sealed"], key=lambda e: e["id"]):

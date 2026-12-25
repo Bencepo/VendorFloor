@@ -2,9 +2,9 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
 -- Writ routes (round 9, Ben: "can you work out the best turn-in route, as many turn-ins as possible
--- close together?"). Where each writ zone lies on its continent, the travel between two zones, the
--- travel cost the goal planner adds for a zone not on the route yet, and the order of the stops
--- (nearest neighbour, then 2-opt), starting where the player stands.
+-- close together?"). Where each writ zone and turn-in NPC lies on its continent, the travel between
+-- two places, the choice of a dense cluster of turn-ins within a cost band (round 10, W.RouteChoose)
+-- and the order of the stops (nearest neighbour, then 2-opt), starting where the player stands.
 --
 -- Positions: the game's map API first (C_Map.GetMapRectOnMap of the zone on its continent map: the
 -- zone's centre, cached), else the table below (the zone's centre on the continent map, 0..1, read
@@ -75,9 +75,34 @@ W.ZONES = {
 
 W.HOP = 0.12       -- the distance of a neighbouring zone on the continent map
 W.CROSS = 0.6      -- a boat or zeppelin between the continents, in the same units (about 5 zones)
-W.ZONE_GOLD = 10000 -- default "Gold per extra zone": 1 gold for a neighbouring zone
+-- "Plan a short route" (round 10, replaces the gold per extra zone): writ sets up to this much dearer
+-- than the cheapest set that reaches the goal may be taken when their turn-ins lie closer together
+W.ROUTE_BAND = 0.25
 
-local posCache = {}
+local posCache, rectCache = {}, {}
+
+-- The zone's rectangle on its continent map from the game: cont, minX, maxX, minY, maxY (or nil).
+function W.ZoneRect(zone)
+	if not zone then return nil end
+	local hit = rectCache[zone]
+	if hit ~= nil then
+		if not hit then return nil end
+		return hit[1], hit[2], hit[3], hit[4], hit[5]
+	end
+	local z = W.ZONES[zone]
+	local r = false ---@type table|false
+	local M = C_Map
+	if z and z[4] and M and M.GetMapRectOnMap then
+		local ok, minX, maxX, minY, maxY = pcall(M.GetMapRectOnMap, z[4], W.CONTINENT_MAP[z[1]])
+		if ok and type(minX) == "number" and type(maxX) == "number" and type(minY) == "number" and type(maxY) == "number"
+			and maxX > minX and maxY > minY then
+			r = { z[1], minX, maxX, minY, maxY }
+		end
+	end
+	rectCache[zone] = r
+	if not r then return nil end
+	return r[1], r[2], r[3], r[4], r[5]
+end
 
 -- { cont, x, y } of a zone (by its English name, as in the writ data), or nil.
 function W.ZonePos(zone)
@@ -88,17 +113,21 @@ function W.ZonePos(zone)
 	local pos = false ---@type table|false
 	if z then
 		pos = { z[1], z[2], z[3] }
-		local M = C_Map
-		if z[4] and M and M.GetMapRectOnMap then
-			local ok, minX, maxX, minY, maxY = pcall(M.GetMapRectOnMap, z[4], W.CONTINENT_MAP[z[1]])
-			if ok and type(minX) == "number" and type(maxX) == "number" and type(minY) == "number" and type(maxY) == "number"
-				and maxX > minX and maxY > minY then
-				pos = { z[1], (minX + maxX) / 2, (minY + maxY) / 2 }
-			end
-		end
+		local cont, minX, maxX, minY, maxY = W.ZoneRect(zone)
+		if cont then pos = { cont, (minX + maxX) / 2, (minY + maxY) / 2 } end
 	end
 	posCache[zone] = pos
 	return pos or nil
+end
+
+-- Where an NPC stands on the continent map: its place in the zone (x, y 0-100, Wowhead's map data)
+-- through the game's zone rectangle; the zone's centre when either is missing.
+function W.NpcPos(zone, x, y)
+	if type(x) == "number" and type(y) == "number" then
+		local cont, minX, maxX, minY, maxY = W.ZoneRect(zone)
+		if cont then return { cont, minX + x / 100 * (maxX - minX), minY + y / 100 * (maxY - minY) } end
+	end
+	return W.ZonePos(zone)
 end
 
 -- Where the player stands, { cont, x, y } on the continent map, or nil.
@@ -136,54 +165,38 @@ function W.Dist(a, b)
 	return sqrt(dx * dx + dy * dy)
 end
 
--- What the plan adds for handing in at a zone (copper): nothing on the route already, else the gold
--- per extra zone for each neighbouring zone's distance to the nearest stop (or to the player at the
--- start), at least once. visited: zone -> true; start: the player's place or nil.
-function W.TravelCost(zone, visited, start, perZone)
-	perZone = perZone or W.ZONE_GOLD
-	if not zone then return 0 end
-	if visited[zone] then return 0 end
-	local p = W.ZonePos(zone)
-	if not p then return perZone end
-	local best
-	if start then best = W.Dist(start, p) end
-	for z in pairs(visited) do
-		local d = W.Dist(W.ZonePos(z), p)
-		if not best or d < best then best = d end
-	end
-	if not best then return perZone end
-	return perZone * max(1, best / W.HOP)
-end
-
-local function PathLength(order, start)
+local function PathLength(order, start, posOf)
 	local total, prev = 0, start
 	for _, z in ipairs(order) do
-		local p = W.ZonePos(z)
+		local p = posOf(z)
 		if prev then total = total + W.Dist(prev, p) end
 		prev = p or prev
 	end
 	return total
 end
 
--- The order of the stops: nearest neighbour from the start, then 2-opt on the open path. Returns the
--- zones in order and the route's length (continent map units).
-function W.RouteOrder(zones, start)
+-- The order of the stops: nearest neighbour from the start, then 2-opt on the open path (quick: no
+-- 2-opt, for comparing candidates). posOf(stop) gives a stop's place (default: the zone's centre).
+-- Returns the stops in order and the route's length (continent map units).
+function W.RouteOrder(zones, start, posOf, quick)
+	posOf = posOf or W.ZonePos
 	local left, order = {}, {}
 	for _, z in ipairs(zones) do left[#left + 1] = z end
 	local cur = start
 	while left[1] do
 		local bi, bd = 1, nil
 		for i, z in ipairs(left) do
-			local d = cur and W.Dist(cur, W.ZonePos(z)) or 0
+			local d = cur and W.Dist(cur, posOf(z)) or 0
 			if not bd or d < bd or (d == bd and z < left[bi]) then bi, bd = i, d end
 		end
 		local z = table.remove(left, bi)
 		order[#order + 1] = z
-		cur = W.ZonePos(z) or cur
+		cur = posOf(z) or cur
 	end
-	-- 2-opt: reverse a stretch while that makes the path shorter
 	local n = #order
-	local best = PathLength(order, start)
+	local best = PathLength(order, start, posOf)
+	if quick then return order, best end
+	-- 2-opt: reverse a stretch while that makes the path shorter
 	local improved, rounds = n > 2, 0
 	while improved and rounds < 50 do
 		improved, rounds = false, rounds + 1
@@ -193,7 +206,7 @@ function W.RouteOrder(zones, start)
 				for k = 1, i - 1 do trial[k] = order[k] end
 				for k = i, j do trial[k] = order[j - (k - i)] end
 				for k = j + 1, n do trial[k] = order[k] end
-				local len = PathLength(trial, start)
+				local len = PathLength(trial, start, posOf)
 				if len < best - 1e-9 then order, best, improved = trial, len, true end
 			end
 		end
@@ -201,5 +214,135 @@ function W.RouteOrder(zones, start)
 	return order, best
 end
 
+-- The place of a stop: the middle of the turn-in NPCs handed in there (each { cont, x, y }), else
+-- the zone's centre.
+function W.StopPos(zone, points)
+	local n, sx, sy, cont = 0, 0, 0, nil
+	for _, p in ipairs(points or {}) do
+		if p and (not cont or p[1] == cont) then
+			cont = p[1]
+			sx, sy, n = sx + p[2], sy + p[3], n + 1
+		end
+	end
+	if n > 0 then return { cont, sx / n, sy / n } end
+	return W.ZonePos(zone)
+end
+
+-- "Plan a short route" (round 10, Ben: no gold per zone; the dense cluster of turn-ins near you
+-- within a reasonable price). cands: { { key, zone, pos, cost, gives } } (each turn-in once, its cost
+-- priced alone); need: the reputation still missing; start: the player's place or nil.
+-- 1. the cheapest set that reaches the goal (cheapest per reputation first) sets the budget: its cost
+--    plus W.ROUTE_BAND; 2. from each zone as a seed, a cluster grows by the nearest zone (ties: the
+--    zone with more reputation to give) until its cheapest turn-ins reach the goal within the budget;
+--    3. the cluster whose stops make the shortest route from the start wins (ties: the cheaper).
+-- Returns { [key] = true } of the turn-ins to plan with, the budget and the cheapest cost.
+function W.RouteChoose(cands, need, start)
+	local function per(c) return c.cost / max(c.gives, 1) end
+	local function Pick(list)
+		local sorted = {}
+		for _, c in ipairs(list) do sorted[#sorted + 1] = c end
+		table.sort(sorted, function(a, b)
+			local pa, pb = per(a), per(b)
+			if pa ~= pb then return pa < pb end
+			return tostring(a.key) < tostring(b.key)
+		end)
+		local got, cost, keys = 0, 0, {}
+		for _, c in ipairs(sorted) do
+			if got >= need then break end
+			got, cost = got + c.gives, cost + c.cost
+			keys[#keys + 1] = c
+		end
+		return keys, cost, got >= need
+	end
+	local all, baseCost, reached = Pick(cands)
+	local chosen = {}
+	for _, c in ipairs(all) do chosen[c.key] = true end
+	if not reached or not all[1] then return chosen, baseCost, baseCost end
+	local budget = baseCost + math.abs(baseCost) * W.ROUTE_BAND
+	-- the zones: their turn-ins, their place (the middle of their NPCs) and the reputation they give
+	local zones, byZone = {}, {}
+	for _, c in ipairs(cands) do
+		local z = c.zone or ("?" .. tostring(c.key))
+		local e = byZone[z]
+		if not e then
+			e = { zone = z, list = {}, points = {}, gives = 0 }
+			byZone[z] = e
+			zones[#zones + 1] = e
+		end
+		e.list[#e.list + 1] = c
+		e.points[#e.points + 1] = c.pos
+		e.gives = e.gives + c.gives
+	end
+	table.sort(zones, function(a, b) return a.zone < b.zone end)
+	for _, e in ipairs(zones) do e.pos = W.StopPos(e.zone, e.points) end
+	local best
+	for _, seed in ipairs(zones) do
+		local cluster, inC, list = { seed }, { [seed] = true }, {}
+		for _, c in ipairs(seed.list) do list[#list + 1] = c end
+		while true do
+			local keys, cost, ok = Pick(list)
+			if ok and cost <= budget + 1e-6 then
+				-- the stops actually used, in route order from the start
+				local used, usedSet, points = {}, {}, {}
+				for _, c in ipairs(keys) do
+					local z = c.zone or ("?" .. tostring(c.key))
+					if not usedSet[z] then
+						usedSet[z] = true
+						used[#used + 1] = z
+						points[z] = {}
+					end
+					points[z][#points[z] + 1] = c.pos
+				end
+				local _, len = W.RouteOrder(used, start, function(z) return W.StopPos(z, points[z]) end, true)
+				if not best or len < best.len - 1e-9 or (math.abs(len - best.len) <= 1e-9 and cost < best.cost) then
+					best = { keys = keys, len = len, cost = cost }
+				end
+				break
+			end
+			-- the nearest zone not in the cluster yet
+			local nz, nd
+			for _, e in ipairs(zones) do
+				if not inC[e] then
+					local d
+					for _, m in ipairs(cluster) do
+						local dm = W.Dist(m.pos, e.pos)
+						if not d or dm < d then d = dm end
+					end
+					if not nz or d < nd - 1e-9 or (math.abs(d - nd) <= 1e-9 and e.gives > nz.gives) then nz, nd = e, d end
+				end
+			end
+			if not nz then break end
+			cluster[#cluster + 1], inC[nz] = nz, true
+			for _, c in ipairs(nz.list) do list[#list + 1] = c end
+		end
+	end
+	if not best then return chosen, budget, baseCost end
+	chosen = {}
+	for _, c in ipairs(best.keys) do chosen[c.key] = true end
+	return chosen, budget, baseCost
+end
+
+-- The route in words: the first stops joined by a small arrow (the game font has no arrow sign, Ben's
+-- screenshot showed boxes: a chevron texture instead), "+n" for the rest.
+W.ROUTE_SHOWN = 4
+function W.RouteText(route, sep)
+	sep = sep or " > "
+	local parts = {}
+	for i, z in ipairs(route or {}) do
+		if i > W.ROUTE_SHOWN then
+			parts[#parts] = parts[#parts] .. " +" .. (#route - W.ROUTE_SHOWN)
+			break
+		end
+		parts[#parts + 1] = z
+	end
+	return table.concat(parts, sep)
+end
+
+-- About how far the route is, in neighbouring zones (at least 1 when there is more than one stop).
+function W.RouteZones(len)
+	if not len or len <= 0 then return 0 end
+	return max(1, math.floor(len / W.HOP + 0.5))
+end
+
 -- For the tests: forget the cached positions (a new map API mock).
-function W.ResetZonePos() posCache = {} end
+function W.ResetZonePos() posCache, rectCache = {}, {} end

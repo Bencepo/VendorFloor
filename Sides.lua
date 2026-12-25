@@ -162,6 +162,54 @@ function ns.ApplyStartTab()
 	end
 end
 
+-- VendorFloor's tab wins when the auction house opens (round 10, Ben: Auctionator still took it over).
+-- With "Start on" set, or with "Open VendorFloor when the auction house opens" (db.openVF), our tab
+-- is selected right after the show, again on the next frame and 0.2 s later (Auctionator selects its
+-- own tab in its AUCTION_HOUSE_SHOW handler), only within the first 0.5 s and never after a click of
+-- the player on another tab. Selecting goes through LibAHTab (ns.ShowWindow), no Blizzard global.
+local Force = { WINDOW = 0.5, at = nil, stopped = true }
+ns.StartForce = Force
+
+function ns.ForceWanted()
+	return db ~= nil and (ns.StartTab() ~= "last" or db.openVF == true)
+end
+
+-- The real selection (replaced in the tests).
+function Force.Select()
+	db.hidden = false
+	if ns.ShowWindow then ns.ShowWindow() end
+end
+
+function Force.Apply()
+	if Force.stopped or not Force.at or not ns.ahOpen then return end
+	if (GetTime() - Force.at) > Force.WINDOW then
+		Force.stopped = true
+		return
+	end
+	local ok, err = pcall(Force.Select)
+	if not ok and geterrorhandler then geterrorhandler()(err) end
+end
+
+-- A click on another tab: the player's own (the mouse is on it) ends the forcing for this visit.
+function Force.OtherClicked(tab)
+	if Force.stopped then return end
+	if tab and tab.IsMouseOver and tab:IsMouseOver() then Force.stopped = true end
+end
+
+-- At AUCTION_HOUSE_SHOW.
+function ns.ForceStart()
+	if not ns.ForceWanted() then
+		Force.stopped = true
+		return
+	end
+	Force.at, Force.stopped = GetTime(), false
+	Force.Apply()
+	if C_Timer and C_Timer.After then
+		C_Timer.After(0, Force.Apply)
+		C_Timer.After(0.2, Force.Apply)
+	end
+end
+
 ---------------------------------------------------------------------------
 -- Controls of each side
 ---------------------------------------------------------------------------

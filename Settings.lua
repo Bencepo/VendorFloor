@@ -329,7 +329,7 @@ local function BuildSettings()
 	-- Selling in pages (BencepoUI 34, Ben's design A: a small switch inside the tab, each page fits)
 	local sellPages = w:Tab("sell"):SubTabs({ { "ah", L["Auction house"], "gavel" }, { "tooltip", L["Tooltip"], "eye" },
 		{ "sell", L["Sell tab"], "bag" }, { "bags", L["Bags"], "trash" } })
-	sec = sellPages.ah:Section("ah", L["Auction house"], 132, "gavel")
+	sec = sellPages.ah:Section("ah", L["Auction house"], 162, "gavel")
 	Check(sec, 16, -8, L["Small tab"], L["Makes the VendorFloor tab in the auction house as narrow as its text, so more addon tabs fit in one row. Unset, it follows Auctionator's \"Small tabs\" setting."],
 		function() return AHT.SmallTab() end, function(v)
 			db.smallTab = v and true or false
@@ -351,7 +351,9 @@ local function BuildSettings()
 	for i, e in ipairs(ns.START_TABS or {}) do starts[i] = { e[1], e[2] } end
 	sec:Dropdown(16, -84, L["Start on"], 200, starts, function() return ns.StartTab() end,
 		function(v) db.startTab = v ~= "last" and v or nil end,
-		L["The side and page VendorFloor shows when you open the auction house. Last used keeps the one you had open."])
+		L["The side and page VendorFloor shows when you open the auction house; its tab is selected even when another addon (Auctionator) selects its own. Last used keeps the one you had open."])
+	Check(sec, 16, -130, L["Open VendorFloor when the auction house opens"], L["Selects VendorFloor's tab whenever the auction house opens, also with Start on at Last used (then on the page you had open). A click on another tab right away is never undone."],
+		function() return db.openVF == true end, function(v) db.openVF = v and true or nil end)
 	-- the Buy side (#119 5a): a question first when an item costs far more than usual
 	Slider(sec, 270, -74, L["Ask before buying far over usual"], 0, 200, 10, function() return db.confirmOver or 50 end,
 		function(v) db.confirmOver = v end,
