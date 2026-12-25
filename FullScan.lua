@@ -421,8 +421,8 @@ local function ReadCraftPrice(id)
 			local info = AH.GetItemSearchResultInfo(key, i)
 			if i == 1 and info and info.itemLink and ns.Variants then ns.Variants.Learn(key, info.itemLink) end
 			if info and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem then
-				local q = max(info.quantity or 1, 1)
-				a[#a + 1] = { info.buyoutAmount / q, q }
+				local unit, q = ns.ItemResultUnit(info.itemLink or id, info.buyoutAmount, info.quantity)
+				a[#a + 1] = { unit, q }
 			end
 		end
 	end

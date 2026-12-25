@@ -142,7 +142,10 @@ function Core.Done(count)
 	local full = ns.full
 	b.count = count or b.read
 	b.time = time()
-	b.complete = not (full and (full.pendN or 0) > 0)
+	-- auctions left out because their item data never loaded (FullScan.lua stops waiting for the
+	-- last 0.5 %): complete is false then, missing tells how many (contract 1, grown Dec 25)
+	b.missing = full and max(full.pendN or 0, 0) or 0
+	b.complete = b.missing == 0
 	Core.current = b
 	local total = b.count
 	After(0, function()
@@ -155,7 +158,7 @@ end
 function Core.Info()
 	local c = Core.current
 	if not c then return nil end
-	return { time = c.time, count = c.count, keys = c.keys, complete = c.complete }
+	return { time = c.time, count = c.count, keys = c.keys, complete = c.complete, missing = c.missing or 0 }
 end
 
 -- The price key of an item ID or an item link, the same as FullScan.lua's (gear by item level

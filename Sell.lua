@@ -207,7 +207,14 @@ function ns.SellPlan(row)
 	row.plan = p
 	wipe(p)
 	local units = row.commodity and row.count or 1
-	p.units, p.deposit = units, row.deposit or 0
+	-- the deposit of the duration the Sell tab posts with (round 18, Ben: the vendor decision was
+	-- weighed against a 24 h deposit): the game's after a search, until then the same estimate
+	local deposit = row.deposit
+	if not deposit then
+		local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration())
+		deposit = one and floor(one * units + 0.5) or 0
+	end
+	p.units, p.deposit = units, deposit
 	p.breakEven, p.basis = ns.BreakEven(row.id, p.deposit, units)
 	p.breakEven = Coin(p.breakEven, true)
 	p.perDay, p.perDayFrom = PerDay(row)
@@ -266,7 +273,12 @@ function ns.SellPlan(row)
 		p.vendorPrice, p.vendorLimit = vendor, limit
 		local slow = M.Slow(row.id)
 		p.slow = slow
-		if slow or (p.robust and p.robust <= limit) or (p.price and p.price <= limit) then
+		-- a low read live this session above the vendor level wins over the history (round 18, Ben:
+		-- Green Silk Pack was "Vendor it" at over twice the vendor price); below twice the vendor price
+		-- the history still decides (round 14: a few listed higher today, the market sits at the vendor price)
+		local liveAbove = low and not old and low > limit and low >= vendor * 2
+		p.liveAbove = liveAbove or nil
+		if slow or (p.price and p.price <= limit) or (p.robust and p.robust <= limit and not liveAbove) then
 			local proof = not slow and M.Proof(row.id, limit)
 			if proof then
 				p.price, p.rule = Coin(proof), "sold"
@@ -547,7 +559,9 @@ local function ReadListing(s)
 			local info = AH.GetItemSearchResultInfo(s.key, i)
 			local buyout, qty = info and Num(info.buyoutAmount), info and Num(info.quantity) or 1
 			if info and buyout then
-				local unit = floor(buyout / max(qty, 1))
+				local unit
+				unit, qty = ns.ItemResultUnit(info.itemLink or s.id, buyout, qty)
+				unit = floor(unit)
 				if info.containsOwnerItem then
 					if not ownLow or unit < ownLow then ownLow = unit end
 				else
@@ -714,7 +728,8 @@ function ns.SellNext(after)
 	for i = start + 1, #rows do
 		local r = rows[i]
 		local p = ns.SellPlan(r)
-		if not (p.hold and p.rule ~= "yours") then
+		-- a vendor verdict from stored prices only is checked live first (round 18)
+		if not (p.hold and p.rule ~= "yours") or (p.vendor == "market" and not sell.lows[r.key]) then
 			sell.sel = r
 			ns.SellSearch(r)
 			return r

@@ -123,9 +123,10 @@ describe("round 16: craft cost and profit", function()
 		local r = ns.CraftPrice.Recipe({ { 1, 4 } }, 9, 2.5) -- 2 to 3 per craft
 		assert.equal(400, r.cost)
 		assert.equal(1250, r.sale)
-		assert.equal(62.5, r.cut)
-		assert.equal(1187.5, r.revenue)
-		assert.equal(787.5, r.profit)
+		-- round 18: the sale after the cut in whole copper, rounded down (as Auctionator counts)
+		assert.equal(63, r.cut)
+		assert.equal(1187, r.revenue)
+		assert.equal(787, r.profit)
 	end)
 
 	it("sells to a merchant when that pays more than the auction house after the cut, without a cut", function()

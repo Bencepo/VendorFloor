@@ -206,7 +206,11 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		S.lows[r.key] = { low = 3000 }
 		local p = ns.SellPlan(r)
 		assert.equal(3300, p.price) -- 10% above the low
-		assert.equal(3685, p.breakEven) -- 3500 / 0.95, in whole copper up
+		-- (3500 x 4 + the estimated deposit of the Sell tab's duration) / 4 / 0.95, in whole copper up;
+		-- round 18: the deposit counts before the search too (it was 0 until the game gave it)
+		assert.equal(ns.BreakEven(7000, r.plan.deposit, 4), p.breakEven)
+		assert.is_true(r.plan.deposit > 0)
+		assert.equal(3685, ns.BreakEven(7000, 0, 4)) -- 3500 / 0.95 without a deposit
 		assert.is_true(p.hold)
 		assert.truthy(ns.SellHoldText(p):find("price paid, deposit and cut", 1, true))
 		local _, price = ns.SellColumns(r)

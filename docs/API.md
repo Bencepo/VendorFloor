@@ -20,8 +20,11 @@ The contract only grows: names, arguments and returns of version 1 stay as they 
 ### `VF.GetScanInfo()`
 
 Returns `nil` when no full scan finished in this session. Otherwise it returns
-`{ time = epoch seconds, count = auctions in the list, keys = entries, complete = bool }`.
-`complete` is false when some auctions were left out because their item data never loaded.
+`{ time = epoch seconds, count = auctions in the list, keys = entries, complete = bool, missing = n }`.
+`complete` is false when some auctions were left out because their item data never loaded; `missing`
+says how many (0 for a complete scan). VendorFloor stops waiting for the last half percent of a big
+auction house, so a scan with a few missing auctions is normal: decide by `missing / count`, not by
+`complete` alone.
 
 ### `VF.IterateScan(fn, filter)`
 

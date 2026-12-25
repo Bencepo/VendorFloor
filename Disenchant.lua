@@ -49,7 +49,7 @@ local SHARD_CHANCE = 0.04 -- green items: a shard in about 3-5% of cases
 local DE_CAP, DE_CAP_UNTIL = 5, 10 -- at most 5 of an item in the basket until 10 own disenchants of it or its kind
 local PRIOR, PRIOR_KIND = 10, 5    -- the table counts as 10 own disenchants, as 5 once its kind has results of its own
 local DEPTH_FLOOR = 0.5            -- materials far beyond what the market holds near its low: down to half
-local DEPOSIT_HOURS = 24           -- the deposit of a 24 h auction, lost when it expires
+local DEPOSIT_HOURS = 24           -- hours of the longest post, without the Sell tab's setting
 
 -- The price keys of all disenchant materials (Prices.lua keeps their listing depth).
 ns.deMatKeys = {}
@@ -419,19 +419,24 @@ end
 -- The deposit of one unit of a material for a 24 h auction: the game's own sum (kept for the
 -- session once the auction house gave it), else 15% of the vendor price per 12 h; nil when unknown.
 local depositCache = {}
-local function MatDeposit(itemID)
-	local d = depositCache[itemID]
+-- dur: the post duration (1, 2, 3 = 2, 8, 24 h on WoW Forever); default the one the Sell tab posts
+-- with (round 18, Ben: weigh against the 2 h deposit you actually pay, not 24 h)
+local function MatDeposit(itemID, dur)
+	dur = dur or (ns.SellDuration and ns.SellDuration()) or 3
+	local ck = itemID * 4 + dur
+	local d = depositCache[ck]
 	if d then return d end
 	local api = C_AuctionHouse and C_AuctionHouse.CalculateCommodityDeposit
 	if api then
-		local ok, v = pcall(api, itemID, 3, 1) -- 3: 24 hours on WoW Forever (2, 8, 24 h)
+		local ok, v = pcall(api, itemID, dur, 1)
 		if ok and type(v) == "number" and not (issecretvalue and issecretvalue(v)) and v >= 0 then
-			depositCache[itemID] = v
+			depositCache[ck] = v
 			return v
 		end
 	end
+	local hours = (ns.SellHours and ns.SellHours(dur)) or DEPOSIT_HOURS
 	local sell = select(11, GetItemInfo(itemID))
-	if type(sell) == "number" and sell > 0 then return sell * 0.15 * DEPOSIT_HOURS / 12 end
+	if type(sell) == "number" and sell > 0 then return sell * 0.15 * hours / 12 end
 	return nil
 end
 
@@ -550,4 +555,4 @@ ns.AddLearned = AddLearned
 ns.DisenchantValue = DisenchantValue
 ns.IsDisenchantCast = IsDisenchantCast
 ns.ItemID = ItemID
-ns.UnitDeposit = MatDeposit -- one unit, 24 h (Craft.lua: the vendor level of a product)
+ns.UnitDeposit = MatDeposit -- one unit, the Sell tab's duration (Craft.lua: the vendor level of a product; Sell.lua)
