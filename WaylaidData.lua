@@ -1311,7 +1311,8 @@ local function ReadAnswer(cur)
 			local info = AH.GetItemSearchResultInfo(cur.key, i)
 			local buyout, qty = info and info.buyoutAmount, info and info.quantity or 1
 			if info and type(buyout) == "number" and not info.containsOwnerItem then
-				a[#a + 1] = { floor(buyout / max(qty, 1)), qty }
+				local unit, n = ns.ItemResultUnit(info.itemLink or cur.id, buyout, qty)
+				a[#a + 1] = { floor(unit), n }
 			end
 		end
 	end

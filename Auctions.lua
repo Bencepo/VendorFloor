@@ -128,7 +128,7 @@ local function ReadOwned()
 			r.auctionID, r.id, r.itemKey, r.qty = auctionID, id, key, qty
 			r.commodity = IsCommodity(id)
 			-- an owned commodity auction carries its price per unit, an item auction its buyout
-			r.unit = buyout and (r.commodity and buyout or floor(buyout / qty + 0.5)) or nil
+			r.unit = buyout and (r.commodity and buyout or floor(ns.ItemResultUnit(Str(info.itemLink) or id, buyout, qty) + 0.5)) or nil
 			r.link = Str(info.itemLink) or select(2, GetItemInfo(id))
 			r.name = GetItemInfo(id) or r.name or ("item:" .. id)
 			r.icon = select(10, GetItemInfo(id))
@@ -220,7 +220,9 @@ local function ReadAnswer(q)
 			local info = AH.GetItemSearchResultInfo(q.key, i) or {}
 			local buyout, n = Num(info.buyoutAmount), Num(info.quantity) or 1
 			if buyout and not info.containsOwnerItem and not info.containsAccountItem then
-				local unit = floor(buyout / max(n, 1))
+				local unit
+				unit, n = ns.ItemResultUnit(Str(info.itemLink) or q.id, buyout, n)
+				unit = floor(unit)
 				a[#a + 1] = { unit, n, Num(info.timeLeftSeconds), Num(info.timeLeft) }
 				if not best or unit < best then best, seller = unit, Readable(info.owners) end
 			end

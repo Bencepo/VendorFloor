@@ -98,11 +98,30 @@ ns.ScanRecipes = ScanRecipes
 -- Merchant prices of reagents (merchant window open)
 ---------------------------------------------------------------------------
 
+-- One merchant slot: price, stack size, how many are left (-1: unlimited), costs more than gold.
+-- Round 18: WoW Forever has C_MerchantFrame.GetItemInfo and no GetMerchantItemInfo, so no merchant
+-- price was ever kept (db.vendorBuy stayed empty) and every reagent was estimated.
+local function MerchantSlot(i)
+	local CM = C_MerchantFrame
+	if CM and CM.GetItemInfo then
+		local ok, info = pcall(CM.GetItemInfo, i)
+		if ok and type(info) == "table" then
+			return info.price, info.stackCount, info.numAvailable, info.hasExtendedCost
+		end
+		return nil
+	end
+	---@diagnostic disable-next-line: deprecated
+	local legacy = _G["GetMerchantItemInfo"]
+	if type(legacy) == "function" then
+		local _, _, price, quantity, numAvailable, _, _, extendedCost = legacy(i)
+		return price, quantity, numAvailable, extendedCost
+	end
+	return nil
+end
+
 local function ScanMerchant()
 	local db = ns.db
-	-- GetMerchantItemInfo is the merchant API of this client (C_MerchantFrame is retail only).
-	---@diagnostic disable-next-line: deprecated
-	if not (db and GetMerchantNumItems and GetMerchantItemInfo and GetMerchantItemID) then return end
+	if not (db and GetMerchantNumItems and GetMerchantItemID) then return end
 	local vendorBuy = db.vendorBuy
 	if not vendorBuy then
 		vendorBuy = {}
@@ -110,10 +129,9 @@ local function ScanMerchant()
 	end
 	local changed = false
 	for i = 1, GetMerchantNumItems() do
-		---@diagnostic disable-next-line: deprecated
-		local _, _, price, quantity, numAvailable, _, _, extendedCost = GetMerchantItemInfo(i)
+		local price, quantity, numAvailable, extendedCost = MerchantSlot(i)
 		-- only unlimited items for gold
-		if price and price > 0 and not extendedCost and (numAvailable or -1) < 0 then
+		if type(price) == "number" and price > 0 and not extendedCost and (numAvailable or -1) < 0 then
 			local itemID = GetMerchantItemID(i)
 			if itemID then
 				local unit = price / max(quantity or 1, 1)
@@ -145,14 +163,17 @@ local MERCHANT_REAGENTS = {
 	[2928] = true, [2930] = true, [5173] = true, [8923] = true, [8924] = true, -- poison reagents
 }
 
--- Merchant price of one unit: read at a merchant, else estimated for known merchant reagents.
+-- Merchant price of one unit and how it is known: "read" at a merchant, "auctionator" (what
+-- Auctionator saw at a merchant), "estimate" (four times the sell price, known merchant reagents).
 function ns.VendorBuyPrice(itemID)
 	local db = ns.db
 	local known = db and db.vendorBuy and db.vendorBuy[itemID]
-	if known then return known end
+	if known then return known, "read" end
+	local atr = ns.AuctionatorVendorPrice and ns.AuctionatorVendorPrice(itemID)
+	if atr then return atr, "auctionator" end
 	if not MERCHANT_REAGENTS[itemID] then return nil end
 	local sell = select(11, GetItemInfo(itemID))
-	if sell and sell > 0 then return sell * 4 end
+	if sell and sell > 0 then return sell * 4, "estimate" end
 	return nil
 end
 
@@ -257,8 +278,8 @@ function CP.Reagent(itemID)
 			ah = v
 		end
 	end
-	local vendor = ns.VendorBuyPrice(itemID)
-	if vendor and (not ah or vendor <= ah) then return vendor, "vendor" end
+	local vendor, how = ns.VendorBuyPrice(itemID)
+	if vendor and (not ah or vendor <= ah) then return vendor, "vendor", nil, nil, how end
 	if ah then return ah, src, at, skipped end
 	return nil
 end
@@ -266,7 +287,7 @@ end
 -- One unit of the product (round 17: the Sell side's rules, ns.RobustPrice): the auction house
 -- price you would pay now, a troll listing below half the robust value ignored (the next listing at
 -- or above that line, else the robust value); no more than the vendor level (10 % above the
--- merchant price, at least the break-even on it after the cut and a 24 h deposit): the merchant.
+-- merchant price, at least the break-even on it after the cut and the deposit of the Sell tab's duration): the merchant.
 -- Returns the sale price before the cut (gross), what it brings (net: after the cut, or the
 -- merchant's price), the route ("ah" or "vendor"), the source, when, and the details
 -- { ignored = outlier left out, ahValue = the auction house price when a merchant pays as much,
@@ -311,7 +332,7 @@ function CP.Recipe(reagents, out, qty, cache)
 			if cache then cache[id] = c end
 		end
 		local unit = c[1]
-		local part = { id = id, qty = n, unit = unit, src = c[2], at = c[3], skipped = c[4], sub = unit and unit * n or nil }
+		local part = { id = id, qty = n, unit = unit, src = c[2], at = c[3], skipped = c[4], how = c[5], sub = unit and unit * n or nil }
 		r.parts[#r.parts + 1] = part
 		if part.sub then r.cost = r.cost + part.sub else r.priced = false end
 	end
@@ -329,12 +350,16 @@ function CP.Recipe(reagents, out, qty, cache)
 	end
 	if r.gross then
 		r.sale = r.gross * r.qty
-		r.revenue = r.net * r.qty
+		-- the sale after the cut in whole copper, rounded down (round 18: as Auctionator counts, never
+		-- more than the mail brings; 246c sells for 233c, not 233.7c)
+		r.revenue = r.route == "ah" and floor(r.sale * AH_CUT + 1e-6) or r.net * r.qty
 		r.cut = r.route == "ah" and r.sale - r.revenue or 0
 	end
 	if r.revenue and r.priced then r.profit = r.revenue - r.cost end
 	return r
 end
+
+local HOW_TEXT = { auctionator = L["merchant price seen by Auctionator"], estimate = L["merchant price estimated (4 × sell price)"] }
 
 local SRC_TEXT = {
 	listing = L["cheapest listing"], low = L["low price of a scan"], usual = L["usual price"], shared = L["shared prices"],
@@ -371,7 +396,7 @@ function CP.AddBreakdown(tip, r)
 	for _, p in ipairs(r.parts or {}) do
 		tip:AddDoubleLine(Name(p.id), p.unit and ("%s × %s = %s"):format(Qty(p.qty), M(p.unit), M(p.sub)) or L["(no price data)"],
 			1, 1, 1, 1, 1, 1)
-		if p.unit then tip:AddLine("   " .. CP.SourceText(p.src, p.at), 0.6, 0.6, 0.6) end
+		if p.unit then tip:AddLine("   " .. (p.src == "vendor" and HOW_TEXT[p.how] or CP.SourceText(p.src, p.at)), 0.6, 0.6, 0.6) end
 		if p.skipped then tip:AddLine("   " .. L["Passed over: a single unit at %s"]:format(M(p.skipped)), 0.6, 0.6, 0.6) end
 	end
 	tip:AddDoubleLine(L["To Craft:"], r.priced and M(r.cost) or L["(no price data)"], 1, 0.82, 0, 1, 1, 1)
@@ -673,3 +698,4 @@ ns.craftTest = { OnEvent = OnEvent, Reset = function() lastSig, lastAt, pending,
 
 -- Shared with the files loaded after this one (CraftInfo.lua: the panel in the profession window).
 ns.CraftReagentCost, ns.CraftProductValue = ReagentCost, ProductValue
+ns.ScanMerchant = ScanMerchant

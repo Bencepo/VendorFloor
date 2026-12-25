@@ -413,11 +413,35 @@ end
 -- Units per auction, capped at the item's stack size. Some auction house versions report
 -- grouped or listed counts for single items (a bag "830×" for one buyout), which turned
 -- one auction above the vendor price into hundreds of fake units below it.
+-- Item classes that never stack (bags, weapons, armour, recipes, battle pets): their stack size is
+-- 1 also while the item data has not loaded yet.
+local SINGLE_CLASS = { [1] = true, [2] = true, [4] = true, [9] = true, [17] = true }
+
+-- The stack size of an item (1 for a class that never stacks), nil when unknown.
+local function StackOf(item)
+	local stack = select(8, GetItemInfo(item))
+	if type(stack) == "number" and stack > 0 then return stack end
+	local classID = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(item))
+	if classID and SINGLE_CLASS[classID] then return 1 end
+	return nil
+end
+
 local function Units(item, quantity)
 	quantity = max(floor(quantity or 1), 1)
-	local stack = select(8, GetItemInfo(item))
-	if stack and stack > 0 and quantity > stack then quantity = stack end
+	local stack = StackOf(item)
+	if stack and quantity > stack then quantity = stack end
 	return quantity
+end
+
+-- One item (not commodity) search result in units (round 18, Ben: Green Silk Pack showed "24,
+-- 66s 98c, 2s 79c each"): Forever groups equal auctions of an item that does not stack into one row,
+-- quantity = the number of auctions, buyoutAmount = the price of one of them. Only a real stack
+-- (stack size above 1) divides its buyout. Returns the price per unit, the units listed and the
+-- units one purchase (PlaceBid on that row) brings.
+local function ItemResultUnit(item, buyout, quantity)
+	quantity = max(floor(tonumber(quantity) or 1), 1)
+	local per = Units(item, quantity)
+	return buyout / per, quantity, per
 end
 
 local function IsIgnored(itemID)
@@ -875,6 +899,8 @@ ns.SetMinProfit = SetMinProfit
 ns.SetMinNet = SetMinNet
 ns.SortDeals = SortDeals
 ns.Units = Units
+ns.ItemResultUnit = ItemResultUnit
+ns.StackOf = StackOf
 ns.VendorPrice = VendorPrice
 ns.Watch = Watch
 ns.Worth = Worth

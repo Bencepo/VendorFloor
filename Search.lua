@@ -781,8 +781,10 @@ function S.ReadListings(held)
 		for i = 1, ni do
 			local info = AH.GetItemSearchResultInfo(r.key, i)
 			if info and info.buyoutAmount and info.buyoutAmount > 0 then
-				local q = max(info.quantity or 1, 1)
-				out[#out + 1] = { auctionID = info.auctionID, buyout = info.buyoutAmount, qty = q, unit = floor(info.buyoutAmount / q),
+				-- buyoutAmount is the price of one auction; equal auctions of an item that does not
+				-- stack come as one row with quantity = their number (round 18, Green Silk Pack)
+				local unit, q = ns.ItemResultUnit(info.itemLink or r.id, info.buyoutAmount, info.quantity)
+				out[#out + 1] = { auctionID = info.auctionID, buyout = info.buyoutAmount, qty = q, unit = floor(unit),
 					link = info.itemLink, timeLeft = info.timeLeft, own = info.containsOwnerItem and q or 0 }
 			end
 		end

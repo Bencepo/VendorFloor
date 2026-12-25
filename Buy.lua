@@ -3,7 +3,7 @@
 
 local _, ns = ...
 local AH = C_AuctionHouse
-local floor, min, max = math.floor, math.min, math.max
+local floor, min = math.floor, math.min
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
@@ -261,8 +261,8 @@ local function ItemOffer(d, again)
 		for i = 1, AH.GetNumItemSearchResults(d.key) do
 			local info = AH.GetItemSearchResultInfo(d.key, i)
 			if info and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem then
-				local q = Units(info.itemLink or d.id, info.quantity)
-				a[#a + 1] = { info.buyoutAmount / q, q }
+				local unit, q = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)
+				a[#a + 1] = { unit, q }
 			end
 		end
 		if not PlanFlipFind(d, a) then return nil end
@@ -321,8 +321,8 @@ local function RecordItemPrices(d)
 		local info = AH.GetItemSearchResultInfo(d.key, i)
 		if i == 1 and info and info.itemLink and ns.Variants then ns.Variants.Learn(d.key, info.itemLink) end
 		if info and info.buyoutAmount and info.buyoutAmount > 0 then
-			local q = max(info.quantity or 1, 1)
-			a[#a + 1] = { info.buyoutAmount / q, q, info.containsOwnerItem or nil }
+			local unit, q = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)
+			a[#a + 1] = { unit, q, info.containsOwnerItem or nil }
 		end
 	end
 	ns.RecordListing(d.pk or (d.key and DealKey(d.key)) or d.id, a)

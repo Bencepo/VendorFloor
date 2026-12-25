@@ -461,6 +461,18 @@ local function AuctionatorValue(pk)
 end
 ns.AuctionatorValue = AuctionatorValue
 
+-- What a merchant asks for one unit, as Auctionator saw it at a merchant (its vendor price cache,
+-- read through its API v1; round 18: Simple Wood and Maple Seed cost what Auctionator says, the
+-- estimate of four times the sell price was a few copper off). nil when unknown or switched off.
+function ns.AuctionatorVendorPrice(itemID)
+	if not db or db.useAuctionator == false or type(itemID) ~= "number" then return nil end
+	local api = AuctionatorAPI()
+	if not (api and type(api.GetVendorPriceByItemID) == "function") then return nil end
+	local ok, price = pcall(api.GetVendorPriceByItemID, ATR_CALLER, itemID)
+	if ok and type(price) == "number" and price > 0 and not (issecretvalue and issecretvalue(price)) then return price end
+	return nil
+end
+
 -- Daily lows of an item from Auctionator's database: median and number of days of the last
 -- market value window (nil when the newest day is older than ATR_MAX_AGE days).
 local function ReadAtrHistory(id)
