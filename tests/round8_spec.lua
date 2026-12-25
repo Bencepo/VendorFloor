@@ -277,45 +277,4 @@ describe("round 8 (Dec 24)", function()
 			assert.equal(7600, s.mail)
 		end)
 	end)
-
-	describe("the Full scan round button", function()
-		-- a frame of our own for the button: methods record their last call
-		local function Fake()
-			local o = { calls = {} }
-			return setmetatable(o, { __index = function(t, k)
-				return function(_, ...)
-					t.calls[k] = { ... }
-					if k == "CreateTexture" or k == "CreateFontString" then return Fake() end
-					if k == "IsMouseOver" then return false end
-				end
-			end })
-		end
-
-		before_each(function()
-			Load({ "Lists.lua" }, function(e)
-				e.CreateFrame = function() return Fake() end
-			end)
-		end)
-
-		it("has no text, a gold ring while running and a dim ring for the time left", function()
-			local f = Fake()
-			f.art = "art/"
-			local b = ns.BuildFullRound(f, nil)
-			assert.is_nil(rawget(b, "text"))
-			assert.is_nil(rawget(b, "SetCompact"))
-			assert.equal(0.5, b:RingShare("run", 0.5))
-			assert.equal(0.5, b:RingShare("wait", 450))
-			assert.is_nil(b:RingShare("ready"))
-			env.now = 5000 -- GetTime() counts from the computer's start: the ring needs a start above 0
-			db.lastFull = env.time() - 600 -- 5 minutes left
-			b:Paint()
-			assert.equal("wait", b.state)
-			assert.truthy(b.ring.calls.SetCooldown)
-			assert.is_false(b.ring.calls.SetReverse[1])
-			db.lastFull = nil
-			b:Paint()
-			assert.equal("ready", b.state)
-			assert.truthy(b.ring.calls.Hide)
-		end)
-	end)
 end)

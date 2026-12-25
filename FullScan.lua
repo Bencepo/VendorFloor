@@ -317,6 +317,7 @@ local function FinishLists()
 	local found, counts = full.fin.found, full.fin.counts
 	full.fin = nil
 	local now, new, newAlert, newWish = GetTime(), 0, 0, 0
+	full.doneAt = now -- the Full scan pill shows "done" for a few seconds (UI.lua ns.FullRoundState)
 	for k, g in pairs(found) do
 		g.commodity = IsCommodity(g.key) == true
 		g.fullAt, g.stale = now, false

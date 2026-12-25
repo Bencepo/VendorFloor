@@ -1174,6 +1174,10 @@ local ru = {
 	["Thin market: about %d units listed a day, so at most 1."] = "Узкий рынок: около %d шт. выставлено в день, поэтому не больше 1.",
 	["Thin market: only %d days of listing counts, so at most 1."] = "Узкий рынок: данные о предложении лишь за %d дн., поэтому не больше 1.",
 	["Too many of them: no flip."] = "Слишком много: не флип.",
+	["%s: vendor it (%s each). Next: %s."] = "%s: продать торговцу (%s за штуку). Далее: %s.",
+	["%s: vendor it (%s each). No more items to post."] = "%s: продать торговцу (%s за штуку). Больше нечего выставлять.",
+	["Full scan done"] = "Полный скан готов",
+	["Skip · vendor it"] = "Далее · торговцу",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

@@ -457,7 +457,7 @@ local function UpdateScanButton()
 end
 
 -- The full scan button: its countdown runs once a second (the scan button's as well).
--- The round Full scan button in the header (Window.lua): built here, painted with the text button.
+-- The Full scan pill in the header (Window.lua): built here, painted with the text button.
 -- Ago text of a time() stamp for its tooltip.
 local function AgoText(at)
 	if not at or at <= 0 then return L["never"] end
@@ -468,12 +468,14 @@ local function AgoText(at)
 	return L["%d days ago"]:format(floor(s / 86400 + 0.5))
 end
 
--- What the round button shows: "run" (with fraction or nil), "ready", "busy" (a purchase under way)
--- or "wait" (with the seconds left). Kept apart for the tests.
+-- What the Full scan pill shows: "run" (with fraction or nil), "done" (for ns.FULL_DONE_SHOW
+-- seconds after the end), "ready", "busy" (a purchase under way) or "wait" (with the seconds left).
+-- Kept apart for the tests.
 function ns.FullRoundState()
 	if full.active then
 		return "run", ns.FullFraction()
 	end
+	if full.doneAt and GetTime() - full.doneAt < (ns.FULL_DONE_SHOW or 5) then return "done" end
 	if not ns.FullReady() then return "wait", FullWait() end
 	if buy.state and buy.purpose ~= "check" then return "busy" end
 	return "ready"
@@ -506,105 +508,165 @@ function ns.FullFraction()
 	return v
 end
 
--- The Full scan button in the header (round 8, Ben chose design A): the same round button as the gear
--- (UI:RoundButton, 28 px) with the scan icon, between the sharing pill and the gear. No text on it.
--- Ready: icon in the accent colour. Running: a gold ring fills around it (a Cooldown frame with the
--- library's ring as swipe, reversed). Cooldown: a dim ring shows the time left. Busy: greyed. The
--- tooltip gives the state, the share, the last full scan and the time left.
-local ROUND = 28
-local RING_SPAN = 100000 -- the ring is a cooldown this long, set to the share each paint: it stands still
-function ns.BuildFullRound(f, UI)
+-- The Full scan button in the header (round 21, Ben chose design D, Dec 25): a pill of 138 x 28 px
+-- with the scan icon and the words "Full scan", between the sharing pill and the gear.
+-- Ready: icon, text and rim in the accent colour. Running: the accent fills it from the left (at
+-- 38 % opacity) as far as the scan is, the share in the text ("Full scan 42 %"). Cooldown: a dim
+-- fill for the part of the 15 minutes gone and "Full scan 12:34". Done (ns.FULL_DONE_SHOW seconds
+-- after the end): full, a tick instead of the icon, "Full scan done". Busy: greyed. The tooltip
+-- gives the state, the share, the last full scan and the time left. Compact (ns.LayoutHeader, a
+-- narrow header): the smaller font and only as wide as its widest text. Never narrower than its
+-- text: a longer translation makes it wider.
+local PILL_W, PILL_H, PILL_ICON, PILL_GAP = 138, 28, 14, 6
+local PILL_FONT = { 12, 11 } -- normal, compact
+local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
+ns.FULL_DONE_SHOW = 5
+function ns.BuildFullPill(f, UI)
 	local C = ns.C
 	local art = f.art or (UI and UI.Art and UI:Art("VendorFloor")) or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
-	local b
-	if UI and UI.RoundButton then
-		b = UI:RoundButton(f, "scan", ROUND, nil, nil, function() end)
-	else
-		b = CreateFrame("Button", nil, f)
-		b:SetSize(ROUND, ROUND)
-	end
+	local b = CreateFrame("Button", nil, f)
+	b:SetSize(PILL_W, PILL_H)
 	if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
-	-- the icon of the round button is its ARTWORK texture: tinted per state below
-	local icon
-	for _, r in ipairs({ b:GetRegions() }) do
-		if r.GetDrawLayer and r:GetDrawLayer() == "ARTWORK" then icon = r end
+	local Pill = ns.Pill
+	local rim = Pill(b, art, "BACKGROUND", 0)
+	local track = Pill(b, art, "BACKGROUND", 1)
+	local glow = Pill(b, art, "HIGHLIGHT", 0)
+	-- the fill: the three pieces of the library's pill, cut at the share (round left end, straight
+	-- edge, the round right end only near 100 %)
+	local fill, COORDS = {}, { { 0, 0.25 }, { 0.25, 0.75 }, { 0.75, 1 } }
+	for i = 1, 3 do
+		local t = b:CreateTexture(nil, "BORDER")
+		t:SetTexture(art .. "pill")
+		t:Hide()
+		fill[i] = t
 	end
-	if not icon then
-		icon = b:CreateTexture(nil, "ARTWORK")
-		icon:SetSize(math.floor(ROUND * 0.55), math.floor(ROUND * 0.55))
-		icon:SetPoint("CENTER")
-		icon:SetTexture(art .. "scan")
+	local icon = b:CreateTexture(nil, "ARTWORK")
+	icon:SetSize(PILL_ICON, PILL_ICON)
+	local text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	text:SetWordWrap(false)
+	b.icon, b.text, b.fill = icon, text, fill
+	b.compact = false
+
+	-- inner width w x h at (1, 1); share 0..1 of it filled
+	local function PlaceFill(share, w, h)
+		local fw = floor(w * min(max(share or 0, 0), 1) + 0.5)
+		local cap = h / 2
+		local parts = {
+			{ 0, min(fw, cap) }, -- left end: x, width
+			{ cap, min(max(fw - cap, 0), w - 2 * cap) },
+			{ w - cap, max(fw - (w - cap), 0) },
+		}
+		for i, t in ipairs(fill) do
+			local x, pw = parts[i][1], parts[i][2]
+			if pw >= 1 then
+				local c = COORDS[i]
+				local span = i == 2 and 1 or pw / cap -- the ends are cut, the middle stretches
+				t:ClearAllPoints()
+				t:SetPoint("TOPLEFT", b, "TOPLEFT", 1 + x, -1)
+				t:SetSize(pw, h)
+				t:SetTexCoord(c[1], c[1] + (c[2] - c[1]) * span, 0, 1)
+				t:Show()
+			else
+				t:Hide()
+			end
+		end
+		return fw
 	end
-	local ring = CreateFrame("Cooldown", nil, b)
-	ring:SetAllPoints()
-	if ring.SetDrawEdge then ring:SetDrawEdge(false) end
-	if ring.SetDrawBling then ring:SetDrawBling(false) end
-	if ring.SetHideCountdownNumbers then ring:SetHideCountdownNumbers(true) end
-	if ring.SetSwipeTexture then ring:SetSwipeTexture(art .. "ring", 1, 1, 1, 1) end
-	if ring.SetUseCircularEdge then ring:SetUseCircularEdge(true) end
-	ring:Hide()
-	b.icon, b.ring = icon, ring
-	-- no text on the button; kept for the tests and the tooltip
+
+	local function SetFontSize(size)
+		local path, _, flags = text:GetFont()
+		if path then text:SetFont(path, size, flags) end
+	end
+	-- what the pill reads; plain text for the tooltip and the tests
 	function b:Label(state, v)
 		if state == "run" then
-			return v and L["Full scan %d%%"]:format(floor(v * 100)) or L["Full scan …"]
+			return v and L["Full scan %s"]:format(("%d %%"):format(floor(v * 100))) or L["Full scan …"]
 		elseif state == "wait" then
 			return L["Full scan %s"]:format(("%d:%02d"):format(floor((v or 0) / 60), (v or 0) % 60))
+		elseif state == "done" then
+			return L["Full scan done"]
 		end
 		return L["Full scan"]
 	end
-	-- the ring's share: the scan's fraction while it runs, the time left of the 15 minutes' wait
-	function b:RingShare(state, v)
+	-- the filled share: the scan's fraction while it runs, the part of the 15 minutes gone during
+	-- the cooldown, all of it when done
+	function b:FillShare(state, v)
 		if state == "run" then return v or 0 end
-		if state == "wait" then return min(max((v or 0) / (ns.FULL_COOLDOWN or 900), 0), 1) end
-		return nil
+		if state == "wait" then return min(max(1 - (v or 0) / (ns.FULL_COOLDOWN or 900), 0), 1) end
+		if state == "done" then return 1 end
+		return 0
+	end
+	-- the width: the widest of its texts plus icon and padding, at least 138 px (compact: as wide
+	-- as that, in the smaller font), so the pill keeps one width whatever it shows
+	function b:Measure()
+		SetFontSize(PILL_FONT[self.compact and 2 or 1])
+		local widest = 0
+		for _, s in ipairs({ self:Label("ready"), self:Label("wait", 3599), self:Label("run", 1), self:Label("done"), self:Label("run") }) do
+			text:SetText(s)
+			widest = max(widest, text:GetStringWidth() or 0)
+		end
+		local need = math.ceil(widest + PILL_ICON + PILL_GAP + (self.compact and 24 or 28))
+		local w = self.compact and need or max(PILL_W, need)
+		self:SetWidth(w)
+		self.w = w
+		rim:Place(0, 0, w, PILL_H)
+		track:Place(1, 1, w - 2, PILL_H - 2)
+		glow:Place(1, 1, w - 2, PILL_H - 2)
+		return w
+	end
+	-- compact on or off; returns the width
+	function b:SetCompact(on)
+		on = on and true or false
+		if on ~= self.compact or not self.w then
+			self.compact = on
+			self:Measure()
+			self:Paint()
+		end
+		return self.w
 	end
 	function b:Paint()
 		local state, v = ns.FullRoundState()
 		local ac = (ns.lookTheme and ns.lookTheme.accent) or C.gold
+		local dim = { ac[1] * 0.62, ac[2] * 0.62, ac[3] * 0.62 }
 		self.state, self.label = state, self:Label(state, v)
-		local share = self:RingShare(state, v)
-		if share and share > 0 then
-			if state == "run" then
-				ring:SetSwipeColor(ac[1], ac[2], ac[3], 1)
-				ring:SetReverse(true)
-			else
-				ring:SetSwipeColor(C.muted[1], C.muted[2], C.muted[3], 0.45)
-				ring:SetReverse(false)
-			end
-			-- a cooldown that started share * span ago and stands still for the eye until the next paint.
-			-- Its start has to stay above 0: GetTime() counts from the computer's start, so with
-			-- the fixed span a computer up for less than share * span seconds got a start below 0
-			-- and the game drew no ring (Dec 25, Ben saw only a bit of it now and then).
-			local now = GetTime()
-			local span = RING_SPAN
-			if now - share * span < 1 then span = (now - 1) / share end
-			if span > 1 then
-				ring:SetCooldown(now - share * span, span)
-				ring:Show()
-				self.ringShare = share
-			else
-				ring:Hide()
-				self.ringShare = nil
-			end
-		else
-			ring:Hide()
-			self.ringShare = nil
+		self.share = self:FillShare(state, v)
+		local w = self.w or PILL_W
+		self.fillW = PlaceFill(self.share, w - 2, PILL_H - 2)
+		local rc, tc, ic, fc, fa
+		if state == "ready" then
+			rc, tc, ic = ac, ac, ac
+		elseif state == "run" then
+			rc, tc, ic, fc, fa = dim, C.text, C.text, ac, 0.38
+		elseif state == "done" then
+			rc, tc, ic, fc, fa = dim, C.text, ac, ac, 0.22
+		elseif state == "wait" then
+			rc, tc, ic, fc, fa = C.line, C.muted, C.muted, C.muted, 0.16
+		else -- busy
+			rc, tc, ic = C.line, C.muted, C.muted
 		end
-		if not self:IsMouseOver() then
-			if state == "ready" then
-				icon:SetVertexColor(ac[1], ac[2], ac[3], 1)
-			else
-				local tc = state == "run" and C.text or C.muted
-				icon:SetVertexColor(tc[1], tc[2], tc[3], state == "run" and 1 or 0.6)
-			end
+		rim:Color(rc, 1)
+		track:Color(C.well, 1)
+		glow:Color(ac, 0.12)
+		for _, t in ipairs(fill) do
+			if fc then t:SetVertexColor(fc[1], fc[2], fc[3], fa) end
 		end
+		icon:SetTexture(state == "done" and CHECK or (art .. "scan"))
+		icon:SetSize(state == "done" and PILL_ICON + 4 or PILL_ICON, state == "done" and PILL_ICON + 4 or PILL_ICON)
+		icon:SetVertexColor(ic[1], ic[2], ic[3], (state == "wait" or state == "busy") and 0.7 or 1)
+		text:SetText(self.label)
+		text:SetTextColor(tc[1], tc[2], tc[3])
+		-- icon and text centred together
+		local total = PILL_ICON + PILL_GAP + (text:GetStringWidth() or 0)
+		icon:ClearAllPoints()
+		icon:SetPoint("CENTER", self, "LEFT", floor((w - total) / 2 + PILL_ICON / 2 + 0.5), 0)
+		text:ClearAllPoints()
+		text:SetPoint("LEFT", self, "LEFT", floor((w - total) / 2 + PILL_ICON + PILL_GAP + 0.5), 0)
 		self:SetEnabled(state == "ready")
 	end
 	b:SetScript("OnClick", function()
 		if ns.FullRoundState() == "ready" then ns.StartFull() end
 	end)
-	b:HookScript("OnEnter", function(self)
+	b:SetScript("OnEnter", function(self)
 		local state, v = ns.FullRoundState()
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(L["Full scan"], 1, 1, 1)
@@ -614,6 +676,9 @@ function ns.BuildFullRound(f, UI)
 			GameTooltip:AddDoubleLine(L["Available again in"], ("%d:%02d"):format(floor(v / 60), v % 60), 0.8, 0.8, 0.8, 1, 1, 1)
 		elseif state == "run" then
 			GameTooltip:AddLine(v and L["Full scan %d%%"]:format(floor(v * 100)) or L["Full scan: waiting for the auction house"], 1, 0.82, 0)
+		elseif state == "done" then
+			GameTooltip:AddLine(L["Full scan done"], 1, 0.82, 0)
+			GameTooltip:AddDoubleLine(L["Available again in"], ("%d:%02d"):format(floor(FullWait() / 60), FullWait() % 60), 0.8, 0.8, 0.8, 1, 1, 1)
 		elseif state == "busy" then
 			GameTooltip:AddLine(L["Full scan: finish the purchase first."], 1, 0.82, 0, true)
 		else
@@ -621,24 +686,24 @@ function ns.BuildFullRound(f, UI)
 		end
 		GameTooltip:Show()
 	end)
-	b:HookScript("OnLeave", function(self)
+	b:SetScript("OnLeave", function(self)
 		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-		self:Paint()
 	end)
 	-- the cooldown counts down every second, the running scan's share ten times a second
 	b:SetScript("OnUpdate", function(self, el)
 		self.tick = (self.tick or 0) + el
-		if self.tick < (self.state == "run" and 0.1 or 1) then return end
+		if self.tick < ((self.state == "run" or self.state == "done") and 0.1 or 1) then return end
 		self.tick = 0
 		self:Paint()
 	end)
-	ns.fullRound = b
+	ns.fullPill = b
+	b:Measure()
 	b:Paint()
 	return b
 end
 
 function ns.UpdateFullButton()
-	if ns.fullRound then ns.fullRound:Paint() end
+	if ns.fullPill then ns.fullPill:Paint() end
 	if not ns.ui then return end
 	UpdateScanButton()
 	if ns.UpdateSideMark then ns.UpdateSideMark() end

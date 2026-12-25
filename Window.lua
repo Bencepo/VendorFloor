@@ -117,36 +117,48 @@ function ns.LayoutModern(f)
 	menu:SetFrameLevel(head:GetFrameLevel() + 5)
 	f.menuBtn:Hide()
 	f.menuRound = menu -- the first steps point at it (Intro.lua)
-	-- Full scan in the header, between the sharing pill and the gear (Ben, Dec 24; round 8, design A: a
-	-- round button like the gear): one click runs the full scan (ns.StartFull, FullScan.lua: throttle
-	-- rule, reading in batches per frame); a gold ring fills while it runs, a dim ring shows the time
-	-- left of the 15 minutes' cooldown; the tooltip says the state
-	f.fullRound = ns.BuildFullRound(f, UI)
-	f.fullRound:SetPoint("RIGHT", menu, "LEFT", -8, 0)
-	f.fullRound:SetFrameLevel(head:GetFrameLevel() + 5)
+	-- Full scan in the header, between the sharing pill and the gear (Ben, Dec 24; round 21, design
+	-- D: a pill reading "Full scan" that fills): one click runs the full scan (ns.StartFull,
+	-- FullScan.lua: throttle rule, reading in batches per frame); the accent fills it while it runs,
+	-- a dim fill and the time left during the 15 minutes' cooldown; the tooltip says the state
+	f.fullPill = ns.BuildFullPill(f, UI)
+	f.fullPill:SetPoint("RIGHT", menu, "LEFT", -8, 0)
+	f.fullPill:SetFrameLevel(head:GetFrameLevel() + 5)
 	f.close:Hide()
 	f.mhead = head
-	-- Buy | Profit | Sell right of the name (#119), above the header like the round buttons; it and
-	-- the "Scan running" text get the room left between the name and the round buttons, so no text
-	-- is cut in a narrow window (the name goes first, then the icons, then the larger font)
+	-- Buy | Profit | Sell right of the name (#119), above the header like the round buttons; it, the
+	-- "Scan running" mark and the sharing pill get the room left between the name and the Full scan
+	-- pill, so no text is cut in a narrow window. Order of giving way: the name, then the Full scan
+	-- pill's compact form (smaller font, only as wide as its text), then the switch's icons and
+	-- larger font, then the "Scan running" words (the dot stays), last the sharing pill (the
+	-- footer's "Sharing prices" line says the same).
 	f.side:SetParent(head)
 	f.side:SetFrameLevel(head:GetFrameLevel() + 5)
-	local function LayoutHeader()
-		local w = head:GetWidth() or 0
-		if w <= 0 then return end
+	local function Place(w, compact)
+		local pw = f.fullPill:SetCompact(compact) + 8
 		local nameW = name:GetStringWidth() or 0
 		local left = 14 + 36 + 10 + nameW + 18
-		-- the round buttons: close, gear and Full scan (round 8: a round button like the gear, 28 + 8)
-		local room = w - left - 84 - (f.fullRound:GetWidth() + 8)
+		-- the round buttons (close and gear: 12 + 28 + 8 + 28 + 8) and the Full scan pill
+		local room = w - left - 84 - pw
 		name:SetShown(room >= 220)
 		if not name:IsShown() then
 			left = 14 + 36 + 14
-			room = w - left - 84 - (f.fullRound:GetWidth() + 8)
+			room = w - left - 84 - pw
 		end
 		f.side:ClearAllPoints()
 		f.side:SetPoint("LEFT", head, "LEFT", left, 0)
 		f.side:Fit(32, max(room - 20, 120))
-		f.side:MarkRoom(room - f.side:GetWidth())
+		return room - f.side:GetWidth()
+	end
+	local function LayoutHeader()
+		local w = head:GetWidth() or 0
+		if w <= 0 then return end
+		local rest = Place(w, false)
+		if not f.side:ShareFits(rest) then
+			rest = Place(w, true)
+			if not f.side:ShareFits(rest) then rest = Place(w, false) end -- no gain: the full pill
+		end
+		f.side:MarkRoom(rest)
 	end
 	head:SetScript("OnSizeChanged", LayoutHeader)
 	f:HookScript("OnShow", LayoutHeader)

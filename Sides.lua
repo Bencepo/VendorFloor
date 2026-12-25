@@ -518,16 +518,23 @@ function ns.BuildSides(f)
 	mark:SetScript("OnHide", function() pulse:Stop() end)
 	mark:Hide()
 	local pill = ns.BuildSharePill(sw, art)
-	-- the text shows only where it fits (the menu look gives the room it has: ns.LayoutHeader); the
-	-- sharing pill after it, where there is room for it too
+	-- the menu look gives the room it has (ns.LayoutHeader). The sharing pill comes first (round 21,
+	-- Ben: it stays in the header), after the mark's dot; the "Scan running" words only where there
+	-- is room left for them too.
 	local lastRoom
+	local function ShareNeed() return pill:GetWidth() + 14 end
+	-- whether the sharing pill fits into room (with the dot of a running scan in front of it)
+	function sw:ShareFits(room)
+		return room == nil or room - (mark:IsShown() and 18 or 0) >= ShareNeed()
+	end
 	function sw:MarkRoom(room)
 		lastRoom = room
 		local w = ceil(label:GetStringWidth()) + 14
-		label:SetShown(room == nil or room >= w + 10)
+		local share = self:ShareFits(room)
+		local rest = room and (room - (share and ShareNeed() or 0))
+		label:SetShown(rest == nil or rest >= w + 10)
 		mark:SetWidth(label:IsShown() and w or 8)
-		local used = mark:IsShown() and (mark:GetWidth() + 10) or 0
-		pill:Place(mark:IsShown() and mark or sw, room == nil or room - used >= pill:GetWidth() + 14)
+		pill:Place(mark:IsShown() and mark or sw, share)
 	end
 	local update = sw.Update
 	function sw:Update()
@@ -538,7 +545,9 @@ function ns.BuildSides(f)
 		local on = ns.ScanActive()
 		if mark:IsShown() ~= on then
 			mark:SetShown(on)
-			sw:MarkRoom(lastRoom)
+			-- the dot takes room: the menu look lays its header out again (the Full scan pill may
+			-- go compact for the sharing pill)
+			if ns.LayoutHeader and lastRoom ~= nil then ns.LayoutHeader() else sw:MarkRoom(lastRoom) end
 		end
 	end
 	sw:Fit(24, 138) -- Blizzard's left column; the menu look fits it again in its header
