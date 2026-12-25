@@ -75,6 +75,12 @@ ns.StartFull = function()
 		SetStatus(L["The full scan is available every 15 minutes."])
 		return
 	end
+	-- a big find waiting for its click (BigFind.lua) never holds up the full scan: the click on
+	-- Full scan wins and lets the find go (Ben, Dec 25); a purchase under way still finishes first
+	if buy.big and (buy.state == "item_ready" or buy.state == "commodity_ready") then
+		wipe(buy)
+		ns.pendingSend, ns.sentAt = nil, nil
+	end
 	if buy.state and buy.purpose ~= "check" then
 		SetStatus(L["Full scan: finish the purchase first."])
 		return

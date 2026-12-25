@@ -115,6 +115,19 @@ describe("big finds", function()
 		assert.same({ 7102 }, sent.search)        -- still waiting for the click
 	end)
 
+	it("never holds up the full scan: a click on Full scan lets a waiting big find go", function()
+		BigMidRound()
+		assert.equal("item_ready", T.Buy().state)
+		local replicated = 0
+		AH.ReplicateItems = function() replicated = replicated + 1 end
+		ns.FullReady = function() return true end
+		ns.StartFull()
+		assert.is_nil(T.Buy().state)              -- the waiting find is let go, nothing bought
+		assert.equal(0, #sent.bids)
+		assert.is_true(T.Full().active)           -- the full scan runs
+		assert.equal(1, replicated)
+	end)
+
 	it("goes on where it stopped after the purchase", function()
 		BigMidRound()
 		ns.RecordBuy = ns.RecordBuy or function() end -- the ledger (Trade.lua) is not loaded here
