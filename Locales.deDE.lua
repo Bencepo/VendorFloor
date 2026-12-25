@@ -1194,6 +1194,15 @@ local de = {
 	["%s: held, not posted. Next: %s."] = "%s: gehalten, nicht eingestellt. Weiter: %s.",
 	["%s: held, not posted. No more items to post."] = "%s: gehalten, nicht eingestellt. Nichts mehr zum Einstellen.",
 	["Hold · next"] = "Halten · weiter",
+	["A big find is checked before the other candidates and shown the moment its check confirms it: on top of the list, with the find sound and a chat line, the buy button ready for your click. The round waits and goes on where it stopped once you buy it, click another find, or after 20 seconds. Nothing is bought without your click."] = "Ein großer Fund wird vor den anderen Kandidaten geprüft und sofort angezeigt, sobald die Prüfung ihn bestätigt: oben in der Liste, mit Fundton und Chatzeile, der Kauf-Button bereit für deinen Klick. Die Runde wartet und geht dort weiter, wo sie stand, sobald du ihn kaufst, einen anderen Fund anklickst oder nach 20 Sekunden. Ohne deinen Klick wird nichts gekauft.",
+	["A find with at least this profit, all its units together, is big."] = "Ein Fund mit mindestens diesem Gewinn, alle Einheiten zusammen, ist groß.",
+	["A price at least this many percent below the value it is judged by (vendor price, disenchant value, market value, your limit) also makes a find big, if it brings at least a fifth of the profit above. 0 turns it off."] = "Ein Preis, der mindestens so viele Prozent unter dem Wert liegt, an dem der Fund gemessen wird (Händlerpreis, Entzauberungswert, Marktwert, dein Limit), macht ihn ebenfalls groß, wenn er mindestens ein Fünftel des Gewinns oben bringt. 0 schaltet es aus.",
+	["Big find: %s, profit about %s. Open VendorFloor's Profit side to buy it."] = "Großer Fund: %s, Gewinn etwa %s. Öffne die Gewinn-Seite von VendorFloor, um ihn zu kaufen.",
+	["Big find: %s, profit about %s. Ready to buy with one click."] = "Großer Fund: %s, Gewinn etwa %s. Mit einem Klick kaufbereit.",
+	["Big find: profit from"] = "Großer Fund: Gewinn ab",
+	["Big finds"] = "Große Funde",
+	["or at least this far below its value"] = "oder mindestens so weit unter Wert",
+	["Show big finds at once"] = "Große Funde sofort zeigen",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

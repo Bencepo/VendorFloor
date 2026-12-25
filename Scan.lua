@@ -314,7 +314,8 @@ function ns.UrgentPause()
 	local list, minProfit = nil, db.minProfit or 0
 	for _, d in ipairs(queue) do
 		-- each candidate is looked at once per round; flips wait for the end of the scan
-		if d.urgentRound ~= scan.round and not d.dropped and d.mode ~= "flips" and d.vendor
+		-- (a big flip does not wait: BigFind.lua)
+		if d.urgentRound ~= scan.round and not d.dropped and (d.mode ~= "flips" or ns.BigScore(d)) and d.vendor
 			and d.vendor - (d.browsePrice or d.price or d.vendor) >= minProfit then
 			d.urgentRound = scan.round
 			list = list or {}

@@ -1187,6 +1187,15 @@ local ru = {
 	["%s: held, not posted. Next: %s."] = "%s: придержано, не выставлено. Далее: %s.",
 	["%s: held, not posted. No more items to post."] = "%s: придержано, не выставлено. Больше нечего выставлять.",
 	["Hold · next"] = "Придержать · далее",
+	["A big find is checked before the other candidates and shown the moment its check confirms it: on top of the list, with the find sound and a chat line, the buy button ready for your click. The round waits and goes on where it stopped once you buy it, click another find, or after 20 seconds. Nothing is bought without your click."] = "Крупная находка проверяется раньше остальных кандидатов и показывается сразу, как только проверка её подтвердит: вверху списка, со звуком находки и строкой в чате, кнопка покупки готова к вашему клику. Раунд ждёт и продолжается с того места, где остановился, когда вы её купите, выберете другую находку или через 20 секунд. Без вашего клика ничего не покупается.",
+	["A find with at least this profit, all its units together, is big."] = "Находка с прибылью не меньше этой (все единицы вместе) считается крупной.",
+	["A price at least this many percent below the value it is judged by (vendor price, disenchant value, market value, your limit) also makes a find big, if it brings at least a fifth of the profit above. 0 turns it off."] = "Цена, которая ниже оценки (цена у торговца, стоимость распыления, рыночная цена, ваш лимит) хотя бы на столько процентов, тоже делает находку крупной, если она приносит не меньше пятой части прибыли выше. 0 отключает.",
+	["Big find: %s, profit about %s. Open VendorFloor's Profit side to buy it."] = "Крупная находка: %s, прибыль около %s. Откройте сторону «Прибыль» VendorFloor, чтобы купить.",
+	["Big find: %s, profit about %s. Ready to buy with one click."] = "Крупная находка: %s, прибыль около %s. Готово к покупке одним кликом.",
+	["Big find: profit from"] = "Крупная находка: прибыль от",
+	["Big finds"] = "Крупные находки",
+	["or at least this far below its value"] = "или ниже оценки хотя бы на",
+	["Show big finds at once"] = "Сразу показывать крупные находки",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end
