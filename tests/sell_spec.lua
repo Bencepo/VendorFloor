@@ -160,6 +160,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 	it("a flip: market value, at most 10% above the current low, at a low above it (2a + d, #119)", function()
 		Bag(1, 7000, 4)
 		ns.RecordBuy(7000, 4, 14000, 38000, "flips") -- market value 10000, paid 3500
+		db.targets = nil -- the target expired (Targets.lua): the older flip rules
 		local r = Row(7000)
 		local p = ns.SellPlan(r)
 		assert.equal(10000, p.price) -- nothing known about the low: the market value
@@ -199,6 +200,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		Bag(1, 7000, 4)
 		-- paid 3500 a unit, market value 4000: 80% of it (3200) lies below the break-even
 		ns.RecordBuy(7000, 4, 14000, 15200, "flips")
+		db.targets = nil -- the target expired (Targets.lua): the older flip rules
 		local r = Row(7000)
 		S.lows[r.key] = { low = 3000 }
 		local p = ns.SellPlan(r)
@@ -219,6 +221,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 	it("your price is kept per item and posts even below the break-even (4a)", function()
 		Bag(1, 7000, 4)
 		ns.RecordBuy(7000, 4, 14000, 38000, "flips")
+		db.targets = nil -- the target expired (Targets.lua): the older flip rules
 		local r = Row(7000)
 		S.lows[r.key] = { low = 3000 }
 		ns.SellSetPrice(7000, 3050)

@@ -39,11 +39,16 @@ end
 -- The lowest unit price at which posting `units` of the item loses nothing: after the cut it
 -- brings back the deposit and, for a flip purchase, the price paid, otherwise what a vendor
 -- pays (no point posting what the vendor takes for more). Returns the price and its basis:
--- "flip" or "vendor".
+-- "flip", "craft" or "vendor".
 function ns.BreakEven(id, deposit, units)
 	units = max(floor(units or 1), 1)
 	local _, paid = ns.FlipHolding(id)
 	local unit, basis = paid, "flip"
+	if not unit and ns.Targets then
+		-- crafts started from the crafting tab: their reagent cost per product (Targets.lua)
+		local target, _, kind, cost = ns.Targets.Get(id)
+		if target and kind == "craft" and (cost or 0) > 0 then unit, basis = cost, "craft" end
+	end
 	if not unit then unit, basis = VendorPrice(id), "vendor" end
 	local need = unit * units + max(deposit or 0, 0)
 	if need <= 0 then return 0, basis end
@@ -195,11 +200,28 @@ function ns.SellPlan(row)
 			p.price, p.rule = Silver(p.mv), "market"
 		end
 	end
+	-- a remembered target (Targets.lua, Ben, Dec 24): the sale price a flip purchase or a craft was
+	-- counted with. Proposed as it is, never below the break-even; a current low above it is matched.
+	-- A low below it is only shown (p.below): the player decides, nothing goes lower on its own.
+	local target, tUnits, tKind = nil, nil, nil
+	if ns.Targets then target, tUnits, tKind = ns.Targets.Get(row.id) end
+	if target then
+		target = max(Silver(target, true), p.breakEven)
+		p.target, p.targetUnits, p.targetKind = target, tUnits, tKind
+		if low and low > target then
+			p.price, p.rule = max(ns.PriceAtLow(low), target), "low"
+		else
+			p.price, p.rule = target, "target"
+			if low and low < target then p.below = low end
+		end
+	end
 	if own then p.suggested, p.price, p.rule = p.price, own, "yours" end
 	local ownFloor = db and db.sellFloors and db.sellFloors[row.id]
 	local share = p.mv and Silver(ceil(p.mv * FLOOR_SHARE), true)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
+	elseif target then
+		p.floor, p.floorBy = p.breakEven, "breakeven"
 	elseif share and share > p.breakEven then
 		p.floor, p.floorBy = share, "market"
 	else
@@ -218,12 +240,15 @@ local RULE_TEXT = {
 	low = L["the current low"],
 	under = L["below the current low (your undercut setting)"],
 	yours = L["your price"],
+	target = L["your target from the purchase"],
+	craftTarget = L["your target from the crafting tab"],
 }
 
 function ns.SellRuleText(p)
 	local text = RULE_TEXT[p.rule]
 	if p.rule == "low" and ns.SellUndercut() ~= "off" then text = RULE_TEXT.under end
 	if p.rule == "cap" then return text:format(ns.SellFlipCap()) end
+	if p.rule == "target" and p.targetKind == "craft" then return RULE_TEXT.craftTarget end
 	return text
 end
 
@@ -235,7 +260,15 @@ function ns.SellHoldText(p)
 		return L["Hold: %s is below the floor %s (80%% of the market value)."]:format(Money(p.price), Money(p.floor))
 	end
 	return L["Hold: %s is below the break-even %s (%s)."]:format(Money(p.price), Money(p.breakEven),
-		p.basis == "flip" and L["price paid, deposit and cut"] or L["vendor price, deposit and cut"])
+		p.basis == "flip" and L["price paid, deposit and cut"] or p.basis == "craft" and L["reagent cost, deposit and cut"]
+			or L["vendor price, deposit and cut"])
+end
+
+-- The line for a current low below the remembered target (red down: selling there loses against it).
+function ns.SellBelowText(p)
+	if not (p and p.below) then return nil end
+	return L["Market below your target: %s (target %s)."]:format(ns.MoneyMark and ns.MoneyMark(p.below, "loss") or Money(p.below),
+		Money(p.target))
 end
 
 ---------------------------------------------------------------------------
@@ -468,6 +501,8 @@ local function SearchAnswered(s)
 		ns.SellStatus(L["%s: no auctions by other players."]:format(row.link or row.name))
 	elseif p.hold then
 		ns.SellStatus(ns.SellHoldText(p))
+	elseif p.below then
+		ns.SellStatus(ns.SellBelowText(p))
 	else
 		ns.SellStatus(L["%s: current low %s."]:format(row.link or row.name, Money(a[1][1])))
 	end
@@ -573,6 +608,8 @@ local function Posted()
 	if not post then return end
 	sell.posting = nil
 	local row = post.row
+	-- crafted products: their remembered target covers as many as were made (Targets.lua)
+	if ns.Targets then ns.Targets.Consume(row.id, post.units or 1, "craft") end
 	-- more of the same item left in the bags (more stacks of a commodity than one post took, or more
 	-- copies of an item): the button stays on it at the same price, the next click posts the next
 	-- (round 8, Ben: with many of an item only a few went up)
@@ -751,6 +788,10 @@ function ns.SellTip(tt, row)
 		tt:AddLine(L["%d in your bags: one auction per click; the button stays on this item until all are posted."]:format(row.count), 0.7, 0.7, 0.7, true)
 	end
 	Line(L["Deposit (%d h)"]:format(ns.SellHours()), p.postDeposit > 0 and p.postDeposit or nil)
+	if p.target then
+		Line(p.targetKind == "craft" and L["Your target (crafting tab)"] or L["Your target (purchase)"], p.target)
+		if p.below then tt:AddLine(ns.SellBelowText(p), 1, 0.35, 0.35, true) end
+	end
 	Line(L["Break-even per unit"], p.breakEven)
 	if p.floorBy == "yours" then
 		Line(L["Your floor per unit"], p.floor)
@@ -779,7 +820,7 @@ function ns.SellColumns(row)
 	local p = ns.SellPlan(row)
 	local price = not p.price and "–" or p.hold and ("|cffff5555" .. L["hold"] .. "|r")
 		or (p.rule == "yours" and "* " or "") .. Money(p.price)
-	local low = p.low and ((p.lowOld and "~" or "") .. Money(p.low)) or "–"
+	local low = p.low and ((p.lowOld and "~" or "") .. (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low))) or "–"
 	-- coin colours and a small arrow (Ben, Dec 24), not the whole number in green
 	local net = p.price and not p.hold and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit) or "–"
 	return (row.flip and FLIP_ICON or "") .. (row.link or row.name), price, low, Money(p.breakEven), net, row.count .. "×"

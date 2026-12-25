@@ -884,6 +884,11 @@ local function BuildUI()
 				ns.SellClick(self, button)
 				return
 			end
+			-- crafting tab (CraftPlan.lua): click asks how many to craft, right-click hides
+			if self.craft then
+				if ns.CraftClick then ns.CraftClick(self, button) end
+				return
+			end
 			if not self.deal then return end
 			if button ~= "RightButton" and IsAltKeyDown() then
 				-- Alt+click: everything about this find plus the purchase log, to copy into a bug report
@@ -932,6 +937,7 @@ local function BuildUI()
 				GameTooltip:AddDoubleLine(L["Reagents"], Money(c.cost), 0.7, 0.7, 0.7, 1, 1, 1)
 				GameTooltip:AddDoubleLine(c.route == "ah" and L["Sells on the AH for (after cut)"] or L["A merchant pays"], Money(c.revenue), 0.7, 0.7, 0.7, 1, 1, 1)
 				GameTooltip:AddDoubleLine(L["Profit"], Money(c.profit), 0.25, 1, 0.25, 0.25, 1, 0.25)
+				GameTooltip:AddLine(L["Click: how many to craft, then buy the reagents. Right-click: hide."], 0.7, 0.7, 0.7, true)
 				GameTooltip:Show()
 				return
 			end
