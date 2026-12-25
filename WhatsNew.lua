@@ -4,7 +4,7 @@ local _, ns = ...
 ns.WhatsNew = {
 	{ "p", "VendorFloor 2.0: a new look for every window, menu and settings in one window, buying with one key, new filters and settings, and fixes for taint, the watchlist, the ledger, the full scan, shared merchant refusals and the crafting tab." },
 	{ "h", "New" },
-	{ 1, "Settings reorganised: a new first tab General (pages Auction house: Start on, Open VendorFloor, Small tab; Tooltip: \"Values in item tooltips\" above its lines), \"Ask before buying far over usual\" moved to Profit > Limits, Selling keeps the Sell tab, Bags and the purchases to sell, Sharing is now Prices (community prices, Auctionator and its history import, which moved from Flips), and the Minimap button moved to Look > General." },
+	{ 1, "Settings reorganised: a new first tab General (pages Auction house: Start on, Open VendorFloor, Small tab; Tooltip: \"Values in item tooltips\" above its lines), \"Ask before buying far over usual\" moved to Profit > Limits, Selling keeps the Sell tab, Bags and the purchases to sell, Sharing is now Prices (community prices, Auctionator and its history import, which moved from Flips), and the Minimap button moved to Look > General. Under Alerts each switch sits next to its sound." },
 	{ 1, "Target prices: VendorFloor remembers the sale price it counted with when you buy a Market Flip (7 days or until sold) or start crafts from the Crafting tab (48 hours or until posted). The Sell tab proposes that price, never below the break-even; when the market is lower it says \"Market below your target\" with a red arrow and leaves the decision to you." },
 	{ 1, "Crafting tab: click a recipe to choose how many to craft (suggested: about one day of sales of the product) and its missing reagents open on the Buy side one after the other, each bought with your click; right-click opens a small menu: \"Ignore this recipe\" and \"Show ignored recipes (n)\" with each ignored recipe and \"Show all\". With recipes ignored, an \"Ignored (n)\" button next to the summary line brings them back too (Professions > Ignored recipes as well)." },
 	{ 1, "Buy side, category tree: a click on a category only opens or closes it, without a search, so you can close it again at once; a click on a sub-category picks it (\"Press Search or Enter\"). The search runs on the Search button, Enter or a double-click on a category or sub-category. The path at the bottom shows what is picked; closing a category keeps the sub-category inside it picked." },
@@ -231,4 +231,4 @@ ns.WhatsNew = {
 	{ 1, "Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67)." },
 	{ 1, "The style names (Settings > Appearance > Style) can be translated now." },
 }
-ns.WhatsNewSum = "2d0a0a0c"
+ns.WhatsNewSum = "560b1bc4"

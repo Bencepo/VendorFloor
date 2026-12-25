@@ -253,11 +253,12 @@ local function BuildSettings()
 	local sec = w:Section("alerts", L["Alerts"], 146, "bell")
 	Check(sec, 16, -8, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
 		function() return db.sound end, function(v) db.sound = v end)
-	Check(sec, 16, -32, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
+	-- each alert switch next to its sound (menu audit); the taskbar flash under the find alert it goes with
+	Check(sec, 16, -54, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
 		function() return db.wishSound end, function(v) db.wishSound = v and true or false end)
-	Check(sec, 16, -56, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
+	Check(sec, 16, -100, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
 		function() return db.readySound end, function(v) db.readySound = v end)
-	Check(sec, 16, -80, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
+	Check(sec, 16, -32, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
 		function() return db.flash end, function(v) db.flash = v end)
 	SoundPick(sec, -6, L["Find sound"], "findSoundPick", "RAID_WARNING", "SFX")
 	SoundPick(sec, -52, L["Watchlist sound"], "wishSoundPick", "ALARM_CLOCK_WARNING_3", "Master")
