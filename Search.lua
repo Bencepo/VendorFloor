@@ -321,6 +321,8 @@ function S.Tick(now)
 		Status(L["No answer from the auction house."])
 		ns.RefreshWindow()
 	end
+	-- a purchase from a row of equal auctions without its confirmation: read the listing anyway
+	if S.pick and S.pick.waitAt and not S.inflight and S.sel and now - S.pick.waitAt > 3 then S.Open(S.sel) end
 	if S.inflight then
 		local age = now - (S.sentAt or now)
 		if (S.inflight == "listing") and age > HELD_WAIT and S.ReadListings(true) then return true end
@@ -783,8 +785,9 @@ function S.ReadListings(held)
 			if info and info.buyoutAmount and info.buyoutAmount > 0 then
 				-- buyoutAmount is the price of one auction; equal auctions of an item that does not
 				-- stack come as one row with quantity = their number (round 18, Green Silk Pack)
-				local unit, q = ns.ItemResultUnit(info.itemLink or r.id, info.buyoutAmount, info.quantity)
-				out[#out + 1] = { auctionID = info.auctionID, buyout = info.buyoutAmount, qty = q, unit = floor(unit),
+				-- per: the units one purchase brings (the rest of the row are further auctions at that price)
+				local unit, q, per = ns.ItemResultUnit(info.itemLink or r.id, info.buyoutAmount, info.quantity)
+				out[#out + 1] = { auctionID = info.auctionID, buyout = info.buyoutAmount, qty = q, per = per, unit = floor(unit),
 					link = info.itemLink, timeLeft = info.timeLeft, own = info.containsOwnerItem and q or 0 }
 			end
 		end
@@ -904,7 +907,10 @@ function S.ButtonState()
 	local a = S.pick
 	if not a then return S.listings[1] and L["Only your own auctions"] or L["None for sale"], false end
 	if (a.own or 0) > 0 then return L["Your own auction"], false end
-	if a.qty > 1 then return L["Buy %d× for %s"]:format(a.qty, Money(a.buyout)), true end
+	-- a purchase from a row of several equal auctions: the next waits for the fresh listing
+	if a.waitAt then return L["Buying …"], false end
+	local per = a.per or a.qty
+	if per > 1 then return L["Buy %d× for %s"]:format(per, Money(a.buyout)), true end
 	return L["Buy for %s"]:format(Money(a.buyout)), true
 end
 
@@ -914,16 +920,26 @@ local function PlaceBid(a)
 	if GetMoney() < a.buyout then Status(L["Not enough gold."]) return end
 	ns.ExpectDbError()
 	AH.PlaceBid(a.auctionID, a.buyout)
+	-- one purchase is one auction (per units); a row of several equal auctions keeps the rest
+	-- (Ben, Dec 25: it bought one of several at the same price and moved on). Its next auction
+	-- comes from a fresh search once this purchase is confirmed (S.Tick: after 3 s at the latest),
+	-- then the next click buys it.
+	local per = a.per or a.qty
+	local more = a.qty > per
 	S.sent = S.sent or {}
-	S.sent[a.auctionID] = { name = r.name, qty = a.qty, cost = a.buyout, at = GetTime(), id = r.id }
-	for i, x in ipairs(S.listings) do
-		if x == a then table.remove(S.listings, i) break end
+	S.sent[a.auctionID] = { name = r.name, qty = per, cost = a.buyout, at = GetTime(), id = r.id, more = more }
+	if more then
+		a.qty, a.waitAt = a.qty - per, GetTime()
+	else
+		for i, x in ipairs(S.listings) do
+			if x == a then table.remove(S.listings, i) break end
+		end
+		S.pick = nil
+		for _, x in ipairs(S.listings) do
+			if (x.own or 0) == 0 then S.pick = x break end
+		end
 	end
-	S.pick = nil
-	for _, x in ipairs(S.listings) do
-		if (x.own or 0) == 0 then S.pick = x break end
-	end
-	Status(L["Purchase sent: %s ×%d for %s."]:format(a.link or r.name, a.qty, Money(a.buyout)))
+	Status(L["Purchase sent: %s ×%d for %s."]:format(a.link or r.name, per, Money(a.buyout)))
 	ns.RefreshWindow()
 end
 
@@ -1047,6 +1063,8 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	Status(L["Bought: %s ×%d for %s."]:format(p.name or "?", p.qty, Money(p.cost)))
 	if ns.OnShopBought then pcall(ns.OnShopBought, p.id, p.qty) end
 	if ns.CraftBought then pcall(ns.CraftBought, p.id, p.qty) end
+	-- more auctions of the row at that price: read them again, the next click buys the next one
+	if p.more and S.sel and S.sel.id == p.id and not S.inflight then S.Open(S.sel) end
 end
 -- Item data comes in bursts (hundreds of events a second while the auction house loads names,
 -- Auctionator and the bags ask for theirs; Ben's SpikeSpotter log, Dec 25: 40-86 ms per frame for a
@@ -1954,11 +1972,12 @@ function S.RowClick(r, button)
 	local a = r.listing
 	if not a then return end
 	if S.sel and S.sel.commodity then
-		-- every unit of others up to this row's price
+		-- every unit of others up to this row's price, the rows after it at the same price too
+		-- (Ben, Dec 25: several auctions at one price, only the first was bought)
 		local n = 0
 		for _, x in ipairs(S.listings) do
+			if x.unit > a.unit then break end
 			n = n + x.qty - min(x.own or 0, x.qty)
-			if x == a then break end
 		end
 		S.SetQty(max(n, 1))
 		return

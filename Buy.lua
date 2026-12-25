@@ -13,7 +13,7 @@ local full, keyStyle, noOffer, pendingBuys, queue, queued = ns.full, ns.keyStyle
 local order, scan, triedBids = ns.order, ns.scan, ns.triedBids
 -- from Finds.lua
 local Confirm, DeText, DealKey, NextVariant, RemoveDeal, SaveFinds = ns.Confirm, ns.DeText, ns.DealKey, ns.NextVariant, ns.RemoveDeal, ns.SaveFinds
-local SortDeals, Units, VendorPrice = ns.SortDeals, ns.Units, ns.VendorPrice
+local SortDeals, VendorPrice = ns.SortDeals, ns.VendorPrice
 -- from Scan.lua
 local RoundDone = ns.RoundDone
 
@@ -49,8 +49,11 @@ ns.Verify = function(d, purpose)
 		d.key, d.triedPlain = d.plainKey, true
 	end
 	local chain = buy.chain
+	-- a big find shown at once stays one while more of it is bought (BigFind.lua)
+	local big = purpose == "buy" and buy.big and buy.deal == d or nil
 	wipe(buy)
 	buy.state, buy.deal, buy.t, buy.purpose, buy.chain = "verifying", d, GetTime(), purpose, purpose == "buy" and chain or nil
+	buy.big = big
 	ns.tries = 0
 	ns.Log("search %s (%s, key %s:%s:%s)", tostring(d.name), purpose, tostring(d.key and d.key.itemID), tostring(d.key and d.key.itemLevel), tostring(d.key and d.key.itemSuffix))
 	Send(function() AH.SendSearchQuery(d.key, SORTS, true) end)
@@ -68,7 +71,8 @@ function ns.PumpCheck()
 	ns.pumpingCheck = true
 	local started, popped = false, false
 	while queue[1] do
-		local d = table.remove(queue, 1)
+		-- a big candidate first, the biggest of them (BigFind.lua), else the queue's order
+		local d = ns.TakeBig and ns.TakeBig(queue) or table.remove(queue, 1)
 		popped = true
 		if not d.dropped then
 			scan.checked = (scan.checked or 0) + 1
@@ -138,6 +142,11 @@ local function FinishCheck(d, offer)
 		SortDeals()
 		SaveFinds()
 		changed = true
+		-- a big find is shown at once and the round waits for the player (BigFind.lua)
+		if not d.search and ns.PresentBig and ns.PresentBig(d) then
+			queued[d.k] = nil
+			return
+		end
 	else
 		if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
 		if deals[d.k] then
@@ -273,20 +282,24 @@ local function ItemOffer(d, again)
 		local info = AH.GetItemSearchResultInfo(d.key, i)
 		if info and info.auctionID and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem
 			and not triedBids[info.auctionID] then
-			local quantity = Units(info.itemLink or d.id, info.quantity)
+			-- Forever groups equal auctions of an item into one row (round 18): listed = the units of
+			-- all of them, quantity = what one purchase brings. Every auction at this price counts, so
+			-- after a purchase the find stays and the next click buys the next one (Ben, Dec 25: it
+			-- bought one of several at the same price and moved on).
+			local unit, listed, quantity = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)
 			-- vendor finds compare each auction with its own vendor price, the other tabs with the find's value
 			local vendor = (d.mode or "vendor") == "vendor" and info.itemLink and VendorPrice(info.itemLink) or d.vendor
-			local unit = info.buyoutAmount / quantity
 			-- flips: no more units than the plan counts (#95, carry limit and volume)
-			local room = not (d.mode == "flips" and d.flipUnits and count + quantity > d.flipUnits)
-			if vendor and room and ns.Fits(d, vendor, unit, quantity) then
-				count, profit = count + quantity, profit + (vendor - unit) * quantity
+			local n = listed
+			if d.mode == "flips" and d.flipUnits then n = min(n, d.flipUnits - count) n = n - n % quantity end
+			if vendor and n > 0 and ns.Fits(d, vendor, unit, quantity) then
+				count, profit = count + n, profit + (vendor - unit) * n
 				-- with a max price per purchase, an auction within it beats a cheaper one above it
 				local within = not cap or info.buyoutAmount <= cap
 				local bestWithin = best and (not cap or best.buyout <= cap)
 				if not best or (within and not bestWithin) or (within == bestWithin and unit < best.unit) then
 					best = { auctionID = info.auctionID, buyout = info.buyoutAmount, quantity = quantity,
-						unit = unit, vendor = vendor, link = info.itemLink }
+						unit = unit, vendor = vendor, link = info.itemLink, grouped = listed > quantity }
 				end
 			end
 		end
@@ -414,6 +427,7 @@ local function ReadItem()
 	end
 	buy.state = "item_ready"
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = best.auctionID, best.buyout, best.quantity, best.vendor, best.link
+	buy.grouped = best.grouped
 	SetStatus(L[DeText(d, "%s ×%d for %s, vendor pays %s.")]:format(best.link or d.link or d.name, best.quantity,
 		Money(best.buyout), Money(best.vendor * best.quantity)))
 	ns.Refresh()
@@ -503,6 +517,7 @@ local function BuyNow(d, prepareOnly)
 	wipe(buy)
 	buy.state, buy.deal, buy.t, buy.purpose = "item_ready", d, GetTime(), "buy"
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = b.auctionID, b.buyout, b.quantity, b.vendor, b.link
+	buy.grouped = b.grouped
 	if prepareOnly then
 		-- ready to buy: the next click places the bid without another search
 		ns.Log("ready at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
@@ -563,6 +578,9 @@ function ns.AfterBuy()
 	local d = buy.deal
 	if not d then return end
 	local left = (d.count or 0) - (buy.qty or 1)
+	-- a row of several equal auctions: the bought one is gone, the row's ID may stand for the
+	-- next of them in the fresh search, so it may be offered again
+	if buy.grouped and buy.auctionID then triedBids[buy.auctionID] = nil end
 	if not d.commodity and left <= 0 then
 		RemoveDeal(d)
 		ns.Gone(L["Bought."])
@@ -574,7 +592,8 @@ end
 -- A find has nothing left to buy. Right after a purchase the next find of the list is
 -- checked at once, so the next click buys it (as in TransmogSweep).
 function ns.Gone(msg)
-	local chain = buy.chain
+	-- after a big find shown at once the round goes on where it stopped, no other find is opened
+	local chain = buy.chain and not buy.big
 	ns.ResetBuy(msg)
 	if not (chain and ns.ahOpen and ns.ui and ns.ui:IsShown()) then return end
 	local d = View()[1]

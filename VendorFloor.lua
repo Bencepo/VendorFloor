@@ -44,6 +44,7 @@ function ns.Tick()
 		ns.refreshSoon, ns.refreshAt = false, now
 		ns.Refresh()
 	end
+	if ns.big then ns.BigTick() end -- a big find shown at once: done? (BigFind.lua)
 	if full.active then
 		FullTick(now)
 		return
