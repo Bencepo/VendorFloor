@@ -33,7 +33,8 @@ end
 -- checked: after the check (the checked cheapest unit price, the profit of every unit below the
 -- value); otherwise the browse candidate (cheapest price, profit per unit).
 function ns.BigScore(d, checked)
-	if not (d and ns.BigOn() and d.vendor and not d.dropped and not d.search) then return nil end
+	-- vendor finds only (Ben, Dec 25): disenchant, flips, crafting and the watchlist wait for the round
+	if not (d and ns.BigOn() and (d.mode or "vendor") == "vendor" and d.vendor and not d.dropped and not d.search) then return nil end
 	local price = checked and d.price or d.browsePrice or d.price
 	if not price or price < 1 or d.vendor <= price then return nil end
 	local gain = d.vendor - price

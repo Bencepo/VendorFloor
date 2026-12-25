@@ -181,7 +181,7 @@ local function ReadOwned()
 	for i = 1, n do
 		local info = AH.GetOwnedAuctionInfo(i)
 		local aid = info and Num(info.auctionID)
-		if aid and Num(info.status) ~= SOLD then present[aid] = true end
+		if info and aid and Num(info.status) ~= SOLD then present[aid] = true end
 	end
 	local done = {}
 	for aid in pairs(own.inflight) do if not present[aid] then done[#done + 1] = aid end end

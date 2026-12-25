@@ -253,7 +253,7 @@ describe("big finds", function()
 		assert.is_nil(ns.BigScore(d))
 	end)
 
-	it("switches to the find's tab and back afterwards", function()
+	it("only vendor finds count as big: a big watchlist find waits for the round (Ben, Dec 25)", function()
 		Item(7121, 0)
 		db.wishlist = { [7121] = { max = 5000 } }
 		List(7121, 1000)
@@ -261,11 +261,8 @@ describe("big finds", function()
 		T.StartScan()
 		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 		Answer(7121)
-		assert.equal("item_ready", T.Buy().state)
-		assert.equal("wish", db.tab)
-		env.now = env.now + 25
-		T.Tick()
-		T.Tick()
+		assert.is_falsy(T.Buy().big)
+		assert.is_nil(ns.big)
 		assert.equal("vendor", db.tab)
 	end)
 
