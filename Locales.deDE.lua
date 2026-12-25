@@ -431,7 +431,7 @@ local de = {
 	["Prices received today"] = "Preise heute erhalten",
 	["Your last send"] = "Dein letztes Senden",
 	["not yet"] = "noch nicht",
-	["Click: Settings > Sharing."] = "Klick: Einstellungen > Teilen.",
+	["Click: Settings > Prices."] = "Klick: Einstellungen > Preise.",
 	["Sharing is off: you neither send nor receive prices."] = "Teilen ist aus: Du sendest und empfängst keine Preise.",
 	["in bags (%d)"] = "in den Taschen (%d)",
 	["Find the cheapest way"] = "Günstigsten Weg finden",
@@ -1114,6 +1114,9 @@ local de = {
 	["your target from the crafting tab"] = "dein Ziel aus dem Herstellen-Reiter",
 	["your target from the purchase"] = "dein Ziel aus dem Kauf",
 	["Yours is the lowest price."] = "Deiner ist der niedrigste Preis.",
+	["General"] = "Allgemein",
+	["Window"] = "Fenster",
+	["Purchases"] = "Einkäufe",
 	["−%d%% vendor"] = "−%d %% Händler",
 }
 
