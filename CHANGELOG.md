@@ -178,6 +178,8 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### Fixes
 
+- Sell > Your auctions: no more empty names ("[]") for items whose data was still loading, and the "Auction house busy …" button comes back by itself (VendorFloor listened for a misspelt ready event; the auction house's ready signal now also speeds up the full scan and queued searches).
+
 - Big finds never hold up the full scan: during a full scan no round runs, and a click on Full scan lets a big find that waits for its click go.
 - Sell > Your auctions, cancelling undercut auctions was slow or hung (Ben, Dec 25): after each cancel VendorFloor read your auctions again, which kept the auction house busy, so the next cancel was dropped and the button showed "Cancelling …" for 10 seconds. Now a cancel removes its row as soon as the game confirms it and selects the next undercut auction, so the next click cancels it at once; nothing is read or checked again. You can click for the next one while a cancel is on its way (never the same one twice). When the auction house is busy the click says so and the button is ready again a moment later; a cancel the auction house dropped or did not answer within 5 seconds can be clicked again at once. Still one click per cancel: the game only lets a click cancel an auction.
 - Your auctions, Check for undercuts: the searches follow each other as fast as the auction house allows (no 1 s pause between items), results stay for the visit and a second check searches only items not checked in the last two minutes (all of them when every item was). Bursts of owned-auction updates are read once.

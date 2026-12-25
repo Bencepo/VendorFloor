@@ -14,7 +14,7 @@
 -- removes its row at once and selects the next undercut auction; nothing is read or checked again
 -- (the former QueryOwnedAuctions after each cancel held the throttle, so the next click's cancel was
 -- dropped and the button waited 10 s). A click while the throttle is busy sends nothing and says so;
--- the button comes back on AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY. A dropped cancel frees its
+-- the button comes back on AUCTION_HOUSE_THROTTLED_SYSTEM_READY (or a poll every 0.5 s). A dropped cancel frees its
 -- row at once for the next click.
 
 local _, ns = ...
@@ -89,6 +89,24 @@ local function ByName(a, b)
 end
 
 -- Reads your active auctions into own.rows (sold ones wait for their mail and are left out).
+-- An owned auction's link can come with an empty name ("[]") while the item's data is not loaded
+-- yet (Ben, Dec 25): use the name once known, else ask for the item and read again when it arrives.
+local wantName = {}
+local function OwnLink(info, id)
+	local l = Str(info.itemLink)
+	if l and l:find("%[%]") then
+		local name = GetItemInfo(id)
+		if name then
+			l = l:gsub("%[%]", "[" .. name:gsub("%%", "%%%%") .. "]", 1)
+		else
+			l = nil
+			wantName[id] = true
+			if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+		end
+	end
+	return l or select(2, GetItemInfo(id))
+end
+
 local function ReadOwned()
 	local rows, keep = own.rows, {}
 	for _, r in ipairs(rows) do keep[r.auctionID] = r end
@@ -121,7 +139,7 @@ local function ReadOwned()
 			local x = {
 				auctionID = auctionID, id = id, qty = qty,
 				amount = ns.SoldAmount and ns.SoldAmount(buyout, qty, commodity, ref) or (buyout or 0),
-				link = Str(info.itemLink) or select(2, GetItemInfo(id)), name = GetItemInfo(id) or ("item:" .. id),
+				link = OwnLink(info, id), name = GetItemInfo(id) or ("item:" .. id),
 				left = Num(info.timeLeftSeconds), seen = soldSeen[auctionID] or time(),
 			}
 			if not ns.SoldRecord or ns.SoldRecord(x) then own.sold[#own.sold + 1] = x end
@@ -141,7 +159,7 @@ local function ReadOwned()
 			r.commodity = IsCommodity(id)
 			-- an owned commodity auction carries its price per unit, an item auction its buyout
 			r.unit = buyout and (r.commodity and buyout or floor(ns.ItemResultUnit(Str(info.itemLink) or id, buyout, qty) + 0.5)) or nil
-			r.link = Str(info.itemLink) or select(2, GetItemInfo(id))
+			r.link = OwnLink(info, id)
 			r.name = GetItemInfo(id) or r.name or ("item:" .. id)
 			r.icon = select(10, GetItemInfo(id))
 			r.timeLeft, r.timeLeftSeconds = Num(info.timeLeft), Num(info.timeLeftSeconds)
@@ -391,7 +409,25 @@ function ns.OwnCancel(row)
 	-- "not ready" after a purchase, Core.lua), and a drop then frees the row at once.
 	local now = GetTime()
 	if not Ready() and not (own.busyAt and now - own.busyAt >= 1) then
+		local first = not own.busyAt
 		own.busyAt = own.busyAt or now
+		-- the ready event may not come (or under another name): look again every 0.5 s and give
+		-- the button back once the line is free, or after 1 s, when a click sends anyway
+		if first and C_Timer and C_Timer.After then
+			local function poll()
+				if not own.busyAt then return end
+				if Ready() or GetTime() - own.busyAt >= 1 then
+					own.busyAt = nil
+					if sell.page == "auctions" then
+						ns.SellStatus(L["Ready: click to cancel."])
+						Refresh()
+					end
+					return
+				end
+				C_Timer.After(0.5, poll)
+			end
+			C_Timer.After(0.5, poll)
+		end
 		ns.SellStatus(L["The auction house is busy: click again in a moment."])
 		Refresh()
 		return false
@@ -605,7 +641,15 @@ local function OnEvent(_, event, arg)
 		Cancelled(arg)
 	elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
 		if own.cancelling then Dropped() end
-	elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY" then
+	elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
+		if arg and wantName[arg] then
+			wantName[arg] = nil
+			if not readDue and C_Timer and C_Timer.After then
+				readDue = true
+				C_Timer.After(READ_DELAY, function() if readDue then ReadNow() end end)
+			end
+		end
+	elseif event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" or event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY" then
 		if own.busyAt then
 			own.busyAt = nil
 			if sell.page == "auctions" then
@@ -630,7 +674,8 @@ if CreateFrame then
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "OWNED_AUCTIONS_UPDATED", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
 		"AUCTION_CANCELED", "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_CLOSED",
-		"AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY" }) do
+		"AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY",
+		"AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", OnEvent)

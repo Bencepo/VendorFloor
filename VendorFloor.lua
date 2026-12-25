@@ -235,6 +235,7 @@ ns.AH_EVENTS = {
 	AUCTION_HOUSE_BROWSE_FAILURE = true,
 	AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED = true,
 	AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY = true,
+	AUCTION_HOUSE_THROTTLED_SYSTEM_READY = true, -- the event's real name (Forever 1.60.1, SpikeSpotter log)
 	GET_ITEM_INFO_RECEIVED = true,
 	ITEM_DATA_LOAD_RESULT = true,
 	COMMODITY_SEARCH_RESULTS_UPDATED = true,
@@ -425,6 +426,7 @@ function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY()
 		elseif not scan.active and queue[1] then ns.PumpCheck() end
 	end
 end
+handlers.AUCTION_HOUSE_THROTTLED_SYSTEM_READY = handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY
 
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 	-- the full scan request was dropped: send it again (three tries)
