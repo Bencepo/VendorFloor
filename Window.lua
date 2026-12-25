@@ -108,6 +108,9 @@ function ns.LayoutModern(f)
 	-- closing the auction house from addon code taints the game's panels. Away from it, our own.
 	local closeBtn = UI:RoundButton(f, "close", 28, CLOSE or "Close", nil, function() f:Hide() end)
 	closeBtn:SetPoint("RIGHT", head, "RIGHT", -12, 0)
+	-- above the header, which takes the mouse for dragging (round 11: the X did not close the window)
+	closeBtn:SetFrameLevel(head:GetFrameLevel() + 5)
+	f.closeRound = closeBtn
 	local menu = UI:RoundButton(f, "gear", 28, L["Menu"], L["Settings, lists and tools."], function() ns.ToggleSettings() end)
 	menu:SetPoint("RIGHT", head, "RIGHT", -48, 0)
 	-- above the header, which takes the mouse for dragging the auction house
@@ -382,8 +385,7 @@ local function BuildUI()
 	f:SetScript("OnDragStop", function(self)
 		if self.embedded then return end
 		self:StopMovingOrSizing()
-		local point, _, relPoint, x, y = self:GetPoint(1)
-		db.point = { point, relPoint, x, y }
+		ns.SaveSolo(self)
 	end)
 	f:EnableMouseWheel(true)
 	f:SetScript("OnMouseWheel", function(_, delta)
@@ -884,7 +886,7 @@ local function BuildUI()
 				ns.SellClick(self, button)
 				return
 			end
-			-- crafting tab (CraftPlan.lua): click asks how many to craft, right-click hides
+			-- crafting tab (CraftPlan.lua): click asks how many to craft, right-click opens the ignore menu
 			if self.craft then
 				if ns.CraftClick then ns.CraftClick(self, button) end
 				return
@@ -937,7 +939,7 @@ local function BuildUI()
 				GameTooltip:AddDoubleLine(L["Reagents"], Money(c.cost), 0.7, 0.7, 0.7, 1, 1, 1)
 				GameTooltip:AddDoubleLine(c.route == "ah" and L["Sells on the AH for (after cut)"] or L["A merchant pays"], Money(c.revenue), 0.7, 0.7, 0.7, 1, 1, 1)
 				GameTooltip:AddDoubleLine(L["Profit"], Money(c.profit), 0.25, 1, 0.25, 0.25, 1, 0.25)
-				GameTooltip:AddLine(L["Click: how many to craft, then buy the reagents. Right-click: hide."], 0.7, 0.7, 0.7, true)
+				GameTooltip:AddLine(L["Click: how many to craft, then buy the reagents. Right-click: ignore, or show ignored recipes."], 0.7, 0.7, 0.7, true)
 				GameTooltip:Show()
 				return
 			end

@@ -39,8 +39,9 @@ local RegisterSettings = ns.RegisterSettings
 function ns.Tick()
 	local now = GetTime()
 	if ns.findsDirty and now - (ns.findsAt or 0) >= 2 then ns.FlushFinds() end
-	if ns.refreshSoon then
-		ns.refreshSoon = false
+	-- at most every 0.2 s: item data during a scan sets it hundreds of times a second (round 11)
+	if ns.refreshSoon and now - (ns.refreshAt or -1) >= 0.2 then
+		ns.refreshSoon, ns.refreshAt = false, now
 		ns.Refresh()
 	end
 	if full.active then
@@ -777,7 +778,7 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		ns.ForgetPurchases()
 		Print(L["Tracked purchases cleared."])
 	elseif cmd == "reset" then
-		db.point = nil
+		db.point, db.soloPoint = nil, nil
 		local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 		if UI and UI.AHReset then UI:AHReset() end
 		if ns.ui and ns.ui:IsShown() then PlaceWindow() end

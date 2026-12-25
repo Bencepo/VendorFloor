@@ -12,7 +12,8 @@ end
 -- the placeholders in order (%d, %s, %.1f, ...); "%%" is a literal percent sign
 local function Placeholders(s)
 	local out = {}
-	for spec in s:gsub("%%%%", ""):gmatch("%%[%-%+ #0]*%d*%.?%d*[cdiouxXeEfgGqs]") do out[#out + 1] = spec end
+	-- no space flag: "5% chance" in a text that is never formatted is a percent sign, not "% c"
+	for spec in s:gsub("%%%%", ""):gmatch("%%[%-%+#0]*%d*%.?%d*[cdiouxXeEfgGqs]") do out[#out + 1] = spec end
 	return table.concat(out, " ")
 end
 

@@ -321,7 +321,7 @@ local function BuildList(f)
 		W.goalStatus = false
 		W.FastScanKind(view.mode == 2 and "writ" or "crate")
 	end)
-	Kit.Tip(fast, L["Fast scan"], L["A fresh price round: looks up the crates (or writs) on sale, then searches the auction house for every crate or writ and every material of theirs, the ones without a recent price first. Shows how many are scanned. A running Profit scan pauses for it and goes on afterwards."])
+	Kit.Tip(fast, L["Fast scan"], L["A fresh price round: looks up the crates (or writs) on sale, then searches the auction house for every crate or writ, the ones without a recent price first. Shows how many are scanned. Afterwards it offers to scan their materials too; the Goal planner scans the materials of its plan. A running Profit scan pauses for it and goes on afterwards."])
 	ui.fast = fast
 	local favor = Kit.Text(lists, { template = "GameFontHighlightSmall" })
 	favor:SetPoint("LEFT", sw, "RIGHT", 18, 5)
@@ -666,6 +666,20 @@ end
 -- The goal's one click (Ben, Dec 24): looks up the crates and writs on sale, reads them, prices the
 -- crates and materials worth it in one queue and shows the cheapest plan, with a progress bar
 -- (WaylaidData.lua W.RunGoal). No other tab is opened; "Buy materials" then opens the listings.
+-- After a Fast scan of the Crates or Writs page (round 11): the materials only when the player agrees.
+function W.OfferMaterials(kind, mats)
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Confirm) then return end
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = "VendorFloor", key = "vfWaylaidMats",
+		text = (kind == "writ" and L["Writs scanned. Also search the auction house for their %d materials without a recent price? This takes longer."]
+			or L["Crates scanned. Also search the auction house for their %d materials without a recent price? This takes longer."]):format(#mats),
+		accept = L["Also scan materials (%d)"]:format(#mats),
+		cancel = L["Not now"],
+		onAccept = function() W.FastScanMaterials(mats) end,
+	})
+end
+
 local SearchGoal
 function W.SearchGoal() return SearchGoal() end
 SearchGoal = function()
