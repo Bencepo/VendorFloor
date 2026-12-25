@@ -422,7 +422,7 @@ local depositCache = {}
 -- dur: the post duration (1, 2, 3 = 2, 8, 24 h on WoW Forever); default the one the Sell tab posts
 -- with (round 18, Ben: weigh against the 2 h deposit you actually pay, not 24 h)
 local function MatDeposit(itemID, dur)
-	dur = dur or (ns.SellDuration and ns.SellDuration()) or 3
+	dur = dur or (ns.SellDuration and ns.SellDuration()) or 1
 	local ck = itemID * 4 + dur
 	local d = depositCache[ck]
 	if d then return d end

@@ -67,7 +67,7 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.is_true(enabled)
 		assert.equal(0, #posts) -- nothing posts on its own
 		ns.SellAction()
-		assert.same({ "commodity", posts[1][2], 3, 350, 4500 }, posts[1])
+		assert.same({ "commodity", posts[1][2], 1, 350, 4500 }, posts[1])
 	end)
 
 	it("posts every copy of an item, one auction per click, staying on the item until all are up", function()

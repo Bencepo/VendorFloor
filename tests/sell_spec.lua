@@ -251,7 +251,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.equal(r, S.sel)
 		assert.equal(1, #sent)
 		assert.equal(7001, sent[1].itemID)
-		assert.equal(300, r.deposit) -- 10 × 24 h (3) × 10 units
+		assert.equal(100, r.deposit) -- 10 × 2 h (1, the default) × 10 units
 		assert.equal("Searching …", (ns.SellActionState())) -- the button waits for the answer
 		Answer(7001, { { 4000, 5, 5 }, { 4500, 20 }, { 5000, 10 } })
 		assert.is_nil(S.search)
@@ -318,7 +318,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		S.sel = r
 		ns.SellAction()
 		assert.equal(1, #posts)
-		assert.same({ "commodity", posts[1][2], 3, 15, 4500 }, posts[1]) -- 24 h by default
+		assert.same({ "commodity", posts[1][2], 1, 15, 4500 }, posts[1]) -- 2 h by default
 		-- one post at a time
 		assert.is_false(ns.SellPost(r))
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
@@ -459,10 +459,10 @@ describe("Sell tab: post durations of WoW Forever (#96)", function()
 		return ns
 	end
 
-	it("offers 2, 8 and 24 hours, 24 by default", function()
+	it("offers 2, 8 and 24 hours, 2 by default", function()
 		local ns = Load({})
-		assert.equal(3, ns.SellDuration())
-		assert.equal(24, ns.SellHours())
+		assert.equal(1, ns.SellDuration())
+		assert.equal(2, ns.SellHours())
 		assert.same({ 2, 8, 24 }, { ns.SellHours(1), ns.SellHours(2), ns.SellHours(3) })
 	end)
 
