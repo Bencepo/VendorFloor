@@ -178,7 +178,9 @@ end
 -- every item, 2. the finds per tab, each within a frame budget; then the finds go into the lists
 -- (FinishLists). A large auction house no longer freezes the game for seconds at the end.
 local function BeginFinish()
-	full.phase, full.fin = "finishing", { stage = 1, found = {}, counts = { vendor = 0, de = 0, wish = 0, flips = 0 } }
+	local total = 0
+	for _ in pairs(full.items or {}) do total = total + 1 end
+	full.phase, full.fin = "finishing", { stage = 1, found = {}, counts = { vendor = 0, de = 0, wish = 0, flips = 0 }, total = total, done = 0 }
 	full.keys = nil
 	wipe(matCache)
 	SetStatus(L["Full scan: evaluating %d auctions …"]:format(full.count or 0))
@@ -299,6 +301,7 @@ local function FinishSteps(stop)
 			if pk == nil then break end
 			if step then step(pk, it) else JudgeItem(fin, pk, it) end
 			n = n + 1
+			fin.done = (fin.done or 0) + 1 -- the button's share (ns.FullFraction)
 			if stop and n % 20 == 0 and debugprofilestop() >= stop then
 				fin.cursor = pk
 				return false
@@ -568,6 +571,7 @@ local function FullTick(now)
 		full.index = i
 		if full.index >= full.count then
 			full.phase, full.loadT, full.progressT, full.cursor, full.sweepAt = "loading", now, now, 1, 0
+			full.pendStart = full.pendN -- the share of item data loaded counts from here
 			SetStatus(L["Full scan: reading %d of %d auctions …"]:format(full.index, full.count))
 			full.uiAt = now
 			ns.UpdateProgress()

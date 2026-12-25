@@ -170,6 +170,7 @@ ns.WhatsNew = {
 	{ 1, "Simpler code in VendorFloor itself: unused internals removed, repeated code shared, the saved settings read the same way in every file. No visible change." },
 	{ "h", "Fixes" },
 	{ 1, "Auctions are posted for 2 hours by default (was 24): the lowest deposit, for quick sales. A duration you picked yourself stays." },
+	{ 1, "Fix: the round Full scan button showed no progress, only a bit of its ring now and then. The ring now fills with the real progress (auctions read, item data loaded, auctions evaluated), ten times a second, and never goes back. On a computer running for less than about a day the game drew no ring at all." },
 	{ 1, "Prices of items that do not stack (round 18, Ben: Green Silk Pack showed \"24, 66s 98c, 2s 79c each\"): the game groups equal auctions of such an item into one row, the count is the number of auctions and the buyout the price of one of them. VendorFloor divided the buyout by that count. Now only a real stack divides its buyout; the Buy side's listings, price checks, the Sell tab's search, your auctions' undercut check, the crafting price check and Waylaid's searches all show the price of one bag." },
 	{ 1, "Sell tab, \"Vendor it\": a low read live this session at least twice the vendor price now wins over a price history at the vendor level, and \"Post next\" stops at an item whose Vendor it rests on stored prices only and searches it first. The break-even on the vendor price counts the deposit of the duration you post with (2 h, 8 h or 24 h, Settings > Selling), also before the search; the crafting product's vendor level uses the same deposit instead of always 24 h." },
 	{ 1, "Crafting numbers now match Auctionator's for the same listings (Enchanted Lute 1s 54c / 79c, Minor Wizard Oil 3s / 76c): merchant prices are read again on WoW Forever (its merchant API is C_MerchantFrame.GetItemInfo, so no merchant price was ever kept and Simple Wood was estimated at 36c instead of 38c), Auctionator's merchant prices are used when VendorFloor has not seen the merchant itself (Maple Seed 1s 80c instead of its 1s 89c listing), and the sale after the 5 % cut is counted in whole copper, rounded down (2s 46c brings 2s 33c, not 2s 33.7c). The breakdown says where a merchant price comes from." },
@@ -253,4 +254,4 @@ ns.WhatsNew = {
 	{ 1, "Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67)." },
 	{ 1, "The style names (Settings > Appearance > Style) can be translated now." },
 }
-ns.WhatsNewSum = "42528389"
+ns.WhatsNewSum = "472fefb9"

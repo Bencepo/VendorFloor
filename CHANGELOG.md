@@ -176,6 +176,7 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### Fixes
 - Auctions are posted for 2 hours by default (was 24): the lowest deposit, for quick sales. A duration you picked yourself stays.
+- Fix: the round Full scan button showed no progress, only a bit of its ring now and then. The ring now fills with the real progress (auctions read, item data loaded, auctions evaluated), ten times a second, and never goes back. On a computer running for less than about a day the game drew no ring at all.
 
 - Prices of items that do not stack (round 18, Ben: Green Silk Pack showed "24, 66s 98c, 2s 79c each"): the game groups equal auctions of such an item into one row, the count is the number of auctions and the buyout the price of one of them. VendorFloor divided the buyout by that count. Now only a real stack divides its buyout; the Buy side's listings, price checks, the Sell tab's search, your auctions' undercut check, the crafting price check and Waylaid's searches all show the price of one bag.
 - Sell tab, "Vendor it": a low read live this session at least twice the vendor price now wins over a price history at the vendor level, and "Post next" stops at an item whose Vendor it rests on stored prices only and searches it first. The break-even on the vendor price counts the deposit of the duration you post with (2 h, 8 h or 24 h, Settings > Selling), also before the search; the crafting product's vendor level uses the same deposit instead of always 24 h.
