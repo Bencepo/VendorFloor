@@ -40,7 +40,7 @@ local SOLD = Enum and Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
 -- cancelling: one of them (nil when none); gone: auctions cancelled this visit (a late owned list
 -- must not bring them back); busyAt: when a click found the throttle busy
 local own = { rows = {}, sold = {}, results = {}, sel = nil, check = nil, cancelling = nil, read = false,
-	inflight = {}, gone = {}, busyAt = nil }
+	inflight = {}, gone = {}, busyAt = nil, released = {} }
 ns.own = own
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
@@ -175,6 +175,24 @@ local function ReadOwned()
 	end
 	tsort(rows, ByName)
 	own.read = true
+	-- a cancel whose AUCTION_CANCELED never matched (stacks such as scrolls, Ben, Dec 25) but whose
+	-- auction is no longer listed is done: out of the list instead of being selected again
+	local present = {}
+	for i = 1, n do
+		local info = AH.GetOwnedAuctionInfo(i)
+		local aid = info and Num(info.auctionID)
+		if aid and Num(info.status) ~= SOLD then present[aid] = true end
+	end
+	local done = {}
+	for aid in pairs(own.inflight) do if not present[aid] then done[#done + 1] = aid end end
+	for aid, at in pairs(own.released) do
+		if not present[aid] then done[#done + 1] = aid end
+		if GetTime() - at > 30 then own.released[aid] = nil end
+	end
+	for _, aid in ipairs(done) do
+		own.released[aid] = nil
+		if ns.OwnCancelled then ns.OwnCancelled(aid) end
+	end
 	if own.sel then
 		local found
 		for _, r in ipairs(rows) do if r.auctionID == own.sel.auctionID then found = r end end
@@ -386,11 +404,19 @@ local function NextUnder()
 end
 
 -- Gives up on a cancel without an answer (or dropped): its row can be cancelled again by a click.
-local function Release(c, text)
+local function Release(c, text, dropped)
 	if own.inflight[c.row.auctionID] ~= c then return end
 	own.inflight[c.row.auctionID] = nil
 	SetCancelling()
-	if not own.sel then own.sel = c.row end
+	-- no answer is not "not cancelled": stacks are often cancelled without a matching event. The
+	-- owned list is asked for again; if the auction is gone it counts as cancelled (ReadOwned)
+	if dropped then
+		-- the auction house dropped it: certainly not cancelled, the row is selected again
+		if not own.sel then own.sel = c.row end
+	else
+		own.released[c.row.auctionID] = GetTime()
+		if ns.OwnQuery then ns.OwnQuery() end
+	end
 	ns.SellStatus(text)
 	Refresh()
 end
@@ -473,6 +499,8 @@ local function Cancelled(auctionID)
 	Refresh()
 end
 
+ns.OwnCancelled = function(aid) return Cancelled(aid) end
+
 -- A throttled message was dropped: our cancel's if one went out just before and has no answer yet.
 local function Dropped()
 	local now, last = GetTime(), nil
@@ -480,7 +508,7 @@ local function Dropped()
 		if now - c.at <= DROP_WINDOW and (not last or c.at > last.at) then last = c end
 	end
 	if last then
-		Release(last, L["The auction house was busy: click again to cancel %s."]:format(last.row.link or last.row.name))
+		Release(last, L["The auction house was busy: click again to cancel %s."]:format(last.row.link or last.row.name), true)
 	end
 end
 
@@ -661,6 +689,7 @@ local function OnEvent(_, event, arg)
 		if sell.page == "auctions" then ns.OwnQuery() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		own.check, own.cancelling, own.read, own.busyAt, readDue = nil, nil, false, nil, false
+		wipe(own.released)
 		wipe(own.rows)
 		wipe(own.sold)
 		wipe(own.inflight)

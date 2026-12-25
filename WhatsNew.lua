@@ -171,6 +171,7 @@ ns.WhatsNew = {
 	{ 1, "Window look (BencepoUI 22): a background colour of your own now also colours the result list and the header bar, darker than the frame so the texts stay readable. The style prompt (Settings > Appearance > Style) is the toolkit's own reload prompt now, and the colour picker offers a light silver grey instead of a second blue." },
 	{ 1, "Simpler code in VendorFloor itself: unused internals removed, repeated code shared, the saved settings read the same way in every file. No visible change." },
 	{ "h", "Fixes" },
+	{ 1, "Sell > Your auctions: a stack (scrolls and the like) that was cancelled without a matching answer no longer comes back as the selected row: VendorFloor asks for your auctions again and drops it once it is gone." },
 	{ 1, "Sell > Your auctions: no more empty names (\"[]\") for items whose data was still loading, and the \"Auction house busy …\" button comes back by itself (VendorFloor listened for a misspelt ready event; the auction house's ready signal now also speeds up the full scan and queued searches)." },
 	{ 1, "Big finds never hold up the full scan: during a full scan no round runs, and a click on Full scan lets a big find that waits for its click go." },
 	{ 1, "Sell > Your auctions, cancelling undercut auctions was slow or hung (Ben, Dec 25): after each cancel VendorFloor read your auctions again, which kept the auction house busy, so the next cancel was dropped and the button showed \"Cancelling …\" for 10 seconds. Now a cancel removes its row as soon as the game confirms it and selects the next undercut auction, so the next click cancels it at once; nothing is read or checked again. You can click for the next one while a cancel is on its way (never the same one twice). When the auction house is busy the click says so and the button is ready again a moment later; a cancel the auction house dropped or did not answer within 5 seconds can be clicked again at once. Still one click per cancel: the game only lets a click cancel an auction." },
@@ -261,4 +262,4 @@ ns.WhatsNew = {
 	{ 1, "Russian: the texts for the market value window and the sell button setting are translated; the Russian translation is complete again. Thanks, Nafancheg (#67)." },
 	{ 1, "The style names (Settings > Appearance > Style) can be translated now." },
 }
-ns.WhatsNewSum = "d35f1155"
+ns.WhatsNewSum = "c86d5d44"

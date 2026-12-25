@@ -178,6 +178,8 @@ VendorFloor 2.0: a new look for every window, menu and settings in one window, b
 
 ### Fixes
 
+- Sell > Your auctions: a stack (scrolls and the like) that was cancelled without a matching answer no longer comes back as the selected row: VendorFloor asks for your auctions again and drops it once it is gone.
+
 - Sell > Your auctions: no more empty names ("[]") for items whose data was still loading, and the "Auction house busy …" button comes back by itself (VendorFloor listened for a misspelt ready event; the auction house's ready signal now also speeds up the full scan and queued searches).
 
 - Big finds never hold up the full scan: during a full scan no round runs, and a click on Full scan lets a big find that waits for its click go.
