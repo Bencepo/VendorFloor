@@ -1156,6 +1156,13 @@ local de = {
 	["Vendor it: the auction house sells it at about the vendor price (%s). After the cut and the deposit a post gains nothing."] = "Beim Händler verkaufen: Im Auktionshaus geht es etwa zum Händlerpreis (%s) weg. Nach Gebühr und Anzahlung bringt eine Auktion nichts.",
 	["Vendor it: under %d%% of your auctions of it sold. A vendor pays %s."] = "Beim Händler verkaufen: unter %d%% deiner Auktionen davon wurden verkauft. Ein Händler zahlt %s.",
 	["your recent sales"] = "deine letzten Verkäufe",
+	["%s, %s"] = "%s, %s",
+	["Auctionator"] = "Auctionator",
+	["cheapest listing"] = "günstigstes Angebot",
+	["low price of a scan"] = "Tiefpreis eines Scans",
+	["no price"] = "kein Preis",
+	["Sale after the cut"] = "Verkauf nach Gebühr",
+	["shared prices"] = "geteilte Preise",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

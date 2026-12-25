@@ -931,14 +931,8 @@ local function BuildUI()
 				GameTooltip:SetHyperlink(c.link or ("item:" .. c.out))
 				GameTooltip:AddLine(" ")
 				GameTooltip:AddLine(L["%s: %s"]:format(c.prof, c.recipe or ""), 0.88, 0.66, 0.23)
-				for _, r in ipairs(c.parts) do
-					local name = GetItemInfo(r.id) or ("item:" .. r.id)
-					GameTooltip:AddDoubleLine(("%d× %s"):format(r.qty, name), ("%s (%s)"):format(Money(r.unit * r.qty),
-						r.src == "ah" and L["AH"] or L["merchant"]), 1, 1, 1, 1, 1, 1)
-				end
-				GameTooltip:AddDoubleLine(L["Reagents"], Money(c.cost), 0.7, 0.7, 0.7, 1, 1, 1)
-				GameTooltip:AddDoubleLine(c.route == "ah" and L["Sells on the AH for (after cut)"] or L["A merchant pays"], Money(c.revenue), 0.7, 0.7, 0.7, 1, 1, 1)
-				GameTooltip:AddDoubleLine(L["Profit"], Money(c.profit), 0.25, 1, 0.25, 0.25, 1, 0.25)
+				-- the same breakdown as the profession window (Craft.lua ns.CraftPrice, round 16)
+				if ns.CraftPrice then ns.CraftPrice.AddBreakdown(GameTooltip, c) end
 				GameTooltip:AddLine(L["Click: how many to craft, then buy the reagents. Right-click: ignore, or show ignored recipes."], 0.7, 0.7, 0.7, true)
 				GameTooltip:Show()
 				return

@@ -1149,6 +1149,13 @@ local ru = {
 	["Vendor it: the auction house sells it at about the vendor price (%s). After the cut and the deposit a post gains nothing."] = "Продать торговцу: на аукционе он продаётся примерно по цене торговца (%s). После комиссии и залога выставление ничего не даёт.",
 	["Vendor it: under %d%% of your auctions of it sold. A vendor pays %s."] = "Продать торговцу: продано менее %d%% ваших аукционов с этим предметом. Торговец платит %s.",
 	["your recent sales"] = "ваши последние продажи",
+	["%s, %s"] = "%s, %s",
+	["Auctionator"] = "Auctionator",
+	["cheapest listing"] = "самый дешёвый лот",
+	["low price of a scan"] = "низкая цена сканирования",
+	["no price"] = "нет цены",
+	["Sale after the cut"] = "Продажа после комиссии",
+	["shared prices"] = "общие цены",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end
