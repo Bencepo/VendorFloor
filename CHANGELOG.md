@@ -11,6 +11,11 @@
 - Groups can be exported and imported as text (VFG1:). There are no built-in groups.
 - Groups: share many at once. "Export set" puts the ticked groups (or all) into one line (VFGS1:); "Import" lists them, adds the new ones and asks before replacing yours of the same name.
 - Groups: "Only useful combinations" now knows Forever's suffixes. Old ones that the new three-stat suffixes beat (of the Owl, Eagle, Whale, Gorilla, Boar, Falcon, Wolf and the like) are no longer finds; they still count when prices are compared. Spirit no longer passes on plate.
+- Groups: folders. Collapsible rows with a tick box for all groups inside; move a group with a right-click or the Folder field; rename, export or delete a folder. An imported set (VFGS1:) lands in a folder with the set's name.
+- Sell: "Scan all" next to the big button searches every item of the list, one after the other, and can be stopped. The Sell tab also does this when it opens (Settings > Selling, on by default).
+- Sell: the selection stays when the list reloads; when the selected item is gone, the next one is selected.
+- Sell: gear no longer goes to the vendor just because the cheapest of loosely similar items sits at the vendor price.
+- Your auctions: click a column header to sort (name, your price, lowest other, undercut by, time left, quantity); the sort is remembered and works with the search.
 - Sell: click a column header to sort your bags (name, price, current low, break-even, after cut, quantity); the sort is remembered, and "Post next" follows it.
 - Groups: results are sorted by profit, highest first; click the Profit column to turn it around.
 - Groups: "Min. below group price" (%, 20 by default) hides small margins; a group can have its own value (pct= in its text). The status line says how many are shown and how many are below the margin.

@@ -1,0 +1,114 @@
+local wow = require("tests.helpers.wow")
+
+-- 2.0.2: the selection over reloads, Scan all, and similar gear at the vendor level.
+describe("sell list", function()
+	local ns, env, S, bags, sent, results
+
+	local function Link(id, name, level) return ("|cff1eff00|Hitem:%d::::::::%d:1488::1:1:12920|h[%s]|h|r"):format(id, level or 13, name) end
+	local function Put(slot, id, link) bags[slot] = { itemID = id, stackCount = 1, hyperlink = link, iconFileID = 1 } end
+
+	before_each(function()
+		bags, sent, results = {}, {}, {}
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua",
+			"SellRows.lua", "Search.lua", "BuyKit.lua", "Groups.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.Enum = e.Enum or {}
+			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+			rawset(e.Enum, "ItemCommodityStatus", { Unknown = 0, Item = 1, Commodity = 2 })
+			e.C_Container = {
+				GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
+				GetContainerItemInfo = function(bag, slot) return bag == 0 and bags[slot] or nil end,
+			}
+			e.ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+		end)
+		ns.test.Init()
+		S = ns.sell
+		for i, name in ipairs({ "Axe", "Bow", "Club" }) do
+			env.items[900 + i] = { name = name, sell = 100, classID = 2, subclassID = 7, equipLoc = "INVTYPE_WEAPON", minLevel = 8 }
+			Put(i, 900 + i, Link(900 + i, name))
+		end
+		local AH = env.C_AuctionHouse
+		AH.GetItemKeyFromItem = function(loc)
+			return { itemID = bags[loc.slot].itemID, itemLevel = 8, itemSuffix = 0, battlePetSpeciesID = 0 }
+		end
+		AH.SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end
+		AH.GetNumItemSearchResults = function() return #results end
+		AH.GetItemSearchResultInfo = function(_, i) return results[i] end
+		AH.IsThrottledMessageSystemReady = function() return true end
+		ns.ahOpen = true
+	end)
+
+	local function Answer(id) ns.sellTest.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = id }) end
+
+	it("keeps the selection over a reload: new player level, a moment of not postable", function()
+		ns.SellScan()
+		S.sel = S.rows[2]
+		Put(2, 902, Link(902, "Bow", 14))
+		env.C_AuctionHouse.IsSellItemValid = function(loc) return loc.slot ~= 2 end
+		ns.SellScan()
+		assert.equal("Bow", S.sel.name)
+		assert.equal(3, #S.rows)
+	end)
+
+	it("moves to the next row when the selected item is gone", function()
+		ns.SellScan()
+		S.sel = S.rows[2]
+		bags[2] = nil
+		ns.SellScan()
+		assert.equal("Club", S.sel.name)
+	end)
+
+	it("Scan all asks one row after the other, keeps the selection and stops", function()
+		ns.SellScan()
+		S.sel = S.rows[3]
+		assert.is_true(ns.SellScanAll())
+		assert.same({ 901 }, sent)
+		ns.SellScanTick()
+		assert.same({ 901 }, sent)
+		Answer(901)
+		ns.SellScanTick()
+		assert.same({ 901, 902 }, sent)
+		assert.equal("Club", S.sel.name)
+		assert.truthy(ns.sideStatus.sell:find("2 of 3", 1, true))
+		ns.SellStopScan()
+		assert.is_nil(S.all)
+		assert.is_nil(S.search)
+		-- only rows without a low of this session
+		assert.is_true(ns.SellScanAll(true))
+		assert.equal(902, sent[#sent])
+		assert.equal(2, #S.all.keys)
+	end)
+
+	it("your click during Scan all goes first; the scanned row is asked again", function()
+		ns.SellScan()
+		ns.SellScanAll()
+		assert.is_true(ns.SellSearch(S.rows[3]))
+		assert.equal(903, S.search.id)
+		Answer(903)
+		ns.SellScanTick()
+		assert.equal(901, S.search.id)
+	end)
+
+	-- Ben's Huntsman's Cape of the Knight: nothing on sale, no cloak of the suffix, dozens of other
+	-- cloaks whose low quarter sits at the vendor price
+	it("similar gear: a widened search never sends an item to the vendor by its low quarter", function()
+		local function Cape(values)
+			env.items[950] = { name = "Cape", sell = 2919, classID = 4, subclassID = 1, equipLoc = "INVTYPE_CLOAK", minLevel = 38, ilvl = 38 }
+			ns.db.lows = {}
+			for i, value in ipairs(values) do
+				env.items[950 + i] = { name = "Cloak " .. i, sell = 2919, classID = 4, subclassID = 1, equipLoc = "INVTYPE_CLOAK", minLevel = 38, ilvl = 38 }
+				ns.db.lows[(950 + i) .. ":38:0:0"] = { value, os.time() }
+			end
+			ns.Groups.Forget()
+			local row = { key = "k", id = 950, name = "Cape of the Knight", variant = true, count = 1,
+				itemKey = { itemID = 950, itemLevel = 38, itemSuffix = 14334 } }
+			return ns.SellPlan(row)
+		end
+		local p = Cape({ 2900, 3000, 4200, 4400, 4600 })
+		assert.equal("similar", p.rule)
+		assert.equal(4200, p.price)
+		p = Cape({ 2900, 2950, 3000, 3050, 3100 })
+		assert.equal("new", p.rule)
+		assert.is_nil(p.vendor)
+	end)
+end)

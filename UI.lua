@@ -102,7 +102,8 @@ end
 
 -- The bag list of the Sell tab keeps a sort of its own.
 local function SortSlot()
-	return db.tab == "sell" and ns.SellPage() == "sell" and "sellSort" or "sort"
+	if db.tab ~= "sell" then return "sort" end
+	return ns.SellPage() == "auctions" and "ownSort" or "sellSort"
 end
 
 function ns.SortBy(key)
@@ -121,7 +122,7 @@ function ns.ListHeader(tab)
 	local auctions = tab == "sell" and ns.SellPage() == "auctions"
 	local h, t = ns.ui and ns.ui.hdr, ns.HEADERS[auctions and "auctions" or tab] or ns.HEADERS.vendor
 	if not h then return end
-	local s = db[tab == "sell" and not auctions and "sellSort" or "sort"]
+	local s = db[auctions and "ownSort" or tab == "sell" and "sellSort" or "sort"]
 	for key, cell in pairs(ns.ui.hdrCells) do
 		local on = s and s.key == key
 		cell.arrow:SetShown(on and true or false)
@@ -239,6 +240,9 @@ local function RenderRowsNow()
 				local name, price, low, breakEven, net, qty = ns.SellColumns(s)
 				row.icon:SetTexture(s.icon)
 				row.name:SetText(name)
+				-- the row Scan all is asking about right now
+				local search = ns.sell.search
+				if search and search.auto and search.row == s then price = "|cffffd100…|r" end
 				ns.RowColumns(row, price, low, breakEven, net, qty)
 				row.mark:SetShown(s == ns.sell.sel or (ns.own ~= nil and s == ns.own.sel))
 				row.alert:SetShown(s.auctionID ~= nil and ns.OwnState(s) == "under")
@@ -356,6 +360,7 @@ function ns.RefreshSellTab()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
 	ns.ui.loop:SetChecked(db.loop)
+	ns.UpdateSellButton() -- "Scan all" goes by the rows just read
 end
 
 ns.Refresh = function()

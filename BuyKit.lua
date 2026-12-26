@@ -526,6 +526,16 @@ function Kit.Table(parent, cols, rowH)
 								r.btn.mark:SetPoint("CENTER")
 							end
 							if r.btn.mark then r.btn.mark:SetShown(bt.check == true) end
+							-- "partial": a small square, some but not all are ticked
+							if bt.check == "partial" and not r.btn.part then
+								r.btn.part = r.btn:CreateTexture(nil, "OVERLAY")
+								r.btn.part:SetTexture(WHITE)
+								r.btn.part:SetSize(10, 10)
+								r.btn.part:SetPoint("CENTER")
+								local g = C().gold or { 1, 0.82, 0 }
+								r.btn.part:SetVertexColor(g[1], g[2], g[3], 1)
+							end
+							if r.btn.part then r.btn.part:SetShown(bt.check == "partial") end
 						end
 					end
 					r:Show()

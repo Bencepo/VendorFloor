@@ -281,7 +281,8 @@ function ns.SellPlan(row)
 	if not flipMV and not target and vendor > 0 then
 		local limit = M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil)
 		p.vendorPrice, p.vendorLimit = vendor, limit
-		local slow = M.Slow(row.id)
+		-- your sales are counted per item ID, all suffixes together: they say nothing about one suffix
+		local slow = not row.variant and M.Slow(row.id) or nil
 		p.slow = slow
 		-- a low read live this session above the vendor level wins over the history (round 18, Ben:
 		-- Green Silk Pack was "Vendor it" at over twice the vendor price); below twice the vendor price
@@ -290,7 +291,7 @@ function ns.SellPlan(row)
 		-- your sell rate counts every suffix of the item together
 		local liveAbove = low and not old and low > limit and (row.variant or low >= vendor * 2)
 		p.liveAbove = liveAbove or nil
-		if (slow and not (liveAbove and row.variant)) or (p.price and p.price <= limit)
+		if slow or (p.price and p.price <= limit)
 			or (p.robust and p.robust <= limit and not liveAbove) then
 			local proof = not slow and M.Proof(row.id, limit)
 			if proof then
@@ -307,11 +308,23 @@ function ns.SellPlan(row)
 	-- items price it (Groups.lua G.Similar, the search widening step by step), else a search group.
 	-- Gear with neither gets a "no offers" price; the vendor only when the references are at the
 	-- vendor level, or your own sales say it does not sell
-	if vendor > 0 and ns.Groups and not p.low and p.rule ~= "sold" and not (p.slow and p.rule == "vendor") then
+	-- rarely sold gear stays with the vendor only when similar items would have priced it
+	local slowGear = p.slow and p.rule == "vendor" and ns.Groups and ns.Groups.IsGear(row.id)
+	if vendor > 0 and ns.Groups and not p.low and p.rule ~= "sold" and (slowGear or not (p.slow and p.rule == "vendor")) then
 		local ratio, refs, step
 		if not flipMV and not target then ratio, refs, step = ns.Groups.Similar(row) end
+		-- a widened search (other suffixes, step 3 and 4) is no proof for the vendor: its low quarter at
+		-- the vendor level gives way to the typical reference, else there is nothing to compare with
+		local limit = M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil)
+		if ratio and step >= 3 and Coin(vendor * ratio) <= limit then
+			local all = {}
+			for i, r in ipairs(refs) do all[i] = r.value / r.vendor end
+			tsort(all)
+			ratio = all[ceil(#all / 2)]
+			if Coin(vendor * ratio) <= limit then ratio, refs, step = nil, nil, nil end
+		end
 		local group, groupRatio
-		if not ratio then group, groupRatio = ns.Groups.For(row.id, row.name, row.link) end
+		if not ratio and not slowGear then group, groupRatio = ns.Groups.For(row.id, row.name, row.link) end
 		local price, rule
 		if ratio then
 			p.refs, p.step = refs, step
@@ -328,6 +341,7 @@ function ns.SellPlan(row)
 			end
 		elseif not flipMV and not target and (not p.price or p.rule == "vendor") then
 			local classID = ns.Groups.IsGear(row.id)
+			-- rarely sold, but similar items were not even found: not a reason for the vendor
 			if classID then
 				local typical = max(ns.Groups.TypicalRatio(classID) or 0, M.NEW_RATIO)
 				p.vendorPrice, p.newRatio = vendor, typical
@@ -482,14 +496,32 @@ local function Postable(info, loc)
 	return true
 end
 
+-- what the game said once per item: while item data loads it answers "unknown" again, and a row
+-- must not change its kind (and with it its key and the selection) on a reload
+local commodityOf = {}
 local function IsCommodityLoc(loc, id)
 	if loc and AH and AH.GetItemCommodityStatus and Enum and Enum.ItemCommodityStatus then
 		local ok, status = pcall(AH.GetItemCommodityStatus, loc)
 		if ok and status ~= nil and status ~= Enum.ItemCommodityStatus.Unknown then
-			return status == Enum.ItemCommodityStatus.Commodity
+			commodityOf[id] = status == Enum.ItemCommodityStatus.Commodity
+			return commodityOf[id]
 		end
 	end
+	if commodityOf[id] ~= nil then return commodityOf[id] end
 	return (select(8, GetItemInfo(id)) or 1) > 1
+end
+
+-- The key a row keeps over reloads: the item ID of a commodity, else the link's item string
+-- (level, suffix and bonus IDs) without the name, your level and your specialisation.
+local function RowKey(id, commodity, link)
+	local text = not commodity and link and (link:match("|H(item:[^|]+)|h") or link)
+	if not text then return tostring(id) end
+	local parts, n = {}, 0
+	for part in (text .. ":"):gmatch("([^:]*):") do
+		n = n + 1
+		parts[n] = (n == 10 or n == 11) and "" or part -- "item", ID, ..., link level, spec
+	end
+	return table.concat(parts, ":")
 end
 
 local byKey = {}
@@ -529,7 +561,13 @@ end
 function ns.SellScan()
 	local rows = sell.rows
 	wipe(byKey)
-	for _, r in ipairs(rows) do byKey[r.key] = r end
+	-- the order before the reload: where the selection goes when its item is gone
+	local before, at = {}, nil
+	for i, r in ipairs(rows) do
+		byKey[r.key] = r
+		before[i] = r.key
+		if r == sell.sel then at = i end
+	end
 	wipe(rows)
 	local C = C_Container
 	if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return rows end
@@ -540,9 +578,12 @@ function ns.SellScan()
 			local id = info and Num(info.itemID)
 			if id then
 				local loc = Location(bag, slot)
-				if Postable(info, loc) and not (db.sellHidden and db.sellHidden[id]) then
-					local commodity = IsCommodityLoc(loc, id)
-					local key = commodity and tostring(id) or (info.hyperlink or tostring(id))
+				local commodity = IsCommodityLoc(loc, id)
+				local key = RowKey(id, commodity, info.hyperlink)
+				-- the selected item stays while it is in the bags: the game calls it unpostable for a
+				-- moment while it is locked or loading
+				local kept = sell.sel and sell.sel.key == key and not info.isBound
+				if (kept or Postable(info, loc)) and not (db.sellHidden and db.sellHidden[id]) then
 					local r = seen[key]
 					if not r then
 						r = byKey[key] or {}
@@ -570,8 +611,18 @@ function ns.SellScan()
 		end
 	end
 	SortRows(rows)
-	if sell.sel and not seen[sell.sel.key] then sell.sel = nil end
-	if sell.sel then sell.sel = seen[sell.sel.key] end
+	if sell.sel then
+		local found = seen[sell.sel.key]
+		if not found and at then
+			-- gone (posted, sold out): the next one in the order you saw, as "Post next" picks it
+			for i = at + 1, #before do
+				local r = seen[before[i]]
+				local p = r and not sell.handled[r.key] and ns.SellPlan(r)
+				if p and not (p.hold and p.rule ~= "yours") then found = r break end
+			end
+		end
+		sell.sel = found
+	end
 	return rows
 end
 
@@ -630,6 +681,7 @@ end
 function ns.SellCancelWait() sell.pending = nil end
 -- Sends what waits once the auction house is free (every tick, VendorFloor.lua).
 function ns.SellPendingTick()
+	if ns.SellScanStep then ns.SellScanStep() end
 	local p = sell.pending
 	if not p then return end
 	if not ns.ahOpen then sell.pending = nil return end
@@ -640,10 +692,19 @@ end
 -- The Sell side has a search, post, check or cancel under way, or one waiting: continuous mode
 -- holds its next Buy round until it is done.
 function ns.SellBusy()
-	return (sell.search or sell.posting or sell.pending or (ns.OwnBusy and ns.OwnBusy())) and true or false
+	return (sell.search or sell.posting or sell.pending or sell.all or (ns.OwnBusy and ns.OwnBusy())) and true or false
 end
 
-function ns.SellSearch(row)
+-- A search of Scan all gives way to yours: its row is asked again afterwards.
+local function DropAuto()
+	if sell.search and sell.search.auto then
+		sell.search = nil
+		if sell.all then sell.all.i = sell.all.i - 1 end
+	end
+end
+
+-- auto: a search of Scan all (quiet, and it never stands in your way).
+function ns.SellSearch(row, auto)
 	if not row then return false end
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	if Busy() then
@@ -664,15 +725,16 @@ function ns.SellSearch(row)
 	if not key then ns.SellStatus(L["Item not found in your bags."]) return false end
 	row.itemKey = key
 	row.deposit = Deposit(row, loc)
-	local s = { row = row, id = row.id, key = key, commodity = row.commodity, at = GetTime() }
+	if not auto then DropAuto() end
+	local s = { row = row, id = row.id, key = key, commodity = row.commodity, at = GetTime(), auto = auto or nil }
 	sell.search = s
 	ns.Send(function() AH.SendSearchQuery(key, ns.SORTS, true) end)
-	ns.SellStatus(L["Searching the current low of %s …"]:format(row.link or row.name))
+	if not auto then ns.SellStatus(L["Searching the current low of %s …"]:format(row.link or row.name)) end
 	if C_Timer and C_Timer.After then
 		C_Timer.After(SEARCH_WAIT, function()
 			if sell.search == s then
 				sell.search = nil
-				ns.SellStatus(L["No answer from the auction house. Click the item again."])
+				if not s.auto then ns.SellStatus(L["No answer from the auction house. Click the item again."]) end
 				if ns.RefreshWindow then ns.RefreshWindow() end
 			end
 		end)
@@ -737,7 +799,9 @@ local function SearchAnswered(s)
 	local flipMV = select(3, ns.FlipHolding(row.id))
 	sell.lows[row.key].near = a[1] and ns.ListingDepth and ns.ListingDepth(a, a[1][1], flipMV or MarketValueOf(row)) or nil
 	local p = ns.SellPlan(row)
-	if not a[1] and not ownLow and not p.hold then
+	if s.auto then -- luacheck: ignore 542
+		-- the status line shows the progress of Scan all
+	elseif not a[1] and not ownLow and not p.hold then
 		ns.SellStatus(L["%s: none on sale."]:format(row.link or row.name))
 	elseif not a[1] then
 		ns.SellStatus(L["%s: no auctions by other players."]:format(row.link or row.name))
@@ -752,6 +816,70 @@ local function SearchAnswered(s)
 end
 
 ---------------------------------------------------------------------------
+-- Scan all (Ben: rows said "vendor" until clicked): the same search a click runs, one row after
+-- the other; the selection stays
+---------------------------------------------------------------------------
+
+-- fresh: only rows without a current low of this session (when the Sell tab opens).
+function ns.SellScanAll(fresh)
+	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
+	if sell.all then return false end
+	local keys = {}
+	for _, r in ipairs(sell.rows) do
+		if not (fresh and sell.lows[r.key]) then keys[#keys + 1] = r.key end
+	end
+	if not keys[1] then return false end
+	sell.all = { keys = keys, i = 0 }
+	ns.SellScanTick()
+	return true
+end
+
+-- quiet: no status line (the Sell side or the auction house was left).
+function ns.SellStopScan(quiet)
+	if not sell.all then return end
+	sell.all = nil
+	if sell.search and sell.search.auto then sell.search = nil end
+	if not quiet then ns.SellStatus(L["Scan stopped."]) end
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- The next row, once nothing else is under way (the query itself waits for the game's throttle).
+function ns.SellScanTick()
+	local all = sell.all
+	if not all or sell.search or sell.posting or sell.pending or Busy() then return end
+	while true do
+		all.i = all.i + 1
+		local key = all.keys[all.i]
+		if not key then
+			sell.all = nil
+			ns.SellStatus(L["Scanned: %d items."]:format(#all.keys))
+			break
+		end
+		local row
+		for _, r in ipairs(sell.rows) do if r.key == key then row = r end end
+		if row and ns.SellSearch(row, true) then
+			ns.SellStatus(L["Scanning %d of %d …"]:format(all.i, #all.keys))
+			break
+		end
+	end
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- Every tick: the Sell tab just opened (Settings > Selling: scan its bags), left, or a scan goes on.
+function ns.SellScanStep()
+	if not (ns.ahOpen and db and db.tab == "sell") then
+		sell.opened = nil
+		ns.SellStopScan(true)
+		return
+	end
+	if not sell.opened and sell.rows[1] and ns.SellPage() == "sell" and ns.ui and ns.ui:IsVisible() then
+		sell.opened = true
+		if db.sellAutoScan ~= false then ns.SellScanAll(true) end
+	end
+	ns.SellScanTick()
+end
+
+---------------------------------------------------------------------------
 -- Posting: one post per click on the button (a hardware event), never on its own
 ---------------------------------------------------------------------------
 
@@ -760,7 +888,7 @@ function ns.SellActionState()
 	local row = sell.sel
 	if not row then return L["Click an item"], false end
 	if sell.posting then return L["Posting …"], false end
-	if sell.search then return L["Searching …"], false end
+	if sell.search and not sell.search.auto then return L["Searching …"], false end
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then return L["Search the current low"], true end
 	if p.hold and p.rule ~= "yours" then
@@ -783,7 +911,7 @@ end
 -- all: post the whole stack (Shift-click on the button), not only what sells during the duration.
 function ns.SellPost(row, all)
 	row = row or sell.sel
-	if not row or sell.posting or sell.search then return false end
+	if not row or sell.posting or (sell.search and not sell.search.auto) then return false end
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then return ns.SellSearch(row) end
@@ -799,6 +927,7 @@ function ns.SellPost(row, all)
 		local have = ok and Num(n) or nil
 		if have and have > 0 then units = min(units, have) end
 	end
+	DropAuto()
 	local post = { row = row, loc = loc, dur = dur, units = units, price = p.price, at = GetTime() }
 	sell.posting = post
 	if row.commodity then
@@ -881,7 +1010,11 @@ end
 function ns.SellNext(after)
 	local rows, start = sell.rows, nil
 	for i, r in ipairs(rows) do if r == after or r.key == after.key then start = i end end
-	if not start then return nil end
+	if not start then
+		-- the bags were read before this: the selection is on the next one already (SellScan)
+		if sell.sel then ns.SellSearch(sell.sel) end
+		return sell.sel
+	end
 	for i = start + 1, #rows do
 		local r = rows[i]
 		local p = ns.SellPlan(r)
@@ -1038,7 +1171,7 @@ end
 -- the bags for a later session or a market that comes back.
 function ns.SellSkip(row)
 	row = row or sell.sel
-	if not row or sell.posting or sell.search then return nil end
+	if not row or sell.posting or (sell.search and not sell.search.auto) then return nil end
 	local p = row.plan or ns.SellPlan(row)
 	sell.handled[row.key] = true
 	local nextRow = ns.SellNext(row)
@@ -1162,7 +1295,15 @@ end
 
 -- The tab: rows from the bags, the summary and the button.
 function ns.SellRefresh()
+	local function Place()
+		for i, r in ipairs(sell.rows) do if r == sell.sel then return i end end
+	end
+	-- the selected row stays where it is on screen when a new price sorts the list anew
+	local was = sell.sel and Place()
 	local rows = ns.SellScan()
+	local now = was and Place()
+	local offset = ns.offset or 0
+	if now and was > offset and was <= offset + (ns.ROWS or 0) then ns.offset = max(offset + now - was, 0) end
 	local flips = 0
 	for _, r in ipairs(rows) do if r.flip then flips = flips + 1 end end
 	return rows, flips
@@ -1178,7 +1319,9 @@ local function OnEvent(_, event, arg)
 		if s and s.commodity and s.id == arg then SearchAnswered(s) end
 	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" then
 		local s = sell.search
-		if s and not s.commodity and type(arg) == "table" and arg.itemID == s.id then SearchAnswered(s) end
+		-- not a late answer for another suffix of the same item
+		if s and not s.commodity and type(arg) == "table" and arg.itemID == s.id
+			and (not arg.itemSuffix or not s.key.itemSuffix or arg.itemSuffix == s.key.itemSuffix) then SearchAnswered(s) end
 	elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
 		Posted()
 	elseif event == "AUCTION_HOUSE_POST_WARNING" then
@@ -1186,7 +1329,7 @@ local function OnEvent(_, event, arg)
 	elseif event == "BAG_UPDATE_DELAYED" then
 		if db and db.tab == "sell" and ns.RefreshWindow then ns.RefreshWindow() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
-		sell.search, sell.posting, sell.pending = nil, nil, nil
+		sell.search, sell.posting, sell.pending, sell.all, sell.opened = nil, nil, nil, nil, nil
 	end
 end
 

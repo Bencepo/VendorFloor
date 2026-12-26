@@ -792,7 +792,44 @@ function ns.OwnAction()
 	return ns.OwnCheck()
 end
 
+-- The sort picked on a column header (db.ownSort, UI.lua ns.SortBy): what each column shows. A row
+-- without a value there comes last either way.
+local OWN_SORT = {
+	name = function(r) return (r.name or ""):lower() end,
+	price = function(r) return r.unit end,
+	value = function(r) local state, low = ns.OwnState(r) return state and low or nil end, -- lowest other
+	-- undercut by: the gap, then matched (0), then the lowest (-1)
+	unit = function(r)
+		local state, _, gap = ns.OwnState(r)
+		if state == "under" then return gap end
+		return state == "matched" and 0 or state == "lowest" and -1 or nil
+	end,
+	-- time left: seconds, else the middle of the game's band
+	profit = function(r)
+		local s = r.timeLeftSeconds
+		if s and s > 0 then return s end
+		return r.timeLeft and ({ 900, 4500, 25200, 64800 })[r.timeLeft + 1] or nil
+	end,
+	qty = function(r) return r.qty end,
+}
+
+local function SortOwn()
+	local s = ns.db and ns.db.ownSort
+	local get = s and OWN_SORT[s.key]
+	if not get then return tsort(own.rows, ByName) end
+	local value = {}
+	for _, r in ipairs(own.rows) do value[r] = get(r) end
+	tsort(own.rows, function(a, b)
+		local x, y = value[a], value[b]
+		if x == y then return ByName(a, b) end
+		if x == nil or y == nil then return x ~= nil end
+		if s.desc then return x > y end
+		return x < y
+	end)
+end
+
 function ns.OwnRefresh()
+	SortOwn()
 	local under = 0
 	for _, r in ipairs(own.rows) do
 		r.flip = ns.FlipHolding and ns.FlipHolding(r.id) or nil

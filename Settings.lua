@@ -444,7 +444,7 @@ local function BuildSettings()
 	end
 
 	-- the Sell tab (#96): duration, undercut (off by default, #119), how far above the current low a flip may go
-	sec = sellPages.sell:Section("sell", L["Sell tab"], 86, "bag")
+	sec = sellPages.sell:Section("sell", L["Sell tab"], 112, "bag")
 	Slider(sec, 16, -8, L["Post for (hours)"], 1, 3, 1, function() return ns.SellDuration() end,
 		function(v)
 			db.sellDuration = v
@@ -468,6 +468,8 @@ local function BuildSettings()
 		end, L["A Market Flips purchase is suggested at its market value, but at most this far above the current low. With the low above the market value: at the low."], 190, percent)
 	Check(sec, 270, -54, L["Post next"], L["After a post, select the next item in the list that is not held and search its current low. Posting it still takes your click on the button."],
 		function() return ns.SellPostNext() end, function(v) db.sellPostNext = v and true or false end)
+	Check(sec, 16, -78, L["Scan bags when the Sell tab opens"], L["Searches the current low of every item not searched yet since the game started, one after the other. The button next to the big one stops it."],
+		function() return db.sellAutoScan ~= false end, function(v) db.sellAutoScan = v and true or false end)
 
 	-- purchases still to sell: the merchant's sell button and forgetting them (were under Auction house)
 	sec = sellPages.sell:Section("purchases", L["Purchases"], 40, "coin")
@@ -549,7 +551,7 @@ end
 local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "wishSoundPick", "readySoundPick",
 	"loop", "interval", "groupBelow", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin",
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
-	"marketSettings", "sellDuration", "sellUnder", "sellFlipCap", "sellPostNext", "peerShare", "useAuctionator",
+	"marketSettings", "sellDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden" }
 local function RegisterShared()
 	local UI = _G.LibStub("BencepoUI-1.0")

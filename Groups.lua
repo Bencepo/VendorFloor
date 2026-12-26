@@ -1367,19 +1367,21 @@ end
 -- Read by pattern only, never run; anything unknown or out of range is refused.
 ---------------------------------------------------------------------------
 
-local TAG, MAX_LEN, MAX_NAME, MAX_TEXT = "VFG1", 600, 80, 200
+local TAG, MAX_LEN, MAX_NAME, MAX_TEXT = "VFG1", 900, 80, 200
 
 local function Escape(v)
 	return (tostring(v or ""):gsub("[%%;=|~%c]", function(ch) return ("%%%02X"):format(ch:byte()) end))
 end
 
-function G.Export(group)
+-- under: the set the text is part of; its name already tells the folder.
+function G.Export(group, under)
 	local parts = { "name=" .. Escape(group.name), "text=" .. Escape(group.text), "type=" .. Escape(group.type or "any"),
 		"min=" .. floor(tonumber(group.min) or 0), "max=" .. floor(tonumber(group.max) or 0) }
 	parts[#parts + 1] = "useful=" .. (group.useful == false and 0 or 1)
 	if group.class then parts[#parts + 1] = "class=" .. group.class end
 	if (tonumber(group.minProfit) or 0) > 0 then parts[#parts + 1] = "profit=" .. floor(group.minProfit) end
 	if group.pct then parts[#parts + 1] = "pct=" .. floor(group.pct) end
+	if group.folder and group.folder ~= under then parts[#parts + 1] = "folder=" .. Escape(group.folder) end
 	return TAG .. ":" .. table.concat(parts, ";")
 end
 
@@ -1392,7 +1394,8 @@ function G.ValidType(key)
 	return kind ~= nil and n <= (kind == "w" and 20 or 11)
 end
 
-local KNOWN = { name = "text", text = "text", type = "type", min = 100, max = 100, profit = 999999999, pct = 99, useful = 1, class = "class" }
+local KNOWN = { name = "text", text = "text", type = "type", min = 100, max = 100, profit = 999999999, pct = 99, useful = 1, class = "class",
+	folder = "text" }
 
 -- The values of a group text, or nil and why not.
 function G.Parse(input)
@@ -1429,7 +1432,8 @@ function G.Parse(input)
 	v.min, v.max = v.min or 0, v.max or 0
 	if v.max > 0 and v.max < v.min then return nil, bad end
 	return { name = v.name or "", text = v.text or "", type = v.type, min = v.min, max = v.max, minProfit = v.profit or 0,
-		useful = v.useful ~= 0, class = v.class, pct = v.pct }
+		useful = v.useful ~= 0, class = v.class, pct = v.pct,
+		folder = v.folder ~= "" and v.folder or nil }
 end
 
 function G.Import(input)
@@ -1461,7 +1465,7 @@ local SET_TAG, SET_MAX_LEN, SET_MAX = "VFGS1", 60000, 100
 
 function G.ExportSet(groups, name)
 	local parts = { "name=" .. Escape(name or "") }
-	for _, group in ipairs(groups) do parts[#parts + 1] = G.Export(group):sub(#TAG + 2) end
+	for _, group in ipairs(groups) do parts[#parts + 1] = G.Export(group, name):sub(#TAG + 2) end
 	return SET_TAG .. ":" .. table.concat(parts, "~")
 end
 
@@ -1490,6 +1494,8 @@ function G.ParseSet(input)
 		else
 			local values = G.Parse(TAG .. ":" .. part)
 			if not values or #set.groups >= SET_MAX then return nil, bad end
+			-- the set's name is the folder of its groups, unless a group names its own
+			if set.name ~= "" then values.folder = values.folder or set.name end
 			set.groups[#set.groups + 1] = values
 		end
 	end
@@ -1506,7 +1512,7 @@ end
 -- Adds the groups of a set; a name you already have is skipped. Returns the number added and the
 -- skipped ones ({ group, values }), for G.ReplaceSet.
 function G.AddSet(set)
-	local added, skipped, seen, keep = 0, {}, {}, G.sel
+	local added, skipped, seen, keep, folder = 0, {}, {}, G.sel, G.folderSel
 	for _, values in ipairs(set.groups) do
 		local name = values.name ~= "" and values.name or G.Describe(values)
 		local have = Named(name)
@@ -1518,16 +1524,16 @@ function G.AddSet(set)
 			skipped[#skipped + 1] = { group = have, values = values }
 		end
 	end
-	G.sel = keep or G.sel
+	G.sel, G.folderSel = keep or G.sel, folder
 	Status(L["Groups imported: %d, already there: %d."]:format(added, #skipped))
 	if ns.RefreshWindow then ns.RefreshWindow() end
 	return added, skipped
 end
 
 function G.ReplaceSet(skipped)
-	local keep = G.sel
+	local keep, folder = G.sel, G.folderSel
 	for _, s in ipairs(skipped) do G.Save(s.group, s.values) end
-	G.sel = keep
+	G.sel, G.folderSel = keep, folder
 	Status(L["Groups replaced: %d."]:format(#skipped))
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
@@ -1572,13 +1578,15 @@ function G.AskExportSet()
 	local groups = G.Ticked()
 	if not groups[1] then groups = G.All() end
 	if not (groups[1] and UI and UI.Confirm and ns.ShowCopy) then return end
+	local shared = groups[1].folder
+	for _, group in ipairs(groups) do if group.folder ~= shared then shared = nil end end
 	UI:Confirm(ns.ui and ns.ui.T, {
 		title = "VendorFloor", key = "groupExport", width = 440,
 		text = L["Export %d groups as one text. Name of the set:"]:format(#groups),
-		edit = { default = "" },
+		edit = { default = shared or "" },
 		accept = L["Export"],
 		onAccept = function(_, name)
-			name = (name or ""):gsub("[|%c]", ""):sub(1, MAX_NAME)
+			name = G.CleanName(name)
 			ns.ShowCopy(L["Export"] .. ": " .. (name ~= "" and name or L["Groups"]), G.ExportSet(groups, name),
 				L["Ctrl+C copies the text. Others paste it under Buy > Groups > Import."])
 		end,
@@ -1609,6 +1617,194 @@ function G.Describe(group)
 	return text .. ", " .. G.Levels(group)
 end
 
+---------------------------------------------------------------------------
+-- Folders: a group's folder is a name (group.folder). A folder exists while a group is in it.
+-- db.groupFolded[name]: closed in the list.
+---------------------------------------------------------------------------
+
+-- A folder name as typed: no "|" or control characters, at most MAX_NAME bytes (whole characters).
+function G.CleanName(name)
+	name = (name or ""):gsub("||", "|"):gsub("[|%c]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if #name > MAX_NAME then
+		local at = MAX_NAME
+		while at > 0 and (name:byte(at + 1) or 0) >= 128 and (name:byte(at + 1) or 0) < 192 do at = at - 1 end
+		name = name:sub(1, at)
+	end
+	return name
+end
+
+function G.Folders()
+	local out, seen = {}, {}
+	for _, g in ipairs(G.All()) do
+		if g.folder and not seen[g.folder] then
+			seen[g.folder] = true
+			out[#out + 1] = g.folder
+		end
+	end
+	return out
+end
+
+function G.InFolder(name)
+	local out = {}
+	for _, g in ipairs(G.All()) do if g.folder == name then out[#out + 1] = g end end
+	return out
+end
+
+-- Forgets what is kept about folders that are gone.
+function G.PruneFolders()
+	for name in pairs(db and db.groupFolded or {}) do
+		if not G.InFolder(name)[1] then db.groupFolded[name] = nil end
+	end
+	if G.folderSel and not G.InFolder(G.folderSel)[1] then G.folderSel = nil end
+end
+
+function G.Folded(name) return db and db.groupFolded and db.groupFolded[name] or false end
+
+function G.ToggleFolder(name)
+	db.groupFolded = db.groupFolded or {}
+	db.groupFolded[name] = not db.groupFolded[name] or nil
+end
+
+-- The group of a folder whose rows the table shows: one of the last run, else the first.
+local function FolderView(name)
+	local members = G.InFolder(name)
+	for _, g in ipairs(members) do
+		for _, searched in ipairs(G.result and G.result.groups or {}) do
+			if g == searched then return g, true end
+		end
+	end
+	return members[1], false
+end
+
+-- Selects a folder: the buttons above the table then act on it.
+function G.SelectFolder(name)
+	G.folderSel, G.pick = name, nil
+	G.sel = FolderView(name) or G.sel
+end
+
+-- name nil or "": to the top level.
+function G.MoveTo(group, name)
+	name = G.CleanName(name)
+	group.folder = name ~= "" and name or nil
+	if group.folder and db.groupFolded then db.groupFolded[group.folder] = nil end
+	G.PruneFolders()
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- A name that another folder has puts both together.
+function G.RenameFolder(old, new)
+	new = G.CleanName(new)
+	if new == "" or new == old then return end
+	local folded = G.Folded(old)
+	for _, g in ipairs(G.InFolder(old)) do g.folder = new end
+	if folded then db.groupFolded[new] = true end
+	if G.folderSel == old then G.folderSel = new end
+	G.PruneFolders()
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- withGroups: its groups are deleted; else they move to the top level.
+function G.DeleteFolder(name, withGroups)
+	for _, g in ipairs(G.InFolder(name)) do
+		if withGroups then G.Delete(g) else g.folder = nil end
+	end
+	G.PruneFolders()
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+function G.TickFolder(name)
+	local members, all = G.InFolder(name), true
+	for _, g in ipairs(members) do if not g.ticked then all = false end end
+	for _, g in ipairs(members) do g.ticked = not all or nil end
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+function G.ExportFolder(name)
+	local groups = G.InFolder(name)
+	if not (groups[1] and ns.ShowCopy) then return end
+	ns.ShowCopy(L["Export"] .. ": " .. name, G.ExportSet(groups, name),
+		L["Ctrl+C copies the text. Others paste it under Buy > Groups > Import."])
+end
+
+local function AskName(key, text, args, default, accept, fn)
+	local UI = Library()
+	if not (UI and UI.Confirm) then return end
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = "VendorFloor", key = key, width = 400, text = text, args = args,
+		edit = { default = default, max = 60 },
+		accept = accept,
+		onAccept = function(_, name) fn(name) end,
+	})
+end
+
+function G.AskRenameFolder(name)
+	AskName("groupFolderName", L["New name of the folder %s:"], { name }, name, L["Rename"],
+		function(new) G.RenameFolder(name, new) end)
+end
+
+function G.AskNewFolder(group)
+	AskName("groupFolderNew", L["Name of the new folder for %s:"], { group.name }, "", L["Move to folder"],
+		function(new)
+			if G.CleanName(new) ~= "" then G.MoveTo(group, new) end
+		end)
+end
+
+-- Two questions: delete the folder at all, then what happens to its groups. Closing the second one
+-- keeps the groups.
+function G.AskDeleteFolder(name)
+	local UI = Library()
+	local n = #G.InFolder(name)
+	if not (UI and UI.Confirm) or n == 0 then return end
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = "VendorFloor", key = "groupFolderDelete", width = 400,
+		text = L["Delete the folder %s? Groups in it: %d."], args = { name, n },
+		accept = L["Delete folder"],
+		onAccept = function()
+			UI:Confirm(ns.ui and ns.ui.T, {
+				title = "VendorFloor", key = "groupFolderGroups", width = 400,
+				text = L["Delete the groups in %s too, or move them to the top level?"], args = { name },
+				accept = L["Delete groups"], cancel = L["Move to top"],
+				onAccept = function() G.DeleteFolder(name, true) end,
+				onCancel = function() G.DeleteFolder(name, false) end,
+			})
+		end,
+	})
+end
+
+local function Menu(anchor, fill)
+	if MenuUtil and MenuUtil.CreateContextMenu then
+		MenuUtil.CreateContextMenu(anchor, function(_, root) fill(root) end)
+		return true
+	end
+	return false
+end
+
+-- Right-click on a group; without MenuUtil the edit window (it has the Folder field).
+function G.GroupMenu(anchor, group)
+	local shown = Menu(anchor, function(root)
+		root:CreateTitle(group.name)
+		local move = root:CreateButton(L["Move to folder"])
+		for _, name in ipairs(G.Folders()) do
+			if name ~= group.folder then move:CreateButton(name, function() G.MoveTo(group, name) end) end
+		end
+		move:CreateButton(L["New folder …"], function() G.AskNewFolder(group) end)
+		if group.folder then root:CreateButton(L["Move to top"], function() G.MoveTo(group) end) end
+		root:CreateButton(L["Edit"], function() G.Edit(group) end)
+		root:CreateButton(L["Delete"], function() G.AskDelete(group) end)
+	end)
+	if not shown then G.Edit(group) end
+end
+
+function G.FolderMenu(anchor, name)
+	local shown = Menu(anchor, function(root)
+		root:CreateTitle(name)
+		root:CreateButton(L["Rename"], function() G.AskRenameFolder(name) end)
+		root:CreateButton(L["Export"], function() G.ExportFolder(name) end)
+		root:CreateButton(L["Delete folder"], function() G.AskDeleteFolder(name) end)
+	end)
+	if not shown then G.AskRenameFolder(name) end
+end
+
 -- Saves a new group or the changes of one. A changed filter starts its samples again.
 function G.Save(group, values)
 	local new = not group
@@ -1621,11 +1817,16 @@ function G.Save(group, values)
 	G.found[group], G.pick, G.result = nil, nil, nil
 	group.useful, group.class = useful, values.class
 	group.minProfit = tonumber(values.minProfit) or 0
+	-- nil: the folder stays; "": the top level
+	if values.folder ~= nil then
+		group.folder = values.folder ~= "" and values.folder or nil
+	end
 	group.pct = tonumber(values.pct)
 	group.text, group.type, group.min, group.max = values.text, values.type, values.min, values.max
 	group.name = values.name ~= "" and values.name or G.Describe(group)
 	if new then G.All()[#G.All() + 1] = group end
-	G.sel = group
+	G.sel, G.folderSel = group, nil
+	G.PruneFolders()
 	if ns.RefreshWindow then ns.RefreshWindow() end
 	return group
 end
@@ -1635,6 +1836,7 @@ function G.Delete(group)
 		if g == group then tremove(G.All(), i) break end
 	end
 	if G.sel == group then G.sel = nil end
+	G.PruneFolders()
 	G.found[group], G.pick, G.result = nil, nil, nil
 	if G.run then
 		G.run = nil
@@ -1662,15 +1864,19 @@ local function PaintUseful()
 end
 
 local function BuildEditor()
-	local w = ns.DialogWindow("VendorFloorGroupFrame", 360, 352)
+	local w = ns.DialogWindow("VendorFloorGroupFrame", 360, 382)
 	w:SetPoint("CENTER", 0, 60)
 	local Kit = ns.Kit
 	w.name = Kit.Edit(w, 210)
 	Field(w, -38, L["Name"], w.name)
+	w.folder = Kit.Edit(w, 210)
+	w.folder:SetMaxLetters(60)
+	Field(w, -68, L["Folder"], w.folder)
+	Kit.Tip(w.folder, L["Folder"], { L["Groups with the same folder name are listed together. Empty: top level."] })
 	w.text = Kit.Edit(w, 210)
-	Field(w, -68, L["Name contains"], w.text)
+	Field(w, -98, L["Name contains"], w.text)
 	w.typeBtn = ns.DialogButton(w, 210, 22)
-	Field(w, -98, L["Type"], w.typeBtn)
+	Field(w, -128, L["Type"], w.typeBtn)
 	w.typeBtn:SetScript("OnClick", function(self)
 		local types = G.Types()
 		if MenuUtil and MenuUtil.CreateContextMenu then
@@ -1690,22 +1896,22 @@ local function BuildEditor()
 		PaintType()
 	end)
 	w.min = Kit.Edit(w, 60, true)
-	Field(w, -128, L["Level from"], w.min)
+	Field(w, -158, L["Level from"], w.min)
 	w.max = Kit.Edit(w, 60, true)
 	w.max:SetPoint("LEFT", w.min, "RIGHT", 30, 0)
 	local dash = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	dash:SetPoint("LEFT", w.min, "RIGHT", 10, 0)
 	dash:SetText("–")
 	w.profit = Kit.Edit(w, 100)
-	Field(w, -158, L["Min. profit"], w.profit)
+	Field(w, -188, L["Min. profit"], w.profit)
 	w.pct = Kit.Edit(w, 50, true)
 	w.pct:SetMaxLetters(2)
-	Field(w, -188, L["Min. below price %"], w.pct)
+	Field(w, -218, L["Min. below price %"], w.pct)
 	w.pctHint = Kit.Text(w, { color = ns.C.muted })
 	w.pctHint:SetPoint("LEFT", w.pct, "RIGHT", 10, 0)
 	w.pctHint:SetPoint("RIGHT", w, "RIGHT", -16, 0)
 	w.classBtn = ns.DialogButton(w, 210, 22)
-	Field(w, -218, L["Class"], w.classBtn)
+	Field(w, -248, L["Class"], w.classBtn)
 	w.classBtn:SetScript("OnClick", function(self)
 		local list = { "" } -- "": any class
 		for _, c in ipairs(G.CLASSES) do list[#list + 1] = c end
@@ -1727,7 +1933,7 @@ local function BuildEditor()
 		PaintType()
 	end)
 	w.useful = ns.DialogButton(w, 324, 22)
-	w.useful:SetPoint("TOPLEFT", 18, -248 - w.dy)
+	w.useful:SetPoint("TOPLEFT", 18, -278 - w.dy)
 	w.useful:SetScript("OnClick", function()
 		editor.usefulOn = not editor.usefulOn
 		PaintUseful()
@@ -1746,7 +1952,11 @@ local function BuildEditor()
 			pct = tonumber(editor.pct:GetText()),
 			useful = editor.usefulOn,
 			class = editor.class,
+			folder = G.CleanName(editor.folder:GetText()),
 		})
+		local folder = G.sel and G.sel.folder
+		if folder and db.groupFolded then db.groupFolded[folder] = nil end
+		if ns.RefreshWindow then ns.RefreshWindow() end
 		editor:Hide()
 	end)
 	w:Hide()
@@ -1758,6 +1968,8 @@ function G.Edit(group)
 	editor.group = group
 	editor.title:SetText(group and L["Edit group"] or L["New search group"])
 	editor.name:SetText(group and group.name or "")
+	local folder = group and group.folder or not group and G.folderSel or ""
+	editor.folder:SetText(folder)
 	editor.text:SetText(((group and group.text or ""):gsub("|", "||")))
 	editor.class = group and group.class or nil
 	editor.type = group and group.type or "1h"
@@ -1816,28 +2028,34 @@ local function Build(parent)
 	root:SetPoint("BOTTOMRIGHT", -16, 8)
 	page = { root = root }
 
-	local list = Kit.Table(root, { { title = L["Group"] }, { title = L["Finds"], width = 46, justify = "RIGHT" },
+	local list = Kit.Table(root, { { title = L["Group"] }, { title = L["Finds"], width = 42, justify = "RIGHT" },
 		{ title = "", width = 48 } }, 26)
 	list:SetPoint("TOPLEFT", 0, 0)
 	list:SetPoint("BOTTOMLEFT", 0, 68)
-	list:SetWidth(220)
+	list:SetWidth(240)
 	list:SetEmpty(L["No search group yet."])
 	page.list = list
-	page.new = Button(root, 220, L["+ New group"], function() G.Edit(nil) end)
+	page.new = Button(root, 240, L["+ New group"], function() G.Edit(nil) end)
 	page.new:SetPoint("BOTTOMLEFT", 0, 36)
-	page.import = Button(root, 107, L["Import"], G.AskImport)
+	page.import = Button(root, 117, L["Import"], G.AskImport)
 	page.import:SetPoint("BOTTOMLEFT", 0, 6)
-	page.exportSet = Button(root, 107, L["Export set"], G.AskExportSet)
-	page.exportSet:SetPoint("BOTTOMLEFT", 113, 6)
+	page.exportSet = Button(root, 117, L["Export set"], G.AskExportSet)
+	page.exportSet:SetPoint("BOTTOMLEFT", 123, 6)
 	Kit.Tip(page.exportSet, L["Export set"], { L["The ticked groups as one text, all of them when none is ticked."] })
 
-	page.del = Button(root, 80, L["Delete"], function() G.AskDelete(G.sel) end)
+	page.del = Button(root, 80, L["Delete"], function()
+		if G.folderSel then G.AskDeleteFolder(G.folderSel) else G.AskDelete(G.sel) end
+	end)
 	page.del:SetPoint("TOPRIGHT", 0, 0)
 	page.export = Button(root, 80, L["Export"], function()
-		if G.sel and ns.ShowCopy then ns.ShowCopy(L["Export"] .. ": " .. G.sel.name, G.Export(G.sel)) end
+		if G.folderSel then
+			G.ExportFolder(G.folderSel)
+		elseif G.sel and ns.ShowCopy then ns.ShowCopy(L["Export"] .. ": " .. G.sel.name, G.Export(G.sel)) end
 	end)
 	page.export:SetPoint("RIGHT", page.del, "LEFT", -6, 0)
-	page.edit = Button(root, 80, L["Edit"], function() if G.sel then G.Edit(G.sel) end end)
+	page.edit = Button(root, 80, L["Edit"], function()
+		if G.folderSel then G.AskRenameFolder(G.folderSel) elseif G.sel then G.Edit(G.sel) end
+	end)
 	page.edit:SetPoint("RIGHT", page.export, "LEFT", -6, 0)
 	page.title = Kit.Text(root, { template = "GameFontNormal" })
 	page.title:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -5)
@@ -1861,7 +2079,13 @@ local function Build(parent)
 	page.buy:SetPoint("BOTTOMRIGHT", 0, 36)
 	page.search = Button(root, 150, L["Search group"], function()
 		local ticked = G.Ticked()
-		if ticked[1] then G.Search(ticked) elseif G.sel then G.Search(G.sel) end
+		if ticked[1] then
+			G.Search(ticked)
+		elseif G.folderSel then
+			G.Search(G.InFolder(G.folderSel))
+		elseif G.sel then
+			G.Search(G.sel)
+		end
 	end)
 	page.search:SetPoint("RIGHT", page.buy, "LEFT", -8, 0)
 	-- percent below the group price a row needs (a group's own pct wins)
@@ -1911,25 +2135,68 @@ function G.Refresh()
 	local found = false
 	for _, g in ipairs(groups) do if g == G.sel then found = true end end
 	if not found then G.sel = groups[1] end
-	local rows = {}
-	for _, g in ipairs(groups) do
-		local finds = "–"
-		if G.found[g] then
-			local n = 0
-			for _, c in ipairs(G.found[g]) do if G.Passes(c) then n = n + 1 end end
-			finds = tostring(n)
+	G.PruneFolders()
+	local inResult = false
+	if G.folderSel then G.sel, inResult = FolderView(G.folderSel) end
+	local rows, placed = {}, {}
+	local function Finds(list)
+		local n
+		for _, g in ipairs(list) do
+			if G.found[g] then
+				n = n or 0
+				for _, c in ipairs(G.found[g]) do if G.Passes(c) then n = n + 1 end end
+			end
 		end
-		rows[#rows + 1] = { cells = { g.name, finds, "" },
+		return n and tostring(n) or "–"
+	end
+	local function GroupRow(g, indent)
+		rows[#rows + 1] = { cells = { g.name, Finds({ g }), "" }, indent = indent,
 			button = { text = "", check = g.ticked and true or false,
 				tip = { L["Search together"], L["Tick several groups to search them in one run."] },
 				onClick = function() g.ticked = not g.ticked or nil ns.RefreshWindow() end },
-			tint = g == G.sel and { 1, 0.85, 0.4, 0.14 } or nil,
-			onClick = function() G.sel, G.pick = g, nil ns.RefreshWindow() end,
-			tip = function() return { g.name, G.Describe(g) } end }
+			tint = g == G.sel and not G.folderSel and { 1, 0.85, 0.4, 0.14 } or nil,
+			onClick = function(_, button)
+				G.sel, G.pick, G.folderSel = g, nil, nil
+				ns.RefreshWindow()
+				if button == "RightButton" then G.GroupMenu(page.list, g) end
+			end,
+			tip = function() return { g.name, G.Describe(g), L["Right-click: move to a folder, edit or delete."] } end }
+	end
+	for _, g in ipairs(groups) do
+		local name = g.folder
+		if not name then
+			GroupRow(g)
+		elseif not placed[name] then
+			placed[name] = true
+			local members, ticked = G.InFolder(name), 0
+			for _, m in ipairs(members) do if m.ticked then ticked = ticked + 1 end end
+			local check = ticked == #members ---@type boolean|string
+			if not check and ticked > 0 then check = "partial" end
+			rows[#rows + 1] = { cells = { ("%s (%d)"):format(name, #members), Finds(members), "" },
+				folder = name, open = not G.Folded(name),
+				button = { text = "", check = check,
+					tip = { L["Search together"], L["Ticks or unticks all groups in this folder."] },
+					onClick = function() G.TickFolder(name) end },
+				tint = G.folderSel == name and { 1, 0.85, 0.4, 0.14 } or nil,
+				onClick = function(_, button)
+					if button ~= "RightButton" then G.ToggleFolder(name) end
+					G.SelectFolder(name)
+					ns.RefreshWindow()
+					if button == "RightButton" then G.FolderMenu(page.list, name) end
+				end,
+				tip = function()
+					return { name, L["Click: open or close the folder."], L["Right-click: rename, export or delete."] }
+				end }
+			if not G.Folded(name) then
+				for _, m in ipairs(members) do GroupRow(m, 10) end
+			end
+		end
 	end
 	page.list:SetRows(rows)
 	local group = G.sel
 	for _, b in ipairs({ page.edit, page.export, page.del, page.search, page.buy }) do b:SetShown(group ~= nil) end
+	page.edit:SetText(G.folderSel and L["Rename"] or L["Edit"])
+	if ns.FitButton then ns.FitButton(page.edit, 80) end
 	ns.FitLine(page.status, ns.sideStatus.shop or "")
 	ns.FitLine(page.belowLabel, L["Min. below group price"])
 	if not (page.below.HasFocus and page.below:HasFocus()) then page.below:SetText(tostring(G.Below())) end
@@ -1942,6 +2209,7 @@ function G.Refresh()
 		return
 	end
 	local ticked = #G.Ticked()
+	if ticked == 0 and G.folderSel then ticked = #G.InFolder(G.folderSel) end
 	page.search:SetText(ticked > 1 and L["Search %d groups"]:format(ticked) or L["Search group"])
 	if ns.FitButton then ns.FitButton(page.search, 150) end
 	local run = G.result and G.Rows(group) == G.result.list and #G.result.groups or 1
@@ -1951,7 +2219,12 @@ function G.Refresh()
 		if c.full and c.price < c.full and not c.substitute then lowered = lowered + 1 end
 	end
 	local ratio, n = G.Ratio(group)
-	if not ratio then
+	if G.folderSel then
+		ns.FitLine(page.title, G.folderSel)
+		ns.FitLine(page.info, L["Groups in this folder: %d"]:format(#G.InFolder(G.folderSel)))
+		-- only a search that had one of its groups shows here
+		if not inResult then group = nil end
+	elseif not ratio then
 		ns.FitLine(page.info, L["No prices yet: click Search group."])
 	elseif n < G.MIN_SAMPLES then
 		ns.FitLine(page.info, L["%d items known, %d needed: click Search group."]:format(n, G.MIN_SAMPLES))
@@ -1980,7 +2253,7 @@ function G.Refresh()
 			end }
 	end
 	page.items:SetRows(items)
-	page.items:SetEmpty(not G.Rows(group) and L["Click Search group."] or hidden > 0
+	page.items:SetEmpty(not (group and G.Rows(group)) and L["Click Search group."] or hidden > 0
 		and L["%d shown, %d below the margin"]:format(0, hidden) or L["Nothing below the group price."])
 	local text, on = G.ButtonState()
 	page.buy:SetText(text)

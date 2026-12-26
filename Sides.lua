@@ -231,14 +231,40 @@ end
 
 -- "Search" (the current low of the item clicked) on Sell; lit while it runs or waits for the Buy
 -- scan. Your auctions has none: its big button checks for undercuts (#119).
+-- "Scan all" left of the big button on the Sell list; "Stop" while it runs.
+local function UpdateScanAll()
+	local f, sell = ns.ui, ns.sell
+	local b = f and f.scanAll
+	if not (b and sell) then return end
+	local on = ns.Side() == "sell" and ns.SellPage() == "sell"
+	b:SetShown(on)
+	if f.share then
+		f.share:ClearAllPoints()
+		f.share:SetPoint("RIGHT", on and b or f.action, "LEFT", -8, 0)
+	end
+	if not on then return end
+	b:SetHeight(f.action:GetHeight() or 24)
+	b:SetText(sell.all and L["Stop"] or L["Scan all"])
+	if b.icon then b.icon:SetTexture((f.art or "") .. (sell.all and "stop" or "scan")) end
+	local fs = b:GetFontString()
+	b:SetWidth(math.max(90, math.ceil((fs and fs:GetStringWidth() or 0) + 44)))
+	b:SetEnabled(sell.all ~= nil or (ns.ahOpen and sell.rows[1] ~= nil) or false)
+end
+
+function ns.ScanAllClick()
+	if ns.sell.all then ns.SellStopScan() else ns.SellScanAll() end
+end
+
 function ns.UpdateSellButton()
+	UpdateScanAll()
 	local b, sell = ns.ui and ns.ui.sellBtn, ns.sell
 	if not (b and sell) then return end
 	b:SetShown(ns.Side() == "sell" and ns.SellPage() == "sell")
 	if not b:IsShown() then return end
 	b:SetText(L["Search"])
-	b:SetEnabled(sell.sel ~= nil and not sell.search and not sell.posting)
-	b:SetOn(sell.search ~= nil or (sell.pending ~= nil and sell.pending.fn == ns.SellSearch))
+	local searching = sell.search and not sell.search.auto
+	b:SetEnabled(sell.sel ~= nil and not searching and not sell.posting)
+	b:SetOn(searching and true or (sell.pending ~= nil and sell.pending.fn == ns.SellSearch))
 end
 
 function ns.SellButtonClick()

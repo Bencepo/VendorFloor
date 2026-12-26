@@ -69,6 +69,33 @@ describe("Sell tab: your auctions (#97)", function()
 		for _, fn in ipairs(now) do fn() end
 	end
 
+	it("sorts by the clicked column, both ways, and remembers it", function()
+		Owned(11, 7000, 20, 1500)
+		Owned(12, 7002, 1, 90000)
+		Owned(13, 7004, 5, 300)
+		Show()
+		db.tab = "sell"
+		local function Names()
+			ns.OwnRefresh()
+			local out = {}
+			for i, r in ipairs(O.rows) do out[i] = r.id end
+			return out
+		end
+		assert.same({ 7002, 7004, 7000 }, Names())
+		ns.SortBy("price")
+		assert.same({ 7004, 7000, 7002 }, Names())
+		ns.SortBy("price")
+		assert.same({ 7002, 7000, 7004 }, Names())
+		ns.SortBy("qty")
+		assert.same({ 7000, 7004, 7002 }, Names())
+		assert.same({ key = "qty", desc = true }, db.ownSort)
+		ns.SortBy("profit") -- time left is equal: by name
+		assert.same({ 7002, 7004, 7000 }, Names())
+		ns.SortBy("value") -- nothing checked yet: by name
+		assert.same({ 7002, 7004, 7000 }, Names())
+		assert.is_nil(db.sellSort)
+	end)
+
 	it("lists your active auctions with their price per unit and the deposit of the post", function()
 		ns.salesTest.OnPost({ id = 7000 }, 20, 1500, 2, true) -- deposit 400
 		Owned(11, 7000, 20, 1500)
