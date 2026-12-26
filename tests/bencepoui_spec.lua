@@ -28,9 +28,18 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 35", function()
+	it("is minor 36", function()
 		local _, minor = Load()
-		assert.are.equal(35, minor)
+		assert.are.equal(36, minor)
+	end)
+
+	it("SettingsApply fills an existing table in place, so controls bound to it keep working (minor 36)", function()
+		local UI = Load()
+		local look = { opacity = 0.5, noBg = true }
+		local db = { look = look }
+		UI:SettingsApply(db, { look = { opacity = 0.8 } }, { "look" })
+		assert.are.equal(look, db.look)
+		assert.are.same({ opacity = 0.8 }, look)
 	end)
 
 	it("UI:Coins shows the two largest parts, copper only below one gold", function()
@@ -226,7 +235,7 @@ describe("BencepoUI", function()
 			accent.scripts.OnClick(accent)
 			p.presets[3].scripts.OnClick(p.presets[3])
 			p.cancelButton.scripts.OnClick(p.cancelButton)
-			assert.are.same({ 1, 0, 0 }, look.accent)
+			assert.is_nil(look.accent) -- Cancel: none picked, as before (minor 36)
 			assert.is_nil(frames.BencepoUIReloadPopup)
 			accent.scripts.OnClick(accent)
 			p.presets[3].scripts.OnClick(p.presets[3])

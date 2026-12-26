@@ -780,7 +780,7 @@ local simIndex, simIndexAt, capCache, likeCache = nil, 0, {}, {}
 function G.Forget() simIndex, capCache, likeCache = nil, {}, {} end
 
 local function Fresh()
-	local c = ns.API and ns.API.current
+	local c = ns.API and ns.API.Here and ns.API.Here() -- the scan of the auction house you are at
 	return c and time() - (c.time or 0) < SCAN_FRESH and c or nil
 end
 

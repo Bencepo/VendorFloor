@@ -94,6 +94,7 @@ ns.WhatsNew = {
 	{ 1, "The status line about recipes without prices no longer stays on the Watchlist and other tabs." },
 	{ 1, "Neutral auction house: the daily lows are kept apart from your faction's, and a full scan of one house no longer shows as the other's auction price in tooltips." },
 	{ 1, "Crafting plan: two quick purchases of one reagent no longer skip the next reagent." },
+	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
 	{ "h", "Version 2.0.1" },
 	{ 1, "Statistics, Best items: names instead of \"item:12345\" while the game is still loading an item." },
 	{ 1, "Waylaid: the Merchant's Favor progress has its own line and is no longer cut off; other one-line texts shrink reliably." },
@@ -155,4 +156,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "698fa8ee"
+ns.WhatsNewSum = "dd62e01b"

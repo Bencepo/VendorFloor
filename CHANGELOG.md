@@ -94,6 +94,7 @@
 - The status line about recipes without prices no longer stays on the Watchlist and other tabs.
 - Neutral auction house: the daily lows are kept apart from your faction's, and a full scan of one house no longer shows as the other's auction price in tooltips.
 - Crafting plan: two quick purchases of one reagent no longer skip the next reagent.
+- Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
 
 ## 2.0.1
 
