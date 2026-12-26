@@ -5,7 +5,9 @@
 -- weapons "of the Monkey", level 1-10, and an optional minimum profit. "Search group" reads what is
 -- on sale. The group's ratio is the low quarter (25th percentile) of believable auction house value
 -- ÷ vendor price over the items found; an item's group price is its vendor price x that ratio.
--- What is listed below its group price is a candidate to buy, one click per purchase. The Sell side
+-- What is listed below its group price is a candidate to buy, one click per purchase; it shows when it
+-- also keeps the margins (the group's minimum profit, and the percent below the group price:
+-- db.groupBelow, or the group's own pct). Sorted by profit (db.groupSortAsc). The Sell side
 -- posts your own items of a group at the group price, and they go to the vendor below (vendor price +
 -- deposit) / 0.95. No built-in groups: you make them or import a text (VFG1:).
 --
@@ -40,6 +42,7 @@ local MISS_KEEP = 1800 -- an item without a fitting variant is not opened again 
 local SCAN_FRESH = 900 -- a full scan this young tells which items to open first
 local SUPPLY = 5       -- more units than this on offer lower the item's group price
 local SIMILAR_LEVELS, SIMILAR_MIN = 3, 3
+local WIDE_LEVELS = 5    -- the wider steps of the reference search (G.Similar)
 local LOW_FRESH = 2 * 86400 -- a stored low this young counts as on offer
 local ANSWER_WAIT = 30
 local NAME_TRIES = 25
@@ -354,9 +357,9 @@ end
 -- 3 levels. Their listings cap what the item can be sold for.
 ---------------------------------------------------------------------------
 
-local simIndex, simIndexAt, capCache = nil, 0, {}
+local simIndex, simIndexAt, capCache, likeCache = nil, 0, {}, {}
 
-function G.Forget() simIndex, capCache = nil, {} end
+function G.Forget() simIndex, capCache, likeCache = nil, {}, {} end
 
 local function Fresh()
 	local c = ns.API and ns.API.current
@@ -381,7 +384,7 @@ end
 -- session and a young full scan by the suffix's text. Rebuilt every 30 s.
 local function Index()
 	if simIndex and GetTime() - simIndexAt < 30 then return simIndex end
-	simIndex, simIndexAt = { num = {}, text = {} }, GetTime()
+	simIndex, simIndexAt = { num = {}, text = {}, all = {} }, GetTime()
 	local function Put(kind, key, e)
 		local list = simIndex[kind][key] or {}
 		simIndex[kind][key] = list
@@ -389,14 +392,18 @@ local function Index()
 	end
 	for pk, low in pairs(db and db.lows or {}) do
 		local id, level, suffix = pk:match("^(%d+):(%d+):(%-?%d+):0$")
-		if id and suffix ~= "0" then
-			Put("num", tonumber(suffix), { id = tonumber(id), level = tonumber(level), pk = pk,
-				low = time() - (low[2] or 0) < LOW_FRESH and low[1] or nil, old = low[1] })
+		if id then
+			local e = { id = tonumber(id), level = tonumber(level), pk = pk,
+				low = time() - (low[2] or 0) < LOW_FRESH and low[1] or nil, old = low[1] }
+			if suffix ~= "0" then Put("num", tonumber(suffix), e) end
+			simIndex.all[#simIndex.all + 1] = e
 		end
 	end
 	local function Named(id, level, name, low)
 		local suffix = name and name:match(".*( of .+)$")
-		if suffix then Put("text", suffix, { id = id, level = level, low = low }) end
+		local e = { id = id, level = level, low = low }
+		if suffix then Put("text", suffix, e) end
+		if name then simIndex.all[#simIndex.all + 1] = e end
 	end
 	for _, e in pairs(G.session) do Named(e.id, e.level, e.name, e.low) end
 	local scan = Fresh()
@@ -426,21 +433,57 @@ local function Replaces(id, other)
 	return true
 end
 
+-- The classes that would buy the item: the group's class, else those that can equip it and want its
+-- suffix's stats. A substitute has to be something each of them can use (a druid's staff is not
+-- replaced by an axe).
+local function Wearers(what)
+	if what.class then return { what.class } end
+	local stats = what.suffix and G.Stats(nil, "item" .. what.suffix)
+	local all, keen = {}, {}
+	for _, class in ipairs(G.CLASSES) do
+		if G.CanUse(class, what.id, what.level) then
+			all[#all + 1] = class
+			if stats and Fits(stats, CLASS_STATS[class:lower()]) then keen[#keen + 1] = class end
+		end
+	end
+	return keen[1] and keen or all
+end
+
+-- The main stats of a suffix as one text ("int,spi"); nil when the name does not tell.
+local function Family(suffix)
+	local stats = suffix and G.Stats(nil, "item" .. suffix)
+	if not stats then return nil end
+	local list = {}
+	for stat in pairs(stats) do list[#list + 1] = stat end
+	tsort(list)
+	return list[1] and table.concat(list, ",") or nil
+end
+
 -- what: { id, level, num (suffix ID), suffix (" of the Bear"), class (only what it can equip) }. Returns a list of
 -- { id, level, name, vendor, value (to price from), listed (on offer now, may be nil) }.
-function G.Substitutes(what)
+-- step (how wide): 1 (default) the same suffix within 3 levels, 2 within 5, 3 any suffix with the
+-- same main stats, 4 any item of the kind, with or without suffix. Always the same armour type and
+-- slot (weapons: hand).
+function G.Substitutes(what, step)
+	step = step or 1
 	local out, taken = {}, {}
-	if not (what.suffix or (what.num or 0) ~= 0) then return out end
-	local index = Index()
+	if step < 4 and not (what.suffix or (what.num or 0) ~= 0) then return out end
+	local family = step == 3 and Family(what.suffix)
+	if step == 3 and not family then return out end
+	local reach = step == 1 and SIMILAR_LEVELS or WIDE_LEVELS
+	local index, wearers = Index(), Wearers(what)
 	local function Add(e)
-		if not Replaces(what.id, e.id) or (what.class and not G.CanUse(what.class, e.id)) then return end
+		if not Replaces(what.id, e.id) then return end
+		for _, class in ipairs(wearers) do
+			if not G.CanUse(class, e.id) then return end
+		end
 		local name, _, _, ilvl, _, _, _, _, _, _, vendor = GetItemInfo(e.id)
 		if not name then
 			if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(e.id) end
 			return
 		end
 		local level = (e.level or 0) > 0 and e.level or ilvl or 0
-		if abs(level - what.level) > SIMILAR_LEVELS or (vendor or 0) <= 0 then return end
+		if abs(level - what.level) > reach or (vendor or 0) <= 0 then return end
 		if e.id == what.id and level == what.level then return end
 		local value = e.pk and ns.Robust.Value(e.pk) or e.low or e.old
 		if not value or value <= 0 then return end
@@ -450,12 +493,26 @@ function G.Substitutes(what)
 			if e.low and (not at.listed or e.low < at.listed) then at.listed = e.low end
 			return
 		end
-		at = { id = e.id, level = level, name = name .. (what.suffix or ""), vendor = vendor, value = value, listed = e.low }
+		at = { id = e.id, level = level, name = name .. (step < 3 and what.suffix or e.suffix or ""), vendor = vendor,
+			value = value, listed = e.low }
 		taken[uid] = at
 		out[#out + 1] = at
 	end
-	for _, e in ipairs(what.suffix and index.text[what.suffix] or {}) do Add(e) end
-	for _, e in ipairs((what.num or 0) ~= 0 and index.num[what.num] or {}) do Add(e) end
+	if step == 3 then
+		for suffix, list in pairs(index.text) do
+			if Family(suffix) == family then
+				for _, e in ipairs(list) do
+					e.suffix = suffix
+					Add(e)
+				end
+			end
+		end
+	elseif step == 4 then
+		for _, e in ipairs(index.all) do Add(e) end
+	else
+		for _, e in ipairs(what.suffix and index.text[what.suffix] or {}) do Add(e) end
+		for _, e in ipairs((what.num or 0) ~= 0 and index.num[what.num] or {}) do Add(e) end
+	end
 	return out
 end
 
@@ -466,7 +523,7 @@ function G.Cap(what)
 	if vendor <= 0 then return nil end
 	local uid = what.id .. ":" .. what.level .. ":" .. (what.num or 0) .. ":" .. (what.suffix or "") .. ":" .. (what.class or "")
 	local cached = capCache[uid]
-	if cached and GetTime() - cached.at < 30 then return cached.price, cached.ref end
+	if cached and GetTime() - cached.at < 30 then return cached.price, cached.ref, cached.count end
 	local offers, ratios = {}, {}
 	for _, s in ipairs(G.Substitutes(what)) do
 		if s.listed then
@@ -482,8 +539,8 @@ function G.Cap(what)
 		if r >= least and (not ratio or r < ratio) then ratio, ref = r, s end
 	end
 	local price = ratio and floor(vendor * ratio) or nil
-	capCache[uid] = { at = GetTime(), price = price, ref = ref }
-	return price, ref
+	capCache[uid] = { at = GetTime(), price = price, ref = ref, count = #offers }
+	return price, ref, #offers
 end
 
 -- A bag row's description for the substitutes; nil without a suffix.
@@ -499,17 +556,63 @@ function G.SubstituteText(ref)
 	return L["Similar: %s, lvl %d, %s"]:format(ref.name, ref.level, ns.Money(ref.listed or ref.value))
 end
 
--- For a suffix row without a listing of its own: the low quarter of value / vendor price of its
--- substitutes. Returns ratio and the references (cheapest first) with at least 3.
+local function IsGear(id)
+	local get = C_Item and C_Item.GetItemInfoInstant
+	local classID = get and select(6, get(id))
+	return (classID == WEAPON or classID == ARMOR) and classID or nil
+end
+G.IsGear = IsGear
+
+-- For gear without a listing of its own: the low quarter of value / vendor price of similar items.
+-- The search widens step by step (G.Substitutes) until there are 3 references. Returns ratio, the
+-- references (cheapest first) and the step.
 function G.Similar(row)
+	if not (row and row.id and IsGear(row.id)) then return nil end
 	local what = G.Describes(row)
-	if not what then return nil end
-	local refs = G.Substitutes(what)
-	if #refs < SIMILAR_MIN then return nil end
-	local ratios = {}
-	for i, r in ipairs(refs) do ratios[i] = r.value / r.vendor end
-	tsort(refs, function(x, y) return x.value < y.value end)
-	return G.Quarter(ratios), refs
+	if not what then
+		-- a variant whose suffix the name does not tell is not priced like the plain item
+		if row.variant then return nil end
+		what = { id = row.id, level = Level(row.itemKey, row.id), class = G.ClassFor(row.id, row.name, row.link) }
+	end
+	local uid = what.id .. ":" .. what.level .. ":" .. (what.num or 0) .. ":" .. (what.suffix or "") .. ":" .. (what.class or "")
+	local hit = likeCache[uid]
+	if not (hit and GetTime() - hit.at < 30) then
+		hit = { at = GetTime() }
+		likeCache[uid] = hit
+		for step = 1, 4 do
+			local refs = G.Substitutes(what, step)
+			if #refs >= SIMILAR_MIN then
+				local ratios = {}
+				for i, r in ipairs(refs) do ratios[i] = r.value / r.vendor end
+				tsort(refs, function(x, y) return x.value < y.value end)
+				hit.ratio, hit.refs, hit.step = G.Quarter(ratios), refs, step
+				break
+			end
+		end
+	end
+	return hit.ratio, hit.refs, hit.step
+end
+
+-- The usual value / vendor price of an item class (weapons, armour): from your own sales, else from
+-- the samples of your groups. nil without either.
+function G.TypicalRatio(classID)
+	local list = {}
+	local function Add(id, ratio)
+		if id and IsGear(id) == classID then list[#list + 1] = ratio end
+	end
+	for id in pairs(db and db.sales or {}) do
+		local price = type(id) == "number" and ns.SoldPrice and ns.SoldPrice(id)
+		local vendor = price and select(11, GetItemInfo(id)) or 0
+		if vendor > 0 then Add(id, price / vendor) end
+	end
+	if not list[1] then
+		for _, group in ipairs(db and db.groups or {}) do
+			for pk, sample in pairs(group.samples or {}) do Add(tonumber(pk:match("^(%d+)")), sample.ratio) end
+		end
+	end
+	if not list[1] then return nil end
+	tsort(list)
+	return list[ceil(#list / 2)]
 end
 
 -- Market Flips (Prices.lua ns.FlipStats): a suffix item's market value is no higher than its
@@ -665,7 +768,21 @@ local function ByProfit(x, y)
 	return x.name < y.name
 end
 
--- What of the items found is listed below its group price, the most profitable first.
+-- How many percent below the group price a row of this group has to be.
+function G.Below(group)
+	return group and tonumber(group.pct) or db and tonumber(db.groupBelow) or 20
+end
+
+-- Does a candidate keep both margins at this price (nil: the price of the search)?
+function G.Passes(c, now)
+	now = now or c.unit
+	local least = c.group and tonumber(c.group.minProfit) or 0
+	if least > 0 and floor(c.price * CUT) - now < least then return false end
+	return (c.price - now) * 100 >= G.Below(c.group) * c.price
+end
+
+-- What of the items found is listed below its group price, the most profitable first. The margins
+-- are applied to what is shown (G.View), so a change of them needs no new search.
 -- profit: the group price after the 5 % cut minus the listing price.
 function G.Candidates(group, list, ratio)
 	local out = {}
@@ -689,8 +806,7 @@ function G.Candidates(group, list, ratio)
 			end
 			if cap and cap < price then price = cap else ref = nil end
 			local profit = floor(price * CUT) - e.low
-			local least = tonumber(group.minProfit) or 0
-			if e.low < price and (least <= 0 or profit >= least) then
+			if e.low < price then
 				local _, _, quality, _, level = GetItemInfo(id)
 				out[#out + 1] = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, units = units,
 					price = price, full = full, vendor = vendor, ratio = ratio, group = group, profit = profit,
@@ -706,7 +822,7 @@ end
 
 local function Done(run)
 	G.run = nil
-	local merged, taken, counts = {}, {}, {}
+	local merged, taken, counts = {}, {}, {} -- taken: item -> its place in merged
 	for _, e in ipairs(run.list) do
 		G.listed[e.name] = e.qty
 		G.session[e.key.itemID .. ":" .. e.name] = { id = e.key.itemID, name = e.name, low = e.low, level = e.key.itemLevel }
@@ -720,9 +836,12 @@ local function Done(run)
 		G.found[group] = found
 		counts[group] = { ratio = ratio, total = total }
 		for _, c in ipairs(found) do
-			if not taken[Uid(c)] then
-				taken[Uid(c)] = true
+			local at = taken[Uid(c)]
+			if not at then
 				merged[#merged + 1] = c
+				taken[Uid(c)] = #merged
+			elseif not G.Passes(merged[at]) and G.Passes(c) then
+				merged[at] = c -- another group's margins let it show
 			end
 		end
 	end
@@ -731,14 +850,16 @@ local function Done(run)
 	G.pick = nil
 	local msg
 	local group = run.groups[1]
+	local shown, hidden = G.View(group)
 	if #run.groups > 1 then
-		msg = L["%d groups: %d below the group price."]:format(#run.groups, #merged)
+		msg = L["%d groups: %d shown, %d below the margin."]:format(#run.groups, #shown, hidden)
 	elseif counts[group].total == 0 then
 		msg = L["%s: nothing on sale with a vendor price."]:format(group.name)
 	elseif not counts[group].ratio then
 		msg = L["%s: only %d items known, %d needed for a price."]:format(group.name, counts[group].total, G.MIN_SAMPLES)
 	else
-		msg = L["%s: %d below the group price (ratio %s)."]:format(group.name, #merged, ("%.1f×"):format(counts[group].ratio))
+		msg = L["%s: %d shown, %d below the margin (ratio %s)."]:format(group.name, #shown, hidden,
+			("%.1f×"):format(counts[group].ratio))
 	end
 	if (run.left or 0) > 0 then msg = msg .. " " .. L["%d items not opened yet: search again."]:format(run.left) end
 	Status(msg)
@@ -1003,11 +1124,66 @@ function G.Rows(group)
 	return G.found[group]
 end
 
+-- The rows the table shows: those that keep the margins, by profit; second: how many it hides.
+function G.View(group)
+	local shown, profit, hidden = {}, {}, 0
+	for _, c in ipairs(group and G.Rows(group) or {}) do
+		local now = G.Now(c)
+		if G.Passes(c, now) then
+			shown[#shown + 1] = c
+			profit[c] = now and floor(c.price * CUT) - now or nil
+		else
+			hidden = hidden + 1
+		end
+	end
+	local asc = db and db.groupSortAsc
+	tsort(shown, function(x, y)
+		local a, b = profit[x], profit[y]
+		if a ~= b then
+			if not (a and b) then return a ~= nil end -- a row that is gone comes last
+			if asc then return a < b end
+			return a > b
+		end
+		return x.name < y.name
+	end)
+	return shown, hidden
+end
+
+function G.ToggleSort()
+	db.groupSortAsc = not db.groupSortAsc or nil
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+local function MarginStatus()
+	if not (G.sel and G.Rows(G.sel)) then return end
+	local shown, hidden = G.View(G.sel)
+	Status(L["%d shown, %d below the margin"]:format(#shown, hidden))
+end
+
+-- The field on the tab: percent below the group price for every group without its own.
+function G.SetBelow(value)
+	value = tonumber(value)
+	if not value then return end
+	db.groupBelow = min(max(floor(value), 0), 99)
+	if G.pick and G.pick.group and not G.Passes(G.pick, G.Now(G.pick)) then G.pick = nil end
+	MarginStatus()
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+local function PlaceIn(list, c)
+	for i, x in ipairs(list) do if x == c then return i end end
+end
+
+-- The row after a picked one that left the table (never bought).
+local function Advance(shown, at)
+	local after = at and (shown[at] or shown[at - 1])
+	local page = G.page
+	if after and page and page.root:IsShown() then G.Select(after) end
+end
+
 -- A row that is gone or used up: out of every list; the next one is selected (never bought).
 function G.Drop(c)
-	local shown = G.Rows(G.sel) or {}
-	local at
-	for i, x in ipairs(shown) do if x == c then at = i end end
+	local at = PlaceIn((G.View(G.sel)), c)
 	local lists = {}
 	if G.result then lists[1] = G.result.list end
 	for _, list in pairs(G.found) do lists[#lists + 1] = list end
@@ -1018,9 +1194,7 @@ function G.Drop(c)
 	end
 	if G.pick ~= c then return end
 	G.pick = nil
-	local after = at and (shown[at] or shown[at - 1])
-	local page = G.page
-	if after and page and page.root:IsShown() then G.Select(after) end
+	Advance((G.View(G.sel)), at)
 	Status(L["%s: none left below the group price."]:format(c.name))
 end
 
@@ -1044,12 +1218,15 @@ function G.Check(c)
 	end
 	local price = G.Price(c.id, c.vendor, c.ratio, units)
 	if c.cap then price = min(price, c.cap) end
-	local least = c.group and tonumber(c.group.minProfit) or 0
-	if not first or first.unit >= price or (least > 0 and floor(price * CUT) - first.unit < least) then
-		return G.Drop(c)
-	end
+	if not first or first.unit >= price then return G.Drop(c) end
+	local at = PlaceIn((G.View(G.sel)), c)
 	c.unit, c.units, c.price = first.unit, units, price
 	c.profit = floor(price * CUT) - first.unit
+	if G.Passes(c) then return end
+	-- still below the group price, but no longer by enough: hidden, the next one is selected
+	G.pick = nil
+	Advance((G.View(G.sel)), at)
+	Status(L["%s: now below the margin."]:format(c.name))
 end
 
 -- Search.lua: the auctions of an item were read.
@@ -1082,7 +1259,10 @@ function G.ButtonState()
 	local a = G.PickFor(c)
 	if not a then return L["None for sale"], false end
 	if not c.commodity then S.pick = a end
-	if a.unit >= c.price and S.buying ~= "quote" and S.buying ~= "confirming" then return L["Now above the group price"], false end
+	if S.buying ~= "quote" and S.buying ~= "confirming" then
+		if a.unit >= c.price then return L["Now above the group price"], false end
+		if c.group and not G.Passes(c, a.unit) then return L["Below the margin"], false end
+	end
 	return S.ButtonState()
 end
 
@@ -1107,7 +1287,7 @@ function G.Buy()
 end
 
 ---------------------------------------------------------------------------
--- The text of a group, to share and import: VFG1:name=…;text=…;type=…;min=…;max=…;profit=…
+-- The text of a group, to share and import: VFG1:name=…;text=…;type=…;min=…;max=…;profit=…;pct=…
 -- Read by pattern only, never run; anything unknown or out of range is refused.
 ---------------------------------------------------------------------------
 
@@ -1123,6 +1303,7 @@ function G.Export(group)
 	parts[#parts + 1] = "useful=" .. (group.useful == false and 0 or 1)
 	if group.class then parts[#parts + 1] = "class=" .. group.class end
 	if (tonumber(group.minProfit) or 0) > 0 then parts[#parts + 1] = "profit=" .. floor(group.minProfit) end
+	if group.pct then parts[#parts + 1] = "pct=" .. floor(group.pct) end
 	return TAG .. ":" .. table.concat(parts, ";")
 end
 
@@ -1135,7 +1316,7 @@ function G.ValidType(key)
 	return kind ~= nil and n <= (kind == "w" and 20 or 11)
 end
 
-local KNOWN = { name = "text", text = "text", type = "type", min = 100, max = 100, profit = 999999999, useful = 1, class = "class" }
+local KNOWN = { name = "text", text = "text", type = "type", min = 100, max = 100, profit = 999999999, pct = 99, useful = 1, class = "class" }
 
 -- The values of a group text, or nil and why not.
 function G.Parse(input)
@@ -1172,7 +1353,7 @@ function G.Parse(input)
 	v.min, v.max = v.min or 0, v.max or 0
 	if v.max > 0 and v.max < v.min then return nil, bad end
 	return { name = v.name or "", text = v.text or "", type = v.type, min = v.min, max = v.max, minProfit = v.profit or 0,
-		useful = v.useful ~= 0, class = v.class }
+		useful = v.useful ~= 0, class = v.class, pct = v.pct }
 end
 
 function G.Import(input)
@@ -1222,6 +1403,7 @@ function G.Save(group, values)
 	G.found[group], G.pick, G.result = nil, nil, nil
 	group.useful, group.class = useful, values.class
 	group.minProfit = tonumber(values.minProfit) or 0
+	group.pct = tonumber(values.pct)
 	group.text, group.type, group.min, group.max = values.text, values.type, values.min, values.max
 	group.name = values.name ~= "" and values.name or G.Describe(group)
 	if new then G.All()[#G.All() + 1] = group end
@@ -1262,7 +1444,7 @@ local function PaintUseful()
 end
 
 local function BuildEditor()
-	local w = ns.DialogWindow("VendorFloorGroupFrame", 360, 322)
+	local w = ns.DialogWindow("VendorFloorGroupFrame", 360, 352)
 	w:SetPoint("CENTER", 0, 60)
 	local Kit = ns.Kit
 	w.name = Kit.Edit(w, 210)
@@ -1298,8 +1480,14 @@ local function BuildEditor()
 	dash:SetText("–")
 	w.profit = Kit.Edit(w, 100)
 	Field(w, -158, L["Min. profit"], w.profit)
+	w.pct = Kit.Edit(w, 50, true)
+	w.pct:SetMaxLetters(2)
+	Field(w, -188, L["Min. below price %"], w.pct)
+	w.pctHint = Kit.Text(w, { color = ns.C.muted })
+	w.pctHint:SetPoint("LEFT", w.pct, "RIGHT", 10, 0)
+	w.pctHint:SetPoint("RIGHT", w, "RIGHT", -16, 0)
 	w.classBtn = ns.DialogButton(w, 210, 22)
-	Field(w, -188, L["Class"], w.classBtn)
+	Field(w, -218, L["Class"], w.classBtn)
 	w.classBtn:SetScript("OnClick", function(self)
 		local list = { "" } -- "": any class
 		for _, c in ipairs(G.CLASSES) do list[#list + 1] = c end
@@ -1321,7 +1509,7 @@ local function BuildEditor()
 		PaintType()
 	end)
 	w.useful = ns.DialogButton(w, 324, 22)
-	w.useful:SetPoint("TOPLEFT", 18, -218 - w.dy)
+	w.useful:SetPoint("TOPLEFT", 18, -248 - w.dy)
 	w.useful:SetScript("OnClick", function()
 		editor.usefulOn = not editor.usefulOn
 		PaintUseful()
@@ -1337,6 +1525,7 @@ local function BuildEditor()
 			min = tonumber(editor.min:GetText()) or 0,
 			max = tonumber(editor.max:GetText()) or 0,
 			minProfit = ns.ParseMoney(editor.profit:GetText() or "") or 0,
+			pct = tonumber(editor.pct:GetText()),
 			useful = editor.usefulOn,
 			class = editor.class,
 		})
@@ -1357,6 +1546,8 @@ function G.Edit(group)
 	editor.min:SetText(tostring(group and group.min or 1))
 	editor.max:SetText(tostring(group and group.max or 10))
 	editor.profit:SetText((group and group.minProfit or 0) > 0 and ns.PlainMoney(group.minProfit) or "")
+	editor.pct:SetText(group and group.pct and tostring(group.pct) or "")
+	ns.FitLine(editor.pctHint, L["empty: %d %%"]:format(G.Below()))
 	PaintType()
 	editor.usefulOn = not (group and group.useful == false)
 	PaintUseful()
@@ -1439,8 +1630,9 @@ local function Build(parent)
 		{ title = L["Lv"], width = 34, justify = "RIGHT" },
 		{ title = L["Price"], width = 92, justify = "RIGHT" },
 		{ title = L["Group price"], width = 92, justify = "RIGHT" },
-		{ title = L["Profit"], width = 104, justify = "RIGHT" },
+		{ title = L["Profit"], width = 104, justify = "RIGHT", sort = "profit" },
 	}, 28)
+	page.items.onSort = G.ToggleSort
 	page.items:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -48)
 	page.items:SetPoint("BOTTOMRIGHT", 0, 68)
 
@@ -1451,6 +1643,22 @@ local function Build(parent)
 		if ticked[1] then G.Search(ticked) elseif G.sel then G.Search(G.sel) end
 	end)
 	page.search:SetPoint("RIGHT", page.buy, "LEFT", -8, 0)
+	-- percent below the group price a row needs (a group's own pct wins)
+	page.belowPct = Kit.Text(root, { color = C.muted })
+	page.belowPct:SetPoint("RIGHT", page.search, "LEFT", -8, 0)
+	page.belowPct:SetText("%")
+	page.below = Kit.Edit(root, 34, true)
+	page.below:SetMaxLetters(2)
+	page.below:SetPoint("RIGHT", page.belowPct, "LEFT", -3, 0)
+	page.belowLabel = Kit.Text(root, { justify = "RIGHT" })
+	page.belowLabel:SetPoint("LEFT", list, "BOTTOMRIGHT", 12, -20)
+	page.belowLabel:SetPoint("RIGHT", page.below, "LEFT", -5, 0)
+	page.below:SetScript("OnTextChanged", function(self, user)
+		if user then G.SetBelow(self:GetText()) end
+	end)
+	page.below:SetScript("OnEnterPressed", page.below.ClearFocus)
+	page.below:HookScript("OnEditFocusLost", function(self) self:SetText(tostring(G.Below())) end)
+	Kit.Tip(page.below, L["Min. below group price"], { L["Rows less than this far below the group price are hidden. A group can have its own value."] })
 	page.status = Kit.Text(root, {})
 	page.status:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 12, -60)
 	page.status:SetPoint("RIGHT", root, "RIGHT", 0, 0)
@@ -1484,7 +1692,13 @@ function G.Refresh()
 	if not found then G.sel = groups[1] end
 	local rows = {}
 	for _, g in ipairs(groups) do
-		rows[#rows + 1] = { cells = { g.name, G.found[g] and tostring(#G.found[g]) or "–", "" },
+		local finds = "–"
+		if G.found[g] then
+			local n = 0
+			for _, c in ipairs(G.found[g]) do if G.Passes(c) then n = n + 1 end end
+			finds = tostring(n)
+		end
+		rows[#rows + 1] = { cells = { g.name, finds, "" },
 			button = { text = "", check = g.ticked and true or false,
 				tip = { L["Search together"], L["Tick several groups to search them in one run."] },
 				onClick = function() g.ticked = not g.ticked or nil ns.RefreshWindow() end },
@@ -1496,6 +1710,9 @@ function G.Refresh()
 	local group = G.sel
 	for _, b in ipairs({ page.edit, page.export, page.del, page.search, page.buy }) do b:SetShown(group ~= nil) end
 	ns.FitLine(page.status, ns.sideStatus.shop or "")
+	ns.FitLine(page.belowLabel, L["Min. below group price"])
+	if not (page.below.HasFocus and page.below:HasFocus()) then page.below:SetText(tostring(G.Below())) end
+	page.items:SetSort("profit", not db.groupSortAsc)
 	if not group then
 		ns.FitLine(page.title, L["Search groups"])
 		ns.FitLine(page.info, L["A group prices similar items by their vendor price. Add one with + New group."])
@@ -1523,7 +1740,8 @@ function G.Refresh()
 		ns.FitLine(page.info, info)
 	end
 	local items = {}
-	for _, c in ipairs(G.Rows(group) or {}) do
+	local view, hidden = G.View(group)
+	for _, c in ipairs(view) do
 		local now = G.Now(c)
 		local profit = now and floor(c.price * CUT) - now
 		items[#items + 1] = { cells = { G.Coloured(c.name, c.quality), tostring(c.level or "–"), now and Kit.Money(now) or "–",
@@ -1541,7 +1759,8 @@ function G.Refresh()
 			end }
 	end
 	page.items:SetRows(items)
-	page.items:SetEmpty(G.Rows(group) and L["Nothing below the group price."] or L["Click Search group."])
+	page.items:SetEmpty(not G.Rows(group) and L["Click Search group."] or hidden > 0
+		and L["%d shown, %d below the margin"]:format(0, hidden) or L["Nothing below the group price."])
 	local text, on = G.ButtonState()
 	page.buy:SetText(text)
 	if ns.FitButton then ns.FitButton(page.buy, 190) end

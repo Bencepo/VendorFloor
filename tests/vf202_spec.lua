@@ -221,7 +221,9 @@ describe("2.0.2", function()
 		assert.equal(1000, all[1].price)
 		assert.equal(650, all[1].profit)
 		group.minProfit = 200
-		assert.equal(1, #G.Candidates(group, list, 5))
+		local kept = 0
+		for _, c in ipairs(G.Candidates(group, list, 5)) do if G.Passes(c) then kept = kept + 1 end end
+		assert.equal(1, kept)
 	end)
 
 	it("group search opens gear whose variants the item list does not name", function()

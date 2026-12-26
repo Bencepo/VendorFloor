@@ -278,4 +278,163 @@ describe("groups, round 2", function()
 		assert.equal(11668, ns.CapStats("940:33:101:0", stats).marketValue)
 		assert.equal(50000, stats.marketValue)
 	end)
+
+	local function Found(group, lows)
+		local out = {}
+		for i, low in ipairs(lows) do
+			out[i] = { key = Key(901, 7 + i, i), id = 901, name = "Gladius " .. i, unit = low, qty = 1,
+				price = 1000, full = 1000, vendor = 200, ratio = 5, group = group, profit = 950 - low }
+		end
+		G.found[group], G.sel = out, group
+		return out
+	end
+
+	it("sorts by profit, highest first, and remembers the other direction", function()
+		local group = G.Save(nil, { name = "A", text = "", type = "1h", min = 0, max = 0 })
+		local c = Found(group, { 500, 100, 300 })
+		assert.same({ c[2], c[3], c[1] }, (G.View(group)))
+		G.ToggleSort()
+		assert.is_true(ns.db.groupSortAsc)
+		assert.same({ c[1], c[3], c[2] }, (G.View(group)))
+		G.ToggleSort()
+		assert.is_nil(ns.db.groupSortAsc)
+	end)
+
+	it("hides rows short of the minimum profit or percent and counts them", function()
+		local group = G.Save(nil, { name = "A", text = "", type = "1h", min = 0, max = 0 })
+		local c = Found(group, { 801, 800, 100 }) -- 19.9 %, 20 %, 90 % below
+		assert.equal(20, ns.db.groupBelow)
+		local shown, hidden = G.View(group)
+		assert.same({ c[3], c[2] }, shown)
+		assert.equal(1, hidden)
+		group.minProfit = 200 -- 800 only earns 150
+		shown, hidden = G.View(group)
+		assert.same({ c[3] }, shown)
+		assert.equal(2, hidden)
+		group.minProfit = 0
+		G.SetBelow("50")
+		assert.equal(50, ns.db.groupBelow)
+		assert.equal("1 shown, 2 below the margin", ns.sideStatus.shop)
+		group.pct = 0 -- the group's own value wins
+		assert.equal(3, #(G.View(group)))
+		G.SetBelow("")
+		assert.equal(50, ns.db.groupBelow)
+		G.SetBelow(500)
+		assert.equal(99, ns.db.groupBelow)
+	end)
+
+	it("a picked row that falls short of the margin is hidden, not bought", function()
+		local group = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 0, max = 0 })
+		local c = Candidate(12, 1, 100)
+		c.group = group
+		G.found[group], G.sel = { c }, group
+		G.Select(c)
+		results = { { auctionID = 9, buyoutAmount = c.price - 1, quantity = 1, itemLink = Link(901, c.name) } }
+		ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED(c.key)
+		assert.is_nil(G.pick)
+		local shown, hidden = G.View(group)
+		assert.equal(0, #shown)
+		assert.equal(1, hidden)
+		G.Buy()
+		assert.equal(0, #H.bids)
+	end)
+
+	it("pct= travels in the group's text; only 0 to 99", function()
+		local group = G.Save(nil, { name = "A", text = "", type = "1h", min = 0, max = 0, pct = 35 })
+		local text = G.Export(group)
+		assert.truthy(text:find(";pct=35", 1, true))
+		assert.equal(35, G.Parse(text).pct)
+		assert.equal(35, G.Import(text).pct)
+		assert.equal(0, G.Parse("VFG1:type=1h;pct=0").pct)
+		assert.is_nil(G.Parse("VFG1:type=1h").pct)
+		for _, bad in ipairs({ "VFG1:type=1h;pct=100", "VFG1:type=1h;pct=-1", "VFG1:type=1h;pct=x" }) do
+			assert.is_nil((G.Parse(bad)), bad)
+		end
+	end)
+
+	it("a similar item has to be usable by everyone who would wear the item", function()
+		Item(930, "Staff", 200, 2, 10, "INVTYPE_2HWEAPON")
+		Item(931, "Battle Axe", 200, 2, 1, "INVTYPE_2HWEAPON")
+		Item(932, "War Staff", 200, 2, 10, "INVTYPE_2HWEAPON")
+		Item(933, "Cloth Gloves", 100, 4, 1, "INVTYPE_HAND")
+		Item(934, "Leather Gloves", 100, 4, 2, "INVTYPE_HAND")
+		for _, id in ipairs({ 931, 932, 934 }) do
+			G.session[id] = { id = id, level = 8, name = env.items[id].name .. " of the Bear", low = 500 }
+		end
+		G.Forget()
+		local refs = G.Substitutes({ id = 930, level = 8, suffix = " of the Bear" })
+		assert.equal(1, #refs)
+		assert.equal(932, refs[1].id)
+		assert.equal(0, #G.Substitutes({ id = 933, level = 8, suffix = " of the Bear" }))
+	end)
+
+	it("a price that is not the exact live low or your own is tagged and explained", function()
+		assert.is_nil(ns.SellSourceTag({ price = 5, rule = "low" }))
+		assert.is_nil(ns.SellSourceTag({ price = 5, rule = "yours" }))
+		assert.is_nil(ns.SellSourceTag({ price = 5, rule = "substitute", hold = true }))
+		assert.equal("~", ns.SellSourceTag({ price = 5, rule = "low", lowOld = true }))
+		assert.equal("grp", ns.SellSourceTag({ price = 5, rule = "group" }))
+		assert.equal("mkt", ns.SellSourceTag({ price = 5, rule = "market" }))
+		local ref = { name = "Bandit's Gloves of the Eagle", level = 22, listed = 1021 }
+		local p = { price = 1021, rule = "substitute", sub = ref, subCount = 3 }
+		assert.equal("sim", ns.SellSourceTag(p))
+		local text = ns.SellSourceText(p)
+		assert.truthy(text:find("Capped by a similar item: Bandit's Gloves of the Eagle, lvl 22", 1, true))
+		assert.truthy(text:find("(references: 3)", 1, true))
+		local row = env.CreateFrame("Button")
+		row.name, row.price = row:CreateFontString(), row:CreateFontString()
+		row.price.GetStringWidth = function() return 60 end
+		ns.DecorateRow(row, { plan = p, id = 901, name = "x", key = "x" })
+		assert.is_not_nil(row.srcTag)
+	end)
+
+	local function KnightCape()
+		Item(940, "Huntsman's Cape", 200, 4, 1, "INVTYPE_CLOAK")
+		bags[1] = { itemID = 940, stackCount = 1, hyperlink = Link(940, "Huntsman's Cape of the Knight"), iconFileID = 1 }
+		return ns.SellScan()[1]
+	end
+
+	local function Offer(id, name, level, low)
+		Item(id, name, 200, 4, 1, "INVTYPE_CLOAK", level)
+		G.session[id] = { id = id, level = level, name = name, low = low }
+		G.Forget()
+	end
+
+	it("Huntsman's Cape of the Knight with nothing to compare is not sent to the vendor", function()
+		local row = KnightCape()
+		local p = ns.SellPlan(row)
+		assert.equal("new", p.rule)
+		assert.is_nil(p.vendor)
+		assert.is_falsy(p.hold)
+		assert.equal(600, p.price)
+		assert.equal("new", ns.SellSourceTag(p))
+	end)
+
+	it("the reference search widens step by step and names the step", function()
+		local row = KnightCape()
+		Offer(941, "Cape A of the Knight", 8, 2000)
+		Offer(942, "Cape B of the Knight", 8, 2000)
+		Offer(943, "Cape C of the Knight", 13, 2000) -- only within 5 levels
+		local p = ns.SellPlan(row)
+		assert.equal("similar", p.rule)
+		assert.equal(2, p.step)
+		assert.equal(2000, p.price)
+		assert.truthy(ns.SellSourceText(p):find("step 2 of 4", 1, true))
+		G.session = {}
+		Offer(944, "Cloak A of the Owl", 8, 1600)
+		Offer(945, "Cloak B", 10, 1600)
+		Offer(946, "Cloak C of the Bear", 6, 1600)
+		p = ns.SellPlan(row)
+		assert.equal(4, p.step)
+		assert.equal(1600, p.price)
+	end)
+
+	it("references at the vendor price still mean vendor", function()
+		local row = KnightCape()
+		for i = 1, 3 do Offer(950 + i, "Rag " .. i .. " of the Knight", 8, 205) end
+		local p = ns.SellPlan(row)
+		assert.equal("vendor", p.rule)
+		assert.equal("similar", p.vendor)
+		assert.is_true(p.hold)
+	end)
 end)

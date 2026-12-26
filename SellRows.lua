@@ -91,6 +91,30 @@ local function ShowPill(row, s)
 	row.name:SetPoint("RIGHT", b, "LEFT", -6, 0)
 end
 
+-- The tag before a price that is not the exact live low (Sell.lua ns.SellSourceTag): a text of its
+-- own left of the amount, so the amount is never cut; the name ends before it.
+local function ShowTag(row, s)
+	local tag = s and not s.auctionID and ns.SellSourceTag(s.plan)
+	local fs = row.srcTag
+	if not tag then
+		if fs and fs:IsShown() then
+			fs:Hide()
+			if not (row.ownPill and row.ownPill:IsShown()) then row.name:SetPoint("RIGHT", row.price, "LEFT", -6, 0) end
+		end
+		return
+	end
+	if not fs then
+		fs = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		row.srcTag = fs
+	end
+	fs:SetText(tag)
+	fs:ClearAllPoints()
+	local wide = row.price:GetStringWidth()
+	fs:SetPoint("RIGHT", row.price, "RIGHT", -(ceil(type(wide) == "number" and wide or 0) + 5), 0)
+	fs:Show()
+	row.name:SetPoint("RIGHT", fs, "LEFT", -6, 0)
+end
+
 ---------------------------------------------------------------------------
 -- "Clear all" in the footer
 ---------------------------------------------------------------------------
@@ -264,6 +288,7 @@ end
 -- Every row of the list as it is drawn (UI.lua): the pill of your price, the light of a match.
 function ns.DecorateRow(row, s)
 	ShowPill(row, s)
+	ShowTag(row, s)
 	local at = s and s.auctionID and Find.lit[s]
 	if at and not row.find then
 		row.find = row:CreateTexture(nil, "BACKGROUND", nil, 1)

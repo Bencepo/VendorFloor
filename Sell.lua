@@ -142,6 +142,7 @@ end
 local R = ns.Robust
 local M = { DAYS = R.DAYS, OUTLIER = R.OUTLIER, VENDOR_SHARE = R.VENDOR_SHARE, PROOF_SALES = 5, PROOF_RATE = 2 / 3, SLOW_RATE = 0.2 }
 ns.SellMarket = M
+M.NEW_RATIO = 3 -- gear nobody offers and nothing compares with: at least this many times the vendor price
 M.Robust, M.PlausibleLow, M.VendorLimit = R.Value, R.Plausible, R.VendorLimit
 
 -- Your last sale price when your own sales prove buyers above limit, else nil.
@@ -302,21 +303,35 @@ function ns.SellPlan(row)
 	elseif vendor <= 0 then
 		p.slow = M.Slow(row.id)
 	end
-	-- without a current low of the item itself (live, else the last scan's): similar items (the same
-	-- suffix on the same kind of item), else a search group's price (Groups.lua). A current low is
-	-- never gone above; only your own price is
-	if vendor > 0 and ns.Groups and not p.low then
-		local ratio, refs
-		if not flipMV and not target then ratio, refs = ns.Groups.Similar(row) end
+	-- without a current low of the item itself (live, else the last scan's) nobody competes: similar
+	-- items price it (Groups.lua G.Similar, the search widening step by step), else a search group.
+	-- Gear with neither gets a "no offers" price; the vendor only when the references are at the
+	-- vendor level, or your own sales say it does not sell
+	if vendor > 0 and ns.Groups and not p.low and p.rule ~= "sold" and not (p.slow and p.rule == "vendor") then
+		local ratio, refs, step
+		if not flipMV and not target then ratio, refs, step = ns.Groups.Similar(row) end
+		local group, groupRatio
+		if not ratio then group, groupRatio = ns.Groups.For(row.id, row.name, row.link) end
+		local price, rule
 		if ratio then
-			p.refs, p.vendorPrice = refs, vendor
-			p.price, p.rule, p.vendor, p.below, p.ahPrice = Coin(vendor * ratio), "similar", nil, nil, nil
-		else
-			local group, groupRatio = ns.Groups.For(row.id, row.name, row.link)
-			if group then
-				p.group, p.groupRatio, p.vendorPrice = group.name, groupRatio, vendor
-				local price = ns.Groups.Price(row.id, vendor, groupRatio, ns.Groups.listed[row.name])
-				p.price, p.rule, p.vendor, p.below, p.ahPrice = Coin(price), "group", nil, nil, nil
+			p.refs, p.step = refs, step
+			price, rule = Coin(vendor * ratio), "similar"
+		elseif group then
+			p.group, p.groupRatio = group.name, groupRatio
+			price, rule = Coin(ns.Groups.Price(row.id, vendor, groupRatio, ns.Groups.listed[row.name])), "group"
+		end
+		if price then
+			p.vendorPrice = vendor
+			p.price, p.rule, p.vendor, p.below, p.ahPrice = price, rule, nil, nil, nil
+			if not flipMV and not target and price <= M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil) then
+				p.price, p.rule, p.vendor, p.ahPrice = vendor, "vendor", rule, price
+			end
+		elseif not flipMV and not target and (not p.price or p.rule == "vendor") then
+			local classID = ns.Groups.IsGear(row.id)
+			if classID then
+				local typical = max(ns.Groups.TypicalRatio(classID) or 0, M.NEW_RATIO)
+				p.vendorPrice, p.newRatio = vendor, typical
+				p.price, p.rule, p.vendor, p.below, p.ahPrice = max(Coin(vendor * typical), p.breakEven), "new", nil, nil, nil
 			end
 		end
 	end
@@ -324,8 +339,8 @@ function ns.SellPlan(row)
 	-- purchase with its own target
 	local what = vendor > 0 and ns.Groups and ns.Groups.Describes(row)
 	if what and not flipMV and not target and p.price and p.rule ~= "vendor" then
-		local cap, ref = ns.Groups.Cap(what)
-		if cap then p.sub = ref end
+		local cap, ref, refs = ns.Groups.Cap(what)
+		if cap then p.sub, p.subCount = ref, refs end
 		if cap and Coin(cap) < p.price then
 			p.price, p.rule, p.vendor, p.ahPrice = max(Coin(cap), COPPER), "substitute", nil, nil
 			p.vendorPrice = vendor
@@ -339,6 +354,8 @@ function ns.SellPlan(row)
 	local share = base and Coin(ceil(base * FLOOR_SHARE), true)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
+	elseif p.rule == "new" then
+		p.floor, p.floorBy = p.breakEven, "breakeven"
 	elseif p.rule == "group" or p.rule == "similar" or p.rule == "substitute" then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 		-- below (vendor price + deposit) / 0.95 the vendor pays more (a purchase: it is held)
@@ -370,6 +387,7 @@ local RULE_TEXT = {
 	group = L["the search group %s"],
 	similar = L["similar items (%d)"],
 	substitute = L["a cheaper similar item"],
+	new = L["no offers yet"],
 }
 
 function ns.SellRuleText(p)
@@ -380,6 +398,37 @@ function ns.SellRuleText(p)
 	if p.rule == "similar" then return text:format(p.refs and #p.refs or 0) end
 	if p.rule == "target" and p.targetKind == "craft" then return RULE_TEXT.craftTarget end
 	return text
+end
+
+-- A short tag before the price in the list when it is neither the exact item's live low nor your own
+-- price; nil: none (also for held rows, which show no amount).
+local SOURCE_TAG = { substitute = L["sim"], similar = L["sim"], group = L["grp"], market = L["mkt"], cap = L["cap"],
+	target = L["tgt"], sold = L["sold"], new = L["new"] }
+local STEP_TEXT = { L["same suffix, level ±3"], L["same suffix, level ±5"], L["same stats, level ±5"],
+	L["any suffix, level ±5"] }
+function ns.SellSourceTag(p)
+	if not (p and p.price) or p.vendor or p.hold then return nil end
+	if p.rule == "low" then return p.lowOld and "~" or nil end
+	return SOURCE_TAG[p.rule]
+end
+
+-- Where such a price comes from, with its reference, for the tooltip.
+function ns.SellSourceText(p)
+	local ref = p.rule == "substitute" and p.sub or p.rule == "similar" and p.refs and p.refs[1] or nil
+	if p.rule == "substitute" and ref then
+		return L["Capped by a similar item: %s, lvl %d, %s (references: %d)"]:format(ref.name, ref.level,
+			Money(ref.listed or ref.value), p.subCount or 1)
+	elseif p.rule == "similar" and ref then
+		return L["Priced from similar items, e.g. %s, lvl %d, %s (references: %d)"]:format(ref.name, ref.level,
+			Money(ref.listed or ref.value), #p.refs) .. (p.step and " - " .. L["step %d of 4: %s"]:format(p.step, STEP_TEXT[p.step]) or "")
+	elseif p.rule == "new" then
+		return L["No offers and nothing similar: %s × vendor price"]:format(("%.1f"):format(p.newRatio or M.NEW_RATIO))
+	elseif p.rule == "group" then
+		return L["Priced by the search group %s: vendor price × %s"]:format(p.group or "?",
+			("%.1f"):format(p.groupRatio or 0))
+	elseif p.rule == "market" then
+		return L["Priced at the market value, not the current low"]
+	end
 end
 
 -- Why a row is held: the reason for the tooltip and the status line.
@@ -1009,7 +1058,7 @@ function ns.SellTip(tt, row)
 		tt:AddLine(L["Ignored as an outlier: %s (below half the market value)."]:format(Money(p.ignored)), 0.7, 0.7, 0.7, true)
 	end
 	Line(L["Vendor price"], p.vendorPrice)
-	if p.sub then tt:AddLine(ns.Groups.SubstituteText(p.sub), 1, 0.82, 0, true) end
+	if p.sub and p.rule ~= "substitute" then tt:AddLine(ns.Groups.SubstituteText(p.sub), 1, 0.82, 0, true) end
 	if p.refs then
 		tt:AddLine(L["Similar items: %d"]:format(#p.refs), 0.88, 0.66, 0.23)
 		for i = 1, math.min(#p.refs, 6) do Line(p.refs[i].name, p.refs[i].value) end
@@ -1052,6 +1101,8 @@ function ns.SellTip(tt, row)
 		local mark = hold and not p.vendor and (" " .. ns.MARK.loss) or ""
 		tt:AddDoubleLine(p.vendor and L["A vendor pays per unit"] or L["Price per unit"], Money(p.price) .. mark, 1, 1, 1, 1, 1, 1)
 		tt:AddLine(L["Set by: %s"]:format(ns.SellRuleText(p) or "?"), 0.7, 0.7, 0.7, true)
+		local from = ns.SellSourceText(p)
+		if from then tt:AddLine(from, 1, 0.82, 0, true) end
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
 		if p.vendor and p.ahPrice then Line(L["Auction house price left out"], p.ahPrice) end
 		if hold then tt:AddLine(ns.SellHoldText(p), 1, 0.35, 0.35, true) end

@@ -9,6 +9,11 @@
 - Your auctions: a search box. The list stays whole, matches are highlighted and the arrows jump between them.
 - Groups (Buy > Groups): name filter, item type, level range and an optional minimum profit, e.g. one-hand weapons "of the Monkey", level 1–10. "Search group" lists what is on sale below the group price (vendor price × the group's ratio) with price, group price and profit; one click per purchase. On the Sell side your items of a group are posted at the group price.
 - Groups can be exported and imported as text (VFG1:). There are no built-in groups.
+- Groups: results are sorted by profit, highest first; click the Profit column to turn it around.
+- Groups: "Min. below group price" (%, 20 by default) hides small margins; a group can have its own value (pct= in its text). The status line says how many are shown and how many are below the margin.
+- Sell: a price that is not the current low of exactly this item or your own carries a tag (sim, grp, mkt, cap, tgt, sold, ~ for an older low); the tooltip names the rule and the reference item.
+- Sell and Groups: a similar item only counts when everyone who would wear yours can use it (no axe prices for a staff).
+- Sell: no offers no longer means "vendor" for gear. The search for similar items widens in steps (level ±3, ±5, same stats, any suffix of the same kind); with nothing to compare, a "new" price of at least 3 × the vendor price is proposed. The vendor only when similar items are about at the vendor price, or yours rarely sell.
 - Your own price now belongs to the exact item: a random-suffix variant has its own. Prices set before stay with the plain item.
 - Your auctions: with identical items posted, your own are recognised, not shown as other sellers' or as undercuts.
 - Your auctions: a stack is counted once, no longer each unit at the price of the whole auction.
