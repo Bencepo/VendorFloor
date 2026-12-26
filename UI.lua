@@ -1036,6 +1036,7 @@ end
 function Scale.Apply()
 	local f = ns.ui
 	if not f then return end
+	Scale.Raise(f)
 	if f.embedded then
 		f:SetScale(1)
 		if f:IsVisible() then ScaleAH(Scale.Saved()) else Scale.RestoreAH() end
@@ -1100,13 +1101,19 @@ function Scale.Reset()
 	Keep(1)
 end
 
+-- The grip over everything in the window: the Buy side's panel and the statistics page lie dozens
+-- of levels above the window, and the window's level changes with where it is placed.
+function Scale.Raise(f)
+	if f.grip then f.grip:SetFrameLevel(f:GetFrameLevel() + 200) end
+end
+
 -- The grip, in the game's resize look and the style's accent colour.
 function Scale.Grip(f)
 	local g = CreateFrame("Button", nil, f)
-	g:SetSize(14, 14)
-	local inset = db.style == "blizzard" and -3 or -1
-	g:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", inset, -inset)
-	g:SetFrameLevel(f:GetFrameLevel() + 20)
+	-- the very corner, and small: the footers keep clear of it
+	g:SetSize(12, 12)
+	local inset = db.style == "blizzard" and 1 or 0
+	g:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
 	local path = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
 	g:SetNormalTexture(path .. "Up")
 	g:SetPushedTexture(path .. "Down")
@@ -1141,6 +1148,7 @@ function Scale.Grip(f)
 	f:HookScript("OnShow", Scale.Apply)
 	f:HookScript("OnHide", function() if f.embedded then Scale.RestoreAH() end end)
 	f.grip = g
+	Scale.Raise(f)
 end
 
 ---------------------------------------------------------------------------
