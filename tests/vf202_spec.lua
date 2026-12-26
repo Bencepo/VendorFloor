@@ -268,7 +268,7 @@ describe("2.0.2", function()
 		local text = G.Export(group)
 		assert.equal("VFG1:", text:sub(1, 5))
 		local v = G.Parse("  " .. text .. " ")
-		assert.same({ name = "Monkey; 100% = good", text = "of the Monkey", type = "w:7", min = 5, max = 15, minProfit = 500 }, v)
+		assert.same({ name = "Monkey; 100% = good", text = "of the Monkey", type = "w:7", min = 5, max = 15, minProfit = 500, useful = true }, v)
 		assert.is_not_nil(G.Import(text))
 		assert.equal(2, #G.All())
 		for _, bad in ipairs({ "", "VFG1:", "VFG2:type=1h", "VFG1:type=xyz", "VFG1:type=1h;min=200", "VFG1:type=1h;min=9;max=2",

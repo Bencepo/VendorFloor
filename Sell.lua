@@ -163,6 +163,8 @@ end
 -- The price key of the concrete item: its own item key. A random-suffix variant without one has no
 -- price (never the plain item's, never another suffix's).
 local function PriceKey(row)
+	-- a variant whose key names no suffix shares its stored prices with every other variant
+	if row.variant and row.itemKey and (row.itemKey.itemSuffix or 0) == 0 then return "-" end
 	if row.itemKey and ns.DealKey then return ns.DealKey(row.itemKey) end
 	if row.variant then return "-" end
 	return ns.PlainKey and ns.PlainKey(row.id)
@@ -283,9 +285,12 @@ function ns.SellPlan(row)
 		-- a low read live this session above the vendor level wins over the history (round 18, Ben:
 		-- Green Silk Pack was "Vendor it" at over twice the vendor price); below twice the vendor price
 		-- the history still decides (round 14: a few listed higher today, the market sits at the vendor price)
-		local liveAbove = low and not old and low > limit and low >= vendor * 2
+		-- a suffix item's own live low above the vendor level always counts: its history is thin and
+		-- your sell rate counts every suffix of the item together
+		local liveAbove = low and not old and low > limit and (row.variant or low >= vendor * 2)
 		p.liveAbove = liveAbove or nil
-		if slow or (p.price and p.price <= limit) or (p.robust and p.robust <= limit and not liveAbove) then
+		if (slow and not (liveAbove and row.variant)) or (p.price and p.price <= limit)
+			or (p.robust and p.robust <= limit and not liveAbove) then
 			local proof = not slow and M.Proof(row.id, limit)
 			if proof then
 				p.price, p.rule = Coin(proof), "sold"
@@ -297,13 +302,34 @@ function ns.SellPlan(row)
 	elseif vendor <= 0 then
 		p.slow = M.Slow(row.id)
 	end
-	-- a search group's price (Groups.lua): your own vendor price x the group's ratio; only your own
-	-- price goes above it
-	local group, ratio
-	if vendor > 0 and ns.Groups then group, ratio = ns.Groups.For(row.id, row.name) end
-	if group then
-		p.group, p.groupRatio, p.vendorPrice = group.name, ratio, vendor
-		p.price, p.rule, p.vendor, p.below, p.ahPrice = Coin(vendor * ratio), "group", nil, nil, nil
+	-- without a current low of the item itself (live, else the last scan's): similar items (the same
+	-- suffix on the same kind of item), else a search group's price (Groups.lua). A current low is
+	-- never gone above; only your own price is
+	if vendor > 0 and ns.Groups and not p.low then
+		local ratio, refs
+		if not flipMV and not target then ratio, refs = ns.Groups.Similar(row) end
+		if ratio then
+			p.refs, p.vendorPrice = refs, vendor
+			p.price, p.rule, p.vendor, p.below, p.ahPrice = Coin(vendor * ratio), "similar", nil, nil, nil
+		else
+			local group, groupRatio = ns.Groups.For(row.id, row.name, row.link)
+			if group then
+				p.group, p.groupRatio, p.vendorPrice = group.name, groupRatio, vendor
+				local price = ns.Groups.Price(row.id, vendor, groupRatio, ns.Groups.listed[row.name])
+				p.price, p.rule, p.vendor, p.below, p.ahPrice = Coin(price), "group", nil, nil, nil
+			end
+		end
+	end
+	-- suffix gear: a cheaper substitute on offer caps the price (buyers take it instead); not for a
+	-- purchase with its own target
+	local what = vendor > 0 and ns.Groups and ns.Groups.Describes(row)
+	if what and not flipMV and not target and p.price and p.rule ~= "vendor" then
+		local cap, ref = ns.Groups.Cap(what)
+		if cap then p.sub = ref end
+		if cap and Coin(cap) < p.price then
+			p.price, p.rule, p.vendor, p.ahPrice = max(Coin(cap), COPPER), "substitute", nil, nil
+			p.vendorPrice = vendor
+		end
 	end
 	if own then p.suggested, p.price, p.rule, p.vendor = p.price, own, "yours", nil end
 	local ownFloor = db and db.sellFloors and db.sellFloors[row.id]
@@ -313,10 +339,10 @@ function ns.SellPlan(row)
 	local share = base and Coin(ceil(base * FLOOR_SHARE), true)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
-	elseif p.rule == "group" then
+	elseif p.rule == "group" or p.rule == "similar" or p.rule == "substitute" then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 		-- below (vendor price + deposit) / 0.95 the vendor pays more (a purchase: it is held)
-		if p.price < p.floor and p.basis == "vendor" then p.vendor, p.ahPrice, p.price = "group", p.price, vendor end
+		if p.price < p.floor and p.basis == "vendor" then p.vendor, p.ahPrice, p.price = p.rule, p.price, vendor end
 	elseif target then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 	elseif share and share > p.breakEven then
@@ -342,6 +368,8 @@ local RULE_TEXT = {
 	sold = L["your recent sales"],
 	vendor = L["the vendor price"],
 	group = L["the search group %s"],
+	similar = L["similar items (%d)"],
+	substitute = L["a cheaper similar item"],
 }
 
 function ns.SellRuleText(p)
@@ -349,6 +377,7 @@ function ns.SellRuleText(p)
 	if p.rule == "low" and ns.SellUndercut() ~= "off" then text = RULE_TEXT.under end
 	if p.rule == "cap" then return text:format(ns.SellFlipCap()) end
 	if p.rule == "group" then return text:format(p.group or "?") end
+	if p.rule == "similar" then return text:format(p.refs and #p.refs or 0) end
 	if p.rule == "target" and p.targetKind == "craft" then return RULE_TEXT.craftTarget end
 	return text
 end
@@ -358,6 +387,9 @@ function ns.SellHoldText(p)
 	if p.vendor == "group" then
 		return L["Vendor it: the price of the group %s (%s) is below the floor %s. A vendor pays %s."]:format(p.group or "?",
 			Money(p.ahPrice), Money(p.floor), Money(p.vendorPrice))
+	elseif p.vendor == "similar" or p.vendor == "substitute" then
+		return L["Vendor it: similar items are at %s, below the floor %s. A vendor pays %s."]:format(Money(p.ahPrice),
+			Money(p.floor), Money(p.vendorPrice))
 	elseif p.vendor == "slow" then
 		return L["Vendor it: under %d%% of your auctions of it sold. A vendor pays %s."]:format(floor(M.SLOW_RATE * 100),
 			Money(p.vendorPrice))
@@ -574,10 +606,11 @@ function ns.SellSearch(row)
 	return true
 end
 
--- Is a search result exactly the item searched (not another suffix of it)?
+-- Is a search result exactly the item searched (not another suffix of it)? The item key's suffix
+-- and, for a variant, the auction link's own name: one item key can hold several variants.
 local function SameItem(s, info)
 	local k = info.itemKey
-	if type(k) == "table" and k.itemSuffix and s.key.itemSuffix then return k.itemSuffix == s.key.itemSuffix end
+	if type(k) == "table" and k.itemSuffix and s.key.itemSuffix and k.itemSuffix ~= s.key.itemSuffix then return false end
 	local want = s.row.variant and s.row.name
 	local have = want and info.itemLink and info.itemLink:match("|h%[(.-)%]|h")
 	return not have or have == "" or have == want
@@ -623,7 +656,8 @@ local function SearchAnswered(s)
 	local n = 0
 	for _, e in ipairs(a) do n = n + e[2] end
 	sell.lows[row.key] = { low = a[1] and a[1][1] or nil, units = n, auctions = #a, ownLow = ownLow, at = GetTime(), list = a }
-	if a[1] and ns.RecordListing then ns.RecordListing(s.commodity and s.id or s.key, a) end
+	local mixed = row.variant and (s.key.itemSuffix or 0) == 0
+	if a[1] and ns.RecordListing and not mixed then ns.RecordListing(s.commodity and s.id or s.key, a) end
 	-- units other players list near the low (up to the market value, at least 10% above the low, #87)
 	local flipMV = select(3, ns.FlipHolding(row.id))
 	sell.lows[row.key].near = a[1] and ns.ListingDepth and ns.ListingDepth(a, a[1][1], flipMV or MarketValueOf(row)) or nil
@@ -975,6 +1009,12 @@ function ns.SellTip(tt, row)
 		tt:AddLine(L["Ignored as an outlier: %s (below half the market value)."]:format(Money(p.ignored)), 0.7, 0.7, 0.7, true)
 	end
 	Line(L["Vendor price"], p.vendorPrice)
+	if p.sub then tt:AddLine(ns.Groups.SubstituteText(p.sub), 1, 0.82, 0, true) end
+	if p.refs then
+		tt:AddLine(L["Similar items: %d"]:format(#p.refs), 0.88, 0.66, 0.23)
+		for i = 1, math.min(#p.refs, 6) do Line(p.refs[i].name, p.refs[i].value) end
+		if #p.refs > 6 then tt:AddLine(L["and %d more"]:format(#p.refs - 6), 0.7, 0.7, 0.7) end
+	end
 	if p.slow and not p.vendor then
 		tt:AddLine(L["Slow: under %d%% of your auctions of it sold."]:format(floor(M.SLOW_RATE * 100)), 1, 0.82, 0, true)
 	end
@@ -1038,7 +1078,8 @@ function ns.SellColumns(row)
 		or Money(p.price)
 	local low = p.low and ((p.lowOld and "~" or "") .. (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low))) or "–"
 	-- coin colours and a small arrow (Ben, Dec 24), not the whole number in green
-	local net = p.price and not p.hold and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit) or "–"
+	-- price x units after the 5% cut; the deposit comes back with a sale and is named in the tooltip
+	local net = p.price and not p.hold and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5)) or "–"
 	return (row.flip and FLIP_ICON or "") .. (row.link or row.name), price, low, Money(p.breakEven), net, row.count .. "×"
 end
 

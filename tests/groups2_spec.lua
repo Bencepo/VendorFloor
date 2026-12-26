@@ -1,0 +1,281 @@
+local wow = require("tests.helpers.wow")
+
+-- 2.0.2, round 2: several groups in one run, bought and stale rows, the price against the supply,
+-- useful and class rules, and the Sell side's order (own, exact low, similar, group).
+describe("groups, round 2", function()
+	local ns, env, G, bags, results, H, keyOf
+
+	local function Key(id, level, suffix) return { itemID = id, itemLevel = level, itemSuffix = suffix or 0, battlePetSpeciesID = 0 } end
+	local function Link(id, name) return ("|cff1eff00|Hitem:%d::::::::13:1488::1:1:12920|h[%s]|h|r"):format(id, name) end
+	local function Item(id, name, sell, classID, sub, loc, level)
+		env.items[id] = { name = name, sell = sell, classID = classID, subclassID = sub, equipLoc = loc,
+			minLevel = level or 8, ilvl = level or 8 }
+	end
+
+	before_each(function()
+		bags, results = {}, {}
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua",
+			"SellRows.lua", "Search.lua", "BuyKit.lua", "Groups.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.Enum = e.Enum or {}
+			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+			rawset(e.Enum, "ItemCommodityStatus", { Unknown = 0, Item = 1, Commodity = 2 })
+			e.C_Container = {
+				GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
+				GetContainerItemInfo = function(bag, slot) return bag == 0 and bags[slot] or nil end,
+			}
+			e.ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+		end)
+		ns.test.Init()
+		G = ns.Groups
+		Item(901, "Gladius", 200, 2, 7, "INVTYPE_WEAPON")
+		H = { queries = {}, bids = {} }
+		keyOf = nil
+		ns.ahOpen = true
+		local AH = env.C_AuctionHouse
+		AH.SendBrowseQuery = function(q) H.queries[#H.queries + 1] = q end
+		AH.HasFullBrowseResults = function() return true end
+		AH.GetBrowseResults = function() return H.browse or {} end
+		AH.SendSearchQuery = function() end
+		AH.GetNumItemSearchResults = function() return #results end
+		AH.GetItemSearchResultInfo = function(_, i) return results[i] end
+		AH.GetNumCommoditySearchResults = function() return 0 end
+		AH.GetItemKeyFromItem = function() return keyOf end
+		AH.GetItemKeyInfo = function(k)
+			local it = env.items[k.itemID]
+			return { itemName = it.name .. (k.itemSuffix ~= 0 and " of the Monkey" or ""), quality = 2 }
+		end
+		AH.PlaceBid = function(id, cost) H.bids[#H.bids + 1] = { id, cost } end
+		env.GetMoney = function() return 10000000 end
+		rawset(env.Enum, "AuctionHouseFilter", { PoorQuality = 1, CommonQuality = 2, UncommonQuality = 3 })
+	end)
+
+	local function Browse()
+		H.browse = {}
+		for i, price in ipairs({ 100, 800, 900, 1000, 4000 }) do
+			H.browse[i] = { itemKey = Key(901, 7 + i, i), totalQuantity = 1, minPrice = price }
+		end
+	end
+
+	it("ticked groups are searched in one run: one query per level range, each item once", function()
+		Browse()
+		local a = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 1, max = 20 })
+		local b = G.Save(nil, { name = "B", text = "monkey", type = "weapon", min = 1, max = 20 })
+		assert.is_true(G.Search({ a, b }))
+		assert.equal(1, #H.queries)
+		G.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+		assert.equal(1, #H.queries)
+		assert.equal(1, #G.found[a])
+		assert.equal(1, #G.found[b])
+		assert.equal(1, #G.result.list)
+		assert.equal(G.result.list, G.Rows(a))
+		assert.equal(G.result.list, G.Rows(b))
+		assert.equal(100, G.result.list[1].unit)
+		assert.equal(800, G.result.list[1].price)
+		assert.equal(2, #G.Queries({ a, { type = "1h", min = 21, max = 30 } }))
+	end)
+
+	local function Candidate(level, suffix, unit)
+		return { key = Key(901, level, suffix), id = 901, name = "Gladius of the Monkey", unit = unit, qty = 1,
+			price = 800, full = 800, vendor = 200, ratio = 4, profit = 760 - unit }
+	end
+
+	it("a bought row goes after the confirmation and the next one is selected, not bought", function()
+		local group = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 0, max = 0 })
+		local c1, c2 = Candidate(12, 1, 100), Candidate(13, 2, 200)
+		c1.group, c2.group = group, group
+		G.found[group], G.sel = { c1, c2 }, group
+		G.page = { root = { IsShown = function() return true end } }
+		G.Select(c1)
+		results = { { auctionID = 4, buyoutAmount = 100, quantity = 1, itemLink = Link(901, c1.name) } }
+		ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED(c1.key)
+		G.Buy()
+		assert.same({ { 4, 100 } }, H.bids)
+		results = {}
+		ns.shop.events.AUCTION_HOUSE_PURCHASE_COMPLETED(4)
+		G.OnEvent(nil, "AUCTION_HOUSE_PURCHASE_COMPLETED", 4)
+		assert.same({ c2 }, G.found[group])
+		assert.equal(c2, G.pick)
+		assert.equal(1, #H.bids)
+	end)
+
+	it("a stale row is dropped when the item's own search no longer has it below the price", function()
+		local group = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 0, max = 0 })
+		local c = Candidate(12, 1, 100)
+		c.group = group
+		G.found[group] = { c }
+		G.Select(c)
+		results = { { auctionID = 9, buyoutAmount = 5000, quantity = 1, itemLink = Link(901, c.name) } }
+		ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED(c.key)
+		assert.same({}, G.found[group])
+		assert.is_nil(G.pick)
+		assert.equal(0, #H.bids)
+	end)
+
+	it("many units on offer lower the group price, never below vendor price and deposit", function()
+		assert.equal(1200, (G.Price(901, 200, 6, 5)))
+		local price, full = G.Price(901, 200, 6, 10)
+		assert.equal(1200, full)
+		assert.equal(848, price)
+		assert.equal(600, (G.Price(901, 200, 6, 500)))
+		local deposit = ns.UnitDeposit and ns.UnitDeposit(901) or 0
+		assert.equal(math.ceil((200 + deposit) / 0.95), (G.Price(901, 200, 1.2, 500)))
+		local group = G.Save(nil, { name = "", text = "of the Monkey", type = "1h", min = 0, max = 0 })
+		local list = { { key = Key(901, 12, 1), name = "Gladius of the Monkey", low = 100, qty = 20 } }
+		local found = G.Candidates(group, list, 6)
+		assert.equal(600, found[1].price)
+		assert.equal(1200, found[1].full)
+	end)
+
+	it("only useful combinations: stats that no wearer wants count neither as find nor sample", function()
+		Item(920, "Tome", 100, 4, 0, "INVTYPE_HOLDABLE")
+		Item(921, "Buckler", 100, 4, 6, "INVTYPE_SHIELD")
+		Item(922, "Robe", 100, 4, 1, "INVTYPE_ROBE")
+		Item(923, "Plate Belt", 100, 4, 4, "INVTYPE_WAIST", 45)
+		Item(924, "Chain Belt", 100, 4, 3, "INVTYPE_WAIST", 45)
+		Item(925, "Great Mace", 100, 2, 5, "INVTYPE_2HWEAPON")
+		assert.is_false(G.Useful(920, "Tome of the Bear"))
+		assert.is_true(G.Useful(920, "Tome of the Owl"))
+		assert.is_true(G.Useful(921, "Buckler of the Bear"))
+		assert.is_false(G.Useful(922, "Robe of the Monkey"))
+		assert.is_false(G.Useful(922, "Robe of the Knight"))
+		assert.is_false(G.Useful(923, "Plate Belt of the Falcon"))
+		assert.is_true(G.Useful(901, "Gladius of the Monkey"))
+		-- hybrids take their caster stats on their own armour and weapons
+		for _, id in ipairs({ 921, 923, 924, 925 }) do
+			local name = env.items[id].name .. " of the Knight"
+			assert.is_true(G.Useful(id, name, nil, "PALADIN"))
+		end
+		assert.is_true(G.Useful(924, "Chain Belt of the Knight", nil, "SHAMAN"))
+		assert.is_true(G.Useful(925, "Great Mace of the Knight", nil, "SHAMAN"))
+		assert.is_false(G.Useful(923, "Plate Belt of the Knight", nil, "WARRIOR"))
+		local on = { text = "of the Bear", type = "any" }
+		local off = { text = "of the Bear", type = "any", useful = false }
+		assert.is_false(G.Matches(on, 920, "Tome of the Bear"))
+		assert.is_true(G.Matches(off, 920, "Tome of the Bear"))
+	end)
+
+	it("a class group only takes what the class can equip; | means or", function()
+		Item(930, "Great Axe", 100, 2, 1, "INVTYPE_2HWEAPON")
+		Item(931, "War Staff", 100, 2, 10, "INVTYPE_2HWEAPON")
+		Item(932, "Maul", 100, 2, 5, "INVTYPE_2HWEAPON")
+		Item(933, "Chain Vest", 100, 4, 3, "INVTYPE_CHEST", 20)
+		local group = { text = "of the Bear|of the Beast", type = "2h", class = "DRUID" }
+		assert.is_false(G.Matches(group, 930, "Great Axe of the Bear"))
+		assert.is_true(G.Matches(group, 931, "War Staff of the Bear"))
+		assert.is_true(G.Matches(group, 932, "Maul of the Beast"))
+		assert.is_false(G.Matches(group, 932, "Maul of the Owl"))
+		assert.is_false(G.CanUse("DRUID", 933))
+		assert.is_false(G.CanUse("SHAMAN", 933, 30))
+		assert.is_true(G.CanUse("SHAMAN", 933, 40))
+		assert.is_false(G.CanUse("PRIEST", 933, 60))
+		local saved = G.Save(nil, { name = "Feral", text = "of the Bear|of the Beast", type = "2h", class = "DRUID", min = 1, max = 20 })
+		local text = G.Export(saved)
+		assert.truthy(text:find("class=DRUID", 1, true))
+		for _, t in ipairs({ text, (text:gsub("|", "||")) }) do
+			local v = G.Parse(t)
+			assert.equal("of the Bear|of the Beast", v.text)
+			assert.equal("DRUID", v.class)
+		end
+		assert.is_nil((G.Parse("VFG1:type=2h;class=KNIGHT")))
+	end)
+
+	-- the Sell side: one suffix item in the bags
+	local function Row(name, base, sell, loc, sub, level, deposit)
+		Item(940, base, sell, 4, sub, loc, level)
+		keyOf = Key(940, level, 101)
+		bags[1] = { itemID = 940, stackCount = 1, hyperlink = Link(940, name), iconFileID = 1 }
+		local row = ns.SellScan()[1]
+		row.deposit = deposit
+		return row
+	end
+	local function Live(row, price)
+		ns.sell.lows[row.key] = { low = price, units = 1, auctions = 1, at = 0, list = { { price, 1 } } }
+	end
+	-- a group whose ratio comes to `price` for the row's item
+	local function GroupAt(text, sell, price)
+		local group = G.Save(nil, { name = text, text = text, type = "any", min = 0, max = 0, useful = false })
+		group.samples = {}
+		for i = 1, 3 do group.samples[i] = { ratio = price / sell, at = os.time() } end
+	end
+	local function AfterCut(row) return select(5, ns.SellColumns(row)) end
+
+	it("an exact live low wins over a group price at the vendor level", function()
+		local row = Row("Archer's Shoulderpads of the Bandit", "Archer's Shoulderpads", 3208, "INVTYPE_SHOULDER", 2, 37, 160)
+		GroupAt("of the Bandit", 3208, 3300)
+		Live(row, 11800)
+		local p = ns.SellPlan(row)
+		assert.equal("low", p.rule)
+		assert.equal(11800, p.price)
+		assert.is_false(p.hold)
+		assert.equal(ns.Gain(11210), AfterCut(row))
+	end)
+
+	it("an exact low is matched, not the group price below or above it", function()
+		for _, case in ipairs({ { "Greenweave Gloves", 500, 58, 2799, 1885 }, { "Ranger Leggings", 7200, 140, 19200, 27659 } }) do
+			ns.db.groups = {}
+			local row = Row(case[1] .. " of the Eagle", case[1], case[2], "INVTYPE_HAND", 1, 25, case[3])
+			GroupAt("of the Eagle", case[2], case[5])
+			Live(row, case[4])
+			local p = ns.SellPlan(row)
+			assert.equal("low", p.rule)
+			assert.equal(case[4], p.price)
+			assert.equal(ns.Gain(math.floor(case[4] * 0.95 + 0.5)), AfterCut(row))
+		end
+	end)
+
+	it("an exact low under half the market value is an outlier and the tooltip says so", function()
+		local row = Row("Ranger Leggings of the Bear", "Ranger Leggings", 7200, "INVTYPE_LEGS", 2, 43, 140)
+		ns.db.lowDays = { [ns.DealKey(row.itemKey)] = { [math.floor(os.time() / 86400)] = 60000 } }
+		Live(row, 19200)
+		local p = ns.SellPlan(row)
+		assert.equal(19200, p.ignored)
+		local lines = {}
+		local tt = setmetatable({ AddLine = function(_, t) lines[#lines + 1] = t end,
+			AddDoubleLine = function(_, l) lines[#lines + 1] = l end }, { __index = function() return function() end end })
+		ns.SellTip(tt, row)
+		assert.truthy(table.concat(lines, "\n"):find("Ignored as an outlier", 1, true))
+	end)
+
+	local function Cloaks(n)
+		local lows = { 8000, 10000, 15000 }
+		for i = 1, n do
+			Item(950 + i, "Cape " .. i, ({ 2000, 2500, 3000 })[i], 4, 1, "INVTYPE_CLOAK", 31 + i)
+			ns.db.lows = ns.db.lows or {}
+			ns.db.lows[(950 + i) .. ":" .. (31 + i) .. ":101:0"] = { lows[i], os.time() }
+		end
+		G.Forget()
+	end
+	local function Cape()
+		return Row("Huntsman's Cape of the Knight", "Huntsman's Cape", 2917, "INVTYPE_CLOAK", 1, 33, 147)
+	end
+
+	it("not listed itself: priced from at least 3 similar items, else not", function()
+		local row = Cape()
+		Cloaks(2)
+		assert.are_not.equal("similar", ns.SellPlan(row).rule)
+		Cloaks(3)
+		local p = ns.SellPlan(row)
+		assert.equal(3226, p.breakEven)
+		assert.equal("similar", p.rule)
+		assert.equal(3, #p.refs)
+		assert.equal(11668, p.price)
+		assert.is_false(p.hold)
+		ns.SellSetPrice(ns.OwnKey(row), 20000)
+		assert.equal("yours", ns.SellPlan(row).rule)
+	end)
+
+	it("a cheaper similar item on offer caps the price, also the flip market value", function()
+		local row = Cape()
+		Cloaks(1)
+		Live(row, 20000)
+		local p = ns.SellPlan(row)
+		assert.equal("substitute", p.rule)
+		assert.equal(11668, p.price)
+		assert.equal(951, p.sub.id)
+		assert.truthy(G.SubstituteText(p.sub):find("Cape 1 of the Knight, lvl 32", 1, true))
+		local stats = { ready = true, marketValue = 50000 }
+		assert.equal(11668, ns.CapStats("940:33:101:0", stats).marketValue)
+		assert.equal(50000, stats.marketValue)
+	end)
+end)

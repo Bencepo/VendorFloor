@@ -518,6 +518,14 @@ function Kit.Table(parent, cols, rowH)
 							r.btn:SetText(bt.text or "")
 							Kit.Fit(r.btn:GetFontString(), bt.text or "")
 							r.btn:SetEnabled(bt.enabled ~= false)
+							-- bt.check (true/false): the button is a tick box
+							if bt.check ~= nil and not r.btn.mark then
+								r.btn.mark = r.btn:CreateTexture(nil, "OVERLAY")
+								r.btn.mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+								r.btn.mark:SetSize(22, 22)
+								r.btn.mark:SetPoint("CENTER")
+							end
+							if r.btn.mark then r.btn.mark:SetShown(bt.check == true) end
 						end
 					end
 					r:Show()

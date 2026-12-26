@@ -358,6 +358,7 @@ function S.Tick(now)
 		local p = S.pending
 		S.pending, S.holdUntil = nil, nil
 		S.inflight, S.sentAt = p.kind, now
+		S.sentFn = p.fn
 		ns.Send(p.fn)
 		return true
 	end
@@ -385,6 +386,11 @@ function ns.BuyAsk(fn)
 	S.pendingAt = GetTime()
 	S.Tick(GetTime())
 	return true
+end
+
+-- Is a query handed to ns.BuyAsk still waiting or under way (not replaced by another one)?
+function ns.BuyWaiting(fn)
+	return (S.pending and S.pending.fn == fn) or (S.inflight == "ext" and S.sentFn == fn) or false
 end
 
 function ns.BuyAnswered()
@@ -851,6 +857,7 @@ function S.ReadListings(held)
 		or r.commodity and L["Set how many to buy; the button shows the total."]
 		or L["The cheapest auction is picked; click another to buy that one."])
 	ns.RefreshWindow()
+	if ns.OnListings then ns.OnListings(r) end
 	return true
 end
 

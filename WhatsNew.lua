@@ -12,6 +12,11 @@ ns.WhatsNew = {
 	{ 1, "Your auctions: with identical items posted, your own are recognised, not shown as other sellers' or as undercuts." },
 	{ 1, "Your auctions: a stack is counted once, no longer each unit at the price of the whole auction." },
 	{ 1, "Checking your auctions for undercuts stops a running Profit scan; continuous mode goes on afterwards." },
+	{ 1, "Groups: tick several and search them in one run; an item that fits two of them is listed once. Names have their quality colour, and the search asks once per level range, with its progress shown." },
+	{ 1, "Groups: a bought or sold-out row leaves the list once the auction house confirms it, and the next one is selected (never bought). Many units on offer lower an item's group price, never below vendor price and deposit." },
+	{ 1, "Groups: \"Only useful combinations\" (on by default) leaves out suffixes no wearer wants, e.g. strength on cloth. A group can be set to a class and then only takes what it can equip; \"of the Bear||of the Beast\" matches either." },
+	{ 1, "Sell: your own price comes first, then the current low of exactly this item; a group price no longer replaces it. An item that is not on offer is priced from similar ones (same suffix and kind, 3 levels around, at least 3), and a cheaper similar item caps the price. The tooltip names them." },
+	{ 1, "Sell: fixed prices of other suffixes of an item leaking into its own. \"After cut\" is now price less the 5 % cut; the deposit is named in the tooltip." },
 	{ "h", "Version 2.0.1" },
 	{ 1, "Statistics, Best items: names instead of \"item:12345\" while the game is still loading an item." },
 	{ 1, "Waylaid: the Merchant's Favor progress has its own line and is no longer cut off; other one-line texts shrink reliably." },
@@ -73,4 +78,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "0eb9eb8a"
+ns.WhatsNewSum = "b3606aa7"

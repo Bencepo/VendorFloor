@@ -8,10 +8,16 @@
 -- What is listed below its group price is a candidate to buy, one click per purchase. The Sell side
 -- posts your own items of a group at the group price, and they go to the vendor below (vendor price +
 -- deposit) / 0.95. No built-in groups: you make them or import a text (VFG1:).
+--
+-- "Only useful combinations" (on by default): a suffix whose stats no class that wears or wields the
+-- item wants (e.g. "of the Bear" on an off-hand book) counts neither as a find nor as a sample.
+-- Many units on offer lower the group price of that item (never below the floor). Ticked groups are
+-- searched together. Substitutes (the same suffix on the same kind of item within 3 levels) cap what
+-- a suffix item can be sold for, and price it on the Sell side when it is not on offer itself.
 
 local _, ns = ...
 local GetItemInfo = ns.GetItemInfo
-local floor, ceil, max = math.floor, math.ceil, math.max
+local floor, ceil, max, sqrt, abs, min = math.floor, math.ceil, math.max, math.sqrt, math.abs, math.min
 local ipairs, pairs, select, tonumber, type = ipairs, pairs, select, tonumber, type
 local tsort, tremove = table.sort, table.remove
 local wipe = wipe
@@ -20,15 +26,23 @@ local AH = C_AuctionHouse
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 
-local G = { found = {} } -- found: group -> its candidates of the last search
+-- found: group -> its candidates of the last search; result: the last run, merged; listed: units on
+-- offer per item name; session: lows read this session; miss: items opened without a fitting variant;
+-- bids: purchases sent and not confirmed
+local G = { found = {}, listed = {}, session = {}, miss = {}, seen = {}, bids = {} }
 ns.Groups = G
 
 G.MIN_SAMPLES = 3   -- fewer items: no group price
 G.KEEP_DAYS = 14    -- samples older than this are left out
 local MAX_PAGES = 40
-local MAX_DRILL = 100 -- item searches for the variants of gear the item list does not name
+local MAX_DRILL = 30  -- item searches per run for the variants of gear the item list does not name
+local MISS_KEEP = 1800 -- an item without a fitting variant is not opened again for this long
+local SCAN_FRESH = 900 -- a full scan this young tells which items to open first
+local SUPPLY = 5       -- more units than this on offer lower the item's group price
+local SIMILAR_LEVELS, SIMILAR_MIN = 3, 3
+local LOW_FRESH = 2 * 86400 -- a stored low this young counts as on offer
 local ANSWER_WAIT = 30
-local NAME_TRIES = 10
+local NAME_TRIES = 25
 local CUT = ns.AH_CUT or 0.95
 
 function G.All()
@@ -109,12 +123,180 @@ function G.Filters(key)
 	return { { classID = WEAPON } }
 end
 
--- Does an item (ID, full name with suffix) belong to a group? nil while its data is not loaded.
-function G.Matches(group, id, name)
+---------------------------------------------------------------------------
+-- Useful combinations: which stats make sense on which item (the classes' equipment rules)
+---------------------------------------------------------------------------
+
+local MELEE, CASTER = { str = true, agi = true, ap = true }, { int = true, spi = true, spell = true }
+local AGI_INT, AGI_SPI = { agi = true, int = true }, { agi = true, spi = true }
+local STR_INT, STR_SPI = { str = true, int = true }, { str = true, spi = true }
+-- the hybrids take spell power and healing next to strength (of the Knight), shaman and druid also
+-- next to agility and intellect
+local HYBRID = { str = true, int = true, spi = true, spell = true, ap = true }
+local AGI_HYBRID = { agi = true, int = true, spi = true, spell = true }
+
+local CLASS_STATS = {
+	warrior = { MELEE }, rogue = { MELEE },
+	paladin = { MELEE, CASTER, STR_INT, STR_SPI, HYBRID },
+	hunter = { MELEE, AGI_INT, AGI_SPI },
+	shaman = { MELEE, CASTER, STR_INT, AGI_INT, HYBRID, AGI_HYBRID },
+	druid = { MELEE, CASTER, HYBRID, AGI_HYBRID },
+	priest = { CASTER }, mage = { CASTER }, warlock = { CASTER },
+}
+
+-- class (the English file name) -> the armour subclass it wears below and from level 40, and whether
+-- it uses shields. Cloaks, rings, necks, trinkets and held-in-off-hand items: every class.
+local CLASSES = {
+	WARRIOR = { low = 3, high = 4, shield = true }, PALADIN = { low = 3, high = 4, shield = true },
+	HUNTER = { low = 2, high = 3 }, SHAMAN = { low = 2, high = 3, shield = true },
+	ROGUE = { low = 2, high = 2 }, DRUID = { low = 2, high = 2 },
+	PRIEST = { low = 1, high = 1 }, MAGE = { low = 1, high = 1 }, WARLOCK = { low = 1, high = 1 },
+}
+G.CLASSES = { "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR" }
+
+-- weapon subclass -> the classes that can use it
+local WEAPON_USERS = {
+	[0] = "warrior paladin hunter shaman", [1] = "warrior paladin hunter shaman",
+	[2] = "warrior rogue hunter", [3] = "warrior rogue hunter",
+	[4] = "warrior paladin rogue priest shaman druid", [5] = "warrior paladin shaman druid",
+	[6] = "warrior paladin hunter druid", [7] = "warrior paladin hunter rogue mage warlock",
+	[8] = "warrior paladin hunter", [10] = "warrior hunter priest shaman mage warlock druid",
+	[13] = "warrior hunter rogue shaman druid", [15] = "warrior hunter rogue priest shaman mage warlock druid",
+	[16] = "warrior rogue", [18] = "warrior rogue hunter", [19] = "priest mage warlock",
+}
+
+-- armour subclass -> the stats that make sense on it; cloaks, rings, necks and trinkets take any
+local ARMOR_STATS = {
+	[1] = { CASTER },
+	[2] = { MELEE, CASTER, AGI_INT, AGI_SPI, STR_INT, HYBRID, AGI_HYBRID },
+	[3] = { MELEE, CASTER, AGI_INT, AGI_SPI, STR_INT, STR_SPI, HYBRID, AGI_HYBRID },
+	[4] = { MELEE, CASTER, STR_INT, STR_SPI, HYBRID },
+	[6] = { MELEE, CASTER, STR_INT, STR_SPI, HYBRID }, -- shields
+}
+local HOLDABLE_STATS = { CASTER }
+
+-- the suffixes by their English name, for rows without an auction link (stamina fits everyone)
+local SUFFIX = {
+	bear = "str", monkey = "agi", eagle = "int", whale = "spi", tiger = "agi str", gorilla = "int str",
+	boar = "spi str", falcon = "agi int", wolf = "agi spi", owl = "int spi", champion = "str spi",
+	soldier = "str agi", knight = "str spell",
+}
+local PLAIN_SUFFIX = { strength = "str", agility = "agi", intellect = "int", spirit = "spi", healing = "spell",
+	power = "ap" }
+local STAT_KEYS = { ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi", ITEM_MOD_INTELLECT_SHORT = "int",
+	ITEM_MOD_SPIRIT_SHORT = "spi", ITEM_MOD_SPELL_POWER_SHORT = "spell", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "spell",
+	ITEM_MOD_ATTACK_POWER_SHORT = "ap" }
+
+local function Set(text)
+	local out = {}
+	for word in text:gmatch("%a+") do out[word] = true end
+	return out
+end
+
+-- The main stats of an item (stamina left out): from its auction link, else from the suffix in its
+-- name. nil when neither tells.
+function G.Stats(link, name)
+	local get = C_Item and C_Item.GetItemStats or rawget(_G, "GetItemStats")
+	if link and type(get) == "function" then
+		local ok, stats = pcall(get, link)
+		if ok and type(stats) == "table" then
+			local out, any = {}, false
+			for key, stat in pairs(STAT_KEYS) do
+				local v = stats[key]
+				if v and not (issecretvalue and issecretvalue(v)) and v > 0 then out[stat], any = true, true end
+			end
+			if any then return out end
+		end
+	end
+	local text = " " .. (name or ""):lower()
+	local beast = text:match(" of the (%a+)$")
+	if beast then return SUFFIX[beast] and Set(SUFFIX[beast]) or nil end
+	local plain = text:match(" of (%a+)$")
+	if plain and PLAIN_SUFFIX[plain] then return Set(PLAIN_SUFFIX[plain]) end
+	if text:match(" of %a+ wrath$") then return { spell = true } end
+	return nil
+end
+
+local function Fits(stats, profiles)
+	for _, profile in ipairs(profiles) do
+		local all = true
+		for stat in pairs(stats) do
+			if not profile[stat] then all = false break end
+		end
+		if all then return true end
+	end
+	return false
+end
+
+-- Can this class equip the item? level: the level the class is at least (a group's "from"), for
+-- the mail and plate step at 40. Items that are no gear: yes.
+function G.CanUse(class, id, level)
+	local rule, get = CLASSES[class or ""], C_Item and C_Item.GetItemInfoInstant
+	if not (rule and get) then return true end
+	local _, _, _, equipLoc, _, classID, sub = get(id)
+	if classID == WEAPON then
+		local users = WEAPON_USERS[sub]
+		return not users or users:find(class:lower(), 1, true) ~= nil
+	end
+	if classID ~= ARMOR or equipLoc == "INVTYPE_CLOAK" or equipLoc == "INVTYPE_HOLDABLE" then return true end
+	if sub == 6 then return rule.shield == true end
+	if sub < 1 or sub > 4 then return true end
+	local req = select(5, GetItemInfo(id)) or 0
+	return sub <= (max(req, level or 0) >= 40 and rule.high or rule.low)
+end
+
+-- Do the item's stats suit a class that can use it (or the class named)? Unknown stats and other
+-- items: yes.
+function G.Useful(id, name, link, class)
+	local get = C_Item and C_Item.GetItemInfoInstant
+	if not get then return true end
+	local _, _, _, equipLoc, _, classID, sub = get(id)
+	if classID ~= WEAPON and classID ~= ARMOR then return true end
+	local stats = G.Stats(link, name)
+	if not (stats and next(stats)) then return true end
+	local own = class and CLASS_STATS[class:lower()]
+	if own and not Fits(stats, own) then return false end
+	if classID == WEAPON then
+		local users = WEAPON_USERS[sub]
+		if not users then return true end
+		for user in users:gmatch("%a+") do
+			if Fits(stats, CLASS_STATS[user]) then return true end
+		end
+		return false
+	end
+	if equipLoc == "INVTYPE_CLOAK" then return true end
+	if equipLoc == "INVTYPE_HOLDABLE" then return Fits(stats, HOLDABLE_STATS) end
+	local profiles = ARMOR_STATS[sub]
+	return not profiles or Fits(stats, profiles)
+end
+
+-- "of the Bear|of the Monkey": any of them.
+function G.Texts(text)
+	local out = {}
+	for part in (text or ""):lower():gmatch("[^|]+") do
+		part = part:match("^%s*(.-)%s*$")
+		if part ~= "" then out[#out + 1] = part end
+	end
+	return out
+end
+
+local function HasText(texts, name)
+	if not texts[1] then return true end
+	name = name:lower()
+	for _, text in ipairs(texts) do
+		if name:find(text, 1, true) then return true end
+	end
+	return false
+end
+
+-- Does an item (ID, full name with suffix, its link where known) belong to a group? nil while its
+-- data is not loaded.
+function G.Matches(group, id, name, link)
 	if not (group and id and name) then return false end
-	local text = (group.text or ""):lower()
-	if text ~= "" and not name:lower():find(text, 1, true) then return false end
+	if not HasText(G.Texts(group.text), name) then return false end
 	if not TypeFits(group.type, id) then return false end
+	if group.class and not G.CanUse(group.class, id, tonumber(group.min)) then return false end
+	if group.useful ~= false and not G.Useful(id, name, link, group.class) then return false end
 	local lo, hi = tonumber(group.min) or 0, tonumber(group.max) or 0
 	if lo > 0 or hi > 0 then
 		local known, _, _, _, level = GetItemInfo(id)
@@ -146,12 +328,210 @@ function G.Ratio(group, now)
 end
 
 -- The group that prices an item: the first that fits and has enough samples.
-function G.For(id, name)
+function G.For(id, name, link)
 	for _, group in ipairs(db and db.groups or {}) do
-		if G.Matches(group, id, name) then
+		if G.Matches(group, id, name, link) then
 			local ratio, n = G.Ratio(group)
 			if ratio and n >= G.MIN_SAMPLES then return group, ratio, n end
 		end
+	end
+end
+
+-- The group price of one item: vendor price x ratio, lower when many units are on offer
+-- (sqrt(SUPPLY / units), at most half), never below (vendor price + deposit) / 0.95.
+-- Returns the price and the price without the supply factor.
+function G.Price(id, vendor, ratio, units)
+	local full = floor(vendor * ratio)
+	if not units or units <= SUPPLY then return full, full end
+	local low = floor(full * max(sqrt(SUPPLY / units), 0.5))
+	local deposit = ns.UnitDeposit and ns.UnitDeposit(id) or 0
+	return max(low, min(ceil((vendor + deposit) / CUT), full)), full
+end
+
+---------------------------------------------------------------------------
+-- Substitutes: buyers take another item with the same stats instead. For suffix gear that is the
+-- same suffix on the same armour type and slot, or on a weapon of the same hand category, within
+-- 3 levels. Their listings cap what the item can be sold for.
+---------------------------------------------------------------------------
+
+local simIndex, simIndexAt, capCache = nil, 0, {}
+
+function G.Forget() simIndex, capCache = nil, {} end
+
+local function Fresh()
+	local c = ns.API and ns.API.current
+	return c and time() - (c.time or 0) < SCAN_FRESH and c or nil
+end
+
+local function Level(key, id)
+	local level = key and key.itemLevel or 0
+	if level > 0 then return level end
+	return select(4, GetItemInfo(id)) or 0
+end
+
+-- " of the Knight": what the name adds to the item's own.
+local function SuffixOf(id, name)
+	local base = GetItemInfo(id)
+	if not (base and name) or name:sub(1, #base) ~= base then return nil end
+	local suffix = name:sub(#base + 1)
+	return suffix ~= "" and suffix or nil
+end
+
+-- The stored lows by suffix ID (the item key's suffix is the suffix's name), and the lows of this
+-- session and a young full scan by the suffix's text. Rebuilt every 30 s.
+local function Index()
+	if simIndex and GetTime() - simIndexAt < 30 then return simIndex end
+	simIndex, simIndexAt = { num = {}, text = {} }, GetTime()
+	local function Put(kind, key, e)
+		local list = simIndex[kind][key] or {}
+		simIndex[kind][key] = list
+		list[#list + 1] = e
+	end
+	for pk, low in pairs(db and db.lows or {}) do
+		local id, level, suffix = pk:match("^(%d+):(%d+):(%-?%d+):0$")
+		if id and suffix ~= "0" then
+			Put("num", tonumber(suffix), { id = tonumber(id), level = tonumber(level), pk = pk,
+				low = time() - (low[2] or 0) < LOW_FRESH and low[1] or nil, old = low[1] })
+		end
+	end
+	local function Named(id, level, name, low)
+		local suffix = name and name:match(".*( of .+)$")
+		if suffix then Put("text", suffix, { id = id, level = level, low = low }) end
+	end
+	for _, e in pairs(G.session) do Named(e.id, e.level, e.name, e.low) end
+	local scan = Fresh()
+	for _, e in pairs(scan and scan.entries or {}) do
+		Named(e.itemID, e.itemLevel, e.link and e.link:match("|h%[(.-)%]|h"), e.minBuyout)
+	end
+	return simIndex
+end
+
+local HAND = { INVTYPE_WEAPON = 1, INVTYPE_WEAPONMAINHAND = 1, INVTYPE_WEAPONOFFHAND = 1, INVTYPE_2HWEAPON = 2,
+	INVTYPE_RANGED = 3, INVTYPE_RANGEDRIGHT = 3, INVTYPE_THROWN = 3 }
+
+local function SlotOf(loc) return loc == "INVTYPE_ROBE" and "INVTYPE_CHEST" or loc end
+
+local function Replaces(id, other)
+	local get = C_Item and C_Item.GetItemInfoInstant
+	if not get then return false end
+	local _, _, _, loc, _, classID, sub = get(id)
+	local _, _, _, loc2, _, classID2, sub2 = get(other)
+	if classID ~= classID2 then return false end
+	if classID == ARMOR then return sub == sub2 and SlotOf(loc) == SlotOf(loc2) end
+	if classID ~= WEAPON then return false end
+	local hand = HAND[loc]
+	if not hand or hand ~= HAND[loc2] then return false end
+	-- one hand: a main-hand-only and an off-hand-only weapon do not replace each other
+	if hand == 1 then return loc == loc2 or loc == "INVTYPE_WEAPON" or loc2 == "INVTYPE_WEAPON" end
+	return true
+end
+
+-- what: { id, level, num (suffix ID), suffix (" of the Bear"), class (only what it can equip) }. Returns a list of
+-- { id, level, name, vendor, value (to price from), listed (on offer now, may be nil) }.
+function G.Substitutes(what)
+	local out, taken = {}, {}
+	if not (what.suffix or (what.num or 0) ~= 0) then return out end
+	local index = Index()
+	local function Add(e)
+		if not Replaces(what.id, e.id) or (what.class and not G.CanUse(what.class, e.id)) then return end
+		local name, _, _, ilvl, _, _, _, _, _, _, vendor = GetItemInfo(e.id)
+		if not name then
+			if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(e.id) end
+			return
+		end
+		local level = (e.level or 0) > 0 and e.level or ilvl or 0
+		if abs(level - what.level) > SIMILAR_LEVELS or (vendor or 0) <= 0 then return end
+		if e.id == what.id and level == what.level then return end
+		local value = e.pk and ns.Robust.Value(e.pk) or e.low or e.old
+		if not value or value <= 0 then return end
+		local uid = e.id .. ":" .. level
+		local at = taken[uid]
+		if at then
+			if e.low and (not at.listed or e.low < at.listed) then at.listed = e.low end
+			return
+		end
+		at = { id = e.id, level = level, name = name .. (what.suffix or ""), vendor = vendor, value = value, listed = e.low }
+		taken[uid] = at
+		out[#out + 1] = at
+	end
+	for _, e in ipairs(what.suffix and index.text[what.suffix] or {}) do Add(e) end
+	for _, e in ipairs((what.num or 0) ~= 0 and index.num[what.num] or {}) do Add(e) end
+	return out
+end
+
+-- The cheapest believable substitute on offer, scaled to this item by the vendor prices: the price
+-- it caps this item at, and the substitute. Below half the median of the offers: left out.
+function G.Cap(what)
+	local vendor = select(11, GetItemInfo(what.id)) or 0
+	if vendor <= 0 then return nil end
+	local uid = what.id .. ":" .. what.level .. ":" .. (what.num or 0) .. ":" .. (what.suffix or "") .. ":" .. (what.class or "")
+	local cached = capCache[uid]
+	if cached and GetTime() - cached.at < 30 then return cached.price, cached.ref end
+	local offers, ratios = {}, {}
+	for _, s in ipairs(G.Substitutes(what)) do
+		if s.listed then
+			offers[#offers + 1] = s
+			ratios[#ratios + 1] = s.listed / s.vendor
+		end
+	end
+	tsort(ratios)
+	local least = #ratios >= 3 and ratios[ceil(#ratios / 2)] * 0.5 or 0
+	local ratio, ref
+	for _, s in ipairs(offers) do
+		local r = s.listed / s.vendor
+		if r >= least and (not ratio or r < ratio) then ratio, ref = r, s end
+	end
+	local price = ratio and floor(vendor * ratio) or nil
+	capCache[uid] = { at = GetTime(), price = price, ref = ref }
+	return price, ref
+end
+
+-- A bag row's description for the substitutes; nil without a suffix.
+function G.Describes(row)
+	if not (row and row.variant and row.id) then return nil end
+	local suffix = SuffixOf(row.id, row.name)
+	if not suffix then return nil end
+	return { id = row.id, suffix = suffix, num = row.itemKey and row.itemKey.itemSuffix or 0,
+		level = Level(row.itemKey, row.id), class = G.ClassFor(row.id, row.name, row.link) }
+end
+
+function G.SubstituteText(ref)
+	return L["Similar: %s, lvl %d, %s"]:format(ref.name, ref.level, ns.Money(ref.listed or ref.value))
+end
+
+-- For a suffix row without a listing of its own: the low quarter of value / vendor price of its
+-- substitutes. Returns ratio and the references (cheapest first) with at least 3.
+function G.Similar(row)
+	local what = G.Describes(row)
+	if not what then return nil end
+	local refs = G.Substitutes(what)
+	if #refs < SIMILAR_MIN then return nil end
+	local ratios = {}
+	for i, r in ipairs(refs) do ratios[i] = r.value / r.vendor end
+	tsort(refs, function(x, y) return x.value < y.value end)
+	return G.Quarter(ratios), refs
+end
+
+-- Market Flips (Prices.lua ns.FlipStats): a suffix item's market value is no higher than its
+-- cheapest substitute on offer.
+function ns.CapStats(pk, stats)
+	if not (stats and stats.ready and stats.marketValue) or type(pk) ~= "string" then return stats end
+	local id, level, num = pk:match("^(%d+):(%d+):(%-?%d+):0$")
+	if not id or num == "0" then return stats end
+	id = tonumber(id)
+	if not GetItemInfo(id) then return stats end
+	local cap, ref = G.Cap({ id = id, num = tonumber(num), level = Level({ itemLevel = tonumber(level) }, id) })
+	if not cap or cap >= stats.marketValue then return stats end
+	local out = {}
+	for k, v in pairs(stats) do out[k] = v end
+	out.marketValue, out.substitute = cap, ref
+	return out
+end
+
+-- The class of the first group for a class that the item belongs to.
+function G.ClassFor(id, name, link)
+	for _, group in ipairs(db and db.groups or {}) do
+		if group.class and G.Matches(group, id, name, link) then return group.class end
 	end
 end
 
@@ -166,7 +546,7 @@ function G.Sample(group, list, now)
 	for _, e in ipairs(list) do
 		local id = e.key.itemID
 		local vendor = select(11, GetItemInfo(id)) or 0
-		if vendor > 0 and G.Matches(group, id, e.name) then
+		if vendor > 0 and G.Matches(group, id, e.name, e.link) then
 			local pk = ns.DealKey(e.key)
 			-- variants read from one item's auctions share its key: their own low, kept by name
 			local value = not e.drilled and select(4, ns.RobustPrice(id, { pk = pk, low = false })) or e.low
@@ -197,7 +577,7 @@ local function After(s, fn)
 	if C_Timer and C_Timer.After then C_Timer.After(s, fn) end
 end
 
-function G.Query(group)
+function G.Query(group, classes)
 	-- every quality, as the Buy search sends them: without any the answer can be empty
 	local filters, F = {}, Enum and Enum.AuctionHouseFilter or {}
 	for _, q in ipairs({ "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality", "EpicQuality",
@@ -210,31 +590,79 @@ function G.Query(group)
 		minLevel = lo > 1 and lo or 0, -- "from 1" keeps items without a level requirement
 		maxLevel = tonumber(group.max) or 0,
 		filters = filters,
-		itemClassFilters = G.Filters(group.type),
+		itemClassFilters = classes or G.Filters(group.type),
 		sorts = ns.SORTS,
 	}
+end
+
+-- One query per level range, for the classes of all its groups together.
+function G.Queries(groups)
+	local order, byRange = {}, {}
+	for _, group in ipairs(groups) do
+		local range = (tonumber(group.min) or 0) .. ":" .. (tonumber(group.max) or 0)
+		local q = byRange[range]
+		if not q then
+			q = { group = group, filters = {} }
+			byRange[range] = q
+			order[#order + 1] = q
+		end
+		local filters = G.Filters(group.type)
+		if not filters[1] then q.any = true end
+		for _, f in ipairs(filters) do q.filters[#q.filters + 1] = f end
+	end
+	local out = {}
+	for _, q in ipairs(order) do
+		local whole, taken, classes = {}, {}, {}
+		for _, f in ipairs(q.filters) do if not f.subClassID then whole[f.classID] = true end end
+		for _, f in ipairs(q.filters) do
+			local k = f.classID .. ":" .. tostring(f.subClassID)
+			if not taken[k] and not (f.subClassID and whole[f.classID]) then
+				taken[k] = true
+				classes[#classes + 1] = f
+			end
+		end
+		out[#out + 1] = G.Query(q.group, q.any and {} or classes)
+	end
+	return out
+end
+
+local function Stop(run, msg)
+	if G.run ~= run then return end
+	G.run = nil
+	ns.BuyAnswered()
+	Status(msg)
 end
 
 local function Ask(run, fn)
 	run.sent = false
 	run.at = (run.at or 0) + 1
 	local at = run.at
-	local ok = ns.BuyAsk(function()
+	local function Send()
 		run.sent = true
 		fn()
 		-- the wait for the answer counts from when the query goes out
 		After(ANSWER_WAIT, function()
-			if G.run == run and run.at == at then
-				G.run = nil
-				ns.BuyAnswered()
-				Status(L["No answer from the auction house. Search again."])
-			end
+			if G.run == run and run.at == at then Stop(run, L["No answer from the auction house. Search again."]) end
 		end)
-	end)
-	if not ok then
+	end
+	if not ns.BuyAsk(Send) then
 		G.run = nil
 		return Status(L["The auction house must be open."])
 	end
+	-- another search took the queue's one place before ours went out: say so instead of waiting on
+	local function Watch()
+		if G.run ~= run or run.at ~= at or run.sent then return end
+		if ns.BuyWaiting and not ns.BuyWaiting(Send) then return Stop(run, L["Search stopped by another search."]) end
+		After(2, Watch)
+	end
+	After(2, Watch)
+end
+
+local function Uid(c) return c.id .. ":" .. c.name .. ":" .. (c.key.itemLevel or 0) end
+
+local function ByProfit(x, y)
+	if x.profit ~= y.profit then return x.profit > y.profit end
+	return x.name < y.name
 end
 
 -- What of the items found is listed below its group price, the most profitable first.
@@ -245,43 +673,80 @@ function G.Candidates(group, list, ratio)
 	for _, e in ipairs(list) do
 		local id = e.key.itemID
 		local vendor = select(11, GetItemInfo(id)) or 0
-		if vendor > 0 and e.low and e.low > 0 and G.Matches(group, id, e.name) then
-			local price = floor(vendor * ratio)
+		if vendor > 0 and e.low and e.low > 0 and G.Matches(group, id, e.name, e.link) then
+			local full = floor(vendor * ratio)
+			-- the units on offer below the group price (the item list only tells them all)
+			local units = e.qty or 1
+			if e.ladder then
+				units = 0
+				for _, a in ipairs(e.ladder) do if a[1] < full then units = units + a[2] end end
+			end
+			local price = G.Price(id, vendor, ratio, units)
+			local suffix, cap, ref = SuffixOf(id, e.name), nil, nil
+			if suffix then
+				cap, ref = G.Cap({ id = id, suffix = suffix, num = e.key.itemSuffix or 0, level = Level(e.key, id),
+					class = group.class })
+			end
+			if cap and cap < price then price = cap else ref = nil end
 			local profit = floor(price * CUT) - e.low
 			local least = tonumber(group.minProfit) or 0
 			if e.low < price and (least <= 0 or profit >= least) then
-				out[#out + 1] = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, price = price, profit = profit,
-					link = e.link, drilled = e.drilled, icon = e.icon, commodity = e.commodity, level = select(5, GetItemInfo(id)),
+				local _, _, quality, _, level = GetItemInfo(id)
+				out[#out + 1] = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, units = units,
+					price = price, full = full, vendor = vendor, ratio = ratio, group = group, profit = profit,
+					cap = cap, substitute = ref, quality = e.quality or quality, link = e.link, drilled = e.drilled,
+					icon = e.icon, commodity = e.commodity, level = level,
 					usual = ns.shop and ns.shop.Usual and ns.shop.Usual(e.key, id) or nil }
 			end
 		end
 	end
-	tsort(out, function(x, y)
-		if x.profit ~= y.profit then return x.profit > y.profit end
-		return x.name < y.name
-	end)
+	tsort(out, ByProfit)
 	return out
 end
 
 local function Done(run)
 	G.run = nil
-	local group, list = run.group, run.list
-	G.Sample(group, list)
-	local ratio, total = G.Ratio(group)
-	if total < G.MIN_SAMPLES then ratio = nil end
-	local found = G.Candidates(group, list, ratio)
-	G.found[group] = found
-	if G.pick then G.pick = nil end
-	if total == 0 then
-		Status(L["%s: nothing on sale with a vendor price."]:format(group.name))
-	elseif not ratio then
-		Status(L["%s: only %d items known, %d needed for a price."]:format(group.name, total, G.MIN_SAMPLES))
-	else
-		Status(L["%s: %d below the group price (ratio %s)."]:format(group.name, #found, ("%.1f×"):format(ratio)))
+	local merged, taken, counts = {}, {}, {}
+	for _, e in ipairs(run.list) do
+		G.listed[e.name] = e.qty
+		G.session[e.key.itemID .. ":" .. e.name] = { id = e.key.itemID, name = e.name, low = e.low, level = e.key.itemLevel }
 	end
+	G.Forget()
+	for _, group in ipairs(run.groups) do
+		G.Sample(group, run.list)
+		local ratio, total = G.Ratio(group)
+		if total < G.MIN_SAMPLES then ratio = nil end
+		local found = G.Candidates(group, run.list, ratio)
+		G.found[group] = found
+		counts[group] = { ratio = ratio, total = total }
+		for _, c in ipairs(found) do
+			if not taken[Uid(c)] then
+				taken[Uid(c)] = true
+				merged[#merged + 1] = c
+			end
+		end
+	end
+	tsort(merged, ByProfit)
+	G.result = { groups = run.groups, list = merged }
+	G.pick = nil
+	local msg
+	local group = run.groups[1]
+	if #run.groups > 1 then
+		msg = L["%d groups: %d below the group price."]:format(#run.groups, #merged)
+	elseif counts[group].total == 0 then
+		msg = L["%s: nothing on sale with a vendor price."]:format(group.name)
+	elseif not counts[group].ratio then
+		msg = L["%s: only %d items known, %d needed for a price."]:format(group.name, counts[group].total, G.MIN_SAMPLES)
+	else
+		msg = L["%s: %d below the group price (ratio %s)."]:format(group.name, #merged, ("%.1f×"):format(counts[group].ratio))
+	end
+	if (run.left or 0) > 0 then msg = msg .. " " .. L["%d items not opened yet: search again."]:format(run.left) end
+	Status(msg)
 end
 
 local Drill
+
+local function MissKey(run, key) return ns.DealKey(key) .. "|" .. run.texts end
 
 -- The next piece of gear whose auctions are read for their variants.
 Drill = function(run)
@@ -289,7 +754,8 @@ Drill = function(run)
 	local key = tremove(run.drill, 1)
 	if not key then return Done(run) end
 	run.drilling = key
-	Status(L["Searching the group %s: %d items to open …"]:format(run.group.name, #run.drill + 1))
+	run.drilled = run.drilled + 1
+	Status(L["Opening item %d of %d …"]:format(run.drilled, run.drilled + #run.drill))
 	Ask(run, function() AH.SendSearchQuery(key, ns.SORTS, true) end)
 end
 
@@ -306,28 +772,97 @@ local function ReadVariants(run, key)
 			local unit = floor((ns.ItemResultUnit(info.itemLink, buyout, info.quantity)))
 			local e = byName[name]
 			if not e then
+				local _, _, quality, _, _, _, _, _, _, icon = GetItemInfo(key.itemID)
 				e = { key = key, name = name, low = unit, qty = 0, link = info.itemLink, drilled = true, commodity = false,
-					icon = select(10, GetItemInfo(key.itemID)) }
+					icon = icon, quality = quality, ladder = {} }
 				byName[name] = e
 				run.list[#run.list + 1] = e
 			end
 			e.qty = e.qty + n
+			e.ladder[#e.ladder + 1] = { unit, n }
 			if unit < e.low then e.low, e.link = unit, info.itemLink end
 		end
 	end
+	local wanted = false
+	for name, e in pairs(byName) do
+		for _, group in ipairs(run.groups) do
+			if G.Matches(group, key.itemID, name, e.link) then wanted = true end
+		end
+	end
+	if wanted then G.seen[key.itemID] = true else G.miss[MissKey(run, key)] = time() end
 end
 
--- The browse rows with their names; waits a moment for names the client has not loaded yet.
-local function Read(run, rows, tries)
+-- Which gear has to be opened because the item list does not name its variants: the likely ones
+-- first (a young full scan saw the name, an earlier search found one), then the cheapest against
+-- their vendor price; at most MAX_DRILL a run.
+local function PlanDrill(run)
+	local texts = {}
+	local raw = {}
+	for i, group in ipairs(run.groups) do
+		texts[i], raw[i] = G.Texts(group.text), (group.text or ""):lower()
+	end
+	run.texts = table.concat(raw, ",")
+	local get = C_Item and C_Item.GetItemInfoInstant
+	if not get then return end
+	local scanned = {}
+	local scan = Fresh()
+	for _, e in pairs(scan and scan.entries or {}) do
+		local name = (e.classID == WEAPON or e.classID == ARMOR) and e.link and e.link:match("|h%[(.-)%]|h")
+		if name then
+			for _, list in ipairs(texts) do
+				if list[1] and HasText(list, name) then scanned[e.itemID] = true end
+			end
+		end
+	end
+	local open = {}
+	for _, e in ipairs(run.list) do
+		local id = e.key.itemID
+		local classID = select(6, get(id))
+		if classID == WEAPON or classID == ARMOR then
+			for i, group in ipairs(run.groups) do
+				local list = texts[i]
+				local any = { type = group.type, min = group.min, max = group.max, class = group.class, useful = false }
+				local useful = group.useful == false
+				for _, text in ipairs(list) do useful = useful or G.Useful(id, text, nil, group.class) end
+				if list[1] and not HasText(list, e.name) and G.Matches(any, id, e.name) and useful then
+					local missed = G.miss[MissKey(run, e.key)]
+					if not (missed and time() - missed < MISS_KEEP) then
+						local vendor = select(11, GetItemInfo(id)) or 0
+						open[#open + 1] = { key = e.key, rank = scanned[id] and 1 or G.seen[id] and 2 or 3,
+							cheap = (e.low or 0) / max(vendor, 1), n = #open }
+					end
+					break
+				end
+			end
+		end
+	end
+	tsort(open, function(x, y)
+		if x.rank ~= y.rank then return x.rank < y.rank end
+		if x.cheap ~= y.cheap then return x.cheap < y.cheap end
+		return x.n < y.n
+	end)
+	for i, o in ipairs(open) do
+		if i <= MAX_DRILL then run.drill[#run.drill + 1] = o.key else run.left = run.left + 1 end
+	end
+end
+
+-- The browse rows with their names; waits a moment for names the client has not loaded yet. Rows
+-- of no group's type are left out before anything is loaded for them.
+local function Read(run, tries)
 	if G.run ~= run then return end
 	local list, missing, variants = {}, false, false
-	for _, b in ipairs(rows) do
+	local instant = C_Item and C_Item.GetItemInfoInstant
+	for _, b in ipairs(run.rows) do
 		local key = b.itemKey
-		if type(key) == "table" and key.itemID then
+		local fits = not instant
+		for _, group in ipairs(run.groups) do
+			if not fits and TypeFits(group.type, key.itemID) then fits = true end
+		end
+		if fits then
 			if (key.itemSuffix or 0) ~= 0 then variants = true end
 			local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
 			if info and info.itemName and GetItemInfo(key.itemID) then
-				list[#list + 1] = { key = key, name = info.itemName, low = b.minPrice, qty = b.totalQuantity,
+				list[#list + 1] = { key = key, name = info.itemName, low = b.minPrice, qty = b.totalQuantity, quality = info.quality,
 					icon = info.iconFileID, commodity = info.isCommodity and true or false }
 			else
 				missing = true
@@ -335,41 +870,49 @@ local function Read(run, rows, tries)
 		end
 	end
 	if missing and tries < NAME_TRIES and C_Timer and C_Timer.After then
-		return After(0.5, function() Read(run, rows, tries + 1) end)
+		return After(0.2, function() Read(run, tries + 1) end)
 	end
-	run.list, run.drill = list, {}
+	run.list, run.drill, run.drilled, run.left = list, {}, 0, 0
 	-- no row carries a suffix, yet a name is asked for: open the gear whose own name lacks it
-	local text = (run.group.text or ""):lower()
-	if text ~= "" and not variants then
-		local any = { type = run.group.type, min = run.group.min, max = run.group.max }
-		local get = C_Item and C_Item.GetItemInfoInstant
-		for _, e in ipairs(list) do
-			local classID = get and select(6, get(e.key.itemID))
-			if (classID == 2 or classID == 4) and #run.drill < MAX_DRILL and not e.name:lower():find(text, 1, true)
-				and G.Matches(any, e.key.itemID, e.name) then
-				run.drill[#run.drill + 1] = e.key
-			end
-		end
-	end
+	if not variants then PlanDrill(run) end
 	Drill(run)
 end
 
-function G.Search(group)
-	if not group then return false end
+local function Progress(run)
+	if #run.groups > 1 then
+		Status(L["Group search %d of %d · page %d …"]:format(run.qi, #run.queries, run.pages + 1))
+	else
+		Status(L["Searching the group %s · page %d …"]:format(run.groups[1].name, run.pages + 1))
+	end
+end
+
+local function Query(run)
+	run.pages = 0
+	Progress(run)
+	local q = run.queries[run.qi]
+	Ask(run, function() AH.SendBrowseQuery(q) end)
+end
+
+-- One group or a list of them.
+function G.Search(what)
+	if not what then return false end
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return false end
-	local run = { group = group, pages = 0 }
+	local groups = what[1] and what or { what }
+	local run = { groups = groups, queries = G.Queries(groups), qi = 1, pages = 0, rows = {}, taken = {} }
 	G.run = run
-	G.found[group], G.pick = nil, nil
-	Status(L["Searching the group %s …"]:format(group.name))
-	Ask(run, function() AH.SendBrowseQuery(G.Query(group)) end)
+	G.pick, G.result = nil, nil
+	for _, group in ipairs(groups) do G.found[group] = nil end
+	Query(run)
 	return true
 end
 
 function G.OnEvent(_, event, arg)
+	if event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then return G.Bought(arg) end
 	local run = G.run
 	if event == "AUCTION_HOUSE_CLOSED" then
-		G.run, G.pick = nil, nil
+		G.run, G.pick, G.result = nil, nil, nil
 		wipe(G.found)
+		wipe(G.bids)
 		return
 	end
 	if not (run and run.sent) then return end
@@ -388,16 +931,30 @@ function G.OnEvent(_, event, arg)
 	run.at = run.at + 1 -- the timeout of this query is off
 	ns.BuyAnswered()
 	if AH.HasFullBrowseResults and not AH.HasFullBrowseResults() and run.pages < MAX_PAGES then
-		Status(L["Searching the group %s …"]:format(run.group.name))
+		Progress(run)
 		return Ask(run, AH.RequestMoreBrowseResults)
 	end
-	Read(run, AH.GetBrowseResults and AH.GetBrowseResults() or {}, 0)
+	for _, b in ipairs(AH.GetBrowseResults and AH.GetBrowseResults() or {}) do
+		local key = b.itemKey
+		if type(key) == "table" and key.itemID then
+			local uid = key.itemID .. ":" .. (key.itemLevel or 0) .. ":" .. (key.itemSuffix or 0) .. ":" .. (key.battlePetSpeciesID or 0)
+			if not run.taken[uid] then
+				run.taken[uid] = true
+				run.rows[#run.rows + 1] = b
+			end
+		end
+	end
+	if run.qi < #run.queries then
+		run.qi = run.qi + 1
+		return Query(run)
+	end
+	Read(run, 0)
 end
 
 if CreateFrame then
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
-		"ITEM_SEARCH_RESULTS_UPDATED", "AUCTION_HOUSE_CLOSED" }) do
+		"ITEM_SEARCH_RESULTS_UPDATED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_CLOSED" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", G.OnEvent)
@@ -409,8 +966,18 @@ end
 
 function G.Select(c)
 	if not (c and ns.ahOpen and ns.shop) then return end
+	if G.run then return Status(L["Still searching: wait for the search to end."]) end
 	G.pick = c
 	ns.shop.Open(c)
+end
+
+-- Is this auction the row's item: the same variant and, where a group tells, still a fitting one.
+local function Same(c, a)
+	local name = a.link and a.link:match("|h%[(.-)%]|h")
+	if c.drilled then return name == c.name end
+	if not name then return true end
+	if name ~= c.name and c.key and (c.key.itemSuffix or 0) ~= 0 then return false end
+	return not c.group or G.Matches(c.group, c.id, name, a.link) ~= false
 end
 
 -- The auction the button buys: the cheapest of others, of exactly this variant.
@@ -418,8 +985,7 @@ function G.PickFor(c)
 	local S = ns.shop
 	if not (S and S.sel == c) then return nil end
 	for _, a in ipairs(S.listings or {}) do
-		local name = a.link and a.link:match("|h%[(.-)%]|h")
-		if (a.own or 0) == 0 and (not c.drilled or name == c.name) then return a end
+		if (a.own or 0) == 0 and Same(c, a) then return a end
 	end
 	return nil
 end
@@ -427,6 +993,78 @@ end
 local function Reading()
 	local S = ns.shop
 	return S.loading or S.inflight == "listing" or (S.pending and S.pending.kind == "listing") and true or false
+end
+
+-- The rows the table shows for the group picked: the whole run it was part of, else its own.
+function G.Rows(group)
+	for _, g in ipairs(G.result and G.result.groups or {}) do
+		if g == group then return G.result.list end
+	end
+	return G.found[group]
+end
+
+-- A row that is gone or used up: out of every list; the next one is selected (never bought).
+function G.Drop(c)
+	local shown = G.Rows(G.sel) or {}
+	local at
+	for i, x in ipairs(shown) do if x == c then at = i end end
+	local lists = {}
+	if G.result then lists[1] = G.result.list end
+	for _, list in pairs(G.found) do lists[#lists + 1] = list end
+	for _, list in ipairs(lists) do
+		for i = #list, 1, -1 do
+			if list[i] == c then tremove(list, i) end
+		end
+	end
+	if G.pick ~= c then return end
+	G.pick = nil
+	local after = at and (shown[at] or shown[at - 1])
+	local page = G.page
+	if after and page and page.root:IsShown() then G.Select(after) end
+	Status(L["%s: none left below the group price."]:format(c.name))
+end
+
+-- The fresh auctions against the selected row: its price, units and group price as they are now.
+function G.Check(c)
+	local S = ns.shop
+	if not (c and S and S.sel == c and G.pick == c and c.full) or Reading() then return end
+	for id, b in pairs(G.bids) do
+		if b.c == c then
+			if GetTime() - b.at < 5 then return end
+			G.bids[id] = nil
+		end
+	end
+	local units, first = 0, nil
+	for _, a in ipairs(S.listings or {}) do
+		if (a.own or 0) < (a.qty or 1) and Same(c, a) then
+			if a.waitAt then return end
+			first = first or a
+			if a.unit < c.full then units = units + a.qty - (a.own or 0) end
+		end
+	end
+	local price = G.Price(c.id, c.vendor, c.ratio, units)
+	if c.cap then price = min(price, c.cap) end
+	local least = c.group and tonumber(c.group.minProfit) or 0
+	if not first or first.unit >= price or (least > 0 and floor(price * CUT) - first.unit < least) then
+		return G.Drop(c)
+	end
+	c.unit, c.units, c.price = first.unit, units, price
+	c.profit = floor(price * CUT) - first.unit
+end
+
+-- Search.lua: the auctions of an item were read.
+function ns.OnListings(r)
+	G.Check(r)
+end
+
+-- A confirmed purchase: a used up row goes.
+function G.Bought(auctionID)
+	local b = G.bids[auctionID]
+	if not b then return end
+	G.bids[auctionID] = nil
+	b.c.qty = (b.c.qty or b.per) - b.per
+	G.Check(b.c)
+	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
 -- The price now once the auctions are read, else the one of the search; nil: none left.
@@ -450,7 +1088,22 @@ end
 
 function G.Buy()
 	local _, on = G.ButtonState()
-	if on then ns.shop.Action() end
+	if not on then return end
+	local c = G.pick
+	local a = not c.commodity and G.PickFor(c)
+	if a and a.auctionID then
+		-- remembered for the confirmation; the bid itself may wait for your yes (far over usual)
+		local bid = { c = c, per = a.per or a.qty or 1, at = GetTime() }
+		G.bids[a.auctionID] = bid
+		After(6, function()
+			-- no confirmation: read the auctions again
+			if G.bids[a.auctionID] == bid then
+				G.bids[a.auctionID] = nil
+				if G.pick == c and ns.ahOpen and not G.run then ns.shop.Open(c) end
+			end
+		end)
+	end
+	ns.shop.Action()
 end
 
 ---------------------------------------------------------------------------
@@ -458,7 +1111,7 @@ end
 -- Read by pattern only, never run; anything unknown or out of range is refused.
 ---------------------------------------------------------------------------
 
-local TAG, MAX_LEN, MAX_NAME = "VFG1", 600, 80
+local TAG, MAX_LEN, MAX_NAME, MAX_TEXT = "VFG1", 600, 80, 200
 
 local function Escape(v)
 	return (tostring(v or ""):gsub("[%%;=|%c]", function(ch) return ("%%%02X"):format(ch:byte()) end))
@@ -467,6 +1120,8 @@ end
 function G.Export(group)
 	local parts = { "name=" .. Escape(group.name), "text=" .. Escape(group.text), "type=" .. Escape(group.type or "any"),
 		"min=" .. floor(tonumber(group.min) or 0), "max=" .. floor(tonumber(group.max) or 0) }
+	parts[#parts + 1] = "useful=" .. (group.useful == false and 0 or 1)
+	if group.class then parts[#parts + 1] = "class=" .. group.class end
 	if (tonumber(group.minProfit) or 0) > 0 then parts[#parts + 1] = "profit=" .. floor(group.minProfit) end
 	return TAG .. ":" .. table.concat(parts, ";")
 end
@@ -480,13 +1135,14 @@ function G.ValidType(key)
 	return kind ~= nil and n <= (kind == "w" and 20 or 11)
 end
 
-local KNOWN = { name = "text", text = "text", type = "type", min = 100, max = 100, profit = 999999999 }
+local KNOWN = { name = "text", text = "text", type = "type", min = 100, max = 100, profit = 999999999, useful = 1, class = "class" }
 
 -- The values of a group text, or nil and why not.
 function G.Parse(input)
 	local bad = L["This is not a VendorFloor group."]
 	if type(input) ~= "string" then return nil, bad end
-	input = input:gsub("^%s+", ""):gsub("%s+$", "")
+	-- an edit box doubles every "|" pasted into it
+	input = input:gsub("||", "|"):gsub("^%s+", ""):gsub("%s+$", "")
 	if #input > MAX_LEN then return nil, bad end
 	local tag, rest = input:match("^(VFG%d+):(.+)$")
 	if not tag then return nil, bad end
@@ -499,7 +1155,10 @@ function G.Parse(input)
 		if value:gsub("%%%x%x", ""):find("%", 1, true) then return nil, bad end
 		value = value:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
 		if rule == "text" then
-			if #value > MAX_NAME or value:find("[|%c]") then return nil, bad end
+			-- the text may name alternatives with "|"; a name never holds one
+			if #value > (k == "text" and MAX_TEXT or MAX_NAME) or value:find(k == "text" and "%c" or "[|%c]") then return nil, bad end
+		elseif rule == "class" then
+			if not CLASSES[value] then return nil, bad end
 		elseif rule == "type" then
 			if not G.ValidType(value) then return nil, bad end
 		else
@@ -512,7 +1171,8 @@ function G.Parse(input)
 	if not v.type then return nil, bad end
 	v.min, v.max = v.min or 0, v.max or 0
 	if v.max > 0 and v.max < v.min then return nil, bad end
-	return { name = v.name or "", text = v.text or "", type = v.type, min = v.min, max = v.max, minProfit = v.profit or 0 }
+	return { name = v.name or "", text = v.text or "", type = v.type, min = v.min, max = v.max, minProfit = v.profit or 0,
+		useful = v.useful ~= 0, class = v.class }
 end
 
 function G.Import(input)
@@ -537,9 +1197,16 @@ function G.Levels(group)
 	return L["level %d–%d"]:format(max(lo, 1), hi)
 end
 
+function G.ClassName(class)
+	if not class then return L["Any class"] end
+	local names = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
+	return type(names) == "table" and names[class] or (class:sub(1, 1) .. class:sub(2):lower())
+end
+
 function G.Describe(group)
 	local text = G.TypeLabel(group.type)
-	if (group.text or "") ~= "" then text = text .. " \"" .. group.text .. "\"" end
+	if group.class then text = G.ClassName(group.class) .. ": " .. text end
+	if (group.text or "") ~= "" then text = text .. " \"" .. group.text:gsub("|", " / ") .. "\"" end
 	return text .. ", " .. G.Levels(group)
 end
 
@@ -547,10 +1214,13 @@ end
 function G.Save(group, values)
 	local new = not group
 	group = group or { samples = {} }
-	if not new and (group.text ~= values.text or group.type ~= values.type or group.min ~= values.min or group.max ~= values.max) then
+	local useful = values.useful ~= false
+	if not new and (group.text ~= values.text or group.type ~= values.type or group.min ~= values.min or group.max ~= values.max
+		or (group.useful ~= false) ~= useful or group.class ~= values.class) then
 		group.samples = {}
 	end
-	G.found[group], G.pick = nil, nil
+	G.found[group], G.pick, G.result = nil, nil, nil
+	group.useful, group.class = useful, values.class
 	group.minProfit = tonumber(values.minProfit) or 0
 	group.text, group.type, group.min, group.max = values.text, values.type, values.min, values.max
 	group.name = values.name ~= "" and values.name or G.Describe(group)
@@ -565,8 +1235,8 @@ function G.Delete(group)
 		if g == group then tremove(G.All(), i) break end
 	end
 	if G.sel == group then G.sel = nil end
-	G.found[group], G.pick = nil, nil
-	if G.run and G.run.group == group then
+	G.found[group], G.pick, G.result = nil, nil, nil
+	if G.run then
 		G.run = nil
 		ns.BuyAnswered()
 	end
@@ -584,10 +1254,15 @@ end
 
 local function PaintType()
 	editor.typeBtn:SetText(G.TypeLabel(editor.type))
+	editor.classBtn:SetText(G.ClassName(editor.class))
+end
+
+local function PaintUseful()
+	editor.useful:SetText(editor.usefulOn and L["Only useful combinations: on"] or L["Only useful combinations: off"])
 end
 
 local function BuildEditor()
-	local w = ns.DialogWindow("VendorFloorGroupFrame", 360, 260)
+	local w = ns.DialogWindow("VendorFloorGroupFrame", 360, 322)
 	w:SetPoint("CENTER", 0, 60)
 	local Kit = ns.Kit
 	w.name = Kit.Edit(w, 210)
@@ -623,17 +1298,47 @@ local function BuildEditor()
 	dash:SetText("–")
 	w.profit = Kit.Edit(w, 100)
 	Field(w, -158, L["Min. profit"], w.profit)
+	w.classBtn = ns.DialogButton(w, 210, 22)
+	Field(w, -188, L["Class"], w.classBtn)
+	w.classBtn:SetScript("OnClick", function(self)
+		local list = { "" } -- "": any class
+		for _, c in ipairs(G.CLASSES) do list[#list + 1] = c end
+		if MenuUtil and MenuUtil.CreateContextMenu then
+			MenuUtil.CreateContextMenu(self, function(_, root)
+				for _, c in ipairs(list) do
+					root:CreateButton(G.ClassName(c ~= "" and c or nil), function()
+						editor.class = c ~= "" and c or nil
+						PaintType()
+					end)
+				end
+			end)
+			return
+		end
+		local at = 1
+		for i, c in ipairs(list) do if c == (editor.class or "") then at = i end end
+		local next = list[at % #list + 1]
+		editor.class = next ~= "" and next or nil
+		PaintType()
+	end)
+	w.useful = ns.DialogButton(w, 324, 22)
+	w.useful:SetPoint("TOPLEFT", 18, -218 - w.dy)
+	w.useful:SetScript("OnClick", function()
+		editor.usefulOn = not editor.usefulOn
+		PaintUseful()
+	end)
 	w.save = ns.DialogButton(w, 110, 24)
 	w.save:SetPoint("BOTTOMRIGHT", -16, 16)
 	w.save:SetText(L["Save group"])
 	w.save:SetScript("OnClick", function()
 		G.Save(editor.group, {
 			name = (editor.name:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", ""),
-			text = (editor.text:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", ""),
+			text = (editor.text:GetText() or ""):gsub("||", "|"):gsub("^%s+", ""):gsub("%s+$", ""),
 			type = editor.type,
 			min = tonumber(editor.min:GetText()) or 0,
 			max = tonumber(editor.max:GetText()) or 0,
 			minProfit = ns.ParseMoney(editor.profit:GetText() or "") or 0,
+			useful = editor.usefulOn,
+			class = editor.class,
 		})
 		editor:Hide()
 	end)
@@ -646,12 +1351,15 @@ function G.Edit(group)
 	editor.group = group
 	editor.title:SetText(group and L["Edit group"] or L["New search group"])
 	editor.name:SetText(group and group.name or "")
-	editor.text:SetText(group and group.text or "")
+	editor.text:SetText(((group and group.text or ""):gsub("|", "||")))
+	editor.class = group and group.class or nil
 	editor.type = group and group.type or "1h"
 	editor.min:SetText(tostring(group and group.min or 1))
 	editor.max:SetText(tostring(group and group.max or 10))
 	editor.profit:SetText((group and group.minProfit or 0) > 0 and ns.PlainMoney(group.minProfit) or "")
 	PaintType()
+	editor.usefulOn = not (group and group.useful == false)
+	PaintUseful()
 	editor:Show()
 end
 
@@ -699,15 +1407,16 @@ local function Build(parent)
 	root:SetPoint("BOTTOMRIGHT", -16, 8)
 	page = { root = root }
 
-	local list = Kit.Table(root, { { title = L["Group"] }, { title = L["Finds"], width = 56, justify = "RIGHT" } }, 26)
+	local list = Kit.Table(root, { { title = L["Group"] }, { title = L["Finds"], width = 46, justify = "RIGHT" },
+		{ title = "", width = 48 } }, 26)
 	list:SetPoint("TOPLEFT", 0, 0)
 	list:SetPoint("BOTTOMLEFT", 0, 68)
-	list:SetWidth(190)
+	list:SetWidth(220)
 	list:SetEmpty(L["No search group yet."])
 	page.list = list
-	page.new = Button(root, 190, L["+ New group"], function() G.Edit(nil) end)
+	page.new = Button(root, 220, L["+ New group"], function() G.Edit(nil) end)
 	page.new:SetPoint("BOTTOMLEFT", 0, 36)
-	page.import = Button(root, 190, L["Import"], G.AskImport)
+	page.import = Button(root, 220, L["Import"], G.AskImport)
 	page.import:SetPoint("BOTTOMLEFT", 0, 6)
 
 	page.del = Button(root, 80, L["Delete"], function() G.AskDelete(G.sel) end)
@@ -737,7 +1446,10 @@ local function Build(parent)
 
 	page.buy = Button(root, 190, L["Select an item"], function() G.Buy() end, "primary")
 	page.buy:SetPoint("BOTTOMRIGHT", 0, 36)
-	page.search = Button(root, 130, L["Search group"], function() if G.sel then G.Search(G.sel) end end)
+	page.search = Button(root, 150, L["Search group"], function()
+		local ticked = G.Ticked()
+		if ticked[1] then G.Search(ticked) elseif G.sel then G.Search(G.sel) end
+	end)
 	page.search:SetPoint("RIGHT", page.buy, "LEFT", -8, 0)
 	page.status = Kit.Text(root, {})
 	page.status:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 12, -60)
@@ -746,6 +1458,21 @@ local function Build(parent)
 	root:SetScript("OnShow", G.Refresh)
 	G.Refresh()
 	return root
+end
+
+function G.Ticked()
+	local out = {}
+	for _, g in ipairs(G.All()) do if g.ticked then out[#out + 1] = g end end
+	return out
+end
+
+-- The name in its item quality's colour.
+function G.Coloured(name, quality)
+	local rgb = ns.shop and ns.shop.QualityRGB
+	if not rgb then return name end
+	local r, g, b = rgb(quality)
+	if not r then return name end
+	return ("|cff%02x%02x%02x%s|r"):format(floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5), name)
 end
 
 function G.Refresh()
@@ -757,7 +1484,10 @@ function G.Refresh()
 	if not found then G.sel = groups[1] end
 	local rows = {}
 	for _, g in ipairs(groups) do
-		rows[#rows + 1] = { cells = { g.name, G.found[g] and tostring(#G.found[g]) or "–" },
+		rows[#rows + 1] = { cells = { g.name, G.found[g] and tostring(#G.found[g]) or "–", "" },
+			button = { text = "", check = g.ticked and true or false,
+				tip = { L["Search together"], L["Tick several groups to search them in one run."] },
+				onClick = function() g.ticked = not g.ticked or nil ns.RefreshWindow() end },
 			tint = g == G.sel and { 1, 0.85, 0.4, 0.14 } or nil,
 			onClick = function() G.sel, G.pick = g, nil ns.RefreshWindow() end,
 			tip = function() return { g.name, G.Describe(g) } end }
@@ -773,27 +1503,45 @@ function G.Refresh()
 		page.items:SetEmpty("")
 		return
 	end
-	ns.FitLine(page.title, G.Describe(group))
+	local ticked = #G.Ticked()
+	page.search:SetText(ticked > 1 and L["Search %d groups"]:format(ticked) or L["Search group"])
+	if ns.FitButton then ns.FitButton(page.search, 150) end
+	local run = G.result and G.Rows(group) == G.result.list and #G.result.groups or 1
+	ns.FitLine(page.title, run > 1 and L["%d groups searched together"]:format(run) or G.Describe(group))
+	local lowered = 0
+	for _, c in ipairs(G.Rows(group) or {}) do
+		if c.full and c.price < c.full and not c.substitute then lowered = lowered + 1 end
+	end
 	local ratio, n = G.Ratio(group)
 	if not ratio then
 		ns.FitLine(page.info, L["No prices yet: click Search group."])
 	elseif n < G.MIN_SAMPLES then
 		ns.FitLine(page.info, L["%d items known, %d needed: click Search group."]:format(n, G.MIN_SAMPLES))
 	else
-		ns.FitLine(page.info, L["Group price: vendor price × %s · %d items"]:format(("%.1f×"):format(ratio), n))
+		local info = L["Group price: vendor price × %s · %d items"]:format(("%.1f×"):format(ratio), n)
+		if lowered > 0 then info = info .. " · " .. L["%d lowered for supply"]:format(lowered) end
+		ns.FitLine(page.info, info)
 	end
 	local items = {}
-	for _, c in ipairs(G.found[group] or {}) do
+	for _, c in ipairs(G.Rows(group) or {}) do
 		local now = G.Now(c)
 		local profit = now and floor(c.price * CUT) - now
-		items[#items + 1] = { cells = { c.link or c.name, tostring(c.level or "–"), now and Kit.Money(now) or "–",
+		items[#items + 1] = { cells = { G.Coloured(c.name, c.quality), tostring(c.level or "–"), now and Kit.Money(now) or "–",
 				Kit.Money(c.price), profit and ns.Gain(profit) or L["gone"] },
-			icon = c.icon, link = c.link, tint = G.pick == c and { 1, 0.85, 0.4, 0.14 } or nil,
+			icon = c.icon, link = c.link, itemID = c.id, tint = G.pick == c and { 1, 0.85, 0.4, 0.14 } or nil,
 			onClick = function() G.Select(c) ns.RefreshWindow() end,
-			tip = function() return { c.name, L["Click: open its auctions; the button buys one."] } end }
+			tip = function()
+				local lines = { c.name, L["Click: open its auctions; the button buys one."] }
+				if c.substitute then
+					lines[#lines + 1] = G.SubstituteText(c.substitute)
+				elseif c.full and c.price < c.full then
+					lines[#lines + 1] = L["%d on offer: group price lowered from %s."]:format(c.units, ns.Money(c.full))
+				end
+				return lines
+			end }
 	end
 	page.items:SetRows(items)
-	page.items:SetEmpty(G.found[group] and L["Nothing below the group price."] or L["Click Search group."])
+	page.items:SetEmpty(G.Rows(group) and L["Nothing below the group price."] or L["Click Search group."])
 	local text, on = G.ButtonState()
 	page.buy:SetText(text)
 	if ns.FitButton then ns.FitButton(page.buy, 190) end

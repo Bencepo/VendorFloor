@@ -546,7 +546,7 @@ end
 -- Scratch tables: use the result before the next call.
 local atrStats = { ready = true, days = 0, scans = 0, source = "Auctionator" }
 local atrHistStats = { ready = true, days = 0, scans = 0, source = "AuctionatorHistory" }
-function ns.FlipStats(pk)
+local function RawStats(pk)
 	local st = ns.Market and ns.Market:GetStats(db, pk)
 	local hv, hdays, hwindow = AuctionatorHistory(pk)
 	if hv and not (st and st.ready and (st.days or 0) >= hdays) then
@@ -561,6 +561,13 @@ function ns.FlipStats(pk)
 	if not v then return st end
 	atrStats.marketValue = v
 	return atrStats
+end
+
+function ns.FlipStats(pk)
+	local st = RawStats(pk)
+	-- suffix gear: never above its cheapest substitute on offer (Groups.lua)
+	if ns.CapStats then return ns.CapStats(pk, st) end
+	return st
 end
 
 ---------------------------------------------------------------------------
