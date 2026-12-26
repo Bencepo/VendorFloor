@@ -1023,8 +1023,15 @@ function ev.ITEM_SEARCH_RESULTS_UPDATED(key)
 	end
 end
 ev.ITEM_SEARCH_RESULTS_ADDED = ev.ITEM_SEARCH_RESULTS_UPDATED
-function ev.COMMODITY_PRICE_UPDATED(_, total)
+function ev.COMMODITY_PRICE_UPDATED(unit, total)
 	if S.buying ~= "quoting" then return end
+	-- a material group's row: never above its limit (GroupsMat.lua)
+	if ns.QuoteRefused and ns.QuoteRefused(S.sel, S.qty, unit, total, S.estimate) then
+		S.CancelQuote()
+		Status(L["Not bought: the price is above the group's limit now."])
+		S.Open(S.sel)
+		return
+	end
 	S.buying, S.quote, S.quoteAt = "quote", total, GetTime()
 	if total and S.estimate and total > S.estimate then
 		Status(L["The price rose to %s meanwhile: confirm or change the amount."]:format(Money(total)))
@@ -1046,6 +1053,7 @@ function ev.COMMODITY_PURCHASE_SUCCEEDED()
 	Status(L["Bought: %s ×%d for %s."]:format(r and r.name or "?", S.qty, Money(S.quote or 0)))
 	S.quote = nil
 	local bought = S.qty
+	if ns.GroupBought then ns.GroupBought(r, bought) end
 	if r then S.Open(r) end -- the auctions as they are now
 	if r and ns.OnShopBought then pcall(ns.OnShopBought, r.id, bought) end
 	if r and ns.CraftBought then pcall(ns.CraftBought, r.id, bought) end -- crafting tab (CraftPlan.lua)

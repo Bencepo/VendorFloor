@@ -832,7 +832,7 @@ describe("groups, round 2", function()
 		assert.equal("A~1; 100%", set.groups[1].name)
 		assert.equal("of the Bear|of the Beast", set.groups[1].text)
 		assert.equal(30, set.groups[1].pct)
-		for _, bad in ipairs({ "VFGS1:", "VFGS1:name=x", text .. "~evil=1", text .. "~", "VFGS2:name=x~type=1h" }) do
+		for _, bad in ipairs({ "VFGS1:", "VFGS1:name=x", text .. "~evil=1", text .. "~", "VFGS3:name=x~type=1h", "VFGS2:name=x~type=1h;kind=mat" }) do
 			assert.is_nil((G.ParseSet(bad)), bad)
 		end
 		-- the same names are skipped, then replaced on request

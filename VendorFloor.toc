@@ -65,6 +65,7 @@ BuyKit.lua
 SearchHistory.lua
 GroupList.lua
 Groups.lua
+GroupsMat.lua
 Shopping.lua
 History.lua
 WaylaidStatic.lua

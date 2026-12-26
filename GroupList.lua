@@ -329,8 +329,8 @@ function ns.GroupList(parent)
 				r.icon:SetTexCoord(at[1], at[2], at[3], at[4])
 				r.icon:SetVertexColor(1, 1, 1, 1)
 			else
-				-- any class
-				r.icon:SetTexture(Art("users"))
+				-- any class; a material group
+				r.icon:SetTexture(Art(row.mat and "layers" or "users"))
 				r.icon:SetTexCoord(0, 1, 0, 1)
 				r.icon:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
 			end

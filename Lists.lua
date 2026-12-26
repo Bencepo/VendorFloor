@@ -970,6 +970,7 @@ ns.FitButton = FitButton
 
 -- For the Buy side's search box (SearchHistory.lua): the item name matches and the index behind them.
 ns.ItemMatches, ns.ItemIndexBuild = Matches, BuildIndex
+ns.SuggestBox = Suggest -- an item field of another file (GroupsMat.lua)
 -- For the Buy side's tabs: item from a typed text, the suggestion list, Enter in an item field.
 ns.ItemFromText = ItemID
 ns.ItemSuggest = Suggest

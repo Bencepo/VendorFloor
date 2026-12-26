@@ -130,6 +130,9 @@ local function SubName(classID, sub)
 	return f and f(classID, sub) or nil
 end
 
+-- A material group (GroupsMat.lua): items bought by the unit, not gear.
+function G.IsMat(group) return group and group.kind == "mat" or false end
+
 -- The choices of the editor: { key, label }.
 function G.Types()
 	local list = {
@@ -584,6 +587,8 @@ end
 -- Does an item (ID, full name with suffix, its link where known) belong to a group? nil while its
 -- data is not loaded.
 function G.Matches(group, id, name, link)
+	-- a material group prices no gear and no bag item
+	if G.IsMat(group) then return false end
 	if not (group and id and name) then return false end
 	if not HasText(G.Texts(group.text), name) then return false end
 	if not TypeFits(group.type, id) then return false end
@@ -690,7 +695,10 @@ function G.Price(id, vendor, ratio, comps)
 end
 
 -- What a flip at the group price earns: after the cut, the deposit and the price paid.
-function G.Profit(c, unit) return floor(c.price * CUT) - (c.deposit or 0) - unit end
+function G.Profit(c, unit)
+	if c.mat then return c.profit end -- all units of the find; nil without a price history
+	return floor(c.price * CUT) - (c.deposit or 0) - unit
+end
 
 ---------------------------------------------------------------------------
 -- Substitutes: buyers take another item with the same stats instead. For suffix gear that is the
@@ -1186,7 +1194,12 @@ function G.Queries(groups)
 	local list = {}
 	for _, group in ipairs(groups) do
 		local lo = tonumber(group.min) or 0
-		list[#list + 1] = { lo = lo > 1 and lo or 0, hi = tonumber(group.max) or 0, classes = G.Filters(group.type) }
+		if not G.IsMat(group) then
+			list[#list + 1] = { lo = lo > 1 and lo or 0, hi = tonumber(group.max) or 0, classes = G.Filters(group.type) }
+		elseif group.trade then
+			-- a material group's category is asked for like a type; its item list needs no browse search
+			list[#list + 1] = { lo = 0, hi = 0, classes = { { classID = group.trade.classID, subClassID = group.trade.subClassID } } }
+		end
 	end
 	local merged = true
 	while merged do
@@ -1284,7 +1297,8 @@ local function Uid(c) return c.id .. ":" .. c.name .. ":" .. (c.key.itemLevel or
 local function PickKey(c) return c.own .. ":" .. (c.key.itemSuffix or 0) .. "@" .. c.unit end
 
 local function ByProfit(x, y)
-	if x.profit ~= y.profit then return x.profit > y.profit end
+	local a, b = x.profit or 0, y.profit or 0
+	if a ~= b then return a > b end
 	return x.name < y.name
 end
 
@@ -1297,6 +1311,7 @@ end
 
 -- Does a candidate keep both margins at this price (nil: the price of the search)?
 function G.Passes(c, now)
+	if c.mat then return c.units > 0 end -- the margins of a material find are in its limit
 	now = now or c.unit
 	local least = c.group and tonumber(c.group.minProfit) or 0
 	if least > 0 and G.Profit(c, now) < least then return false end
@@ -1385,11 +1400,17 @@ local function Finish(run)
 			Step()
 			if G.Matches(group, e.key.itemID, e.name, e.link) then list[#list + 1] = e end
 		end
-		G.Sample(group, list)
-		local ratio, total = G.Ratio(group)
-		if total < G.MIN_SAMPLES then ratio = nil end
-		G.comps[group] = G.Comparables(group, list)
-		local found = G.Candidates(group, list, ratio, total, G.comps[group])
+		local ratio, total, found
+		if G.IsMat(group) then
+			found = G.Mat.Candidates(group, run)
+			total = 0
+		else
+			G.Sample(group, list)
+			ratio, total = G.Ratio(group)
+			if total < G.MIN_SAMPLES then ratio = nil end
+			G.comps[group] = G.Comparables(group, list)
+			found = G.Candidates(group, list, ratio, total, G.comps[group])
+		end
 		G.found[group] = found
 		counts[group] = { ratio = ratio, total = total }
 		for _, c in ipairs(found) do
@@ -1442,6 +1463,8 @@ local function Finish(run)
 	local shown, hidden = G.View(group)
 	if #run.groups > 1 then
 		msg = L["%d groups: %d shown, %d below the margin."]:format(#run.groups, #shown, hidden)
+	elseif G.IsMat(group) then
+		msg = L["%s: %d finds below the limit."]:format(group.name, #shown)
 	elseif counts[group].total == 0 then
 		msg = L["%s: nothing on sale with a vendor price."]:format(group.name)
 	elseif not counts[group].ratio then
@@ -1478,7 +1501,10 @@ Drill = function(run)
 		ReadVariants(run, key, hit.list)
 		key = tremove(run.drill, 1)
 	end
-	if not key then return Done(run) end
+	if not key then
+		if run.matq then return G.Mat.Next(run) end
+		return Done(run)
+	end
 	run.drilling = key
 	run.drilled, run.asked = run.drilled + 1, run.asked + 1
 	Running(L["Opening item %d of %d …"]:format(run.drilled, run.drilled + #run.drill))
@@ -1537,7 +1563,11 @@ end
 local function PlanDrill(run)
 	local texts = {}
 	local raw = {}
-	for i, group in ipairs(run.groups) do
+	local gear = {}
+	for _, group in ipairs(run.groups) do
+		if not G.IsMat(group) then gear[#gear + 1] = group end
+	end
+	for i, group in ipairs(gear) do
 		texts[i], raw[i] = G.Texts(group.text), (group.text or ""):lower()
 	end
 	run.texts = table.concat(raw, ",")
@@ -1561,7 +1591,7 @@ local function PlanDrill(run)
 		local id = e.key.itemID
 		local classID = select(6, get(id))
 		if classID == WEAPON or classID == ARMOR then
-			for i, group in ipairs(run.groups) do
+			for i, group in ipairs(gear) do
 				Step()
 				local list = texts[i]
 				local any = { type = group.type, min = group.min, max = group.max, class = group.class, useful = false }
@@ -1604,7 +1634,7 @@ Read = function(run, tries)
 			local fits = not instant
 			for _, group in ipairs(run.groups) do
 				if fits then break end
-				fits = TypeFits(group.type, key.itemID)
+				fits = not G.IsMat(group) and TypeFits(group.type, key.itemID)
 			end
 			if fits then
 				if (key.itemSuffix or 0) ~= 0 then variants = true end
@@ -1624,6 +1654,12 @@ Read = function(run, tries)
 		run.list, run.drill, run.drilled, run.left = list, {}, 0, 0
 		-- no row carries a suffix, yet a name is asked for: open the gear whose own name lacks it
 		if not variants then PlanDrill(run) end
+		for _, group in ipairs(run.groups) do
+			if G.IsMat(group) then
+				G.Mat.Prepare(run)
+				break
+			end
+		end
 		Drill(run)
 	end)
 end
@@ -1703,6 +1739,13 @@ function G.OnEvent(_, event, arg)
 		return
 	end
 	if not (run and run.sent) then return end
+	if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_ADDED" then
+		return G.Mat and G.Mat.OnResults(run, arg)
+	end
+	if run.matID then
+		if event == "ITEM_SEARCH_RESULTS_UPDATED" then G.Mat.OnResults(run, arg) end
+		return
+	end
 	if event == "ITEM_SEARCH_RESULTS_UPDATED" then
 		local key = run.drilling
 		if not (key and type(arg) == "table" and arg.itemID == key.itemID) then return end
@@ -1738,7 +1781,8 @@ end
 if CreateFrame then
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
-		"ITEM_SEARCH_RESULTS_UPDATED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_CLOSED" }) do
+		"ITEM_SEARCH_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_ADDED",
+		"AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_CLOSED" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", G.OnEvent)
@@ -1897,6 +1941,9 @@ local function Reading()
 	return S.loading or S.inflight == "listing" or (S.pending and S.pending.kind == "listing") and true or false
 end
 
+-- What GroupsMat.lua takes from the run above.
+G.kit = { Ask = Ask, Done = Done, Running = Running, KeyID = KeyID, Reading = Reading }
+
 -- The rows the table shows for the group picked: the whole run it was part of, else its own.
 function G.Rows(group)
 	for _, g in ipairs(G.result and G.result.groups or {}) do
@@ -1961,6 +2008,7 @@ end
 
 -- The tooltip of a find: what it costs and how its group price comes about.
 function G.Tip(c)
+	if c.mat then return G.Mat.Tip(c) end
 	local Money = ns.Money
 	local now = G.Now(c)
 	---@type (string|string[])[]
@@ -2033,11 +2081,12 @@ function G.Drop(c)
 	if G.pick ~= c then return end
 	G.pick = nil
 	Advance((G.View(G.sel)), at)
-	Status(L["%s: none left below the group price."]:format(c.name))
+	Status((c.mat and L["%s: nothing more to buy under the limit."] or L["%s: none left below the group price."]):format(c.name))
 end
 
 -- The fresh auctions against the selected row: its price, units and group price as they are now.
 function G.Check(c)
+	if c and c.mat then return G.Mat.Check(c) end
 	local S = ns.shop
 	if not (c and S and S.sel == c and G.pick == c and c.full) or Reading() then return end
 	for id, b in pairs(G.bids) do
@@ -2094,6 +2143,7 @@ end
 function G.Now(c)
 	local S = ns.shop
 	if not (S and S.sel == c) or Reading() then return c.unit end
+	if c.mat then return c.unit end
 	local a = G.PickFor(c)
 	return a and a.unit or nil
 end
@@ -2102,6 +2152,7 @@ function G.ButtonState()
 	local S, c = ns.shop, G.pick
 	if not (S and c and S.sel == c) then return L["Select an item"], false end
 	if Reading() then return L["Searching …"], false end
+	if c.mat then return G.Mat.ButtonState(c) end
 	local a = G.PickFor(c)
 	if not a then return L["None for sale"], false end
 	if not c.commodity then S.pick = a end
@@ -2117,6 +2168,7 @@ function G.Buy()
 	if not on then return end
 	G.LoopYield()
 	local c = G.pick
+	if c.mat then return ns.shop.Action() end
 	local a = not c.commodity and G.PickFor(c)
 	if a and a.auctionID then
 		-- remembered for the confirmation; the bid itself may wait for your yes (far over usual)
@@ -2139,13 +2191,31 @@ end
 ---------------------------------------------------------------------------
 
 local TAG, MAX_LEN, MAX_NAME, MAX_TEXT = "VFG1", 900, 80, 200
+-- material groups: a tag of their own, so an older version says "please update"
+local MAT_TAG, MAX_IDS = "VFG2", 100
+G.MAX_IDS = MAX_IDS
 
 local function Escape(v)
 	return (tostring(v or ""):gsub("[%%;=|~%c]", function(ch) return ("%%%02X"):format(ch:byte()) end))
 end
 
 -- under: the set the text is part of; its name already tells the folder.
+local function ExportMat(group, under)
+	local parts = { "name=" .. Escape(group.name), "kind=mat" }
+	if group.ids and group.ids[1] then parts[#parts + 1] = "ids=" .. table.concat(group.ids, ",") end
+	local t = group.trade
+	if t then parts[#parts + 1] = "trade=" .. t.classID .. (t.subClassID and ":" .. t.subClassID or "") end
+	if group.pct then parts[#parts + 1] = "pct=" .. floor(group.pct) end
+	if group.cap then parts[#parts + 1] = "cap=" .. floor(group.cap) end
+	if group.units then parts[#parts + 1] = "units=" .. floor(group.units) end
+	if (group.minVolume or 0) > 0 then parts[#parts + 1] = "minvol=" .. floor(group.minVolume) end
+	if (tonumber(group.minProfit) or 0) > 0 then parts[#parts + 1] = "profit=" .. floor(group.minProfit) end
+	if group.folder and group.folder ~= under then parts[#parts + 1] = "folder=" .. Escape(group.folder) end
+	return MAT_TAG .. ":" .. table.concat(parts, ";")
+end
+
 function G.Export(group, under)
+	if G.IsMat(group) then return ExportMat(group, under) end
 	local parts = { "name=" .. Escape(group.name), "text=" .. Escape(group.text), "type=" .. Escape(group.type or "any"),
 		"min=" .. floor(tonumber(group.min) or 0), "max=" .. floor(tonumber(group.max) or 0) }
 	parts[#parts + 1] = "useful=" .. (group.useful == false and 0 or 1)
@@ -2168,6 +2238,29 @@ end
 local KNOWN = { name = "text", text = "text", type = "type", min = 100, max = 100, profit = 999999999, pct = 99, useful = 1, class = "class",
 	folder = "text" }
 
+local MAT_KNOWN = { name = "text", kind = "kind", ids = "ids", trade = "trade", pct = 99, cap = 999999999,
+	units = 999999, minvol = 999999999, profit = 999999999, folder = "text" }
+
+local function ParseIds(text)
+	local out, seen = {}, {}
+	for part in (text .. ","):gmatch("(.-),") do
+		local id = part:match("^%d+$") and tonumber(part)
+		if not id or id < 1 or id > 9999999 or #out >= MAX_IDS then return nil end
+		if not seen[id] then
+			seen[id] = true
+			out[#out + 1] = id
+		end
+	end
+	return out
+end
+
+local function ParseTrade(text)
+	local class, sub = text:match("^(%d%d?):(%d%d?)$")
+	class = tonumber(class or text:match("^%d%d?$"))
+	if not class then return nil end
+	return { classID = class, subClassID = tonumber(sub) }
+end
+
 -- The values of a group text, or nil and why not.
 function G.Parse(input)
 	local bad = L["This is not a VendorFloor group."]
@@ -2177,11 +2270,12 @@ function G.Parse(input)
 	if #input > MAX_LEN then return nil, bad end
 	local tag, rest = input:match("^(VFG%d+):(.+)$")
 	if not tag then return nil, bad end
-	if tag ~= TAG then return nil, L["This group comes from a newer VendorFloor: please update."] end
+	if tag ~= TAG and tag ~= MAT_TAG then return nil, L["This group comes from a newer VendorFloor: please update."] end
+	local known = tag == MAT_TAG and MAT_KNOWN or KNOWN
 	local v = {}
 	for part in (rest .. ";"):gmatch("(.-);") do
 		local k, value = part:match("^(%a+)=(.*)$")
-		local rule = k and KNOWN[k]
+		local rule = k and known[k]
 		if not rule or v[k] ~= nil then return nil, bad end
 		if value:gsub("%%%x%x", ""):find("%", 1, true) then return nil, bad end
 		value = value:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
@@ -2192,12 +2286,26 @@ function G.Parse(input)
 			if not CLASSES[value] then return nil, bad end
 		elseif rule == "type" then
 			if not G.ValidType(value) then return nil, bad end
+		elseif rule == "kind" then
+			if value ~= "mat" then return nil, bad end
+		elseif rule == "ids" then
+			value = ParseIds(value)
+			if not value then return nil, bad end
+		elseif rule == "trade" then
+			value = ParseTrade(value)
+			if not value then return nil, bad end
 		else
 			local n = value:match("^%d+$") and tonumber(value)
 			if not n or n > rule then return nil, bad end
 			value = n
 		end
 		v[k] = value
+	end
+	if tag == MAT_TAG then
+		if v.kind ~= "mat" or not (v.ids or v.trade) then return nil, bad end
+		return { kind = "mat", name = v.name or "", ids = v.ids or {}, trade = v.trade, pct = v.pct,
+			cap = (v.cap or 0) > 0 and v.cap or nil, units = (v.units or 0) > 0 and v.units or nil,
+			minVolume = v.minvol, minProfit = v.profit or 0, folder = v.folder ~= "" and v.folder or nil }
 	end
 	if not v.type then return nil, bad end
 	v.min, v.max = v.min or 0, v.max or 0
@@ -2233,11 +2341,15 @@ end
 ---------------------------------------------------------------------------
 
 local SET_TAG, SET_MAX_LEN, SET_MAX = "VFGS1", 200000, 500
+local MAT_SET_TAG = "VFGS2" -- a set with material groups
 
 function G.ExportSet(groups, name)
-	local parts = { "name=" .. Escape(name or "") }
-	for _, group in ipairs(groups) do parts[#parts + 1] = G.Export(group, name):sub(#TAG + 2) end
-	return SET_TAG .. ":" .. table.concat(parts, "~")
+	local parts, tag = { "name=" .. Escape(name or "") }, SET_TAG
+	for _, group in ipairs(groups) do
+		parts[#parts + 1] = G.Export(group, name):sub(#TAG + 2) -- both tags are as long
+		if G.IsMat(group) then tag = MAT_SET_TAG end
+	end
+	return tag .. ":" .. table.concat(parts, "~")
 end
 
 function G.IsSet(input)
@@ -2253,7 +2365,7 @@ function G.ParseSet(input)
 	if #input > SET_MAX_LEN then return nil, bad end
 	local tag, rest = input:match("^(VFGS%d+):(.+)$")
 	if not tag then return nil, bad end
-	if tag ~= SET_TAG then return nil, L["This group comes from a newer VendorFloor: please update."] end
+	if tag ~= SET_TAG and tag ~= MAT_SET_TAG then return nil, L["This group comes from a newer VendorFloor: please update."] end
 	local set
 	for part in (rest .. "~"):gmatch("(.-)~") do
 		if not set then
@@ -2263,7 +2375,8 @@ function G.ParseSet(input)
 			if #name > MAX_NAME or name:find("[|%c]") then return nil, bad end
 			set = { name = name, groups = {} }
 		else
-			local values = G.Parse(TAG .. ":" .. part)
+			local mat = tag == MAT_SET_TAG and (";" .. part .. ";"):find(";kind=mat;", 1, true)
+			local values = G.Parse((mat and MAT_TAG or TAG) .. ":" .. part)
 			if not values or #set.groups >= SET_MAX then return nil, bad end
 			-- the set's name is the folder of its groups, unless a group names its own
 			if set.name ~= "" then values.folder = values.folder or set.name end
@@ -2382,6 +2495,7 @@ function G.ClassName(class)
 end
 
 function G.Describe(group)
+	if G.IsMat(group) then return G.Mat.Describe(group) end
 	local text = G.TypeLabel(group.type)
 	if group.class then text = G.ClassName(group.class) .. ": " .. text end
 	if (group.text or "") ~= "" then text = text .. " \"" .. group.text:gsub("|", " / ") .. "\"" end
@@ -2582,6 +2696,26 @@ end
 function G.Save(group, values)
 	local new = not group
 	group = group or { samples = {} }
+	if values.kind == "mat" then
+		G.found[group], G.pick, G.result = nil, nil, nil
+		group.kind, group.samples = "mat", {}
+		-- "none": a version without material groups matches no item with it
+		group.text, group.type, group.min, group.max, group.class = "", "none", 0, 0, nil
+		group.ids, group.trade, group.pct, group.cap = values.ids, values.trade, values.pct, values.cap
+		group.units, group.minVolume = values.units, values.minVolume
+		group.minProfit = tonumber(values.minProfit) or 0
+		if values.folder ~= nil then group.folder = values.folder ~= "" and values.folder or nil end
+		group.name = values.name ~= "" and values.name or G.Describe(group)
+		if new then G.All()[#G.All() + 1] = group end
+		G.sel, G.folderSel = group, nil
+		G.PruneFolders()
+		if ns.RefreshWindow then ns.RefreshWindow() end
+		return group
+	end
+	if G.IsMat(group) then
+		group.kind, group.ids, group.trade, group.cap, group.units, group.minVolume = nil, nil, nil, nil, nil, nil
+		group.samples = {}
+	end
 	local useful = values.useful ~= false
 	if not new and (group.text ~= values.text or group.type ~= values.type or group.min ~= values.min or group.max ~= values.max
 		or (group.useful ~= false) ~= useful or group.class ~= values.class) then
@@ -2661,10 +2795,32 @@ local function PaintUseful()
 	editor.useful:SetText(editor.usefulOn and L["Only useful combinations: on"] or L["Only useful combinations: off"])
 end
 
+-- "Gear | Materials" on top of both editors: the other one opens with the name and folder typed.
+function G.KindSwitch(w, mat)
+	local function Half(label, x, on)
+		local b = ns.DialogButton(w, 100, 22)
+		b:SetPoint("TOP", x, -34 - w.dy)
+		b:SetText(on and ("|cffffd100" .. label .. "|r") or label)
+		if on then
+			if b.LockHighlight then b:LockHighlight() end
+		else
+			b:SetScript("OnClick", function()
+				local carry = { name = w.name:GetText(), folder = w.folder:GetText() }
+				w:Hide()
+				if mat then G.Edit(w.group, carry, "gear") else G.Edit(w.group, carry, "mat") end
+			end)
+		end
+		return b
+	end
+	return { gear = Half(L["Gear"], -51, not mat), mat = Half(L["Materials"], 51, mat) }
+end
+
 local function BuildEditor()
-	local w = ns.DialogWindow("VendorFloorGroupFrame", 360, 382)
+	local w = ns.DialogWindow("VendorFloorGroupFrame", 360, 410)
 	w:SetPoint("CENTER", 0, 60)
 	local Kit = ns.Kit
+	w.switch = G.KindSwitch(w, false)
+	w.dy = w.dy + 28 -- the fields below the switch
 	w.name = Kit.Edit(w, 210)
 	Field(w, -38, L["Name"], w.name)
 	w.folder = Kit.Edit(w, 210)
@@ -2764,14 +2920,20 @@ local function BuildEditor()
 	return w
 end
 
-function G.Edit(group)
+function G.Edit(group, carry, kind)
+	if kind == "mat" or (not kind and G.IsMat(group)) then
+		if editor then editor:Hide() end
+		return G.Mat.Edit(group, carry)
+	end
+	if G.Mat.editor then G.Mat.editor:Hide() end
 	editor = editor or BuildEditor()
 	editor.group = group
 	editor.title:SetText(group and L["Edit group"] or L["New search group"])
-	editor.name:SetText(group and group.name or "")
+	editor.name:SetText(carry and carry.name or group and group.name or "")
 	local folder = group and group.folder or not group and G.folderSel or ""
-	editor.folder:SetText(folder)
+	editor.folder:SetText(carry and carry.folder or folder)
 	editor.text:SetText(((group and group.text or ""):gsub("|", "||")))
+	if G.IsMat(group) then group = nil end -- switched to gear: the gear fields start empty
 	editor.class = group and group.class or nil
 	editor.type = group and group.type or "1h"
 	editor.min:SetText(tostring(group and group.min or 1))
@@ -2864,7 +3026,7 @@ function G.AskImport()
 	if not (UI and UI.Confirm) then return end
 	UI:Confirm(ns.ui and ns.ui.T, {
 		title = "VendorFloor", key = "groupImport", width = 440,
-		text = L["Paste a group or a set of groups (VFG1: or VFGS1:)."],
+		text = L["Paste a group or a set of groups (VFG1:, VFG2:, VFGS1: or VFGS2:)."],
 		edit = { default = "" },
 		accept = L["Import"],
 		onAccept = function(_, text) G.Import(text) end,
@@ -2972,6 +3134,26 @@ local function Build(parent)
 	page.items.zebra = true
 	page.items:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -48)
 	page.items:SetPoint("BOTTOMRIGHT", 0, 84)
+	-- material finds have their own columns, with two lines about the picked one below
+	page.mats = Kit.Table(root, {
+		{ title = L["Item"], sort = "name" },
+		{ title = L["Units"], width = 56, justify = "RIGHT", sort = "below" },
+		{ title = L["Price / unit"], width = 90, justify = "RIGHT", sort = "price" },
+		{ title = L["Value / unit"], width = 90, justify = "RIGHT", sort = "group" },
+		{ title = L["Profit"], width = 90, justify = "RIGHT", sort = "profit" },
+	}, 28)
+	page.mats.onSort = G.SortBy
+	page.mats.zebra = true
+	page.mats:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -48)
+	page.mats:SetPoint("BOTTOMRIGHT", 0, 114)
+	page.mats:Hide()
+	page.detail = {}
+	for i, y in ipairs({ 98, 84 }) do
+		local fs = Kit.Text(root, { color = i == 2 and C.muted or nil })
+		fs:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 12, y - 66)
+		fs:SetPoint("RIGHT", root, "RIGHT", 0, 0)
+		page.detail[i] = fs
+	end
 
 	page.buy = Button(root, 190, L["Select an item"], function() G.Buy() end, "primary")
 	page.buy:SetPoint("BOTTOMRIGHT", 0, 36)
@@ -3063,7 +3245,10 @@ end
 -- db.groupClassChips only.
 local function Chips(groups, hasFinds)
 	local have = {}
-	for _, g in ipairs(groups) do if g.class then have[g.class] = true end end
+	for _, g in ipairs(groups) do
+		if g.class then have[g.class] = true end
+		have[G.IsMat(g) and "mat" or "gear"] = true
+	end
 	if G.filter and G.filter ~= "finds" and not have[G.filter] then G.filter = nil end
 	local chips = {}
 	local function Chip(text, key, color)
@@ -3076,6 +3261,10 @@ local function Chips(groups, hasFinds)
 	if not groups[1] then return chips end
 	Chip(L["All"], nil)
 	if hasFinds or G.filter == "finds" then Chip(L["With finds"], "finds") end
+	if have.mat and have.gear then
+		Chip(L["Materials"], "mat")
+		Chip(L["Gear"], "gear")
+	end
 	local colors = rawget(_G, "RAID_CLASS_COLORS")
 	for _, class in ipairs(G.CLASSES) do
 		if have[class] then
@@ -3132,13 +3321,17 @@ function G.Refresh()
 	local function Shown(g)
 		if not filter then return true end
 		if filter == "finds" then return (Count({ g }) or 0) > 0 end
+		if filter == "mat" then return G.IsMat(g) end
+		if filter == "gear" then return not G.IsMat(g) end
 		return g.class == filter
 	end
 	local function GroupRow(g, indent)
 		if not Shown(g) then return end
 		local short, suffix = G.ShortName(g)
-		rows[#rows + 1] = { cells = { g.name, Finds({ g }), "" }, indent = indent,
-			class = g.class, short = short, suffix = suffix, levels = LevelText(g), count = Count({ g }), new = IsNew(g),
+		local mat = G.IsMat(g)
+		rows[#rows + 1] = { cells = { g.name, Finds({ g }), "" }, indent = indent, mat = mat,
+			class = g.class, short = short, suffix = suffix, count = Count({ g }), new = IsNew(g),
+			levels = mat and G.Mat.ListText(g) or LevelText(g),
 			button = { check = g.ticked and true or false,
 				tip = { L["Search together"], L["Tick several groups to search them in one run."] },
 				onClick = function() g.ticked = not g.ticked or nil ns.RefreshWindow() end },
@@ -3226,7 +3419,16 @@ function G.Refresh()
 	page.loop:Update()
 	if not (page.below.HasFocus and page.below:HasFocus()) then ShowNumber(page.below, G.Below()) end
 	page.items:SetSort(G.SortState())
+	local function Materials(on)
+		page.items:SetShown(not on)
+		page.mats:SetShown(on)
+		for _, fs in ipairs(page.detail) do fs:SetShown(on) end
+		page.below:SetShown(not on)
+		page.belowLabel:SetShown(not on)
+		page.belowPct:SetShown(not on)
+	end
 	if not group then
+		Materials(false)
 		ns.FitLine(page.title, L["Search groups"])
 		ns.FitLine(page.info, L["A group prices similar items by their vendor price. Add one with + New group."])
 		page.items:SetRows({})
@@ -3249,6 +3451,9 @@ function G.Refresh()
 		ns.FitLine(page.info, L["Groups in this folder: %d"]:format(#G.InFolder(G.folderSel)))
 		-- only a search that had one of its groups shows here
 		if not inResult then group = nil end
+	elseif G.IsMat(group) then
+		if run == 1 then ns.FitLine(page.title, group.name) end
+		ns.FitLine(page.info, G.Mat.Rules(group))
 	elseif not ratio then
 		ns.FitLine(page.info, L["No prices yet: click Search group."])
 	elseif n < G.MIN_SAMPLES then
@@ -3260,27 +3465,55 @@ function G.Refresh()
 	end
 	local items, pickAt = {}, nil
 	local view, hidden = G.View(group)
+	-- the material table when every row is a material find (a mixed run keeps the gear columns)
+	local mats = view[1] == nil and group ~= nil and G.IsMat(group) or view[1] ~= nil
+	for _, c in ipairs(view) do mats = mats and c.mat end
+	local first = view[1]
 	for _, c in ipairs(view) do
 		local now = G.Now(c)
 		local new = G.IsNew(c)
-		local name = (new and ("|cff6fdc6f" .. L["NEW"] .. "|r ") or "") .. G.Coloured(c.name, c.quality)
-		items[#items + 1] = { cells = { name, tostring(c.level or "–"), now and Kit.Money(now) or "–",
+		local name = (new and ("|cff6fdc6f" .. L["NEW"] .. "|r ") or "") .. (c.mat and G.Mat.RowName(c) or G.Coloured(c.name, c.quality))
+		local cells
+		if c.mat then
+			local value = c.value and Kit.Money(c.value) or "–"
+			local profit = c.profit and ns.Gain(c.profit) or "–"
+			if mats then
+				cells = { name, tostring(c.units), Kit.Money(c.unit), value, profit }
+			else
+				cells = { name, "–", Kit.Money(c.unit), value, L["%d units"]:format(c.units), profit }
+			end
+		else
+			cells = { name, tostring(c.level or "–"), now and Kit.Money(now) or "–",
 				Kit.Money(c.price), c.below and L["%s below"]:format(c.below .. (c.more and "+" or "")) or "–",
-				now and ns.Gain(G.Profit(c, now)) or L["gone"] },
+				now and ns.Gain(G.Profit(c, now)) or L["gone"] }
+		end
+		items[#items + 1] = { cells = cells,
 			icon = c.icon, link = c.link, itemID = c.id, selected = G.pick == c,
 			tint = new and { 0.3, 0.9, 0.4, 0.1 } or nil, glow = new or nil,
 			onClick = function() G.LoopSeen(c) G.Select(c) ns.RefreshWindow() end,
 			tip = function() return G.Tip(c) end }
 		if G.pick == c then pickAt = #items end
 	end
-	page.items:SetRows(items)
+	Materials(mats and true or false)
+	local shownTable = mats and page.mats or page.items
+	if mats then page.mats:SetSort(G.SortState()) end
+	shownTable:SetRows(items)
 	-- only once per selection: the player's own scrolling stays
 	if page.reveal and pickAt then
 		page.reveal = nil
-		page.items:ShowRow(pickAt)
+		shownTable:ShowRow(pickAt)
 	end
-	page.items:SetEmpty(not (group and G.Rows(group)) and L["Click Search group."] or hidden > 0
-		and L["%d shown, %d below the margin"]:format(0, hidden) or L["Nothing below the group price."])
+	shownTable:SetEmpty(not (group and G.Rows(group)) and L["Click Search group."] or hidden > 0
+		and L["%d shown, %d below the margin"]:format(0, hidden)
+		or mats and L["Nothing below the limit."] or L["Nothing below the group price."])
+	if mats then
+		local at = G.pick and G.pick.mat and G.pick or first
+		local one, two = "", ""
+		if at then one, two = G.Mat.Detail(at) end
+		if first then two = two .. "  ·  " .. L["%d finds · profit after the 5%% cut, deposit not counted"]:format(#view) end
+		ns.FitLine(page.detail[1], one)
+		ns.FitLine(page.detail[2], two)
+	end
 	local text, on = G.ButtonState()
 	page.buy:SetText(text)
 	if ns.FitButton then ns.FitButton(page.buy, 190) end
