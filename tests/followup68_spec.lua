@@ -19,6 +19,13 @@ describe("crafting tab status line (#68)", function()
 		miss = 4
 		ns.Refresh()
 		assert.matches("^4 recipes have no prices yet", ns.statusText)
+		-- the line belongs to the crafting tab and leaves with it
+		ns.db.tab = "wish"
+		ns.Refresh()
+		assert.equal("", ns.statusText)
+		ns.db.tab = "craft"
+		ns.Refresh()
+		assert.matches("^4 recipes have no prices yet", ns.statusText)
 	end)
 end)
 
