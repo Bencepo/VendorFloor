@@ -180,42 +180,87 @@ local function Evidence(row, p, target)
 end
 
 -- For a row held at the vendor price: what buying the cheaper listings of others brings, or nil
--- when it is not worth it. target: the next price above them that is over the vendor level and at
--- most the robust value (without one: the similar items' value); units, cost, deposit (of all you
--- would post), extra (over selling your own units to the vendor), evidence.
+-- and why not (ns.SellRestockWhy has the texts). target: the next price above them that is over the
+-- vendor level and at most the robust value (without one: the similar items' value); units, cost,
+-- deposit (of all you would post), extra (over selling your own units to the vendor), evidence.
 function ns.SellRestock(row)
 	if not row then return nil end
 	local p = row.plan or ns.SellPlan(row)
 	local vendor = p.vendorPrice
 	if not (p.vendor and p.hold and p.rule ~= "yours" and vendor and vendor > 0) then return nil end
-	if p.slow or p.vendor == "slow" or p.vendor == "substitute" then return nil end
+	if p.slow or p.vendor == "slow" then return nil, "slow" end
+	if p.vendor == "substitute" then return nil, "substitute" end
 	local s = ns.sell.lows[row.key]
-	if not (s and s.list and s.list[1]) then return nil end
+	if not (s and s.list) then return nil, "unsearched" end
+	if not s.list[1] then return nil, "nobelow" end
 	-- a variant whose key names no suffix: its listings and prices are not its own
-	if row.variant and not (row.itemKey and (row.itemKey.itemSuffix or 0) ~= 0) then return nil end
+	if row.variant and not (row.itemKey and (row.itemKey.itemSuffix or 0) ~= 0) then return nil, "variant" end
 	local value = p.robust
 	if not value and ns.Groups then
 		local ratio = ns.Groups.Similar(row)
 		value = ratio and floor(vendor * ratio)
 	end
-	if not value then return nil end
+	if not value then return nil, "novalue" end
 	local limit = ns.SellMarket.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil)
 	local target, units, cost = nil, 0, 0
 	for _, e in ipairs(s.list) do
 		if e[1] > limit and e[1] >= p.breakEven then target = e[1] break end
 		units, cost = units + e[2], cost + e[1] * e[2]
 	end
-	if not target or target > value or units == 0 then return nil end
+	if not target then return nil, "notarget" end
+	if units == 0 then return nil, "nobelow" end
+	if target > value then return nil, "above", target, value end
 	local own = row.count or 1
-	if units > OWN_TIMES * own and (row.commodity or units > MAX_AUCTIONS) then return nil end
+	local most = row.commodity and OWN_TIMES * own or max(OWN_TIMES * own, MAX_AUCTIONS)
+	if units > most then return nil, "toomany", units, most end
 	local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration()) or 0
 	local deposit = floor(one * (units + own) + 0.5)
 	local extra = (units + own) * floor(target * CUT) - cost - deposit - own * vendor
-	if extra < max(MIN_EXTRA, ceil(cost * MIN_SHARE)) then return nil end
+	local need = max(MIN_EXTRA, ceil(cost * MIN_SHARE))
+	if extra < need then return nil, "gain", extra, need end
 	local kind, n, days = Evidence(row, p, target)
-	if not kind then return nil end
+	if not kind then return nil, "noevidence", target end
 	return { target = target, units = units, cost = cost, deposit = deposit, extra = extra,
 		evidence = kind, n = n, days = days }
+end
+
+-- The one line of the "Skip · vendor it" tooltip that says why no purchase is offered.
+function ns.SellRestockWhy(row, why, a, b)
+	if why == "slow" then return L["No buy offer: slow seller, under a fifth of your ended auctions sold."] end
+	if why == "substitute" then return L["No buy offer: a similar item on offer is too cheap."] end
+	if why == "unsearched" then return L["No buy offer yet: click the item to search its current low."] end
+	if why == "variant" then return L["No buy offer: its listings cannot be told apart from other variants."] end
+	if why == "novalue" then return L["No buy offer: no believable target, too little price data."] end
+	if why == "notarget" then return L["No buy offer: nothing is listed above the vendor level to sell at."] end
+	if why == "above" then
+		return L["No buy offer: no believable target, the next listing (%s) is above the usual value (%s)."]
+			:format(ns.Money(a), ns.Money(b))
+	end
+	if why == "nobelow" then return L["No buy offer: no listings below a believable target."] end
+	if why == "toomany" then
+		local text = row.commodity and L["No buy offer: too many to buy (%d units, at most %d)."]
+			or L["No buy offer: too many to buy (%d auctions, at most %d)."]
+		return text:format(a, b)
+	end
+	if why == "gain" then return L["No buy offer: gain too small (%s, needed %s)."]:format(ns.Gain(a), ns.Money(b)) end
+	if why == "noevidence" then return L["No buy offer: nothing shows that it sells at %s."]:format(ns.Money(a)) end
+end
+
+-- The tooltip of the big button while it says "Skip · vendor it" and no purchase is offered above.
+local function SkipTip(self)
+	self.skipTip = false
+	if not (db and db.tab == "sell" and ns.SellPage() == "sell") then return end
+	local row = ns.sell.sel
+	if not row or ns.SellActionState() ~= L["Skip · vendor it"] then return end
+	local offer, why, a, b = ns.SellRestock(row)
+	local line = not offer and why and ns.SellRestockWhy(row, why, a, b)
+	if not line then return end
+	self.skipTip = true
+	GameTooltip:SetOwner(self, "ANCHOR_TOP")
+	GameTooltip:AddLine(L["Skip · vendor it"])
+	GameTooltip:AddLine(line, 1, 1, 1, true)
+	GameTooltip:AddLine(L["Shift-click the item to search it in Buy yourself."], 0.7, 0.7, 0.7, true)
+	GameTooltip:Show()
 end
 
 function ns.SellRestockText(o)
@@ -259,6 +304,15 @@ end
 function ns.UpdateRestock(on)
 	local f = ns.ui
 	if not (f and f.action and f.share and ns.SellRestock) then return end
+	if not f.action.vfSkipTip then
+		f.action.vfSkipTip = true
+		f.action:HookScript("OnEnter", SkipTip)
+	end
+	-- the row under the button changed with the mouse still on it
+	if f.action.skipTip and GameTooltip:GetOwner() == f.action then
+		GameTooltip:Hide()
+		SkipTip(f.action)
+	end
 	local row = on and ns.sell.sel or nil
 	local o = row and ns.SellRestock(row)
 	local b = f.restock
@@ -272,13 +326,11 @@ function ns.UpdateRestock(on)
 		b:SetScript("OnClick", function(self) ns.SellRestockClick(self.row) end)
 		b:HookScript("OnEnter", RestockTip)
 		b:HookScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+		ns.CentreText(b, 420)
 		f.restock = b
 	end
 	b.row, b.offer = row, o
 	b:SetText(ns.SellRestockText(o))
-	local fs = b:GetFontString()
-	local w = fs and fs.GetStringWidth and fs:GetStringWidth()
-	if type(w) == "number" then b:SetWidth(ceil(w) + 20) end
 	b:Show()
 end
 

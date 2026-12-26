@@ -999,6 +999,7 @@ local function BuildUI()
 
 	f.action = FlatButton(body, 260, 24, "primary")
 	f.action:SetPoint("BOTTOMRIGHT", blizz and -16 or -4, 6) -- clear of the resize grip
+	ns.CentreText(f.action)
 	f.action:SetScript("OnClick", function(self)
 		-- crafting tab: choose the professions to show; else the next buying step
 		if db.tab == "craft" then

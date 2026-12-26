@@ -940,15 +940,23 @@ end
 
 -- The cheapest believable substitute on offer, scaled to this item by the vendor prices: the price
 -- it caps this item at, and the substitute. Below half the median of the offers: left out.
-function G.Cap(what)
+-- paying (the Sell side): a substitute that itself sits at its vendor level or under its own
+-- break-even is no reference, its seller would do better at a merchant.
+function G.Cap(what, paying)
 	local vendor = select(11, GetItemInfo(what.id)) or 0
 	if vendor <= 0 then return nil end
 	local uid = what.id .. ":" .. what.level .. ":" .. (what.num or 0) .. ":" .. (what.suffix or "") .. ":" .. (what.class or "")
+		.. (paying and ":pay" or "")
 	local cached = capCache[uid]
 	if cached and (G.job or GetTime() - cached.at < 30) then return cached.price, cached.ref, cached.count end
 	local offers, ratios = {}, {}
 	for _, s in ipairs(G.Substitutes(what)) do
-		if s.listed then
+		local pays = s.listed
+		if pays and paying then
+			local deposit = ns.UnitDeposit and ns.UnitDeposit(s.id, ns.SellDuration and ns.SellDuration()) or 0
+			pays = s.listed > ns.Robust.VendorLimit(s.vendor, math.ceil((s.vendor + deposit) / (ns.AH_CUT or 0.95)))
+		end
+		if pays then
 			offers[#offers + 1] = s
 			ratios[#ratios + 1] = s.listed / s.vendor
 		end
@@ -3016,13 +3024,7 @@ function G.Ticked()
 end
 
 -- The name in its item quality's colour.
-function G.Coloured(name, quality)
-	local rgb = ns.shop and ns.shop.QualityRGB
-	if not rgb then return name end
-	local r, g, b = rgb(quality)
-	if not r then return name end
-	return ("|cff%02x%02x%02x%s|r"):format(floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5), name)
-end
+G.Coloured = ns.Coloured
 
 -- A group as the compact list shows it: its one suffix as a chip ("Tiger"), the name without that
 -- word and without its own level range (the level column has it).
@@ -3057,7 +3059,8 @@ local function LevelText(group)
 	return lo > 0 and (lo .. "+") or ""
 end
 
--- The class filter chips of the compact list (G.filter: nil all, "finds", or a class).
+-- The class filter chips of the compact list (G.filter: nil all, "finds", or a class), with
+-- db.groupClassChips only.
 local function Chips(groups, hasFinds)
 	local have = {}
 	for _, g in ipairs(groups) do if g.class then have[g.class] = true end end
@@ -3123,7 +3126,8 @@ function G.Refresh()
 	end
 	local hasFinds = (Count(groups) or 0) > 0
 	local compact = db.groupLook ~= "classic"
-	local chips = compact and Chips(groups, hasFinds) or {}
+	if not db.groupClassChips then G.filter = nil end
+	local chips = compact and db.groupClassChips and Chips(groups, hasFinds) or {}
 	local filter = compact and G.filter or nil
 	local function Shown(g)
 		if not filter then return true end
@@ -3187,7 +3191,19 @@ function G.Refresh()
 			end
 		end
 	end
-	page.list:SetLook(db.groupLook, chips)
+	-- every group the filter lets through, also those of a closed folder
+	local all, every = {}, true
+	for _, g in ipairs(groups) do
+		if Shown(g) then
+			all[#all + 1] = g
+			every = every and g.ticked and true or false
+		end
+	end
+	local selectAll = all[1] and { text = every and L["Unselect all"] or L["Select all"], onClick = function()
+		for _, g in ipairs(all) do g.ticked = not every or nil end
+		ns.RefreshWindow()
+	end } or nil
+	page.list:SetLook(db.groupLook, chips, selectAll)
 	local nTicked = #G.Ticked()
 	Label(page.delAll, "|cffff6b5e" .. L["Delete all (%d)"]:format(#groups) .. "|r")
 	page.delAll:SetShown(#groups > 0)

@@ -200,20 +200,7 @@ local RARITY = { { 1 }, { 2 }, { 3 }, { 4 }, { 5 } } -- the lowest quality shown
 S.RARITY = RARITY
 local QUALITY_NAMES = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic" } -- when the game has no name
 
--- An item quality's colour (0 poor ... 5 legendary) from the game, or nil. Never a colour of our
--- own (Ben, Dec 24: the game's quality colours of WoW Forever).
-local function QualityRGB(q)
-	if type(q) ~= "number" then return nil end
-	local get = C_Item and C_Item.GetItemQualityColor
-	if get then
-		local ok, r, g, b = pcall(get, q)
-		if ok and type(r) == "number" then return r, g, b end
-	end
-	local t = rawget(_G, "ITEM_QUALITY_COLORS")
-	t = type(t) == "table" and t[q]
-	if type(t) == "table" and type(t.r) == "number" then return t.r, t.g, t.b end
-	return nil
-end
+local QualityRGB = ns.QualityRGB -- Core.lua
 S.QualityRGB = QualityRGB
 
 -- A quality's name in the client's language (ITEM_QUALITY2_DESC = "Uncommon").

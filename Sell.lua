@@ -202,6 +202,25 @@ local function LowOf(row)
 	return nil
 end
 
+-- Gear with no listing of its own that would otherwise go to the vendor (or be dragged there): the
+-- median of the similar items when that is above the vendor level, else the "no offers" price.
+local function Unlisted(row, p, vendor, least)
+	local _, refs, step = ns.Groups.Similar(row)
+	p.vendor, p.ahPrice, p.below, p.vendorPrice = nil, nil, nil, vendor
+	if refs then
+		local all = {}
+		for i, r in ipairs(refs) do all[i] = r.value / r.vendor end
+		tsort(all)
+		local price = Coin(vendor * all[ceil(#all / 2)])
+		if price > least then
+			p.price, p.rule, p.refs, p.step = price, "similar", refs, step
+			return
+		end
+	end
+	local typical = max(ns.Groups.TypicalRatio(ns.Groups.IsGear(row.id)) or 0, M.NEW_RATIO)
+	p.price, p.rule, p.newRatio = max(Coin(vendor * typical), p.breakEven), "new", typical
+end
+
 -- The price a row is posted at and the rule that set it (#96):
 -- flips: their market value at purchase, at most the cap above the current low; with the low
 -- above the market value at the low. Other items: at the current low (below it only with an
@@ -346,11 +365,22 @@ function ns.SellPlan(row)
 	-- purchase with its own target
 	local what = vendor > 0 and ns.Groups and ns.Groups.Describes(row)
 	if what and not flipMV and not target and p.price and p.rule ~= "vendor" then
-		local cap, ref, refs = ns.Groups.Cap(what)
+		-- a substitute lowers a price, never to the vendor level: there is nothing to win against one
+		-- that does not pay itself (G.Cap leaves those out), and without a listing of your own item
+		-- one that low does not price it at all (Ben, Dec 26: "Sage's Robe of the Eagle")
+		local cap, ref, refs = ns.Groups.Cap(what, true)
+		local least = max(Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true), p.breakEven)
 		if cap then p.sub, p.subCount = ref, refs end
-		if cap and Coin(cap) < p.price then
-			p.price, p.rule, p.vendor, p.ahPrice = max(Coin(cap), COPPER), "substitute", nil, nil
-			p.vendorPrice = vendor
+		cap = cap and Coin(cap)
+		if cap and cap < p.price then
+			if cap >= least or p.low or p.ignored then
+				if max(cap, least) < p.price then
+					p.price, p.rule, p.vendor, p.ahPrice = max(cap, least), "substitute", nil, nil
+					p.vendorPrice = vendor
+				end
+			else
+				Unlisted(row, p, vendor, least)
+			end
 		end
 	end
 	-- the item's own live low that pays wins over everything worked out from other data (Ben, Dec 26:
@@ -389,6 +419,11 @@ function ns.SellPlan(row)
 	elseif share and share > p.breakEven then
 		p.floor, p.floorBy = share, "market"
 	else
+		p.floor, p.floorBy = p.breakEven, "breakeven"
+	end
+	-- never the vendor for lack of offers (only your own sales may say that of gear nobody lists)
+	if p.vendor and not (p.low or p.ignored or p.slow) and vendor > 0 and ns.Groups and ns.Groups.IsGear(row.id) then
+		Unlisted(row, p, vendor, max(Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true), p.breakEven))
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 	end
 	if p.price then
@@ -1441,7 +1476,7 @@ function ns.SellColumns(row)
 	-- price x units after the 5% cut; the deposit comes back with a sale and is named in the tooltip
 	local net = p.price and not p.hold and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5)) or "–"
 	-- a link without its name yet ("[]") would show nothing: the row's name until it has one
-	local shown = row.link and not Nameless(row.link) and row.link or row.name
+	local shown = ns.ColouredName(row.link, row.name, row.id)
 	return (row.flip and FLIP_ICON or "") .. shown, price, low, Money(p.breakEven), net, row.count .. "×"
 end
 

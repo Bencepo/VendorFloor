@@ -83,19 +83,34 @@ describe("Sell tab: buy below a vendor verdict", function()
 
 	it("no offer for a small gain", function()
 		Lows(12000) -- 7 x 11400 - 31500 - 70 is less than 1g over 4 x 10000
-		assert.is_nil(ns.SellRestock(Answer({ { 10500, 3 }, { 12000, 50 } })))
+		local row = Answer({ { 10500, 3 }, { 12000, 50 } })
+		local o, why, extra, need = ns.SellRestock(row)
+		assert.is_nil(o)
+		assert.equal("gain", why)
+		assert.equal(10000, need)
+		assert.is_true(extra < need)
+		assert.equal("No buy offer: gain too small (" .. ns.Gain(extra) .. ", needed " .. ns.Money(need) .. ").",
+			ns.SellRestockWhy(row, why, extra, need))
 	end)
 
 	it("no offer when too much would have to be bought", function()
 		Lows(20000)
-		assert.is_nil(ns.SellRestock(Answer({ { 10500, 13 }, { 20000, 50 } }))) -- more than 3 x 4
+		local row = Answer({ { 10500, 13 }, { 20000, 50 } }) -- more than 3 x 4
+		local o, why, n, most = ns.SellRestock(row)
+		assert.is_nil(o)
+		assert.same({ "toomany", 13, 12 }, { why, n, most })
+		assert.equal("No buy offer: too many to buy (13 units, at most 12).", ns.SellRestockWhy(row, why, n, most))
 		assert.is_not_nil(ns.SellRestock(Answer({ { 10500, 12 }, { 20000, 50 } })))
 	end)
 
 	it("no offer without a value, or with a target above it", function()
-		assert.is_nil(ns.SellRestock(Answer({ { 10500, 3 }, { 20000, 50 } })))
+		local row = Answer({ { 10500, 3 }, { 20000, 50 } })
+		-- this search's low is the only value: nothing says it sells
+		assert.same({ nil, "noevidence", 20000 }, { ns.SellRestock(row) })
 		Lows(15000)
-		assert.is_nil(ns.SellRestock(Answer({ { 10500, 3 }, { 20000, 50 } })))
+		row = Answer({ { 10500, 3 }, { 20000, 50 } })
+		assert.same({ nil, "above", 20000, 15000 }, { ns.SellRestock(row) })
+		assert.truthy(ns.SellRestockWhy(row, "above", 20000, 15000):find(ns.Money(20000), 1, true))
 	end)
 
 	it("no offer without evidence of a sale", function()
@@ -103,6 +118,25 @@ describe("Sell tab: buy below a vendor verdict", function()
 		local row = Answer({ { 10500, 3 }, { 20000, 50 } })
 		-- only one day of lows (this search's), no sale of yours
 		row.plan.robustDays = 1
-		assert.is_nil(ns.SellRestock(row))
+		assert.same({ nil, "noevidence", 20000 }, { ns.SellRestock(row) })
+	end)
+
+	it("says why there is no offer: nothing below, nothing above the vendor level, slow, unsearched", function()
+		Lows(20000)
+		local row = Answer({ { 20000, 50 } })
+		row.plan.vendor, row.plan.hold, row.plan.vendorPrice, row.plan.rule = "market", true, 10000, "vendor"
+		assert.same({ nil, "nobelow" }, { ns.SellRestock(row) })
+		row = Answer({ { 10500, 3 } })
+		assert.same({ nil, "notarget" }, { ns.SellRestock(row) })
+		row.plan.slow = 0.1
+		assert.same({ nil, "slow" }, { ns.SellRestock(row) })
+		row.plan.slow, row.plan.vendor = nil, "substitute"
+		assert.same({ nil, "substitute" }, { ns.SellRestock(row) })
+		row.plan.vendor = "market"
+		S.lows[row.key] = nil
+		assert.same({ nil, "unsearched" }, { ns.SellRestock(row) })
+		for _, why in ipairs({ "slow", "substitute", "unsearched", "variant", "novalue", "notarget", "nobelow" }) do
+			assert.truthy(ns.SellRestockWhy(row, why):find("^No buy offer"), why)
+		end
 	end)
 end)

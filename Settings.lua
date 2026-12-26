@@ -299,13 +299,19 @@ local function BuildSettings()
 		function(v) db.groupLoopPause = v end, L["How long Buy > Groups waits between two rounds of its continuous mode."], 190,
 		function(v) return v .. " s" end)
 
-	sec = w:Section("groups", L["Groups"], 62, "grid")
+	sec = w:Section("groups", L["Groups"], 96, "grid")
 	sec:Dropdown(16, -10, L["Groups list look"], 200, { { "compact", L["Compact"] }, { "classic", L["Classic"] } },
 		function() return db.groupLook or "compact" end,
 		function(v)
 			db.groupLook = v
 			ns.RefreshWindow()
-		end, L["The list of search groups on Buy > Groups. Compact: one line per group with class filter chips. Classic: folder bands and class colours."])
+		end, L["The list of search groups on Buy > Groups. Compact: one line per group. Classic: folder bands and class colours."])
+	Check(sec, 16, -58, L["Show class filter"], L["Chips on top of the compact group list that show one class, or only groups with finds."],
+		function() return db.groupClassChips end,
+		function(v)
+			db.groupClassChips = v
+			ns.RefreshWindow()
+		end)
 
 	w:Tab("profit")
 	sec = w:Section("profit", L["Profit"], 160, "coin")
@@ -560,7 +566,7 @@ end
 -- Report a bug, What's new and settings strings (BencepoUI 33): the options and the lists the player
 -- made (watchlist, ignore lists, hidden items); no histories, ledgers, totals or positions.
 local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "wishSoundPick", "readySoundPick",
-	"loop", "interval", "groupBelow", "groupLoopPause", "groupLook", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin",
+	"loop", "interval", "groupBelow", "groupLoopPause", "groupLook", "groupClassChips", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin",
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
 	"marketSettings", "sellDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden" }

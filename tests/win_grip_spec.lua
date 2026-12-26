@@ -109,4 +109,38 @@ describe("the resize grip on every tab", function()
 		f:Show()
 		assert.equal(500, f.grip:GetFrameLevel())
 	end)
+
+	-- Ben, Dec 26: the Sell button's text centred; the skip tooltip says why nothing is offered to
+	-- buy; shift-click on a Sell row searches it on the Buy side.
+	it("Sell: centred button, the reason in the skip tooltip, shift-click searches the item", function()
+		local f = Load("logo")
+		env.items[7000] = { name = "Silk Cloth", quality = 1, sell = 10000, stack = 200 }
+		ns.ahOpen = true
+		env.IsShiftKeyDown = function() return true end
+		env.GetCurrentKeyBoardFocus, env.ChatEdit_GetActiveWindow, env.ChatFrameUtil = false, false, false
+		env.GetMouseButtonClicked = false
+		ns.SetSide("sell")
+		f.action:SetText("Click an item")
+		assert.equal(f.action:GetWidth() - 16, f.action:GetFontString().w)
+		local opened
+		ns.BuyOpenNamed = function(id) opened = id; ns.SetSide("shop") end
+		local row = f.rows[1]
+		row.sell = { id = 7000, link = "item:7000", key = "x", count = 1, commodity = true }
+		row.scripts.OnClick(row, "LeftButton")
+		assert.equal(7000, opened)
+		-- the tooltip of "Skip · vendor it"
+		ns.SetSide("sell")
+		local lines = {}
+		env.GameTooltip = setmetatable({ AddLine = function(_, t) lines[#lines + 1] = t end,
+			SetOwner = function(self, o) self.owner = o end, GetOwner = function(self) return self.owner end },
+			{ __index = function() return function() end end })
+		ns.sell.sel = { id = 7000, key = "x", count = 1, commodity = true, name = "Silk Cloth" }
+		ns.sell.sel.plan = { vendor = "market", hold = true, vendorPrice = 10000, price = 10000, rule = "vendor" }
+		ns.SellActionState = function() return "Skip · vendor it", true end
+		ns.UpdateRestock(true)
+		f.action.scripts.OnEnter(f.action)
+		assert.same({ "Skip · vendor it", "No buy offer yet: click the item to search its current low.",
+			"Shift-click the item to search it in Buy yourself." }, lines)
+	end)
 end)
+

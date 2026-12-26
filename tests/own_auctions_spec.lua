@@ -48,6 +48,28 @@ describe("Sell tab: your auctions (#97)", function()
 		ns.ownTest.ReadNow() -- OWNED_AUCTIONS_UPDATED, read at once (the event is coalesced)
 	end
 
+	it("colours a name by its quality when the link has no colour, once its data is there", function()
+		env.ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 }, [2] = { r = 0.12, g = 1, b = 0 } }
+		Owned(1, 7002, 1, 5000)
+		Owned(2, 7099, 1, 5000)
+		owned[1].itemLink = "|Hitem:7002|h[Bronze Sword]|h"
+		Show()
+		local r
+		for _, row in ipairs(O.rows) do if row.auctionID == 1 then r = row end end
+		assert.equal("|cff1fff00|Hitem:7002|h[Bronze Sword]|h|r", (ns.OwnColumns(r)))
+		-- a link with its own colour is left alone
+		r.link = "|cnIQ2:|Hitem:7002|h[Bronze Sword]|h|r"
+		assert.equal(r.link, (ns.OwnColumns(r)))
+		-- data not there yet: read again when it arrives
+		for _, row in ipairs(O.rows) do if row.auctionID == 2 then r = row end end
+		assert.equal("item:7099", (ns.OwnColumns(r)))
+		env.items[7099] = { name = "Green Ring", quality = 2, sell = 10, classID = 4 }
+		ns.ownTest.OnEvent(nil, "GET_ITEM_INFO_RECEIVED", 7099)
+		ns.ownTest.ReadNow()
+		for _, row in ipairs(O.rows) do if row.auctionID == 2 then r = row end end
+		assert.truthy(ns.OwnColumns(r):find("^|c.-%[?Green Ring"))
+	end)
+
 	local function Row(auctionID)
 		for _, r in ipairs(O.rows) do if r.auctionID == auctionID then return r end end
 	end

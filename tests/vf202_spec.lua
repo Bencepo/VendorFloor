@@ -150,11 +150,14 @@ describe("2.0.2", function()
 		ns.SellSetPrice(ns.OwnKey(row), 999)
 		assert.equal("yours", ns.SellPlan(row).rule)
 		ns.SellSetPrice(ns.OwnKey(row), nil)
-		-- below (vendor price + deposit) / 0.95: vendor it
+		-- below (vendor price + deposit) / 0.95, and nobody lists it: the "no offers" price, not the
+		-- vendor
 		row.deposit = 500
 		p = ns.SellPlan(row)
-		assert.equal("group", p.vendor)
-		assert.is_true(p.hold)
+		assert.equal("new", p.rule)
+		assert.is_nil(p.vendor)
+		assert.equal(800, p.price) -- vendor price x the usual ratio of your groups' samples
+		assert.is_false(p.hold)
 		G.Delete(group)
 		assert.equal(0, #G.All())
 	end)

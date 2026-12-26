@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Sell: no offers never means "vendor it". Gear nobody else lists is no longer sent to the vendor because of a cheaper similar item or similar items' prices ("Sage's Robe of the Eagle"): a similar item lowers a price at most to the vendor level, one that itself sits under its own break-even does not count, and without a listing of your own item the price is the similar items' middle one or the "no offers" price. A current low that pays less than the vendor still says vendor.
+- Sell: the "Skip · vendor it" button's tooltip says why no purchase of cheaper listings is offered.
+- Sell: the text of the big button and of the one above it is centred, a long one gets a smaller font.
+- Your auctions: item names are in their quality's colour.
+- Groups: "Select all" ticks every group of the list (of the class filter, when one is on), a second click unticks them.
+- Groups: the class filter chips are optional now and off by default (Settings > Buying > Show class filter).
 - Sell: where a row says "vendor it", a button above can offer to buy the cheaper listings of exactly this item first, when that pays clearly more than the vendor (at least 1g and a quarter of the cost, little to buy, and something says it sells at that price). It opens Buy > Search with those listings marked; every purchase is your click.
 - Your auctions: an item listed several times is offered for cancelling again. The game shows equal auctions as one row, and the deposits of all of them were held against the cancel of one, so it said "keep". Each auction is now judged on its own.
 - Sell: "Scan all" (also when the tab opens) goes through the items in the order of the list as it is sorted, and follows a change of the sort from the next item on.
@@ -10,7 +16,7 @@
 - The resize grip at the bottom right shows and works on every tab (it lay under the Buy side and the statistics page).
 - Groups: finds show as they arrive, without clicking the group or folder again. A search started on groups that are not on screen switches to them.
 - Your auctions: after a cancel the next auction of the list is selected, one worth cancelling first (behind the last one, the one before it), and scrolled into view. The selection stays through refreshes and re-sorting.
-- Groups: a new list. Compact (the default): one line per group with tick box, class icon, suffix chip, levels and finds, and filter chips per class on top. Classic: folder bands and class colours. Choose under Settings > Buying > Groups list look. New continuous finds glow and are marked "NEW".
+- Groups: a new list. Compact (the default): one line per group with tick box, class icon, suffix chip, levels and finds. Classic: folder bands and class colours. Choose under Settings > Buying > Groups list look. New continuous finds glow and are marked "NEW".
 - Groups: delete quickly. An x appears on the row under the mouse (a folder asks "Keep groups" or "Delete all"; Shift-click skips the question). "Delete (n)" removes the ticked groups, "Delete all (n)" removes everything after a question and offers the export first.
 - Your auctions: an undercut is only worth cancelling when staying is expected to lose clearly more than the deposits of cancelling and posting again (and with little time left only when much is listed below yours). Others show "keep": a copper no longer counts. "Cancel next undercut", the red row and the summary follow this; the tooltip shows gap, cheaper units, deposits and time left. On a kept auction the cancel button is greyed: a click does nothing, Shift-click cancels it anyway. After the last cancel worth doing the selection moves to the next auction, greyed too.
 - Groups: held-in-off-hand items with strength, agility or attack power ("Orb of the Bear") and off-hand weapons of pure strength are never a find, and druid groups take no physical suffix on one-handed or off-hand weapons, only on two-handed ones.

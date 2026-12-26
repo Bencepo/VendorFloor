@@ -3,7 +3,7 @@
 --
 -- The list of search groups on Buy > Groups, in one of two looks (db.groupLook, Ben's designs C and A):
 -- "compact" (default): one line per group with tick box, class icon, short name, suffix chip,
--- levels and finds, class filter chips on top; "classic": folder bands, class colours, group name in
+-- levels and finds, optional class filter chips on top (db.groupClassChips); "classic": folder bands, class colours, group name in
 -- full. Both: zebra rows, the selected look of the Sell and Profit lists, an x on hover to delete.
 --
 -- A row: { cells = { name, finds }, indent, folder, open, selected, button = { check, onClick, tip },
@@ -94,7 +94,16 @@ function ns.GroupList(parent)
 			headFinds:SetText(L["Finds"]:upper())
 		end
 		local x, y, width, shown = 5, 5, Width(), 0
-		for i, chip in ipairs(classic and {} or t.chipData) do
+		-- "Select all" leads the head: before the chips (compact), above the column titles (classic)
+		local all = {}
+		all[1] = t.selectAll
+		if not classic then
+			for _, chip in ipairs(t.chipData) do all[#all + 1] = chip end
+		end
+		local top = classic and t.selectAll and -(CHIP_H + 12) or -7
+		headName:SetPoint("TOPLEFT", 9, top)
+		headFinds:SetPoint("TOPRIGHT", -9, top)
+		for i, chip in ipairs(all) do
 			local b = Chip(i)
 			b.chip, shown = chip, i
 			b.fs:SetText(chip.text)
@@ -115,7 +124,7 @@ function ns.GroupList(parent)
 			x = x + w + 3
 		end
 		for i = shown + 1, #t.chips do t.chips[i]:Hide() end
-		if classic then return 24 end
+		if classic then return t.selectAll and 24 + CHIP_H + 5 or 24 end
 		return shown > 0 and y + CHIP_H + 4 or 1
 	end
 
@@ -437,10 +446,11 @@ function ns.GroupList(parent)
 		self:Render()
 	end
 
-	-- look: "compact" or "classic"; chips: { { text, on, color, onClick } } (compact only)
-	function t:SetLook(look, chips)
+	-- look: "compact" or "classic"; chips: { { text, on, color, onClick } } (compact only);
+	-- selectAll: { text, onClick }, or nil without groups
+	function t:SetLook(look, chips, selectAll)
 		self.look = look == "classic" and "classic" or "compact"
-		self.chipData = chips or {}
+		self.chipData, self.selectAll = chips or {}, selectAll
 	end
 
 	function t:SetEmpty(text)

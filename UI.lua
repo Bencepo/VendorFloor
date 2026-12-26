@@ -1316,6 +1316,38 @@ local function FlatButton(parent, width, height, kind, name, template)
 end
 ns.FlatButton = FlatButton
 
+-- The big button and the one above it (Ben, Dec 26): the text (an arrow inside it counts as text)
+-- centred in the button both ways, and never cut: a long one gets a smaller font. most: the button
+-- grows with its text up to this width.
+function ns.CentreText(b, most)
+	local fs = b:GetFontString()
+	if not fs then return end
+	local setText, shown = b.SetText, ""
+	local function Fit()
+		fs:ClearAllPoints()
+		fs:SetPoint("CENTER", 0, 0)
+		fs:SetJustifyH("CENTER")
+		fs:SetJustifyV("MIDDLE")
+		fs:SetWordWrap(false)
+		local text = fs:GetText() or shown -- as the button wrote it (the primary one drops the colours)
+		if most then
+			fs:SetWidth(0)
+			ns.FitLine(fs, text) -- full size, so the text can be measured
+			local w = fs:GetStringWidth()
+			if type(w) == "number" then b:SetWidth(math.min(most, math.ceil(w) + 24)) end
+		end
+		local w = b:GetWidth()
+		if type(w) == "number" and w > 16 then fs:SetWidth(w - 16) end
+		ns.FitLine(fs, text)
+	end
+	function b:SetText(text)
+		setText(self, text)
+		shown = text or ""
+		Fit()
+	end
+	if not most then b:HookScript("OnSizeChanged", Fit) end
+end
+
 -- A switch with a label (checked = on), with SetChecked/GetChecked like a check button.
 local function FlatToggle(parent, label, width)
 	local b = FlatButton(parent, width or 96, 24)

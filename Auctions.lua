@@ -395,6 +395,11 @@ local function ReadOwned()
 			r.link = OwnLink(info, id)
 			r.name = GetItemInfo(id) or r.name or ("item:" .. id)
 			r.icon = select(10, GetItemInfo(id))
+			-- a name that has to be coloured by quality waits for the item's data like the name itself
+			if not (r.link and r.link:find("^|c")) and not ns.ItemQuality(r.link, id) then
+				wantName[id] = true
+				if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+			end
 			r.timeLeft, r.timeLeftSeconds = Num(info.timeLeft), Num(info.timeLeftSeconds)
 			r.key = "a" .. auctionID
 			r.skey = SearchKey(r)
@@ -901,7 +906,7 @@ function ns.OwnColumns(row)
 	elseif state == "lowest" then
 		gapText = "|cff6cc58c" .. L["lowest"] .. "|r"
 	end
-	return (row.flip and FLIP_ICON or "") .. (row.link or row.name), row.unit and Money(row.unit) or "–", lowText, gapText,
+	return (row.flip and FLIP_ICON or "") .. ns.ColouredName(row.link, row.name, row.id), row.unit and Money(row.unit) or "–", lowText, gapText,
 		TimeLeft(row), row.qty .. "×"
 end
 

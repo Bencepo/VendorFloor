@@ -692,13 +692,14 @@ describe("groups, round 2", function()
 		assert.equal(1600, p.price)
 	end)
 
-	it("references at the vendor price still mean vendor", function()
+	it("references at the vendor price never send an unlisted item to the vendor", function()
 		local row = KnightCape()
 		for i = 1, 3 do Offer(950 + i, "Rag " .. i .. " of the Knight", 8, 205) end
 		local p = ns.SellPlan(row)
-		assert.equal("vendor", p.rule)
-		assert.equal("similar", p.vendor)
-		assert.is_true(p.hold)
+		assert.equal("new", p.rule)
+		assert.is_nil(p.vendor)
+		assert.is_false(p.hold)
+		assert.equal(600, p.price)
 	end)
 
 	it("the bag list sorts by any column and remembers it; rows without a value come last", function()

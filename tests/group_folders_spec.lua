@@ -194,7 +194,14 @@ describe("group folders", function()
 		a.class, a.text, a.min, a.max = "DRUID", "of the Bear", 21, 30
 		New("Cloaks").class = "MAGE"
 		assert.equal("compact", ns.db.groupLook)
+		assert.is_false(ns.db.groupClassChips)
 		local list = Built()
+		assert.equal(0, #list.widget.chipData)
+		G.filter = "MAGE"
+		G.Refresh()
+		assert.is_nil(G.filter) -- without the chips nothing filters
+		ns.db.groupClassChips = true
+		G.Refresh()
 		local chips = list.widget.chipData
 		assert.equal("All", chips[1].text)
 		assert.equal(3, #chips)
@@ -212,6 +219,32 @@ describe("group folders", function()
 		assert.equal(0, #list.widget.chipData)
 		assert.equal(3, #list.rows) -- the filter is the compact look's only
 		list.widget:Scroll(-1)
+	end)
+
+	it("Select all ticks every group of the filter, a second click unticks them; folders follow", function()
+		local a, b, c = New("A", "F"), New("B", "F"), New("C")
+		a.class, b.class = "DRUID", "MAGE"
+		ns.db.groupClassChips = true
+		local list = Built()
+		assert.equal("Select all", list.widget.selectAll.text)
+		list.widget.selectAll.onClick()
+		assert.equal(3, #G.Ticked())
+		assert.equal("Unselect all", list.widget.selectAll.text)
+		assert.is_true(list.rows[1].button.check) -- the folder of A
+		list.widget.selectAll.onClick()
+		assert.equal(0, #G.Ticked())
+		for _, chip in ipairs(list.widget.chipData) do
+			if chip.text == "Mage" then chip.onClick() break end
+		end
+		list.widget.selectAll.onClick()
+		assert.same({ b }, G.Ticked())
+		assert.is_nil(c.ticked)
+		G.filter = nil
+		G.Refresh()
+		assert.equal("partial", list.rows[1].button.check)
+		ns.db.groupLook = "classic"
+		G.Refresh()
+		assert.equal("Select all", list.widget.selectAll.text)
 	end)
 
 	it("the right-click menu moves a group", function()
