@@ -783,6 +783,7 @@ function S.ReadListings(held)
 		end
 	else
 		r.commodity = false
+		local mine = ns.OwnInResults and ns.OwnInResults(r.key) or {}
 		for i = 1, ni do
 			local info = AH.GetItemSearchResultInfo(r.key, i)
 			if info and info.buyoutAmount and info.buyoutAmount > 0 then
@@ -791,7 +792,8 @@ function S.ReadListings(held)
 				-- per: the units one purchase brings (the rest of the row are further auctions at that price)
 				local unit, q, per = ns.ItemResultUnit(info.itemLink or r.id, info.buyoutAmount, info.quantity)
 				out[#out + 1] = { auctionID = info.auctionID, buyout = info.buyoutAmount, qty = q, per = per, unit = floor(unit),
-					link = info.itemLink, timeLeft = info.timeLeft, own = info.containsOwnerItem and q or 0 }
+					link = info.itemLink, timeLeft = info.timeLeft,
+					own = min(q, (mine[i] or (info.containsOwnerItem and info.quantity) or 0) * (per or 1)) }
 			end
 		end
 	end
@@ -2395,7 +2397,11 @@ end
 function ns.RefreshShop()
 	if not (S.panel and S.panel:IsShown()) then return end
 	for _, b in ipairs(S.tabButtons) do b:Paint() end
-	if S.tab ~= "Search" then return end
+	if S.tab ~= "Search" then
+		local m = ns.BuyTabs[S.tab]
+		if m and m.Refresh then m.Refresh() end
+		return
+	end
 	if not S.nodes[1] then S.nodes = S.ReadCategories() end
 	RowWidth()
 	S.RenderTree()

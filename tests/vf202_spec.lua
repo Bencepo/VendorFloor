@@ -147,9 +147,9 @@ describe("2.0.2", function()
 		assert.equal(600, p.price)
 		assert.is_false(p.hold)
 		-- your own price goes above the group
-		ns.SellSetPrice(901, 999)
+		ns.SellSetPrice(ns.OwnKey(row), 999)
 		assert.equal("yours", ns.SellPlan(row).rule)
-		ns.SellSetPrice(901, nil)
+		ns.SellSetPrice(ns.OwnKey(row), nil)
 		-- below (vendor price + deposit) / 0.95: vendor it
 		row.deposit = 500
 		p = ns.SellPlan(row)
@@ -157,5 +157,124 @@ describe("2.0.2", function()
 		assert.is_true(p.hold)
 		G.Delete(group)
 		assert.equal(0, #G.All())
+	end)
+
+	it("your own price belongs to one variant; an entry from before stays with the plain item", function()
+		ns.db.sellPrices = { [900] = 500 }
+		local row = CapeRow()
+		assert.equal("900:" .. names[101], ns.OwnKey(row))
+		assert.are_not.equal("yours", ns.SellPlan(row).rule)
+		ns.SellSetPrice(ns.OwnKey(row), 800)
+		assert.equal(800, ns.SellPlan(row).price)
+		bags[1] = { itemID = 900, stackCount = 1, hyperlink = Link(900, names[102]), iconFileID = 1 }
+		assert.are_not.equal("yours", ns.SellPlan(ns.SellScan()[1]).rule)
+		bags[1] = { itemID = 900, stackCount = 1, hyperlink = Link(900, "Huntsman's Cape"), iconFileID = 1 }
+		assert.equal(500, ns.SellPlan(ns.SellScan()[1]).price)
+		assert.equal(2, ns.SellOwnCount())
+	end)
+
+	local function GroupAH()
+		local H = { queries = {}, searched = {}, more = 0, full = true }
+		ns.ahOpen = true
+		local AH = env.C_AuctionHouse
+		AH.SendBrowseQuery = function(q) H.queries[#H.queries + 1] = q end
+		AH.RequestMoreBrowseResults = function() H.more = H.more + 1 end
+		AH.HasFullBrowseResults = function() return H.full end
+		AH.SendSearchQuery = function(key) H.searched[#H.searched + 1] = key end
+		AH.GetNumCommoditySearchResults = function() return 0 end
+		rawset(env.Enum, "AuctionHouseFilter", { PoorQuality = 1, CommonQuality = 2, UncommonQuality = 3 })
+		return H
+	end
+
+	it("group search asks by type and level without a name, reads every page and filters here", function()
+		local H, G = GroupAH(), ns.Groups
+		local group = G.Save(nil, { name = "", text = "of the Monkey", type = "1h", min = 1, max = 10 })
+		assert.is_true(G.Search(group))
+		local q = H.queries[1]
+		assert.equal("", q.searchString)
+		assert.equal(0, q.minLevel)
+		assert.equal(10, q.maxLevel)
+		assert.same({ 1, 2, 3 }, q.filters)
+		assert.same({ { classID = 2 } }, q.itemClassFilters)
+		env.C_AuctionHouse.GetItemKeyInfo = function(k)
+			return { itemName = k.itemSuffix == 9 and "Gladius of the Owl" or "Gladius of the Monkey" }
+		end
+		browse = {}
+		for i, price in ipairs({ 300, 800, 1000, 4000 }) do
+			browse[i] = { itemKey = Key(901, 7 + i, i), totalQuantity = 1, minPrice = price }
+		end
+		browse[5] = { itemKey = Key(901, 9, 9), totalQuantity = 1, minPrice = 10 }
+		H.full = false
+		G.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+		assert.equal(1, H.more)
+		H.full = true
+		G.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
+		assert.equal(0, #H.searched)
+		-- ratios 1.5, 4, 5, 20: the low quarter 1.5, group price 300; nothing below it
+		assert.equal(1.5, (G.Ratio(group)))
+		assert.equal(0, #G.found[group])
+		-- with a ratio of 5 (group price 1000): 300 and 800 are candidates, 800 short of the minimum profit
+		local list = {}
+		for i, b in ipairs(browse) do list[i] = { key = b.itemKey, name = i == 5 and "Gladius of the Owl" or "Gladius of the Monkey", low = b.minPrice } end
+		local all = G.Candidates(group, list, 5)
+		assert.equal(2, #all)
+		assert.equal(1000, all[1].price)
+		assert.equal(650, all[1].profit)
+		group.minProfit = 200
+		assert.equal(1, #G.Candidates(group, list, 5))
+	end)
+
+	it("group search opens gear whose variants the item list does not name", function()
+		local H, G = GroupAH(), ns.Groups
+		local group = G.Save(nil, { name = "", text = "of the Monkey", type = "1h", min = 0, max = 0 })
+		env.C_AuctionHouse.GetItemKeyInfo = function() return { itemName = "Gladius" } end
+		browse = { { itemKey = Key(901, 12, 0), totalQuantity = 5, minPrice = 100 } }
+		G.Search(group)
+		G.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+		assert.equal(1, #H.searched)
+		results = {}
+		for i, price in ipairs({ 100, 800, 900 }) do
+			results[i] = { buyoutAmount = price, quantity = 1, itemLink = Link(901, "Gladius of the Monkey") }
+		end
+		results[4] = { buyoutAmount = 5, quantity = 1, itemLink = Link(901, "Gladius of the Owl") }
+		results[5] = { buyoutAmount = 1000, quantity = 2, itemLink = Link(901, "Gladius of the Monkey") }
+		G.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", Key(901, 12, 0))
+		local _, n = G.Ratio(group)
+		assert.equal(1, n)
+	end)
+
+	it("a candidate is bought with one click from its own auctions, not above the group price", function()
+		local H, G = GroupAH(), ns.Groups
+		local bid = {}
+		env.C_AuctionHouse.PlaceBid = function(id, cost) bid[#bid + 1] = { id, cost } end
+		env.GetMoney = function() return 100000 end
+		local c = { key = Key(901, 12, 5), id = 901, name = "Gladius of the Monkey", unit = 100, qty = 1, price = 600, profit = 470 }
+		G.Select(c)
+		assert.equal(1, #H.searched)
+		assert.is_false(select(2, G.ButtonState()))
+		results = { { auctionID = 4, buyoutAmount = 100, quantity = 1, itemLink = Link(901, c.name) },
+			{ auctionID = 5, buyoutAmount = 700, quantity = 1, itemLink = Link(901, c.name) } }
+		ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED(Key(901, 12, 5))
+		G.Buy()
+		assert.same({ { 4, 100 } }, bid)
+		assert.is_false(select(2, G.ButtonState())) -- only the one at 700 is left
+		G.Buy()
+		assert.equal(1, #bid)
+	end)
+
+	it("exports and imports a group as text; anything else is refused", function()
+		local G = ns.Groups
+		local group = G.Save(nil, { name = "Monkey; 100% = good", text = "of the Monkey", type = "w:7", min = 5, max = 15, minProfit = 500 })
+		local text = G.Export(group)
+		assert.equal("VFG1:", text:sub(1, 5))
+		local v = G.Parse("  " .. text .. " ")
+		assert.same({ name = "Monkey; 100% = good", text = "of the Monkey", type = "w:7", min = 5, max = 15, minProfit = 500 }, v)
+		assert.is_not_nil(G.Import(text))
+		assert.equal(2, #G.All())
+		for _, bad in ipairs({ "", "VFG1:", "VFG2:type=1h", "VFG1:type=xyz", "VFG1:type=1h;min=200", "VFG1:type=1h;min=9;max=2",
+			"VFG1:type=1h;evil=1", "VFG1:type=1h;type=2h", "VFG1:type=1h;name=a%7Cr", "VFG1:type=1h;text=%zz",
+			"VFG1:type=1h;profit=-5", "os.exit()" }) do
+			assert.is_nil((G.Parse(bad)), bad)
+		end
 	end)
 end)

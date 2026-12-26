@@ -53,7 +53,7 @@ local function MakePill(row)
 	mark:SetPoint("CENTER")
 	mark:SetTexture(CLOSE_TEX)
 	mark:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
-	b.x:SetScript("OnClick", function() if b.item then ns.SellSetPrice(b.item.id, nil) end end)
+	b.x:SetScript("OnClick", function() if b.item then ns.SellSetPrice(ns.OwnKey(b.item), nil) end end)
 	Tip(b.x, L["Clear your price"])
 	b:SetScript("OnClick", function() if b.item then ns.SellAskPrice(b.item) end end)
 	Tip(b, L["Your price"], L["Click to change it."])
@@ -61,7 +61,8 @@ local function MakePill(row)
 end
 
 local function ShowPill(row, s)
-	local own = s and not s.auctionID and db and db.sellPrices and db.sellPrices[s.id]
+	local key = s and not s.auctionID and db and db.sellPrices and ns.OwnKey(s)
+	local own = key and db.sellPrices[key]
 	local b = row.ownPill
 	if not own then
 		if b and b:IsShown() then

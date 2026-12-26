@@ -239,7 +239,8 @@ function ns.SellPlan(row)
 		pk = PriceKey(row), low = low or false, list = search and search.list, fallback = not flipMV and p.mv or nil })
 	low = src == "listing" and value or nil
 	p.low, p.lowOld = low, old
-	local own = db and db.sellPrices and db.sellPrices[row.id]
+	local ownKey = db and db.sellPrices and ns.OwnKey(row)
+	local own = ownKey and db.sellPrices[ownKey]
 	if flipMV then
 		if not low then
 			p.price, p.rule = Coin(flipMV), "market"
@@ -597,6 +598,7 @@ local function ReadListing(s)
 			end
 		end
 	else
+		local mine = ns.OwnInResults and ns.OwnInResults(s.key) or {}
 		for i = 1, (AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(s.key) or 0) do
 			local info = AH.GetItemSearchResultInfo(s.key, i)
 			local buyout, qty = info and Num(info.buyoutAmount), info and Num(info.quantity) or 1
@@ -604,11 +606,9 @@ local function ReadListing(s)
 				local unit
 				unit, qty = ns.ItemResultUnit(info.itemLink or s.id, buyout, qty)
 				unit = floor(unit)
-				if info.containsOwnerItem then
-					if not ownLow or unit < ownLow then ownLow = unit end
-				else
-					a[#a + 1] = { unit, qty }
-				end
+				local yours = mine[i] or (info.containsOwnerItem and qty) or 0
+				if yours > 0 and (not ownLow or unit < ownLow) then ownLow = unit end
+				if qty - yours > 0 then a[#a + 1] = { unit, qty - yours } end
 			end
 		end
 		tsort(a, function(x, y) return x[1] < y[1] end)
@@ -745,6 +745,7 @@ local function Posted()
 	if not post then return end
 	sell.posting = nil
 	local row = post.row
+	if ns.OwnPosted then ns.OwnPosted(row, post.price) end
 	-- crafted products: their remembered target covers as many as were made (Targets.lua)
 	if ns.Targets then ns.Targets.Consume(row.id, post.units or 1, "craft") end
 	-- more of the same item left in the bags (more stacks of a commodity than one post took, or more
@@ -791,10 +792,21 @@ end
 -- Clicks, tooltip and your own price
 ---------------------------------------------------------------------------
 
-function ns.SellSetPrice(id, price)
+-- The key your own price is kept under (2.0.2, Ben: the suffix makes the item's value): the item ID
+-- of a plain item (the entries from before stay these), the ID and the full name of a variant
+-- ("... of the Knight"). nil while the item's own name is not loaded.
+function ns.OwnKey(row)
+	if row.commodity then return row.id end
+	if not GetItemInfo(row.id) then return nil end
+	if row.variant then return row.id .. ":" .. row.name end
+	return row.id
+end
+
+function ns.SellSetPrice(key, price)
+	if not key then return end
 	db.sellPrices = db.sellPrices or {}
-	db.sellPrices[id] = (price and price > 0) and Coin(price, true) or nil
-	for _, r in ipairs(sell.rows) do if r.id == id then ns.SellPlan(r) end end
+	db.sellPrices[key] = (price and price > 0) and Coin(price, true) or nil
+	for _, r in ipairs(sell.rows) do if ns.OwnKey(r) == key then ns.SellPlan(r) end end
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
@@ -836,7 +848,7 @@ local function AskPrice(row)
 		accept = L["Set price"],
 		onAccept = function(_, text)
 			local v = ns.ParseMoney and ns.ParseMoney(text or "")
-			if v and v > 0 then ns.SellSetPrice(row.id, v) else ns.SellStatus(L["Price not recognised."]) end
+			if v and v > 0 then ns.SellSetPrice(ns.OwnKey(row), v) else ns.SellStatus(L["Price not recognised."]) end
 		end,
 	})
 end
@@ -877,8 +889,9 @@ function ns.SellClick(frame, button)
 			MenuUtil.CreateContextMenu(frame, function(_, root)
 				root:CreateTitle(row.name)
 				root:CreateButton(L["Set your price"], function() AskPrice(row) end)
-				if db.sellPrices and db.sellPrices[row.id] then
-					root:CreateButton(L["Clear your price"], function() ns.SellSetPrice(row.id, nil) end)
+				local key = ns.OwnKey(row)
+				if key and db.sellPrices and db.sellPrices[key] then
+					root:CreateButton(L["Clear your price"], function() ns.SellSetPrice(key, nil) end)
 				end
 				root:CreateButton(L["Set your floor"], function() AskFloor(row) end)
 				if db.sellFloors and db.sellFloors[row.id] then
@@ -897,7 +910,7 @@ function ns.SellClick(frame, button)
 end
 
 function ns.SellAction()
-	if sell.page == "groups" or sell.page == "stats" then return end
+	if sell.page == "stats" then return end
 	if sell.page == "auctions" then return ns.OwnAction() end -- check, or one cancel per click (Auctions.lua)
 	local row = sell.sel
 	if not row then return end

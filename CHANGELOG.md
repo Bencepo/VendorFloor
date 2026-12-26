@@ -6,7 +6,12 @@
 - Random-suffix items ("… of the Knight") are searched and priced as exactly that item: shift-click finds them, and the Sell side no longer compares them with other suffixes or the plain item. "None on sale" when there is none.
 - Your own price on the Sell tab is a gold pill: click to change it, x to clear it. "Clear all" in the footer (asks first).
 - Your auctions: a search box. The list stays whole, matches are highlighted and the arrows jump between them.
-- Sell > Groups: search groups (name, item type, level range), e.g. one-hand weapons "of the Monkey", level 1–10. Each item of a group is priced at its vendor price × the group's ratio (the low quarter of auction house value ÷ vendor price), and goes to the vendor below (vendor price + deposit) ÷ 0.95. Your own price still comes first.
+- Groups (Buy > Groups): name filter, item type, level range and an optional minimum profit, e.g. one-hand weapons "of the Monkey", level 1–10. "Search group" lists what is on sale below the group price (vendor price × the group's ratio) with price, group price and profit; one click per purchase. On the Sell side your items of a group are posted at the group price.
+- Groups can be exported and imported as text (VFG1:). There are no built-in groups.
+- Your own price now belongs to the exact item: a random-suffix variant has its own. Prices set before stay with the plain item.
+- Your auctions: with identical items posted, your own are recognised, not shown as other sellers' or as undercuts.
+- Your auctions: a stack is counted once, no longer each unit at the price of the whole auction.
+- Checking your auctions for undercuts stops a running Profit scan; continuous mode goes on afterwards.
 
 ## 2.0.1
 

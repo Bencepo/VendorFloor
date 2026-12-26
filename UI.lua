@@ -338,7 +338,6 @@ end
 function ns.RefreshSellTab()
 	local page = ns.SellPage()
 	if page == "stats" then return ns.RefreshStats() end
-	if page == "groups" and ns.Groups then return ns.Groups.Refresh() end
 	if page == "auctions" then return RefreshOwnAuctions() end
 	local rows, flips = ns.SellRefresh()
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
@@ -389,7 +388,6 @@ ns.Refresh = function()
 	ns.ShowStats(curTab == "sell" and page == "stats")
 	if ns.ShowOwnSummary then ns.ShowOwnSummary(curTab == "sell" and page == "auctions") end
 	if ns.OwnFind then ns.OwnFind.Show(curTab == "sell" and page == "auctions") end
-	if ns.Groups then ns.Groups.Show(curTab == "sell" and page == "groups") end
 	if ns.UpdateClearAll then ns.UpdateClearAll(curTab == "sell" and page == "sell") end
 	if curTab == "shop" then
 		-- the Buy side draws its own panel over the list (Search.lua)

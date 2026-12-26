@@ -7,7 +7,7 @@ describe("Sell tab: your auctions (#97)", function()
 	before_each(function()
 		owned, sent, cancels, timers, queried = {}, {}, {}, {}, 0
 		ns, env = wow.Load("VendorFloor",
-			{ "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua", "Auctions.lua" },
+			{ "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua", "Auctions.lua", "AuctionsSum.lua" },
 			function(e)
 				e.VendorFloorDB = {}
 				e.Enum = e.Enum or {}
@@ -35,7 +35,9 @@ describe("Sell tab: your auctions (#97)", function()
 		env.items[7004] = { name = "Iron Bar", quality = 1, sell = 50, stack = 200 }
 	end)
 
+	-- unit: the price per unit; the game gives a commodity auction's whole amount
 	local function Owned(auctionID, id, qty, buyout, status)
+		if id == 7000 or id == 7004 then buyout = buyout * qty end
 		owned[#owned + 1] = { auctionID = auctionID, itemKey = { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
 			quantity = qty, buyoutAmount = buyout, status = status or 0, timeLeftSeconds = 5 * 3600 }
 	end
@@ -201,6 +203,8 @@ describe("Sell tab: your auctions (#97)", function()
 			{ buyoutAmount = 90000, quantity = 1, timeLeftSeconds = 2 * 3600 },
 			{ buyoutAmount = 90000, quantity = 1, timeLeftSeconds = 5 * 3600 },
 			{ buyoutAmount = 95000, quantity = 1, timeLeftSeconds = 23 * 3600 },
+			-- your own auction, as the game lists it among them
+			{ buyoutAmount = 90000, quantity = 1, timeLeftSeconds = 5 * 3600, containsOwnerItem = true },
 		}
 		rawset(AH, "GetNumItemSearchResults", function() return #results end)
 		rawset(AH, "GetItemSearchResultInfo", function(_, i) return results[i] end)
@@ -437,6 +441,83 @@ describe("Sell tab: your auctions (#97)", function()
 			assert.equal(5, #sent)
 			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_CLOSED")
 			assert.is_nil(next(O.results))
+		end)
+	end)
+
+	-- 2.0.2 (Ben): identical items posted, some not recognised as his own
+	describe("identical items", function()
+		local function Results(list)
+			rawset(AH, "GetNumItemSearchResults", function() return #list end)
+			rawset(AH, "GetItemSearchResultInfo", function(_, i) return list[i] end)
+			ns.ownTest.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7002 })
+		end
+
+		it("a row holding your auctions and others under one ID counts only the others", function()
+			Owned(15, 7002, 1, 90000)
+			Owned(16, 7002, 1, 80000)
+			Owned(17, 7002, 1, 80000)
+			Show()
+			ns.OwnCheck()
+			-- the game flags neither row: two of the three at 80000 are yours, one is another's
+			Results({ { auctionID = 30, buyoutAmount = 80000, quantity = 3, totalNumberOfOwners = 2 },
+				{ auctionID = 15, buyoutAmount = 90000, quantity = 1 } })
+			local state, low, _, _, n = ns.OwnState(Row(15))
+			assert.equal("under", state)
+			assert.equal(80000, low)
+			state, _, _, _, n = ns.OwnState(Row(16))
+			assert.equal("matched", state)
+			assert.equal(1, n)
+		end)
+
+		it("all of them yours: no undercut", function()
+			Owned(15, 7002, 1, 90000)
+			Owned(16, 7002, 2, 80000) -- two equal auctions in one row of your list
+			Show()
+			ns.OwnCheck()
+			Results({ { auctionID = 30, buyoutAmount = 80000, quantity = 2 }, { auctionID = 15, buyoutAmount = 90000, quantity = 1 } })
+			assert.equal("lowest", ns.OwnState(Row(16)))
+			assert.equal("lowest", ns.OwnState(Row(15)))
+		end)
+
+		it("cancelling one of a grouped row keeps the others in the list", function()
+			Owned(16, 7002, 3, 80000)
+			Show()
+			ns.SellClick({ sell = Row(16) }, "LeftButton")
+			ns.SellAction()
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 16)
+			assert.equal(2, Row(16).qty)
+			owned[1].quantity = 2
+			ns.ownTest.ReadNow()
+			assert.equal(2, Row(16).qty)
+		end)
+
+		it("on sale counts each price once: commodity stack, stacked item, single auctions", function()
+			env.items[7005] = { name = "Scroll", quality = 1, sell = 5, stack = 5, classID = 9 }
+			rawset(AH, "GetItemKeyInfo", function(key) return { isCommodity = key.itemID == 7000 } end)
+			Owned(11, 7000, 200, 30) -- commodity: the game gives 6000 for all
+			Owned(12, 7005, 5, 500) -- an item stack: one auction of 500
+			Owned(13, 7002, 1, 90000)
+			Owned(14, 7002, 1, 90000)
+			Owned(15, 7002, 3, 1000) -- three equal auctions of 1000 in one row
+			Show()
+			assert.equal(30, Row(11).unit)
+			assert.equal(100, Row(12).unit)
+			assert.equal(6000 + 500 + 90000 * 2 + 3000, ns.OwnSums().sale)
+		end)
+
+		it("the Profit scan stops for the check and goes on only in continuous mode", function()
+			Owned(11, 7000, 20, 1500)
+			Show()
+			ns.scan.active, db.loop = true, false
+			assert.is_true(ns.OwnCheck())
+			assert.is_false(ns.scan.active)
+			Answer(7000, { { 1500, 20, 20 } })
+			assert.is_nil(ns.scan.nextAt)
+			ns.own.results, ns.scan.active, db.loop = {}, true, true
+			assert.is_true(ns.OwnCheck())
+			assert.is_nil(ns.scan.nextAt)
+			Answer(7000, { { 1500, 20, 20 } })
+			assert.is_not_nil(ns.scan.nextAt)
 		end)
 	end)
 end)

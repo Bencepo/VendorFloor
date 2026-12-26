@@ -19,7 +19,7 @@
 
 local _, ns = ...
 local GetItemInfo = ns.GetItemInfo
-local floor, max = math.floor, math.max
+local floor, max, min = math.floor, math.max, math.min
 local ipairs, next, pairs, pcall, select, type, wipe = ipairs, next, pairs, pcall, select, type, wipe
 local tsort = table.sort
 
@@ -38,9 +38,11 @@ local SOLD = Enum and Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
 -- rows: your active auctions; results: per item the lowest price of other players and who;
 -- check: the check that runs; inflight: cancels sent and not confirmed yet, by auction ID;
 -- cancelling: one of them (nil when none); gone: auctions cancelled this visit (a late owned list
--- must not bring them back); busyAt: when a click found the throttle busy
+-- must not bring them back; the value is the auctions its row held then, a grouped row comes back
+-- with fewer); busyAt: when a click found the throttle busy; ids, posted: your auction IDs and posts
+-- of this visit; units: price per unit of your commodity auctions as a search showed it; stale: posted since your auctions were last asked for
 local own = { rows = {}, sold = {}, results = {}, sel = nil, check = nil, cancelling = nil, read = false,
-	inflight = {}, gone = {}, busyAt = nil, released = {} }
+	inflight = {}, gone = {}, busyAt = nil, released = {}, ids = {}, posted = {}, units = {}, stale = false }
 ns.own = own
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
@@ -55,12 +57,102 @@ local function Refresh() if ns.RefreshWindow then ns.RefreshWindow() end end
 function ns.OwnQuery()
 	if not (ns.ahOpen and AH and AH.QueryOwnedAuctions) then return false end
 	ns.Send(function() AH.QueryOwnedAuctions(ns.SORTS) end)
+	own.stale, own.queriedAt = false, GetTime()
 	return true
+end
+
+---------------------------------------------------------------------------
+-- Which of the listed auctions are yours (2.0.2, Ben: with identical items posted, some of his own
+-- showed as other sellers' and as undercuts). The game's flag is not enough: a row of an item that
+-- does not stack holds several equal auctions under one auction ID, so your own list is counted by
+-- variant and buyout and taken off the rows.
+---------------------------------------------------------------------------
+
+local function Variant(key)
+	if type(key) ~= "table" then return nil end
+	return Num(key.itemID), Num(key.itemSuffix) or 0, Num(key.itemLevel) or 0
+end
+
+local function SameVariant(a, b)
+	local ida, sa, la = Variant(a)
+	local idb, sb, lb = Variant(b)
+	return ida ~= nil and ida == idb and sa == sb and (la == 0 or lb == 0 or la == lb)
+end
+
+-- A post of yours went up (Sell.lua): counts until your auctions are read again, and after.
+function ns.OwnPosted(row, buyout)
+	own.stale = true
+	if row and not row.commodity and row.itemKey and buyout then
+		own.posted[#own.posted + 1] = { key = row.itemKey, buyout = buyout }
+	end
+end
+
+-- Cancelled this visit and still listed: hidden, unless the grouped row now holds fewer auctions.
+local function Gone(aid, qty)
+	local at = own.gone[aid]
+	return at ~= nil and (at == math.huge or qty >= at)
+end
+
+-- Your active auctions of this variant: buyout -> how many, from the game's list and the posts of
+-- this visit (the larger of both: the list can be behind).
+local function OwnByPrice(key)
+	local listed, posted = {}, {}
+	for i = 1, (AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0) do
+		local info = AH.GetOwnedAuctionInfo(i)
+		local buyout = info and Num(info.buyoutAmount)
+		local aid = info and Num(info.auctionID)
+		if aid then own.ids[aid] = true end
+		if buyout and Num(info.status) ~= SOLD and SameVariant(info.itemKey, key)
+			and not (aid and Gone(aid, Num(info.quantity) or 1)) then
+			listed[buyout] = (listed[buyout] or 0) + (Num(info.quantity) or 1)
+		end
+	end
+	for _, p in ipairs(own.posted) do
+		if SameVariant(p.key, key) then posted[p.buyout] = (posted[p.buyout] or 0) + 1 end
+	end
+	for buyout, n in pairs(posted) do listed[buyout] = max(listed[buyout] or 0, n) end
+	return listed
+end
+
+local function Flagged(info)
+	if info.containsOwnerItem then return true end
+	if info.auctionID and own.ids[info.auctionID] then return true end
+	for _, name in ipairs(type(info.owners) == "table" and info.owners or {}) do
+		if not Secret(name) and name == "player" then return true end
+	end
+	return false
+end
+
+-- For the item search results of one key: how many auctions of each row are yours (by index).
+function ns.OwnInResults(key)
+	local left, mine, rows = OwnByPrice(key), {}, {}
+	for i = 1, (AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(key) or 0) do
+		rows[i] = AH.GetItemSearchResultInfo(key, i)
+	end
+	-- first the rows the game (or the auction ID) marks as holding yours
+	for i, info in pairs(rows) do
+		local buyout, qty = Num(info.buyoutAmount), Num(info.quantity) or 1
+		if buyout and Flagged(info) then
+			local n = qty
+			if (Num(info.totalNumberOfOwners) or 1) > 1 then n = min(qty, max(left[buyout] or qty, 1)) end
+			mine[i] = n
+			left[buyout] = max((left[buyout] or 0) - n, 0)
+		end
+	end
+	-- then what of your list none of them showed
+	for i, info in pairs(rows) do
+		local buyout, qty = Num(info.buyoutAmount), Num(info.quantity) or 1
+		if buyout and not mine[i] and (left[buyout] or 0) > 0 then
+			mine[i] = min(qty, left[buyout])
+			left[buyout] = left[buyout] - mine[i]
+		end
+	end
+	return mine
 end
 
 -- Opens a page of the Sell side; your auctions are read again when that page opens.
 function ns.SetSellPage(page)
-	if page ~= "auctions" and page ~= "stats" and page ~= "groups" then page = nil end
+	if page ~= "auctions" and page ~= "stats" then page = nil end
 	if sell.page == page then return end
 	sell.page = page
 	own.sel = nil
@@ -73,8 +165,26 @@ end
 -- Your auctions
 ---------------------------------------------------------------------------
 
-local function IsCommodity(id)
+local function IsCommodity(id, key)
+	local info = key and AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+	if type(info) == "table" and type(info.isCommodity) == "boolean" then return info.isCommodity end
 	return (select(8, GetItemInfo(id)) or 1) > 1
+end
+
+-- The price per unit of an owned commodity auction. WoW Forever's buyoutAmount there is the whole
+-- auction (Ben: every unit was valued at the total, and that times the quantity). Only your own
+-- post of this item at exactly that amount per unit says otherwise.
+local function Near(a, b) return math.abs(a - b) <= max(1, b * 0.01) end
+function ns.OwnUnit(id, buyout, qty)
+	if not buyout or (qty or 1) <= 1 then return buyout end
+	local each, perUnit = buyout / qty, false
+	for _, o in ipairs(ns.db and ns.db.open or {}) do
+		if o.id == id and o.unit then
+			if Near(each, o.unit) then return floor(each + 0.5) end
+			perUnit = perUnit or Near(buyout, o.unit)
+		end
+	end
+	return perUnit and buyout or floor(each + 0.5)
 end
 
 -- The item a search looks for: the item ID of a commodity, the item key otherwise.
@@ -129,13 +239,14 @@ local function ReadOwned()
 			soldIDs[auctionID] = true
 			local qty = max(Num(info.quantity) or 1, 1)
 			local buyout = Num(info.buyoutAmount)
-			local commodity = IsCommodity(id)
+			local commodity = IsCommodity(id, key)
 			-- the price per unit the auction had while on sale tells whether the sold one's buyout is per
 			-- unit or the whole sale (round 9: a stack's total times its quantity was counted)
 			local ref = keep[auctionID] and keep[auctionID].unit
 			if not ref then
 				for _, r in pairs(keep) do if r.id == id and r.unit then ref = r.unit break end end
 			end
+			ref = ref or (commodity and ns.OwnUnit(id, buyout, qty)) or nil
 			local x = {
 				auctionID = auctionID, id = id, qty = qty,
 				amount = ns.SoldAmount and ns.SoldAmount(buyout, qty, commodity, ref) or (buyout or 0),
@@ -151,14 +262,22 @@ local function ReadOwned()
 		local key = info.itemKey
 		local id = type(key) == "table" and Num(key.itemID)
 		local status = Num(info.status)
-		if auctionID and id and status ~= SOLD and not own.gone[auctionID] then
+		local gone = auctionID and Gone(auctionID, Num(info.quantity) or 1)
+		if auctionID and not gone then own.gone[auctionID] = nil end
+		if auctionID then own.ids[auctionID] = true end
+		if auctionID and id and status ~= SOLD and not gone then
 			local r = keep[auctionID] or {}
 			local qty = max(Num(info.quantity) or 1, 1)
 			local buyout = Num(info.buyoutAmount)
 			r.auctionID, r.id, r.itemKey, r.qty = auctionID, id, key, qty
-			r.commodity = IsCommodity(id)
-			-- an owned commodity auction carries its price per unit, an item auction its buyout
-			r.unit = buyout and (r.commodity and buyout or floor(ns.ItemResultUnit(Str(info.itemLink) or id, buyout, qty) + 0.5)) or nil
+			r.commodity = IsCommodity(id, key)
+			-- an owned commodity auction carries the whole amount (ns.OwnUnit), an item auction its buyout
+			r.unit = nil
+			if buyout and r.commodity then
+				r.unit = own.units[auctionID] or ns.OwnUnit(id, buyout, qty)
+			elseif buyout then
+				r.unit = floor(ns.ItemResultUnit(Str(info.itemLink) or id, buyout, qty) + 0.5)
+			end
 			r.link = OwnLink(info, id)
 			r.name = GetItemInfo(id) or r.name or ("item:" .. id)
 			r.icon = select(10, GetItemInfo(id))
@@ -254,6 +373,11 @@ local function ReadAnswer(q)
 			local info = AH.GetCommoditySearchResultInfo(q.id, i) or {}
 			local unit, n = Num(info.unitPrice), Num(info.quantity)
 			if unit and n then
+				if info.auctionID and (Num(info.numOwnerItems) or 0) > 0 then
+					for _, r in ipairs(own.rows) do
+						if r.commodity and r.auctionID == info.auctionID then r.unit, own.units[r.auctionID] = unit, unit end
+					end
+				end
 				local others = n - (Num(info.numOwnerItems) or 0)
 				local warbandOnly = info.containsAccountItem == true and (Num(info.totalNumberOfOwners) or 1) <= 1
 				if others > 0 and not warbandOnly then
@@ -264,10 +388,13 @@ local function ReadAnswer(q)
 		end
 	else
 		local best
+		local mine = ns.OwnInResults(q.key)
 		for i = 1, (AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(q.key) or 0) do
 			local info = AH.GetItemSearchResultInfo(q.key, i) or {}
 			local buyout, n = Num(info.buyoutAmount), Num(info.quantity) or 1
-			if buyout and not info.containsOwnerItem and not info.containsAccountItem then
+			local warbandOnly = info.containsAccountItem and not info.containsOwnerItem and (Num(info.totalNumberOfOwners) or 1) <= 1
+			n = n - (mine[i] or 0)
+			if buyout and n > 0 and not warbandOnly then
 				local unit
 				unit, n = ns.ItemResultUnit(Str(info.itemLink) or q.id, buyout, n)
 				unit = floor(unit)
@@ -294,9 +421,30 @@ local function Answered(q)
 	NextSearch(check)
 end
 
+-- The check goes first (Ben, 2.0.2): a running Profit scan stops with its item checks. True when
+-- continuous mode was on: then it goes on after the check.
+local function StopProfit()
+	local buy, scan, craft, S = ns.buy or {}, ns.scan or {}, ns.craft or {}, ns.shop
+	local running = scan.active or craft.active or (ns.queue and ns.queue[1]) or buy.purpose == "check" or (S and S.resume)
+	if not running then return false end
+	if craft.active and ns.StopCraftScan then ns.StopCraftScan() end
+	if buy.purpose == "check" then wipe(buy) end
+	if ns.queue then wipe(ns.queue) end
+	if ns.queued then wipe(ns.queued) end
+	if S then S.resume = nil end
+	if ns.StopScan then ns.StopScan() end
+	if ns.BuyStatus then ns.BuyStatus(L["Stopped for the check of your auctions."]) end
+	return ns.db and ns.db.loop and true or false
+end
+
+local function Resume(wanted)
+	if wanted and ns.ahOpen and ns.db and ns.db.loop and ns.scan then ns.scan.nextAt = GetTime() + (ns.RESUME_WAIT or 2) end
+end
+
 local function Finish(check, text)
 	if own.check ~= check then return end
 	own.check = nil
+	Resume(check.resume)
 	local under = 0
 	for _, r in ipairs(own.rows) do if ns.OwnState(r) == "under" then under = under + 1 end end
 	ns.SellStatus(text or (under > 0 and L["Check done: %d of your auctions undercut."]:format(under)
@@ -328,8 +476,8 @@ end
 function ns.OwnCheck()
 	if own.check then return Finish(own.check, L["Check stopped."]) end
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
-	local buy, full, scan, craft = ns.buy or {}, ns.full or {}, ns.scan or {}, ns.craft or {}
-	if buy.state or full.active or scan.active or craft.active or (ns.queue and ns.queue[1]) or sell.search or sell.posting then
+	local buy, full = ns.buy or {}, ns.full or {}
+	if (buy.state and buy.purpose ~= "check") or full.active or sell.search or sell.posting then
 		if ns.BuyScanHolds and ns.BuyScanHolds() then
 			ns.SellWait(ns.OwnCheck, nil, L["The Profit scan is running: the check waits until it stops."])
 		else
@@ -337,7 +485,8 @@ function ns.OwnCheck()
 		end
 		return false
 	end
-	if not own.read then
+	if not own.read or own.stale then
+		Resume(StopProfit())
 		ns.OwnQuery()
 		ns.SellStatus(L["Reading your auctions … click Check for undercuts again in a moment."])
 		return false
@@ -360,7 +509,7 @@ function ns.OwnCheck()
 	end
 	if not all[1] then ns.SellStatus(L["You have no auctions to check."]) return false end
 	if not list[1] then list = all end
-	own.check = { list = list, i = 0, done = 0 }
+	own.check = { list = list, i = 0, done = 0, resume = StopProfit() }
 	NextSearch(own.check)
 	return true
 end
@@ -484,12 +633,24 @@ local function Cancelled(auctionID)
 	end
 	own.inflight[auctionID] = nil
 	SetCancelling()
-	own.gone[auctionID] = true
-	if not row then return end
+	if not row then
+		own.gone[auctionID] = math.huge
+		return
+	end
+	local grouped = not row.commodity and (row.qty or 1) > 1
+	own.gone[auctionID] = grouped and row.qty or math.huge
+	for i, p in ipairs(own.posted) do
+		if p.buyout == row.unit and SameVariant(p.key, row.itemKey) then table.remove(own.posted, i) break end
+	end
 	-- the post is over: out of the open posts, and a flip's deposit off the flip profit (#97, 7a)
 	local lost = ns.CancelledPost and ns.CancelledPost(row.id, row.unit) or row.deposit
-	for i, r in ipairs(own.rows) do
-		if r == row then table.remove(own.rows, i) break end
+	if grouped then
+		row.qty = row.qty - 1
+		ns.OwnQuery()
+	else
+		for i, r in ipairs(own.rows) do
+			if r == row then table.remove(own.rows, i) break end
+		end
 	end
 	-- the next undercut auction is selected: the next click cancels it (no new read or check)
 	if own.sel == row or not own.sel then own.sel = (NextUnder()) end
@@ -669,6 +830,8 @@ local function OnEvent(_, event, arg)
 		Cancelled(arg)
 	elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
 		if own.cancelling then Dropped() end
+		-- the question for your auctions may have been the one: ask again before the next check
+		if own.queriedAt and GetTime() - own.queriedAt <= DROP_WINDOW then own.stale = true end
 	elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
 		if arg and wantName[arg] then
 			wantName[arg] = nil
@@ -686,6 +849,8 @@ local function OnEvent(_, event, arg)
 			end
 		end
 	elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
+		if Num(arg) then own.ids[arg] = true end
+		own.stale = true
 		if sell.page == "auctions" then ns.OwnQuery() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		own.check, own.cancelling, own.read, own.busyAt, readDue = nil, nil, false, nil, false
@@ -694,6 +859,10 @@ local function OnEvent(_, event, arg)
 		wipe(own.sold)
 		wipe(own.inflight)
 		wipe(own.gone)
+		wipe(own.ids)
+		wipe(own.posted)
+		wipe(own.units)
+		own.stale = false
 		wipe(own.results) -- undercut results count for one visit
 		own.sel = nil
 	end

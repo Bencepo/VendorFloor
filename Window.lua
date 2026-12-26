@@ -200,7 +200,7 @@ function ns.LayoutModern(f)
 	-- row 1: the tabs, in the same look as the buttons under them (ns.LayoutTabs places them)
 	local tabsRow = row(-10)
 	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", sell = "bag", craft = "layers", wish = "eye",
-		auctions = "gavel", groups = "grid", stats = "chart" }
+		auctions = "gavel", stats = "chart" }
 	-- the tabs read as tabs, the buttons under them as buttons: no boxes, larger text, the open
 	-- tab in gold with a gold line under it, all on one thin line across the row
 	local baseLine = tabsRow:CreateTexture(nil, "BACKGROUND")
@@ -664,7 +664,7 @@ local function BuildUI()
 	-- tabs: one list per kind of find, never mixed
 	f.tabs = {}
 	local labels = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], sell = L["Sell"], craft = L["Crafting"], wish = L["Watchlist"],
-		auctions = L["Your auctions"], groups = L["Groups"], stats = L["Statistics"] }
+		auctions = L["Your auctions"], stats = L["Statistics"] }
 	local nav = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("auctionhouse-nav-button")
 	-- a category button like the auction house's list on the left (its atlas when the client has it)
 	local function NavButton()

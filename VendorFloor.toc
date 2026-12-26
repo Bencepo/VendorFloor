@@ -62,8 +62,8 @@ Tooltip.lua
 Cheapest.lua
 Intro.lua
 BuyKit.lua
-Groups.lua
 SearchHistory.lua
+Groups.lua
 Shopping.lua
 History.lua
 WaylaidStatic.lua
