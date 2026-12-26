@@ -382,7 +382,13 @@ local function Send(run, r)
 	-- another search took the queue's one place before ours went out
 	local function Watch()
 		if not (UnderWay(run, r) and r.gen == gen and run.matSending == r) then return end
-		if ns.BuyWaiting and not ns.BuyWaiting(go) then return G.kit.Stop(run, L["Search stopped by another search."]) end
+		if ns.BuyWaiting and not ns.BuyWaiting(go) then
+			if ns.BuyIdle() and (r.lost or 0) < 3 then
+				r.lost, run.matSending = (r.lost or 0) + 1, nil
+				return Again(run, r)
+			end
+			return G.kit.Stop(run, L["Search stopped by another search."])
+		end
 		Later(2, Watch)
 	end
 	Later(2, Watch)

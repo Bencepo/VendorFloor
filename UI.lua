@@ -1274,6 +1274,9 @@ local function FlatButton(parent, width, height, kind, name, template)
 	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	fs:SetPoint("CENTER", 0, 0)
 	b:SetFontString(fs)
+	-- the game moves a pressed button's text by itself and takes that off again on release: on top of our
+	-- own move below the text stayed too high after every click (Ben, Dec 26)
+	b:SetPushedTextOffset(0, 0)
 	b.kind, b.on, b.hover = kind, false, false
 	if kind == "primary" then
 		fs:SetShadowOffset(0, 0)
@@ -1308,7 +1311,9 @@ local function FlatButton(parent, width, height, kind, name, template)
 	b:HookScript("OnEnter", function(self) self.hover = true self:Restyle() end)
 	b:HookScript("OnLeave", function(self) self.hover = false self:Restyle() end)
 	b:HookScript("OnEnable", function(self) self:Restyle() end)
-	b:HookScript("OnDisable", function(self) self:Restyle() end)
+	-- greyed or hidden while pressed: no OnMouseUp comes
+	b:HookScript("OnDisable", function(self) self:Restyle() fs:SetPoint("CENTER", self.textX or 0, 0) end)
+	b:HookScript("OnHide", function(self) fs:SetPoint("CENTER", self.textX or 0, 0) end)
 	b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", 0, -1) end end)
 	b:SetScript("OnMouseUp", function() fs:SetPoint("CENTER", 0, 0) end)
 	b:Restyle()

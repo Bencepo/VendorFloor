@@ -50,7 +50,8 @@ local LOW_FRESH = 2 * 86400 -- a stored low this young counts as on offer
 local ANSWER_WAIT = 20   -- seconds a browse query may take before it is sent once more
 G.ITEM_WAIT = 4          -- the same for one item's search; after the second time the item is skipped
 local CACHE_KEEP = 300   -- browse and item results answer another group search this long
-local NAME_TRIES = 25
+local NAME_TRIES = 60
+G.NAME_STILL = 10        -- ... and as soon as this many looks in a row brought no new one
 local CUT = ns.AH_CUT or 0.95
 
 function G.All()
@@ -707,7 +708,7 @@ function G.Comparables(group, list)
 		Step()
 		local id = e.key.itemID
 		local vendor = select(11, GetItemInfo(id)) or 0
-		if vendor > 0 and e.low and e.low > 0 and G.Matches(group, id, e.name, e.link) then
+		if vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link)) then
 			local of, q = OwnId(id, e.name, e.key.itemLevel), G.Quality(id)
 			if e.ladder then
 				for _, a in ipairs(e.ladder) do out[#out + 1] = { r = a[1] / vendor, n = a[2], more = 0, of = of, q = q } end
@@ -1162,7 +1163,7 @@ function G.Sample(group, list, now)
 		Step()
 		local id = e.key.itemID
 		local vendor = select(11, GetItemInfo(id)) or 0
-		if vendor > 0 and G.Matches(group, id, e.name, e.link) then
+		if vendor > 0 and (list.of == group or G.Matches(group, id, e.name, e.link)) then
 			local pk = ns.DealKey(e.key)
 			-- variants read from one item's auctions share its key: their own low, kept by name
 			local value = not e.drilled and select(4, ns.RobustPrice(id, { pk = pk, low = false })) or e.low
@@ -1382,7 +1383,13 @@ local function Post(run)
 	-- another search took the queue's one place before ours went out: say so instead of waiting on
 	local function Watch()
 		if G.run ~= run or run.at ~= at or run.sent then return end
-		if ns.BuyWaiting and not ns.BuyWaiting(Send) then return Stop(run, L["Search stopped by another search."]) end
+		if ns.BuyWaiting and not ns.BuyWaiting(Send) then
+			if ns.BuyIdle() and (q.lost or 0) < 3 then
+				q.lost = (q.lost or 0) + 1
+				return Post(run)
+			end
+			return Stop(run, L["Search stopped by another search."])
+		end
 		After(2, Watch)
 	end
 	After(2, Watch)
@@ -1462,8 +1469,9 @@ function P.Log(run)
 	for _, stage in ipairs({ "lists", "reading", "items", "materials", "pricing" }) do
 		parts[#parts + 1] = ("%s %.0f"):format(stage, prog.spent[stage] or 0)
 	end
-	ns.Log("groups: %d queries in %.0f s (%s), %d skipped, longest wait %.1f s (%s)", prog.done, GetTime() - prog.began,
-		table.concat(parts, ", "), run.skipped or 0, prog.longest, prog.longestAt or "-")
+	ns.Log("groups: %d queries in %.0f s (%s), %d skipped, longest wait %.1f s (%s), %d rows read %dx, %d without a name", prog.done, GetTime() - prog.began,
+		table.concat(parts, ", "), run.skipped or 0, prog.longest, prog.longestAt or "-",
+		#(run.rows or {}), prog.reads or 0, #(run.unnamed or {}))
 end
 
 -- The queries still to come, the one under way included.
@@ -1569,6 +1577,8 @@ function P.Tick(run)
 	if text ~= shown then
 		prog.wrote = text
 		ns.ShopStatus(text)
+		-- the page's own line too: without a redraw it kept the text of the last answer
+		if G.page and G.page.status then ns.FitLine(G.page.status, text) end
 	end
 end
 end
@@ -1615,7 +1625,7 @@ function G.Candidates(group, list, ratio, samples, comps)
 		local vendor = select(11, GetItemInfo(id)) or 0
 		if each then ratio, samples = nil, nil end
 		if each and vendor > 0 then ratio, samples = each(G.Quality(id)) end
-		if ratio and vendor > 0 and e.low and e.low > 0 and G.Matches(group, id, e.name, e.link) then
+		if ratio and vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link)) then
 			local full = floor(vendor * ratio)
 			local price = G.Price(id, vendor, ratio, comps)
 			local lowered = price < full and G.Under(comps, vendor, full, id) or nil
@@ -1686,10 +1696,17 @@ local function Finish(run)
 	for i, group in ipairs(run.groups) do
 		if #run.groups > 1 then Running(L["Pricing group %d of %d …"]:format(i, #run.groups)) end
 		-- what belongs to the group, once; the rest works on that
-		local list = {}
+		-- (of: known to belong to the group); the type first, asked once per item
+		local list, fits = { of = group }, {}
 		for _, e in ipairs(run.list) do
 			Step()
-			if G.Matches(group, e.key.itemID, e.name, e.link) then list[#list + 1] = e end
+			local id = e.key.itemID
+			local fit = fits[id]
+			if fit == nil then
+				fit = not G.IsMat(group) and TypeFits(group.type, id, group.qmin)
+				fits[id] = fit
+			end
+			if fit and G.Matches(group, id, e.name, e.link) then list[#list + 1] = e end
 		end
 		local ratio, total, found
 		if G.IsMat(group) then
@@ -1964,6 +1981,105 @@ do -- one item's query: its answer, and going on without one (a block: locals)
 	end
 end
 
+-- Names without asking for each row (Ben, Dec 26: of 24,373 rows 21,759 had no name after the wait and
+-- were left out; the game loads the names of item keys far too slowly). The key's suffix number stands
+-- for the suffix's text, so a row's name is the item's own name and that text. The texts are learned
+-- from the first rows of each number and kept (db.suffixText, per client language); one row a run
+-- checks a known one. A number whose names do not begin with the item's own is asked row by row.
+do
+	local ASK = 4 -- rows asked per unknown number and look
+
+	local function Learned()
+		local loc = GetLocale and GetLocale() or "enUS"
+		if type(db.suffixText) ~= "table" or db.suffixText.locale ~= loc then db.suffixText = { locale = loc, text = {} } end
+		return db.suffixText.text
+	end
+
+	-- Does some group of the run take names with this suffix? true, false, or "name": a group's text
+	-- may be in the item's own name.
+	local function Wanted(run, num, text)
+		local hit = run.wanted[num]
+		if hit ~= nil then return hit end
+		hit = false
+		for _, group in ipairs(run.groups) do
+			if not G.IsMat(group) then
+				local texts = G.Texts(group.text)
+				if HasText(texts, text) then hit = true break end
+				for _, t in ipairs(texts) do if not t:find("^of ") then hit = "name" end end
+			end
+		end
+		run.wanted[num] = hit
+		return hit
+	end
+
+	local function Entry(b, name, info)
+		local _, _, quality, _, _, _, _, _, _, icon = GetItemInfo(b.itemKey.itemID)
+		return { key = b.itemKey, name = name, low = b.minPrice, qty = b.totalQuantity, quality = info and info.quality or quality,
+			icon = info and info.iconFileID or icon, commodity = info and info.isCommodity and true or false }
+	end
+
+	-- The row's entry; nil: not known yet; false: no group wants it.
+	function G.Name(run, b)
+		local key = b.itemKey
+		local id, num = key.itemID, key.itemSuffix or 0
+		run.wanted, run.askedFor, run.odd, run.check = run.wanted or {}, run.askedFor or {}, run.odd or {}, run.check or {}
+		local texts = Learned()
+		local cached = C_Item and C_Item.IsItemDataCachedByID
+		-- gear without a suffix goes by the item's own name; where the rows carry suffixes, one that no
+		-- group's text can mean is not loaded
+		if num == 0 and G.IsGear(id) then
+			if run.variants and not Wanted(run, 0, "") and cached and not cached(id) then return false end
+			local base = GetItemInfo(id)
+			return base and Entry(b, base) or nil
+		end
+		local text = num ~= 0 and not run.odd[num] and texts[num] or nil
+		local n = run.askedFor[num] or 0
+		-- the row that checks a kept text is asked until its answer is there
+		if text and n > 0 and run.check[num] ~= b then
+			local want = Wanted(run, num, text)
+			-- nothing is loaded for an item no group wants; a known one still helps to price similar items
+			if not want and cached and not cached(id) then return false end
+			local base = GetItemInfo(id)
+			if not base then
+				if want then return nil end
+				return false
+			end
+			if want then return Entry(b, base .. text) end
+			G.session[id .. ":" .. base .. text] = { id = id, name = base .. text, low = b.minPrice, level = key.itemLevel }
+			return false
+		end
+		-- an unknown number: rows whose item is loaded answer sooner
+		if num ~= 0 and not run.odd[num] and n >= (cached and not cached(id) and ASK / 2 or ASK) then return nil end
+		run.askedFor[num] = n + 1
+		if text then run.check[num] = b end
+		local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+		local base = GetItemInfo(id)
+		if not (info and info.itemName and base) then return nil end
+		if num ~= 0 then
+			local rest = info.itemName:sub(1, #base) == base and info.itemName:sub(#base + 1) or ""
+			if rest == "" or run.odd[num] then
+				run.odd[num], texts[num] = true, nil
+			else
+				-- the kept text was wrong: every row is named anew, once; wrong again: asked row by row
+				if text and text ~= rest then
+					run.odd[num] = run.renamed and run.renamed[num] or nil
+					run.renamed = run.renamed or {}
+					run.renamed[num], run.anew, run.wanted[num] = true, true, nil
+				end
+				texts[num] = rest
+			end
+		end
+		return Entry(b, info.itemName, info)
+	end
+
+	-- A new look: the unknown numbers may be asked for again.
+	function G.NewLook(run)
+		for num in pairs(run.askedFor or {}) do
+			if not Learned()[num] then run.askedFor[num] = 0 end
+		end
+	end
+end
+
 -- The browse rows with their names; waits a moment for names the client has not loaded yet. Rows
 -- of no group's type are left out before anything is loaded for them.
 Read = function(run, tries)
@@ -1972,27 +2088,39 @@ Read = function(run, tries)
 	Start(function()
 		local list, missing, variants = run.named or {}, {}, run.variants
 		local instant = C_Item and C_Item.GetItemInfoInstant
+		run.prog.reads = (run.prog.reads or 0) + 1
+		if run.prog.reads == 1 then
+			for _, b in ipairs(run.rows) do
+				Step()
+				if (b.itemKey.itemSuffix or 0) ~= 0 then variants = true break end
+			end
+			run.variants = variants
+		end
+		G.NewLook(run)
+		run.fits = run.fits or {} -- item ID -> some group takes its type (thousands of rows, few items)
 		for _, b in ipairs(run.unnamed or run.rows) do
 			Step()
 			local key = b.itemKey
-			local fits = not instant
-			for _, group in ipairs(run.groups) do
-				if fits then break end
-				fits = not G.IsMat(group) and TypeFits(group.type, key.itemID, group.qmin)
+			local fits = run.fits[key.itemID]
+			if fits == nil then
+				fits = not instant
+				for _, group in ipairs(run.groups) do
+					if fits then break end
+					fits = not G.IsMat(group) and TypeFits(group.type, key.itemID, group.qmin)
+				end
+				run.fits[key.itemID] = fits
 			end
 			if fits then
 				if (key.itemSuffix or 0) ~= 0 then variants = true end
-				local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
-				if info and info.itemName and GetItemInfo(key.itemID) then
-					list[#list + 1] = { key = key, name = info.itemName, low = b.minPrice, qty = b.totalQuantity,
-						quality = info.quality, icon = info.iconFileID, commodity = info.isCommodity and true or false }
-				else
-					missing[#missing + 1] = b
-				end
+				local e = G.Name(run, b)
+				if e then list[#list + 1] = e elseif e == nil then missing[#missing + 1] = b end
 			end
 		end
+		if run.anew then list, missing, run.unnamed, run.anew = {}, run.rows, nil, nil end
+		-- names still come: another look; none came in the last NAME_STILL looks: they never will
+		run.still = run.unnamed and #missing >= #run.unnamed and (run.still or 0) + 1 or 0
 		run.named, run.unnamed, run.variants = list, missing, variants
-		if missing[1] and tries < NAME_TRIES and C_Timer and C_Timer.After then
+		if missing[1] and run.still < G.NAME_STILL and tries < NAME_TRIES and C_Timer and C_Timer.After then
 			return C_Timer.After(0.2, function() Read(run, tries + 1) end)
 		end
 		run.list, run.drill, run.drilled, run.left = list, {}, 0, 0

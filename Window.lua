@@ -175,6 +175,7 @@ function ns.LayoutModern(f)
 		ic:SetTexture(f.art .. icon)
 		ic:SetSize(14, 14)
 		fs:ClearAllPoints()
+		b.textX = 9
 		fs:SetPoint("CENTER", 9, 0)
 		ic:SetPoint("RIGHT", fs, "LEFT", -6, 0)
 		b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", 9, -1) end end)

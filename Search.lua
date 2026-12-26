@@ -380,6 +380,9 @@ function ns.BuyWaiting(fn)
 	return (S.pending and S.pending.fn == fn) or (S.inflight == "ext" and S.sentFn == fn) or false
 end
 
+-- Nothing waits or is under way: a query that is gone was thrown out, no other search took its place.
+function ns.BuyIdle() return S.pending == nil and S.inflight == nil end
+
 function ns.BuyAnswered()
 	if S.inflight == "ext" then S.inflight, S.doneAt = nil, GetTime() end
 end

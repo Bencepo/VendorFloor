@@ -2,6 +2,9 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Groups: a search no longer leaves out most of what is on sale. The game loads the names of thousands of listings too slowly, and those without one in time were dropped (9 of 10 in a large search); names are now put together from the item and its suffix. The search is also much faster at its end." },
+	{ 1, "Groups: an auction of yours that sells or runs out no longer stops a running search (\"Search stopped by another search\")." },
+	{ 1, "Buttons: the text stays centred after a click." },
 	{ 1, "Sell: how often an item was posted without selling now counts. When two of your auctions of it ran out unsold (random suffixes each on their own, copies posted together count once), the next proposal is 5 % below that price, and again after two more, never below the break-even or the vendor level. A sale clears it, a cancel does not count, and your own price is left alone. The tooltip shows how often it was posted, sold, ran out and was cancelled." },
 	{ 1, "The same history counts everywhere a resale price is used: Your auctions (an undercut is cancelled sooner where yours ran out before), group and material prices, Market Flips, the \"Buy below\" offer, crafting profits and disenchant materials." },
 	{ 1, "Your own auctions, also those of your other characters, no longer count as the current low: the Sell tab reads your auctions before its first scan." },
@@ -139,4 +142,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "98da47ce"
+ns.WhatsNewSum = "2cb2ee23"
