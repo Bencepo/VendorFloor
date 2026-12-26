@@ -1181,6 +1181,35 @@ end
 
 -- For the other tabs (BuyKit.lua, Shopping.lua, Waylaid.lua, History.lua):
 ns.BuySearchItem = ns.ShopOpenItem
+
+-- Shift + left-click on an item (chat link, bag, VendorFloor's lists) searches it on the Buy side
+-- while VendorFloor is on screen at the auction house. item: an item ID or link. true when searched.
+-- A focused edit box (chat, any field) keeps the game's own shift-click.
+function ns.ShiftSearch(item)
+	local f = ns.ui
+	if not (item and ns.ahOpen and f and f.IsVisible and f:IsVisible()) then return false end
+	if not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
+	if GetMouseButtonClicked and GetMouseButtonClicked() == "RightButton" then return false end
+	if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return false end
+	local active = _G["ChatEdit_GetActiveWindow"] -- older clients; by name: deprecated in the annotations
+	if active and active() then return false end
+	if ChatFrameUtil and ChatFrameUtil.GetActiveWindow and ChatFrameUtil.GetActiveWindow() then return false end
+	local link = type(item) == "string" and item or nil
+	local id = tonumber(item) or (link and tonumber(link:match("item:(%d+)")))
+	if not id then return false end
+	-- a random suffix ("of the Monkey") is its own auction item: search the full name instead
+	local suffix = link and tonumber(link:match("item:%d+:[^:|]*:[^:|]*:[^:|]*:[^:|]*:[^:|]*:(%-?%d+)"))
+	local name = suffix and suffix ~= 0 and link:match("|h%[(.-)%]|h")
+	if name then
+		ns.BuySearchTerm(name, { exact = true })
+	else
+		ns.BuySearchItem(id)
+	end
+	return true
+end
+if HandleModifiedItemClick and hooksecurefunc then
+	hooksecurefunc("HandleModifiedItemClick", function(link) ns.ShiftSearch(link) end)
+end
 -- One term with a shopping list's filters.
 function ns.BuySearchTerm(term, filters)
 	ns.ShowBuyTab("Search")

@@ -898,6 +898,9 @@ local function BuildUI()
 		row.name:SetJustifyH("LEFT")
 		row.name:SetWordWrap(false)
 		row:SetScript("OnClick", function(self, button)
+			local item = self.sell and (self.sell.link or self.sell.id) or self.craft and self.craft.out
+				or self.deal and (self.deal.link or self.deal.id)
+			if button == "LeftButton" and ns.ShiftSearch and ns.ShiftSearch(item) then return end
 			if self.sell then
 				ns.SellClick(self, button)
 				return

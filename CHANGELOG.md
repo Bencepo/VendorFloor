@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Shift + left-click on an item (chat links, bags, VendorFloor's lists) searches it on the Buy side while VendorFloor is open at the auction house. With the chat box or another input focused, shift-click works as before.
+
 ## 2.0.1
 
 - Statistics, Best items: names instead of "item:12345" while the game is still loading an item.

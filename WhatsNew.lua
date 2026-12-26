@@ -2,7 +2,6 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
-	{ 1, "Statistics, Best items: names instead of \"item:12345\" while the game is still loading an item." },
-	{ 1, "Waylaid: the Merchant's Favor progress has its own line and is no longer cut off; other one-line texts shrink reliably." },
+	{ 1, "Shift + left-click on an item (chat links, bags, VendorFloor's lists) searches it on the Buy side while VendorFloor is open at the auction house. With the chat box or another input focused, shift-click works as before." },
 }
-ns.WhatsNewSum = "afb64c67"
+ns.WhatsNewSum = "a78d4df7"
