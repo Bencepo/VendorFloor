@@ -284,15 +284,8 @@ function ns.SellPlan(row)
 		-- your sales are counted per item ID, all suffixes together: they say nothing about one suffix
 		local slow = not row.variant and M.Slow(row.id) or nil
 		p.slow = slow
-		-- a low read live this session above the vendor level wins over the history (round 18, Ben:
-		-- Green Silk Pack was "Vendor it" at over twice the vendor price); below twice the vendor price
-		-- the history still decides (round 14: a few listed higher today, the market sits at the vendor price)
-		-- a suffix item's own live low above the vendor level always counts: its history is thin and
-		-- your sell rate counts every suffix of the item together
-		local liveAbove = low and not old and low > limit and (row.variant or low >= vendor * 2)
-		p.liveAbove = liveAbove or nil
 		if slow or (p.price and p.price <= limit)
-			or (p.robust and p.robust <= limit and not liveAbove) then
+			or (p.robust and p.robust <= limit) then
 			local proof = not slow and M.Proof(row.id, limit)
 			if proof then
 				p.price, p.rule = Coin(proof), "sold"
@@ -360,6 +353,21 @@ function ns.SellPlan(row)
 			p.vendorPrice = vendor
 		end
 	end
+	-- the item's own live low that pays wins over everything worked out from other data (Ben, Dec 26:
+	-- "Acrobatic Staff of the Beast" said "vendor" at 1g 50s with a break-even of 89s 39c, a cheaper
+	-- similar item having capped it): no similar, substitute, market or slow verdict then. A flip
+	-- purchase is posted at it from its break-even on, anything else above the vendor level.
+	local live = not p.lowOld and p.low
+	local flip = flipMV or tKind == "flip"
+	local pays = live and live >= p.breakEven
+		and (flip or vendor <= 0 or live > M.VendorLimit(vendor)) and true or false
+	-- what other data had decided: a verdict against that low (a flip: any price but it)
+	local overruled = pays and (flip or p.rule == "vendor" or p.rule == "substitute" or p.rule == "sold")
+	p.liveAbove = pays and not flip or nil
+	if overruled then
+		p.price, p.rule = max(ns.PriceAtLow(live), p.breakEven), "low"
+		p.vendor, p.ahPrice, p.below = nil, nil, nil
+	end
 	if own then p.suggested, p.price, p.rule, p.vendor = p.price, own, "yours", nil end
 	local ownFloor = db and db.sellFloors and db.sellFloors[row.id]
 	-- 80 % of the robust value (round 14: the usual price is the median of all listings, Scorpid
@@ -369,6 +377,8 @@ function ns.SellPlan(row)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
 	elseif p.rule == "new" then
+		p.floor, p.floorBy = p.breakEven, "breakeven"
+	elseif overruled then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 	elseif p.rule == "group" or p.rule == "similar" or p.rule == "substitute" then
 		p.floor, p.floorBy = p.breakEven, "breakeven"

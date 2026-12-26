@@ -517,7 +517,8 @@ describe("groups, round 2", function()
 	it("a cheaper similar item on offer caps the price, also the flip market value", function()
 		local row = Cape()
 		Cloaks(1)
-		Live(row, 20000)
+		-- the last scan's low, not read live: it does not overrule the similar item
+		ns.LowValue = function() return 20000 end
 		local p = ns.SellPlan(row)
 		assert.equal("substitute", p.rule)
 		assert.equal(11668, p.price)
@@ -526,6 +527,11 @@ describe("groups, round 2", function()
 		local stats = { ready = true, marketValue = 50000 }
 		assert.equal(11668, ns.CapStats("940:33:101:0", stats).marketValue)
 		assert.equal(50000, stats.marketValue)
+		-- the item's own live low that pays wins over the cheaper similar item (Ben, Dec 26)
+		Live(row, 20000)
+		p = ns.SellPlan(row)
+		assert.equal("low", p.rule)
+		assert.equal(20000, p.price)
 	end)
 
 	local function Found(group, lows)
