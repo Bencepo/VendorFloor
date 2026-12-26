@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Groups: a blue or epic item is worth no more than its own usual price (daily lows of at least 2 days), so items that always sit cheap in the auction house are no longer shown as finds. New item type for rings, necklaces, trinkets and off-hand items." },
 	{ 1, "Performance: opening the auction house on the Sell tab and searching there stalls the game much less (similar items are looked up faster, and old values are computed anew over several frames)." },
 	{ 1, "Buy: \"Available\" is no longer cut, recent chips are as wide as their text and no longer overlap, the price history shows item names instead of numbers, and Shopping lists, Price history and Waylaid keep the same side margin as the other tabs." },
 	{ 1, "Tooltips no longer stay on screen after their row is gone (another page, the window or the auction house closed)." },
@@ -170,4 +171,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "c98d34d5"
+ns.WhatsNewSum = "84238dce"

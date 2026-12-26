@@ -126,6 +126,31 @@ describe("groups: item quality", function()
 		assert.equal(5, select(2, G.For(11, "Blue 1")))
 	end)
 
+	it("a blue is worth no more than it itself goes for", function()
+		local list, today = {}, math.floor(env.time() / 86400)
+		for i, price in ipairs({ 1000, 4000, 5000, 6000, 7000 }) do
+			Staff(10 + i, "Blue " .. i, 3, INT)
+			list[#list + 1] = Entry(10 + i, "Blue " .. i, price)
+		end
+		local group = G.Save(nil, { name = "S", text = "", type = "2h", min = 0, max = 0 })
+		local lowDays = env.VendorFloorDB.lowDays or {}
+		env.VendorFloorDB.lowDays = lowDays
+		local key = ns.DealKey(list[1].key)
+		local function Find() return G.Candidates(group, list, 20, 5)[1] end
+		assert.equal(4000, Find().price)
+		-- always on sale at about that price: no find
+		lowDays[key] = { [today] = 1000, [today - 1] = 1000, [today - 2] = 1050 }
+		assert.is_nil(Find())
+		-- usually 2000: a find up to that, not up to the group's 4000
+		lowDays[key] = { [today] = 1000, [today - 1] = 2000, [today - 2] = 2100 }
+		local c = Find()
+		assert.equal(2000, c.price)
+		assert.equal(2000, c.market)
+		-- one day tells nothing
+		lowDays[key] = { [today] = 1000 }
+		assert.equal(4000, Find().price)
+	end)
+
 	it("similar items are of the same quality", function()
 		Staff(1, "Blue Staff", 3, INT)
 		for i = 1, 3 do

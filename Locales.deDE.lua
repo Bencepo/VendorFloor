@@ -1281,6 +1281,7 @@ local de = {
 	["Profit after 5% cut and deposit"] = "Gewinn nach 5 % Abgabe und Einstellgebühr",
 	["Queries: %d, reused: %d."] = "Abfragen: %d, wiederverwendet: %d.",
 	["Similar item cap"] = "Deckel durch ähnlichen Gegenstand",
+	["Its own market value (daily lows, %d days)"] = "Eigener Marktwert (Tagestiefs, %d Tage)",
 	["Suffix"] = "Suffix",
 	["Vendor price × ratio"] = "Händlerpreis × Faktor",
 	["%s: none left below the group price."] = "%s: nichts mehr unter dem Gruppenpreis.",

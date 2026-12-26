@@ -183,6 +183,9 @@ function G.Types()
 		if name and name ~= "" then list[#list + 1] = { "a:" .. sub, name } end
 	end
 	list[#list + 1] = { "cloak", L["Cloaks"] }
+	-- rings, necklaces, trinkets and off-hand items
+	local misc = SubName(ARMOR, 0)
+	if misc and misc ~= "" then list[#list + 1] = { "a:0", misc } end
 	return list
 end
 
@@ -1858,6 +1861,16 @@ end
 -- are applied to what is shown (G.View), so a change of them needs no new search.
 -- profit: the group price after the 5 % cut and the deposit, minus the listing price.
 -- ratio: one for all, or a function (quality) -> ratio, samples.
+-- What a blue or epic item itself goes for (Ben, Dec 27): each is an item of its own, and many always
+-- sit far below what others of their kind cost. The median of its daily lows; nil for greens and with
+-- fewer than OWN_DAYS days (then only the group's price is known).
+G.OWN_DAYS = 2
+function G.OwnValue(id, key)
+	if (G.Quality(id) or 0) < FIXED then return nil end
+	local value, days, from = ns.Robust.Value(ns.DealKey(key))
+	if from == "lows" and days >= G.OWN_DAYS then return value, days end
+end
+
 function G.Candidates(group, list, ratio, samples, comps)
 	local out = {}
 	if not ratio then return out end
@@ -1879,6 +1892,8 @@ function G.Candidates(group, list, ratio, samples, comps)
 					class = group.class })
 			end
 			if cap and cap < price then price = cap else ref, cap = nil, nil end
+			local market, days = G.OwnValue(id, e.key)
+			if market and market < price then price = market else market = nil end
 			-- yours ran out unsold at that price: it is not what you get (Sales.lua)
 			local unsold
 			if ns.ResalePrice then price, unsold = ns.ResalePrice(price, ns.HistoryKey(id, e.name), G.Floor(id, vendor)) end
@@ -1889,7 +1904,7 @@ function G.Candidates(group, list, ratio, samples, comps)
 					comps = comps, own = OwnId(id, e.name, e.key.itemLevel), lowered = lowered,
 					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
 					unsold = unsold and unsold.failed or nil,
-					cap = cap, substitute = ref, quality = e.quality or quality, link = e.link, drilled = e.drilled,
+					cap = cap, substitute = ref, market = market, marketDays = market and days, quality = e.quality or quality, link = e.link, drilled = e.drilled,
 					icon = e.icon, commodity = e.commodity, level = level,
 					usual = ns.shop and ns.shop.Usual and ns.shop.Usual(e.key, id) or nil }
 				c.below, c.more = G.Under(comps, vendor, price, id)
@@ -2810,6 +2825,7 @@ function G.Tip(c)
 	elseif suffix then
 		lines[#lines + 1] = L["No cheaper similar item on offer."]
 	end
+	if c.market then Pair(L["Its own market value (daily lows, %d days)"]:format(c.marketDays), Money(c.market)) end
 	if c.unsold then lines[#lines + 1] = L["Lowered: yours ran out unsold at %s."]:format(Money(c.unsold)) end
 	if c.below then Pair(L["Listings below the group price"], c.below .. (c.more and "+" or "")) end
 	Pair(L["Floor"], Money(c.floor or G.Floor(c.id, c.vendor)))
@@ -2890,6 +2906,7 @@ function G.Check(c)
 	local price = G.Price(c.id, c.vendor, c.ratio, comps)
 	local lowered = price < c.full and G.Under(comps, c.vendor, c.full, c.id) or nil
 	if c.cap then price = min(price, c.cap) end
+	if c.market then price = min(price, c.market) end
 	if not first or first.unit >= price then return G.Drop(c) end
 	local at = PlaceIn((G.View(G.sel)), c)
 	c.unit, c.price, c.lowered, c.comps = first.unit, price, lowered, comps

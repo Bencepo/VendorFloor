@@ -635,6 +635,7 @@ local tr = {
 	["Item"] = "Item",
 	["Items the ratio rests on"] = "Items the ratio rests on",
 	["Items you want, at or below your price limit. Add them with \"Edit watchlist\" (shift-click an item into the field). \"Scan\" searches each watched item; normal and full scans fill this list too."] = "Items you want, at or below your price limit. Add them with \"Edit watchlist\" (shift-click an item into the field). \"Scan\" searches each watched item; normal and full scans fill this list too.",
+	["Its own market value (daily lows, %d days)"] = "Its own market value (daily lows, %d days)",
 	["just now"] = "just now",
 	["Keep bag slots free"] = "Keep bag slots free",
 	["Keep groups"] = "Keep groups",
