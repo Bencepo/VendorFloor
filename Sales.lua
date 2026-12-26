@@ -11,7 +11,6 @@ local _, ns = ...
 local ipairs, next, pairs, pcall, select, setmetatable, type, wipe =
 	ipairs, next, pairs, pcall, select, setmetatable, type, wipe
 local abs, floor, max, min = math.abs, math.floor, math.max, math.min
-local format = string.format
 local tremove, tsort = table.remove, table.sort
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
@@ -181,6 +180,8 @@ local function PostDeposit(loc, qty, duration, commodity, id)
 	return ok and PositiveNum(v) or nil
 end
 
+local lastPost -- the post recorded last, for ns.PostNotSent
+
 local function OnPost(loc, qty, unit, duration, commodity)
 	if not (db and loc and C_Item and C_Item.GetItemID) then return end
 	local id = C_Item.GetItemID(loc)
@@ -204,6 +205,27 @@ local function OnPost(loc, qty, unit, duration, commodity)
 	db.open[#db.open + 1] = o
 	Remember("posted", o, unitVal, o.at)
 	e.posts = e.posts + 1
+	lastPost = { o = o, units = qty or 1 }
+end
+
+-- The auction house warned about the price of the post just made and you did not confirm it: the
+-- hooks below ran already, so it is taken out of the open posts, the counts and the history.
+function ns.PostNotSent(id)
+	local last = lastPost
+	local open = db and db.open
+	if not (last and open and last.o.id == id and open[#open] == last.o) then return end
+	lastPost, open[#open] = nil, nil
+	local e, o = Entry(id), last.o
+	e.posts, e.units = max(e.posts - 1, 0), max(e.units - last.units, 0)
+	local h = db.sellHist and db.sellHist[o.key or ns.HistoryKey(o.id, o.name)]
+	if not h then return end
+	h.posted = max((h.posted or 0) - 1, 0)
+	for i = #h.log, 1, -1 do
+		if h.log[i][1] == "posted" and h.log[i][3] == o.at then
+			tremove(h.log, i)
+			break
+		end
+	end
 end
 
 if C_AuctionHouse and hooksecurefunc then
@@ -512,8 +534,9 @@ function ns.SellSpeed(h)
 end
 
 Duration = function(sec)
-	if sec < 3600 then return format("%d min", max(floor(sec / 60 + 0.5), 1)) end
-	return format("%.1f h", sec / 3600)
+	if sec < 3600 then return L["%d min"]:format(max(floor(sec / 60 + 0.5), 1)) end
+	-- the translated "%d h" with one decimal
+	return (L["%d h"]:gsub("%%d", "%%.1f")):format(sec / 3600)
 end
 
 ---@param a table
