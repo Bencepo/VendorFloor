@@ -680,6 +680,40 @@ end
 
 local asked = {} -- item data requested once per session
 
+-- References the game has not loaded (thousands of them): asked a few at a time, and only while no
+-- listed Sell row waits for its own name, so those come first.
+local REF_BATCH, REF_DELAY = 20, 0.2
+local refq = { list = {}, at = 1 }
+
+local function PumpRefs()
+	refq.running = nil
+	if not (ns.SellNamesWaiting and ns.SellNamesWaiting()) then
+		for _ = 1, REF_BATCH do
+			local id = refq.list[refq.at]
+			if not id then break end
+			refq.at = refq.at + 1
+			C_Item.RequestLoadItemDataByID(id)
+		end
+	end
+	if not refq.list[refq.at] then
+		refq.list, refq.at = {}, 1
+		return
+	end
+	refq.running = true
+	C_Timer.After(REF_DELAY, PumpRefs)
+end
+
+local function WantRef(id)
+	if asked[id] or not C_Item.RequestLoadItemDataByID then return end
+	asked[id] = true
+	if not (C_Timer and C_Timer.After) then return C_Item.RequestLoadItemDataByID(id) end
+	refq.list[#refq.list + 1] = id
+	if not refq.running then
+		refq.running = true
+		C_Timer.After(0, PumpRefs)
+	end
+end
+
 -- what: { id, level, num (suffix ID), suffix (" of the Bear"), class (only what it can equip) }. Returns a list of
 -- { id, level, name, vendor, value (to price from), listed (on offer now, may be nil) }.
 -- step (how wide): 1 (default) the same suffix within 3 levels, 2 within 5, 3 any suffix with the
@@ -700,6 +734,9 @@ function G.Substitutes(what, step)
 		-- the level first: it rules out most without asking the game
 		if (e.level or 0) > 0 and abs(e.level - what.level) > reach then return end
 		if not Replaces(what.id, e.id) then return end
+		-- before CanUse and GetItemInfo: both make the game load an item it does not have
+		local cached = C_Item.IsItemDataCachedByID
+		if cached and not cached(e.id) then return WantRef(e.id) end
 		for _, class in ipairs(wearers) do
 			if not G.CanUse(class, e.id) then return end
 		end
@@ -1014,12 +1051,12 @@ function G.Queries(groups)
 end
 
 -- The rows of an earlier, still young query that asked for at least this one.
-function G.Cached(q)
+function G.Cached(q, keep)
 	for i = #G.cache, 1, -1 do
 		local c = G.cache[i]
 		if GetTime() - c.at >= CACHE_KEEP then
 			tremove(G.cache, i)
-		elseif c.lo <= q.minLevel and (c.hi == 0 or (q.maxLevel > 0 and c.hi >= q.maxLevel))
+		elseif GetTime() - c.at < (keep or CACHE_KEEP) and c.lo <= q.minLevel and (c.hi == 0 or (q.maxLevel > 0 and c.hi >= q.maxLevel))
 			and Covers(c.classes, q.itemClassFilters) then
 			return c.rows
 		end
@@ -1090,8 +1127,10 @@ local function ByProfit(x, y)
 end
 
 -- How many percent below the group price a row of this group has to be.
+local function Percent(v) return v and min(max(floor(v), 0), 90) end
+
 function G.Below(group)
-	return group and tonumber(group.pct) or db and tonumber(db.groupBelow) or 20
+	return Percent(group and tonumber(group.pct) or db and tonumber(db.groupBelow) or 20)
 end
 
 -- Does a candidate keep both margins at this price (nil: the price of the search)?
@@ -1189,7 +1228,19 @@ local function Finish(run)
 	tsort(merged, ByProfit)
 	G.run = nil
 	G.result = { groups = run.groups, list = merged }
+	local picked = run.loop and G.pick
 	G.pick = nil
+	-- the row you picked stays the same row (its auctions are open), with the new round's numbers
+	if picked then
+		for i, c in ipairs(merged) do
+			if Uid(c) == Uid(picked) then
+				for k, v in pairs(c) do picked[k] = v end
+				merged[i], G.pick = picked, picked
+				break
+			end
+		end
+	end
+	if G.loop.on then G.LoopFound(merged) end
 	local msg
 	local group = run.groups[1]
 	local shown, hidden = G.View(group)
@@ -1226,7 +1277,7 @@ Drill = function(run)
 	while key do
 		Step()
 		local hit = G.items[KeyID(key)]
-		if not (hit and GetTime() - hit.at < CACHE_KEEP) then break end
+		if not (hit and GetTime() - hit.at < (run.keep or CACHE_KEEP)) then break end
 		run.reused, run.drilled = run.reused + 1, run.drilled + 1
 		ReadVariants(run, key, hit.list)
 		key = tremove(run.drill, 1)
@@ -1401,7 +1452,7 @@ end
 local function Query(run)
 	local q = run.queries[run.qi]
 	while q do
-		local rows = G.Cached(q)
+		local rows = G.Cached(q, run.keep)
 		if not rows then break end
 		run.reused = run.reused + 1
 		AddRows(run, rows)
@@ -1418,14 +1469,19 @@ local function Query(run)
 end
 
 -- One group or a list of them.
-function G.Search(what)
+function G.Search(what, loop)
 	if not what then return false end
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return false end
 	local groups = what[1] and what or { what }
 	local run = { groups = groups, queries = G.Queries(groups), qi = 1, pages = 0, rows = {}, taken = {}, asked = 0, reused = 0 }
 	G.run, G.job = run, nil
-	G.pick, G.result = nil, nil
-	for _, group in ipairs(groups) do G.found[group] = nil end
+	if loop then
+		run.loop, run.keep = true, G.LoopPause()
+		G.loop.round, G.loop.nextAt = G.loop.round + 1, nil
+	else
+		G.pick, G.result = nil, nil
+		for _, group in ipairs(groups) do G.found[group] = nil end
+	end
 	Query(run)
 	return true
 end
@@ -1435,6 +1491,7 @@ function G.OnEvent(_, event, arg)
 	local run = G.run
 	if event == "AUCTION_HOUSE_CLOSED" then
 		G.run, G.job, G.pick, G.result = nil, nil, nil, nil
+		G.SetContinuous(false)
 		wipe(G.found)
 		wipe(G.bids)
 		wipe(G.cache)
@@ -1484,11 +1541,128 @@ if CreateFrame then
 end
 
 ---------------------------------------------------------------------------
+-- Continuous mode: the ticked groups searched again and again, a pause between the rounds. It only
+-- looks: nothing is ever bought without your click.
+---------------------------------------------------------------------------
+
+local LOOP_STEP, LOOP_HOLD = 0.5, 4
+G.loop = { on = false, round = 0, seen = {}, new = {} }
+
+function G.LoopPause() return min(max(floor(tonumber(db and db.groupLoopPause) or 30), 5), 600) end
+
+local function FindKey(c) return Uid(c) .. ":" .. tostring(c.unit) end
+
+function G.IsNew(c) return G.loop.on and G.loop.new[FindKey(c)] or false end
+
+-- A click on a row: it has been seen.
+function G.LoopSeen(c) G.loop.new[FindKey(c)] = nil end
+
+-- The finds of a round: those not there before are pinned, with the find sound (at most once a minute).
+function G.LoopFound(list)
+	local fresh = false
+	for _, c in ipairs(list) do
+		local key = FindKey(c)
+		if not G.loop.seen[key] and G.Passes(c) then
+			G.loop.seen[key], G.loop.new[key], fresh = true, true, true
+		end
+	end
+	if fresh and ns.Alert then ns.Alert("find") end
+end
+
+-- You select or buy: the round under way ends here, the next one comes after the pause.
+function G.LoopYield()
+	if G.run and G.run.loop then
+		G.run, G.job = nil, nil
+		ns.BuyAnswered()
+	end
+	if G.loop.on then G.loop.nextAt = GetTime() + G.LoopPause() end
+end
+
+-- Something else needs the auction house: a round waits.
+local function LoopBlocked()
+	local S, sell = ns.shop, ns.sell
+	if S and S.buying or next(G.bids) then return true end
+	if sell and (sell.all or sell.search or sell.posting) then return true end
+	if ns.buy and ns.buy.state then return true end
+	return ns.ScanActive and ns.ScanActive() or false
+end
+
+-- The groups "Search group" would search now.
+function G.Chosen()
+	local ticked = G.Ticked()
+	if ticked[1] then return ticked end
+	if G.folderSel then return G.InFolder(G.folderSel) end
+	return { G.sel }
+end
+
+-- The countdown in the status line; another message stays readable for a moment first.
+local function LoopStatus(msg)
+	local now = GetTime()
+	local shown = ns.sideStatus and ns.sideStatus.shop
+	if shown ~= G.loop.wrote and shown ~= G.loop.other then G.loop.other, G.loop.otherAt = shown, now end
+	if G.loop.otherAt and now - G.loop.otherAt < LOOP_HOLD then return end
+	if shown == msg then return end
+	G.loop.wrote = msg
+	Status(msg)
+end
+
+function G.LoopStep()
+	local loop = G.loop
+	if not loop.on then return end
+	if not ns.ahOpen then return G.SetContinuous(false) end
+	if G.run then
+		if G.run.loop and ns.sell and ns.sell.all then G.LoopYield() end
+		return
+	end
+	local now = GetTime()
+	loop.nextAt = loop.nextAt or now + G.LoopPause()
+	if now < loop.nextAt then
+		return LoopStatus(L["Round %d · next in %d s"]:format(loop.round, ceil(loop.nextAt - now)))
+	end
+	if LoopBlocked() then return LoopStatus(L["Round %d · paused while something else runs"]:format(loop.round)) end
+	local groups = G.Chosen()
+	if not groups[1] then return G.SetContinuous(false) end
+	G.Search(groups, true)
+end
+
+local function LoopTimer(id)
+	if id ~= G.loop.id or not G.loop.on then return end
+	G.LoopStep()
+	After(LOOP_STEP, function() LoopTimer(id) end)
+end
+
+function G.SetContinuous(on)
+	local loop = G.loop
+	on = on and true or false
+	if on == loop.on then return end
+	if on and not ns.ahOpen then return Status(L["The auction house must be open."]) end
+	if not on then
+		if G.run and G.run.loop then
+			G.run, G.job = nil, nil
+			ns.BuyAnswered()
+		end
+		loop.on = false
+		wipe(loop.seen)
+		wipe(loop.new)
+		if ns.ahOpen then Status(L["Continuous mode off."]) end
+		return
+	end
+	loop.on, loop.round, loop.id = true, 0, (loop.id or 0) + 1
+	loop.nextAt, loop.wrote, loop.other, loop.otherAt = GetTime(), nil, nil, nil
+	-- what you already see is not new
+	for _, c in ipairs(G.result and G.result.list or {}) do
+		if G.Passes(c) then loop.seen[FindKey(c)] = true end
+	end
+	LoopTimer(loop.id)
+end
+
+---------------------------------------------------------------------------
 -- Buying: a row opens that item's auctions, the button buys one (Search.lua does the purchase)
 ---------------------------------------------------------------------------
 
 function G.Select(c)
 	if not (c and ns.ahOpen and ns.shop) then return end
+	G.LoopYield()
 	if G.run then return Status(L["Still searching: wait for the search to end."]) end
 	G.pick = c
 	ns.shop.Open(c)
@@ -1558,6 +1732,8 @@ function G.View(group)
 	end
 	tsort(shown, function(x, y)
 		if gone[x] ~= gone[y] then return gone[y] end -- a row that is gone comes last
+		local nx, ny = G.IsNew(x), G.IsNew(y)
+		if nx ~= ny then return nx end -- new finds of continuous mode on top until clicked
 		local a, b = value[x], value[y]
 		if a ~= b then
 			if a == nil or b == nil then return a ~= nil end
@@ -1619,7 +1795,7 @@ end
 function G.SetBelow(value)
 	value = tonumber(value)
 	if not value then return end
-	db.groupBelow = min(max(floor(value), 0), 99)
+	db.groupBelow = Percent(value)
 	if G.pick and G.pick.group and not G.Passes(G.pick, G.Now(G.pick)) then G.pick = nil end
 	MarginStatus()
 	if ns.RefreshWindow then ns.RefreshWindow() end
@@ -1732,6 +1908,7 @@ end
 function G.Buy()
 	local _, on = G.ButtonState()
 	if not on then return end
+	G.LoopYield()
 	local c = G.pick
 	local a = not c.commodity and G.PickFor(c)
 	if a and a.auctionID then
@@ -2208,7 +2385,7 @@ function G.Save(group, values)
 	if values.folder ~= nil then
 		group.folder = values.folder ~= "" and values.folder or nil
 	end
-	group.pct = tonumber(values.pct)
+	group.pct = Percent(tonumber(values.pct))
 	group.text, group.type, group.min, group.max = values.text, values.type, values.min, values.max
 	group.name = values.name ~= "" and values.name or G.Describe(group)
 	if new then G.All()[#G.All() + 1] = group end
@@ -2234,10 +2411,25 @@ end
 
 local editor
 
+-- A two-digit percent box: small insets so both digits show, the "%" stands outside.
+local function PercentBox(box)
+	box:SetMaxLetters(2)
+	box:SetTextInsets(4, 4, 0, 0)
+	box:SetJustifyH("CENTER")
+end
+
+-- From its start: a box filled before it has a size can show its text scrolled away.
+local function ShowNumber(box, value)
+	box:SetText(tostring(value))
+	if box.SetCursorPosition then box:SetCursorPosition(0) end
+end
+
 local function Field(w, y, label, box)
 	local fs = w:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	fs:SetPoint("TOPLEFT", 18, y - 6 - w.dy)
-	fs:SetText(label)
+	fs:SetWidth(108)
+	fs:SetJustifyH("LEFT")
+	ns.FitLine(fs, label)
 	box:SetPoint("TOPLEFT", 130, y - w.dy)
 end
 
@@ -2289,13 +2481,16 @@ local function BuildEditor()
 	local dash = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	dash:SetPoint("LEFT", w.min, "RIGHT", 10, 0)
 	dash:SetText("–")
-	w.profit = Kit.Edit(w, 100)
+	w.profit = Kit.Edit(w, 210)
 	Field(w, -188, L["Min. profit"], w.profit)
 	w.pct = Kit.Edit(w, 50, true)
-	w.pct:SetMaxLetters(2)
-	Field(w, -218, L["Min. below price %"], w.pct)
+	PercentBox(w.pct)
+	Field(w, -218, L["Min. below price"], w.pct)
+	local sign = Kit.Text(w, {})
+	sign:SetPoint("LEFT", w.pct, "RIGHT", 4, 0)
+	sign:SetText("%")
 	w.pctHint = Kit.Text(w, { color = ns.C.muted })
-	w.pctHint:SetPoint("LEFT", w.pct, "RIGHT", 10, 0)
+	w.pctHint:SetPoint("LEFT", sign, "RIGHT", 10, 0)
 	w.pctHint:SetPoint("RIGHT", w, "RIGHT", -16, 0)
 	w.classBtn = ns.DialogButton(w, 210, 22)
 	Field(w, -248, L["Class"], w.classBtn)
@@ -2363,7 +2558,7 @@ function G.Edit(group)
 	editor.min:SetText(tostring(group and group.min or 1))
 	editor.max:SetText(tostring(group and group.max or 10))
 	editor.profit:SetText((group and group.minProfit or 0) > 0 and ns.PlainMoney(group.minProfit) or "")
-	editor.pct:SetText(group and group.pct and tostring(group.pct) or "")
+	ShowNumber(editor.pct, group and group.pct and Percent(tonumber(group.pct)) or "")
 	ns.FitLine(editor.pctHint, L["empty: %d %%"]:format(G.Below()))
 	PaintType()
 	editor.usefulOn = not (group and group.useful == false)
@@ -2461,7 +2656,7 @@ local function Build(parent)
 	}, 28)
 	page.items.onSort = G.SortBy
 	page.items:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -48)
-	page.items:SetPoint("BOTTOMRIGHT", 0, 68)
+	page.items:SetPoint("BOTTOMRIGHT", 0, 84)
 
 	page.buy = Button(root, 190, L["Select an item"], function() G.Buy() end, "primary")
 	page.buy:SetPoint("BOTTOMRIGHT", 0, 36)
@@ -2476,24 +2671,30 @@ local function Build(parent)
 		end
 	end)
 	page.search:SetPoint("RIGHT", page.buy, "LEFT", -8, 0)
-	-- percent below the group price a row needs (a group's own pct wins)
+	page.loop = Kit.Switch(root, L["Continuous"], function() return G.loop.on end, function(v)
+		G.SetContinuous(v)
+		ns.RefreshWindow()
+	end, { L["Searches the ticked groups again and again. New finds play the find sound and stay on top until clicked. Nothing is bought without your click."] }, 130)
+	page.loop:SetPoint("RIGHT", page.search, "LEFT", -10, 0)
+	-- percent below the group price a row needs (a group's own pct wins), a row of its own
 	page.belowPct = Kit.Text(root, { color = C.muted })
-	page.belowPct:SetPoint("RIGHT", page.search, "LEFT", -8, 0)
+	page.belowPct:SetPoint("BOTTOMRIGHT", 0, 12)
 	page.belowPct:SetText("%")
-	page.below = Kit.Edit(root, 34, true)
-	page.below:SetMaxLetters(2)
+	page.below = Kit.Edit(root, 46, true)
+	PercentBox(page.below)
 	page.below:SetPoint("RIGHT", page.belowPct, "LEFT", -3, 0)
 	page.belowLabel = Kit.Text(root, { justify = "RIGHT" })
-	page.belowLabel:SetPoint("LEFT", list, "BOTTOMRIGHT", 12, -20)
 	page.belowLabel:SetPoint("RIGHT", page.below, "LEFT", -5, 0)
 	page.below:SetScript("OnTextChanged", function(self, user)
-		if user then G.SetBelow(self:GetText()) end
+		if not user then return end
+		G.SetBelow(self:GetText())
+		if (tonumber(self:GetText()) or 0) > 90 then self:SetText("90") end
 	end)
 	page.below:SetScript("OnEnterPressed", page.below.ClearFocus)
-	page.below:HookScript("OnEditFocusLost", function(self) self:SetText(tostring(G.Below())) end)
+	page.below:HookScript("OnEditFocusLost", function(self) ShowNumber(self, G.Below()) end)
 	Kit.Tip(page.below, L["Min. below group price"], { L["Rows less than this far below the group price are hidden. A group can have its own value."] })
 	page.status = Kit.Text(root, {})
-	page.status:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 12, -60)
+	page.status:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 12, -2)
 	page.status:SetPoint("RIGHT", root, "RIGHT", 0, 0)
 	G.page = page
 	root:SetScript("OnShow", G.Refresh)
@@ -2586,8 +2787,10 @@ function G.Refresh()
 	page.edit:SetText(G.folderSel and L["Rename"] or L["Edit"])
 	if ns.FitButton then ns.FitButton(page.edit, 80) end
 	ns.FitLine(page.status, ns.sideStatus.shop or "")
-	ns.FitLine(page.belowLabel, L["Min. below group price"])
-	if not (page.below.HasFocus and page.below:HasFocus()) then page.below:SetText(tostring(G.Below())) end
+	page.belowLabel:SetText(L["Min. below group price"])
+	page.loop:SetShown(group ~= nil or G.loop.on)
+	page.loop:Update()
+	if not (page.below.HasFocus and page.below:HasFocus()) then ShowNumber(page.below, G.Below()) end
 	page.items:SetSort(G.SortState())
 	if not group then
 		ns.FitLine(page.title, L["Search groups"])
@@ -2628,8 +2831,9 @@ function G.Refresh()
 		items[#items + 1] = { cells = { G.Coloured(c.name, c.quality), tostring(c.level or "–"), now and Kit.Money(now) or "–",
 				Kit.Money(c.price), c.below and L["%s below"]:format(c.below .. (c.more and "+" or "")) or "–",
 				now and ns.Gain(G.Profit(c, now)) or L["gone"] },
-			icon = c.icon, link = c.link, itemID = c.id, tint = G.pick == c and { 1, 0.85, 0.4, 0.14 } or nil,
-			onClick = function() G.Select(c) ns.RefreshWindow() end,
+			icon = c.icon, link = c.link, itemID = c.id,
+			tint = G.pick == c and { 1, 0.85, 0.4, 0.14 } or G.IsNew(c) and { 0.3, 0.9, 0.4, 0.14 } or nil,
+			onClick = function() G.LoopSeen(c) G.Select(c) ns.RefreshWindow() end,
 			tip = function() return G.Tip(c) end }
 	end
 	page.items:SetRows(items)

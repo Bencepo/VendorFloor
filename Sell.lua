@@ -485,13 +485,26 @@ local function Location(bag, slot)
 	return ItemLocation and ItemLocation.CreateFromBagAndSlot and ItemLocation:CreateFromBagAndSlot(bag, slot)
 end
 
--- May this item be posted? Never a bound one. With the auction house open the game says so (ask);
--- the second return tells that it was the game that refused.
+local function Nameless(link) return link ~= nil and link:find("|h[]|h", 1, true) ~= nil end
+
+-- items the game has called postable this session: a later "no" (during a post, a lock, a load)
+-- does not take them off the list
+local granted = {}
+
+-- May this item be posted? Never a bound one. With the auction house open the game says so (ask).
+-- Second return: the game refused it; third: the game said yes (now or earlier).
 local function Postable(info, loc, ask)
 	if info.isBound then return false, false end
 	if ask and loc and AH and AH.IsSellItemValid then
 		local ok, valid = pcall(AH.IsSellItemValid, loc, false)
-		if ok and valid ~= nil and not Secret(valid) then return valid and true or false, not valid end
+		if ok and valid ~= nil and not Secret(valid) then
+			local id = info.itemID
+			if valid then granted[id] = true end
+			if granted[id] then return true, false, true end
+			-- a "no" about an item still loading or locked says nothing
+			if info.isLocked or Nameless(info.hyperlink) or not GetItemInfo(id) then return nil, false end
+			return false, true
+		end
 	end
 	return true, false
 end
@@ -562,9 +575,57 @@ local function SortRows(rows)
 	end)
 end
 
+-- Item data of the listed rows (names, vendor price): asked for once per item, and the list is read
+-- again once, 0.2 s after the first of it arrived, however many events the game sends.
+local NAME_DELAY, NAME_WAIT, RETRIES = 0.2, 3, 10
+local names = { asked = {}, waiting = {}, tries = 0 }
+
+local function WantData(row)
+	local id = row.id
+	if not names.asked[id] then
+		names.asked[id] = GetTime()
+		local request = C_Item and C_Item.RequestLoadItemDataByID
+		if request then pcall(request, id) end
+	end
+	names.waiting[id] = (not GetItemInfo(id) or Nameless(row.link)) or nil
+end
+
+local function FlushNames()
+	names.flush = nil
+	if db and db.tab == "sell" and ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- One reread a moment later, however many reasons for it.
+local function Later()
+	if names.flush then return end
+	names.flush = true
+	if C_Timer and C_Timer.After then C_Timer.After(NAME_DELAY, FlushNames) else FlushNames() end
+end
+
+local function DataArrived(id)
+	if not (id and names.waiting[id]) then return end
+	names.waiting[id] = nil
+	Later()
+end
+
+-- A listed item still loads (asked a moment ago): other item requests wait (Groups.lua).
+function ns.SellNamesWaiting()
+	local now = GetTime()
+	for id in pairs(names.waiting) do
+		if now - (names.asked[id] or 0) < NAME_WAIT then return true end
+	end
+	return false
+end
+
 -- Reads the bags into sell.rows: one row per commodity, one per item (link) otherwise.
 function ns.SellScan()
 	local rows = sell.rows
+	local C = C_Container
+	if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return rows end
+	-- the backpack always has slots: none at all is a read in the middle of a change, not empty bags
+	local slots = 0
+	for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do slots = slots + (C.GetContainerNumSlots(bag) or 0) end
+	if slots == 0 then return rows end
 	wipe(byKey)
 	-- the order before the reload: where the selection goes when its item is gone
 	local before, at = {}, nil
@@ -574,25 +635,30 @@ function ns.SellScan()
 		if r == sell.sel then at = i end
 	end
 	wipe(rows)
-	local C = C_Container
-	if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return rows end
-	local seen, refused = {}, 0
+	-- missing: items whose slot could not be read yet (no info or no link)
+	local seen, refused, yes, missing = {}, 0, 0, {}
 	local function Read(ask)
 		for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do
 			for slot = 1, C.GetContainerNumSlots(bag) or 0 do
 				local info = C.GetContainerItemInfo(bag, slot)
 				local id = info and Num(info.itemID)
-				if id then
+				if not info and C.GetContainerItemID then
+					local pending = Num(C.GetContainerItemID(bag, slot))
+					if pending then missing[pending] = true end
+				elseif id and not info.hyperlink then
+					missing[id] = true -- never a row without its link
+				elseif id then
 					local loc = Location(bag, slot)
 					local commodity = IsCommodityLoc(loc, id)
 					local key = RowKey(id, commodity, info.hyperlink)
 					-- the selected item stays while it is in the bags: the game calls it unpostable for a
 					-- moment while it is locked or loading
 					local kept = sell.sel and sell.sel.key == key and not info.isBound
-					local post, no = kept and true or false, false
-					if not post then post, no = Postable(info, loc, ask) end
-					if post and not ask then post = not QuestItem(id) end
-					if no then refused = refused + 1 end
+					local post, no, said = Postable(info, loc, ask)
+					-- not answered yet (nil) or a kept selection: listed, unless a quest item
+					if post == nil or (post and not ask) or (kept and not post) then post = not QuestItem(id) end
+					if said then yes = yes + 1 end
+					if no and not kept then refused = refused + 1 end
 					if post and not (db.sellHidden and db.sellHidden[id]) then
 						local r = seen[key]
 						if not r then
@@ -622,14 +688,35 @@ function ns.SellScan()
 		end
 	end
 	Read(ns.ahOpen)
-	-- The game refusing every single item is no answer about the items (Ben: a full bag, an empty
-	-- list): list what is not bound, the post itself still goes through the game's own check.
-	if not rows[1] and refused > 0 then
+	-- The game saying yes to nothing while it refuses items is no answer about them (Ben: a full bag,
+	-- an empty list or only the selected row): list what is not bound, the post itself still goes
+	-- through the game's own check.
+	if yes == 0 and refused > 0 then
 		if not sell.refusedAll then ns.Log("sell: the game refused all %d bag slots, listing the unbound items", refused) end
 		sell.refusedAll = true
+		wipe(rows)
+		wipe(seen)
 		Read(false)
 	else
 		sell.refusedAll = nil
+	end
+	-- a row whose slot could not be read stays as it was until it can
+	for i = 1, #before do
+		local r = byKey[before[i]]
+		if r and missing[r.id] and not seen[r.key] then
+			seen[r.key] = r
+			rows[#rows + 1] = r
+		end
+	end
+	for _, r in ipairs(rows) do WantData(r) end
+	if next(missing) then
+		for id in pairs(missing) do names.waiting[id] = true end
+		if names.tries < RETRIES then
+			names.tries = names.tries + 1
+			Later()
+		end
+	else
+		names.tries = 0
 	end
 	SortRows(rows)
 	if sell.sel then
@@ -654,7 +741,8 @@ local function FindItem(row)
 	for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do
 		for slot = 1, C.GetContainerNumSlots(bag) or 0 do
 			local info = C.GetContainerItemInfo(bag, slot)
-			if info and Num(info.itemID) == row.id and (row.commodity or info.hyperlink == row.link) and not info.isLocked then
+			if info and Num(info.itemID) == row.id and (row.commodity or RowKey(row.id, false, info.hyperlink) == row.key)
+				and not info.isLocked then
 				return Location(bag, slot), bag, slot
 			end
 		end
@@ -1300,6 +1388,14 @@ function ns.SellTip(tt, row)
 	tt:AddLine(L["Shift-right-click: your floor."], 0.7, 0.7, 0.7, true)
 end
 
+-- Ready to post: searched in this session, and the verdict is an auction house price (not the
+-- vendor, not held).
+function ns.SellReady(row)
+	if not row or row.auctionID or not sell.lows[row.key] then return false end
+	local p = row.plan or ns.SellPlan(row)
+	return p.price ~= nil and not p.vendor and not p.hold
+end
+
 -- The columns of a row: price (or "hold"), current low, break-even, after cut, units.
 function ns.SellColumns(row)
 	if row.auctionID then return ns.OwnColumns(row) end
@@ -1311,7 +1407,9 @@ function ns.SellColumns(row)
 	-- coin colours and a small arrow (Ben, Dec 24), not the whole number in green
 	-- price x units after the 5% cut; the deposit comes back with a sale and is named in the tooltip
 	local net = p.price and not p.hold and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5)) or "–"
-	return (row.flip and FLIP_ICON or "") .. (row.link or row.name), price, low, Money(p.breakEven), net, row.count .. "×"
+	-- a link without its name yet ("[]") would show nothing: the row's name until it has one
+	local shown = row.link and not Nameless(row.link) and row.link or row.name
+	return (row.flip and FLIP_ICON or "") .. shown, price, low, Money(p.breakEven), net, row.count .. "×"
 end
 
 -- The tab: rows from the bags, the summary and the button.
@@ -1335,7 +1433,9 @@ end
 ---------------------------------------------------------------------------
 
 local function OnEvent(_, event, arg)
-	if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_ADDED" then
+	if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
+		DataArrived(arg)
+	elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_ADDED" then
 		local s = sell.search
 		if s and s.commodity and s.id == arg then SearchAnswered(s) end
 	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" then
@@ -1348,7 +1448,7 @@ local function OnEvent(_, event, arg)
 	elseif event == "AUCTION_HOUSE_POST_WARNING" then
 		PostWarning()
 	elseif event == "BAG_UPDATE_DELAYED" then
-		if db and db.tab == "sell" and ns.RefreshWindow then ns.RefreshWindow() end
+		if db and db.tab == "sell" then Later() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		sell.search, sell.posting, sell.pending, sell.all, sell.opened = nil, nil, nil, nil, nil
 	end
@@ -1358,7 +1458,7 @@ if CreateFrame then
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_ADDED", "ITEM_SEARCH_RESULTS_UPDATED",
 		"ITEM_SEARCH_RESULTS_ADDED", "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_POST_WARNING", "BAG_UPDATE_DELAYED",
-		"AUCTION_HOUSE_CLOSED" }) do
+		"AUCTION_HOUSE_CLOSED", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", OnEvent)

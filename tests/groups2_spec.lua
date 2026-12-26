@@ -486,7 +486,7 @@ describe("groups, round 2", function()
 		G.SetBelow("")
 		assert.equal(50, ns.db.groupBelow)
 		G.SetBelow(500)
-		assert.equal(99, ns.db.groupBelow)
+		assert.equal(90, ns.db.groupBelow)
 	end)
 
 	it("a picked row that falls short of the margin is hidden, not bought", function()

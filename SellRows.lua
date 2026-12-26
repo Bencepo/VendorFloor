@@ -285,8 +285,23 @@ function Find.Show(on)
 	if on then Find.Paint() end
 end
 
+-- A thin accent edge on a row whose price was searched and can be posted (Sell.lua ns.SellReady).
+local function ShowReady(row, s)
+	local on = s and ns.SellReady and ns.SellReady(s)
+	if on and not row.ready then
+		row.ready = row:CreateTexture(nil, "BORDER")
+		row.ready:SetPoint("TOPLEFT", 0, -1)
+		row.ready:SetPoint("BOTTOMLEFT", 0, 1)
+		row.ready:SetWidth(2)
+	end
+	if not row.ready then return end
+	row.ready:SetShown(on and true or false)
+	if on then row.ready:SetColorTexture(ns.C.gold[1], ns.C.gold[2], ns.C.gold[3], 0.9) end
+end
+
 -- Every row of the list as it is drawn (UI.lua): the pill of your price, the light of a match.
 function ns.DecorateRow(row, s)
+	ShowReady(row, s)
 	ShowPill(row, s)
 	ShowTag(row, s)
 	local at = s and s.auctionID and Find.lit[s]

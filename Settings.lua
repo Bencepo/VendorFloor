@@ -285,7 +285,7 @@ local function BuildSettings()
 		end)
 
 	w:Tab("buy")
-	sec = w:Section("scanning", L["Scanning"], 46, "search")
+	sec = w:Section("scanning", L["Scanning"], 92, "search")
 	Check(sec, 16, -14, L["Continuous mode"], L["Scan again automatically after each round."],
 		function() return db.loop end, function(v)
 			db.loop = v
@@ -294,6 +294,9 @@ local function BuildSettings()
 		end)
 	Slider(sec, 270, -8, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
+		function(v) return v .. " s" end)
+	Slider(sec, 270, -54, L["Group search: pause (seconds)"], 5, 300, 5, function() return ns.Groups.LoopPause() end,
+		function(v) db.groupLoopPause = v end, L["How long Buy > Groups waits between two rounds of its continuous mode."], 190,
 		function(v) return v .. " s" end)
 
 	w:Tab("profit")
@@ -549,7 +552,7 @@ end
 -- Report a bug, What's new and settings strings (BencepoUI 33): the options and the lists the player
 -- made (watchlist, ignore lists, hidden items); no histories, ledgers, totals or positions.
 local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "wishSoundPick", "readySoundPick",
-	"loop", "interval", "groupBelow", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin",
+	"loop", "interval", "groupBelow", "groupLoopPause", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin",
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
 	"marketSettings", "sellDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden" }

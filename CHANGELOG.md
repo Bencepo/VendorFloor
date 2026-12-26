@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Sell: the list no longer collapses to a single nameless row while bags change or an item is posted.
+- Sell: item names appear at once again; loading similar items no longer crowds out your own.
+- Sell: a row that was searched and can be posted at an auction house price has a thin gold edge on its left.
+- Groups: the "Min. below group price" field shows its number in full (0 to 90, the % beside it).
+- Groups: "Continuous" searches the ticked groups again and again, with a pause between the rounds (Settings, 30 s by default). New finds play the find sound and stay on top until clicked. It waits while you buy, the Profit side scans or "Scan all" runs, and stops with the auction house. Nothing is bought without your click.
 - For other addons: `VendorFloorAPI.GetDisenchantValue(item)` gives the expected disenchant value of an item.
 - Shift + left-click on an item (chat links, bags, VendorFloor's lists) searches it on the Buy side while VendorFloor is open at the auction house: its name goes into the search box, and the search runs from there. With the chat box or another input focused, shift-click works as before.
 - Random-suffix items ("… of the Knight") are searched and priced as exactly that item: shift-click finds them, and the Sell side no longer compares them with other suffixes or the plain item. "None on sale" when there is none.
