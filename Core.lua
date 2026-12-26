@@ -40,7 +40,7 @@ local TABS = { "vendor", "de", "flips", "craft", "wish", "sell", "shop" }
 -- called Buy before #119, so saved data and the Buy* names keep "buy"), "sell" is Sell with your
 -- bags, your auctions and the statistics. db.tab is the tab shown; every Sell page shows as "sell",
 -- every Buy tab as "shop".
-ns.SIDE_TABS = { buy = { "vendor", "de", "flips", "craft", "wish" }, sell = { "sell", "auctions", "stats" }, shop = { "shop" } }
+ns.SIDE_TABS = { buy = { "vendor", "de", "flips", "craft", "wish" }, sell = { "sell", "auctions", "groups", "stats" }, shop = { "shop" } }
 
 local defaults = {
 	minPercent = 0,       -- minimum profit in percent of the price (0: off)

@@ -200,7 +200,7 @@ function ns.LayoutModern(f)
 	-- row 1: the tabs, in the same look as the buttons under them (ns.LayoutTabs places them)
 	local tabsRow = row(-10)
 	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", sell = "bag", craft = "layers", wish = "eye",
-		auctions = "gavel", stats = "chart" }
+		auctions = "gavel", groups = "grid", stats = "chart" }
 	-- the tabs read as tabs, the buttons under them as buttons: no boxes, larger text, the open
 	-- tab in gold with a gold line under it, all on one thin line across the row
 	local baseLine = tabsRow:CreateTexture(nil, "BACKGROUND")
@@ -664,7 +664,7 @@ local function BuildUI()
 	-- tabs: one list per kind of find, never mixed
 	f.tabs = {}
 	local labels = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], sell = L["Sell"], craft = L["Crafting"], wish = L["Watchlist"],
-		auctions = L["Your auctions"], stats = L["Statistics"] }
+		auctions = L["Your auctions"], groups = L["Groups"], stats = L["Statistics"] }
 	local nav = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("auctionhouse-nav-button")
 	-- a category button like the auction house's list on the left (its atlas when the client has it)
 	local function NavButton()
@@ -770,7 +770,7 @@ local function BuildUI()
 	f.flipSearch:Hide()
 	-- Sell tab: the duration of the posts, a click for the next one (#96)
 	f.sellDur = FlatButton(body, LEFT_W - 12, 22)
-	f.sellDur:SetPoint("TOPLEFT", 6, -134) -- under the Sell side's three tabs
+	f.sellDur:SetPoint("TOPLEFT", 6, -158) -- under the Sell side's four tabs
 	function f.sellDur:Update() self:SetText(L["Post for %d h"]:format(ns.SellHours())) end
 	f.sellDur:SetScript("OnClick", function(self)
 		db.sellDuration = ns.SellDuration() % 3 + 1
@@ -900,7 +900,8 @@ local function BuildUI()
 		row:SetScript("OnClick", function(self, button)
 			local item = self.sell and (self.sell.link or self.sell.id) or self.craft and self.craft.out
 				or self.deal and (self.deal.link or self.deal.id)
-			if button == "LeftButton" and ns.ShiftSearch and ns.ShiftSearch(item) then return end
+			local key = self.sell and self.sell.itemKey or self.deal and self.deal.key
+			if button == "LeftButton" and ns.ShiftSearch and ns.ShiftSearch(item, key) then return end
 			if self.sell then
 				ns.SellClick(self, button)
 				return

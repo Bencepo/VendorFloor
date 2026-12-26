@@ -160,8 +160,11 @@ function M.Slow(id)
 	if rate and rate < M.SLOW_RATE then return rate end
 end
 
+-- The price key of the concrete item: its own item key. A random-suffix variant without one has no
+-- price (never the plain item's, never another suffix's).
 local function PriceKey(row)
 	if row.itemKey and ns.DealKey then return ns.DealKey(row.itemKey) end
+	if row.variant then return "-" end
 	return ns.PlainKey and ns.PlainKey(row.id)
 end
 
@@ -293,6 +296,14 @@ function ns.SellPlan(row)
 	elseif vendor <= 0 then
 		p.slow = M.Slow(row.id)
 	end
+	-- a search group's price (Groups.lua): your own vendor price x the group's ratio; only your own
+	-- price goes above it
+	local group, ratio
+	if vendor > 0 and ns.Groups then group, ratio = ns.Groups.For(row.id, row.name) end
+	if group then
+		p.group, p.groupRatio, p.vendorPrice = group.name, ratio, vendor
+		p.price, p.rule, p.vendor, p.below, p.ahPrice = Coin(vendor * ratio), "group", nil, nil, nil
+	end
 	if own then p.suggested, p.price, p.rule, p.vendor = p.price, own, "yours", nil end
 	local ownFloor = db and db.sellFloors and db.sellFloors[row.id]
 	-- 80 % of the robust value (round 14: the usual price is the median of all listings, Scorpid
@@ -301,6 +312,10 @@ function ns.SellPlan(row)
 	local share = base and Coin(ceil(base * FLOOR_SHARE), true)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
+	elseif p.rule == "group" then
+		p.floor, p.floorBy = p.breakEven, "breakeven"
+		-- below (vendor price + deposit) / 0.95 the vendor pays more (a purchase: it is held)
+		if p.price < p.floor and p.basis == "vendor" then p.vendor, p.ahPrice, p.price = "group", p.price, vendor end
 	elseif target then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 	elseif share and share > p.breakEven then
@@ -325,19 +340,24 @@ local RULE_TEXT = {
 	craftTarget = L["your target from the crafting tab"],
 	sold = L["your recent sales"],
 	vendor = L["the vendor price"],
+	group = L["the search group %s"],
 }
 
 function ns.SellRuleText(p)
 	local text = RULE_TEXT[p.rule]
 	if p.rule == "low" and ns.SellUndercut() ~= "off" then text = RULE_TEXT.under end
 	if p.rule == "cap" then return text:format(ns.SellFlipCap()) end
+	if p.rule == "group" then return text:format(p.group or "?") end
 	if p.rule == "target" and p.targetKind == "craft" then return RULE_TEXT.craftTarget end
 	return text
 end
 
 -- Why a row is held: the reason for the tooltip and the status line.
 function ns.SellHoldText(p)
-	if p.vendor == "slow" then
+	if p.vendor == "group" then
+		return L["Vendor it: the price of the group %s (%s) is below the floor %s. A vendor pays %s."]:format(p.group or "?",
+			Money(p.ahPrice), Money(p.floor), Money(p.vendorPrice))
+	elseif p.vendor == "slow" then
 		return L["Vendor it: under %d%% of your auctions of it sold. A vendor pays %s."]:format(floor(M.SLOW_RATE * 100),
 			Money(p.vendorPrice))
 	elseif p.vendor then
@@ -420,7 +440,17 @@ function ns.SellScan()
 						r = byKey[key] or {}
 						r.key, r.id, r.commodity, r.count = key, id, commodity, 0
 						r.link, r.icon = info.hyperlink, info.iconFileID
-						r.name = GetItemInfo(id) or r.name or ("item:" .. id)
+						-- a random-suffix item goes by its full name ("... of the Knight"): the link's
+						local base = GetItemInfo(id)
+						local full = r.link and r.link:match("|h%[(.-)%]|h")
+						if full == "" then full = nil end
+						r.name = full or base or r.name or ("item:" .. id)
+						r.variant = (not commodity and full and base and full ~= base) and true or nil
+						-- the item's own key from the start: prices of exactly this level and suffix
+						if not commodity and loc and AH and AH.GetItemKeyFromItem then
+							local ok, k = pcall(AH.GetItemKeyFromItem, loc)
+							if ok and type(k) == "table" and type(k.itemID) == "number" then r.itemKey = k end
+						end
 						r.bag, r.slot = bag, slot
 						r.flip = ns.FlipHolding(id)
 						seen[key] = r
@@ -543,6 +573,15 @@ function ns.SellSearch(row)
 	return true
 end
 
+-- Is a search result exactly the item searched (not another suffix of it)?
+local function SameItem(s, info)
+	local k = info.itemKey
+	if type(k) == "table" and k.itemSuffix and s.key.itemSuffix then return k.itemSuffix == s.key.itemSuffix end
+	local want = s.row.variant and s.row.name
+	local have = want and info.itemLink and info.itemLink:match("|h%[(.-)%]|h")
+	return not have or have == "" or have == want
+end
+
 -- The listing of the searched item: { unit price, units of other players } cheapest first,
 -- and the cheapest of your own auctions.
 local function ReadListing(s)
@@ -561,7 +600,7 @@ local function ReadListing(s)
 		for i = 1, (AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(s.key) or 0) do
 			local info = AH.GetItemSearchResultInfo(s.key, i)
 			local buyout, qty = info and Num(info.buyoutAmount), info and Num(info.quantity) or 1
-			if info and buyout then
+			if info and buyout and SameItem(s, info) then
 				local unit
 				unit, qty = ns.ItemResultUnit(info.itemLink or s.id, buyout, qty)
 				unit = floor(unit)
@@ -589,7 +628,9 @@ local function SearchAnswered(s)
 	local flipMV = select(3, ns.FlipHolding(row.id))
 	sell.lows[row.key].near = a[1] and ns.ListingDepth and ns.ListingDepth(a, a[1][1], flipMV or MarketValueOf(row)) or nil
 	local p = ns.SellPlan(row)
-	if not a[1] then
+	if not a[1] and not ownLow and not p.hold then
+		ns.SellStatus(L["%s: none on sale."]:format(row.link or row.name))
+	elseif not a[1] then
 		ns.SellStatus(L["%s: no auctions by other players."]:format(row.link or row.name))
 	elseif p.hold then
 		ns.SellStatus(ns.SellHoldText(p))
@@ -781,6 +822,8 @@ local function AskFloor(row)
 	})
 end
 
+function ns.SellAskPrice(row) return ns.sellAsk(row) end
+
 local function AskPrice(row)
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if not (UI and UI.Confirm) then return end
@@ -796,6 +839,21 @@ local function AskPrice(row)
 			if v and v > 0 then ns.SellSetPrice(row.id, v) else ns.SellStatus(L["Price not recognised."]) end
 		end,
 	})
+end
+
+ns.sellAsk = AskPrice
+
+-- How many prices you set yourself, and all of them gone at once (SellRows.lua asks first).
+function ns.SellOwnCount()
+	local n = 0
+	for _ in pairs(db and db.sellPrices or {}) do n = n + 1 end
+	return n
+end
+
+function ns.SellClearPrices()
+	db.sellPrices = {}
+	for _, r in ipairs(sell.rows) do ns.SellPlan(r) end
+	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
 -- Hides an item on the Sell tab for good (Menu > Hidden on the Sell tab shows it again).
@@ -839,6 +897,7 @@ function ns.SellClick(frame, button)
 end
 
 function ns.SellAction()
+	if sell.page == "groups" or sell.page == "stats" then return end
 	if sell.page == "auctions" then return ns.OwnAction() end -- check, or one cancel per click (Auctions.lua)
 	local row = sell.sel
 	if not row then return end
@@ -963,7 +1022,7 @@ function ns.SellColumns(row)
 	local p = ns.SellPlan(row)
 	local price = not p.price and "–" or p.vendor and ("|cffb0b0b0" .. L["vendor"] .. "|r")
 		or p.hold and ("|cffff5555" .. L["hold"] .. "|r")
-		or (p.rule == "yours" and "* " or "") .. Money(p.price)
+		or Money(p.price)
 	local low = p.low and ((p.lowOld and "~" or "") .. (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low))) or "–"
 	-- coin colours and a small arrow (Ben, Dec 24), not the whole number in green
 	local net = p.price and not p.hold and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit) or "–"

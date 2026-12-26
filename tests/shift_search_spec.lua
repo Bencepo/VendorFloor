@@ -2,11 +2,11 @@ local wow = require("tests.helpers.wow")
 
 -- Shift + left-click on an item searches it on the Buy side (2.0.2).
 describe("Shift-click search", function()
-	local ns, hook, shown, shift, mouse, focus, chat, items, terms
+	local ns, env, named, hook, shown, shift, mouse, focus, chat, items, terms
 
 	before_each(function()
 		hook, shown, shift, mouse, focus, chat, items, terms = nil, true, true, "LeftButton", nil, nil, {}, {}
-		ns = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua" }, function(e)
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua" }, function(e)
 			e.HandleModifiedItemClick = function() end
 			e.hooksecurefunc = function(a, b) if a == "HandleModifiedItemClick" then hook = b end end
 			e.IsShiftKeyDown = function() return shift end
@@ -17,8 +17,11 @@ describe("Shift-click search", function()
 		end)
 		ns.ahOpen = true
 		ns.ui = { IsVisible = function() return shown end }
-		ns.BuySearchItem = function(id) items[#items + 1] = id end
-		ns.BuySearchTerm = function(term, f) terms[#terms + 1] = { term, f.exact } end
+		ns.BuyOpenNamed = function(id, name, key) items[#items + 1] = id; named = { name, key } end
+		ns.BuySearchExact = function(id, name, base) terms[#terms + 1] = { id, name, base } end
+		env.items[2589] = { name = "Linen Cloth", classID = 7 }
+		env.items[2592] = { name = "Wool Cloth", classID = 7 }
+		env.items[15248] = { name = "Sword", classID = 2 }
 	end)
 
 	local function Link(id, suffix, name)
@@ -34,9 +37,9 @@ describe("Shift-click search", function()
 	end)
 
 	it("searches a random suffix item by its full name", function()
-		hook(Link(15248, 604, "Sword of the Monkey"))
+		hook(Link(15248, nil, "Sword of the Monkey")) -- Forever: the suffix is no field of the link
 		assert.same({}, items)
-		assert.same({ { "Sword of the Monkey", true } }, terms)
+		assert.same({ { 15248, "Sword of the Monkey", "Sword" } }, terms)
 	end)
 
 	it("leaves the click alone without shift, on a right-click, in an edit box, or when not on screen", function()

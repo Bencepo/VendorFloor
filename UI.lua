@@ -239,11 +239,13 @@ local function RenderRowsNow()
 			else
 				row:Hide()
 			end
+			if ns.DecorateRow then ns.DecorateRow(row, s) end
 		end
 	elseif ns.cachedCraft then
 		for i = 1, ns.ROWS do
 			local row, c = ns.ui.rows[i], list[i + ns.offset]
 			row.deal, row.craft, row.sell = nil, c, nil
+			if ns.DecorateRow then ns.DecorateRow(row, nil) end
 			if c then
 				row.icon:SetTexture(c.icon)
 				row.name:SetText((c.link or c.name) .. (c.qty ~= 1 and (" ×" .. c.qty) or ""))
@@ -260,6 +262,7 @@ local function RenderRowsNow()
 		for i = 1, ns.ROWS do
 			local row, d = ns.ui.rows[i], list[i + ns.offset]
 			row.deal, row.craft, row.sell = d, nil, nil
+			if ns.DecorateRow then ns.DecorateRow(row, nil) end
 			if d then
 				row.icon:SetTexture(d.icon)
 				row.name:SetText(d.link or d.name or ("item:" .. d.id))
@@ -320,6 +323,7 @@ end
 -- The Sell tab with the "Your auctions" switch on (Auctions.lua, #97).
 local function RefreshOwnAuctions()
 	local rows, under = ns.OwnRefresh()
+	if ns.OwnFind then ns.OwnFind.Update() end
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(ns.own.read and L["You have no auctions on the auction house."] or L["Reading your auctions …"])
@@ -334,6 +338,7 @@ end
 function ns.RefreshSellTab()
 	local page = ns.SellPage()
 	if page == "stats" then return ns.RefreshStats() end
+	if page == "groups" and ns.Groups then return ns.Groups.Refresh() end
 	if page == "auctions" then return RefreshOwnAuctions() end
 	local rows, flips = ns.SellRefresh()
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
@@ -373,14 +378,19 @@ ns.Refresh = function()
 	local page = ns.SellPage()
 	for _, key in ipairs(ns.SIDE_TABS.sell) do
 		local tab = ns.ui.tabs[key]
-		tab:SetText(tab.label)
-		tab:SetOn(curTab == "sell" and page == key)
+		if tab then
+			tab:SetText(tab.label)
+			tab:SetOn(curTab == "sell" and page == key)
+		end
 	end
 	ns.UpdateProgress()
 	if curTab ~= "craft" and ns.CraftPlan then ns.CraftPlan.UpdateIgnored(false) end
 	ns.cachedSell, ns.cachedStats = nil, nil
 	ns.ShowStats(curTab == "sell" and page == "stats")
 	if ns.ShowOwnSummary then ns.ShowOwnSummary(curTab == "sell" and page == "auctions") end
+	if ns.OwnFind then ns.OwnFind.Show(curTab == "sell" and page == "auctions") end
+	if ns.Groups then ns.Groups.Show(curTab == "sell" and page == "groups") end
+	if ns.UpdateClearAll then ns.UpdateClearAll(curTab == "sell" and page == "sell") end
 	if curTab == "shop" then
 		-- the Buy side draws its own panel over the list (Search.lua)
 		ns.cachedView, ns.cachedCraft = ns.viewList, false

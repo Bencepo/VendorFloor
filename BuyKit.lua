@@ -360,7 +360,7 @@ function Kit.Table(parent, cols, rowH)
 			r.cells[j], r.subs[j] = fs, sub
 		end
 		r:SetScript("OnClick", function(self, button)
-			if self.row and button == "LeftButton" and ns.ShiftSearch and ns.ShiftSearch(self.row.itemID) then return end
+			if self.row and button == "LeftButton" and ns.ShiftSearch and ns.ShiftSearch(self.row.link or self.row.itemID) then return end
 			if self.row and self.row.onClick then self.row.onClick(self.row, button) end
 		end)
 		r:SetScript("OnEnter", function(self)

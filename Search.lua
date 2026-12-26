@@ -395,6 +395,7 @@ end
 -- double-click in the category tree.
 function S.Search(text, inBatch)
 	if not inBatch then S.batch, S.maxPrice = nil, nil end
+	S.variant = nil
 	if text ~= nil then S.text = text end
 	S.text = (S.text or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	if S.text ~= "" then
@@ -629,6 +630,7 @@ function S.ReadBrowse()
 			if out[i].unit > S.maxPrice then table.remove(out, i) end
 		end
 	end
+	if S.variant then S.VariantFilter(out) end
 	S.results = out
 	S.SortResults()
 	if AH.HasFullBrowseResults then S.full = AH.HasFullBrowseResults() and true or false else S.full = true end
@@ -657,6 +659,7 @@ function S.ReadBrowse()
 	if not S.full and #out < MAX_RESULTS and AH.RequestMoreBrowseResults then
 		Ask("more", AH.RequestMoreBrowseResults)
 	end
+	if S.variant and S.VariantDone() then return end
 	Status(#out == 0 and L["Nothing on sale for this search."] or (S.full or #out >= MAX_RESULTS) and L["Click an item for its auctions, cheapest first."]
 		or L["Reading more results …"])
 	ns.RefreshWindow()
@@ -1105,6 +1108,11 @@ function S.FlushArrived()
 	S.flushRow, S.flushChanged = nil, nil
 	wipe(arrived)
 	S.missing = next(S.waiting) ~= nil
+	if S.variant then
+		S.VariantFilter(S.results)
+		if S.VariantDone() then return end
+		changed = true
+	end
 	if not changed then return end
 	-- a sort by level or DPS takes the values that came in
 	if resort and (S.sort.key == "level" or S.sort.key == "dps") then S.SortResults() end
@@ -1182,10 +1190,109 @@ end
 -- For the other tabs (BuyKit.lua, Shopping.lua, Waylaid.lua, History.lua):
 ns.BuySearchItem = ns.ShopOpenItem
 
+-- The name in the search box, as if typed (shift-click: the player sees what is searched).
+function S.ShowTerm(name)
+	S.text = name
+	if S.box then S.box:SetText(name) end
+end
+
+-- A plain item (or a variant whose exact item key is known): its auctions by that key, the name in
+-- the search box and the item as the result list behind them.
+function S.OpenNamed(id, name, key)
+	ns.ShowBuyTab("Search")
+	S.node, S.batch, S.maxPrice, S.variant = nil, nil, nil, nil
+	if key then
+		local r = { key = key, id = id, qty = 0, unit = 0 }
+		if not KeyInfo(r) then r.name = name or ("item:" .. id) end
+		r.usual = Usual(key, id)
+		S.Open(r)
+	else
+		ns.BuySearchItem(id)
+	end
+	if name then S.ShowTerm(name) end
+	if S.sel and S.sel.id == id then S.results, S.full, S.searching = { S.sel }, true, false end
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- An item that has no key to hand (a link of a random-suffix variant, or gear, whose key carries
+-- the item level): a browse search by its full name, filtered to exactly this item. base: the
+-- item's own name without suffix, searched instead when the full name finds nothing.
+function S.SearchExact(id, name, base)
+	ns.ShowBuyTab("Search")
+	S.node = nil
+	S.usable = false -- "Usable only" would hide the item asked for
+	S.ApplyFilters(nil)
+	S.Search(name)
+	S.ShowTerm(name)
+	S.variant = { id = id, name = name, plain = name == base, base = base ~= name and base or nil }
+end
+
+-- Keeps the rows of the item asked for. A row whose own name is not loaded yet stays until it is.
+function S.VariantFilter(out)
+	local v = S.variant
+	for i = #out, 1, -1 do
+		local r = out[i]
+		local keep = r.id == v.id
+		if keep then
+			local suffix = tonumber(r.key.itemSuffix) or 0
+			if v.plain then
+				keep = suffix == 0
+			else
+				local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(r.key)
+				if info and info.itemName then
+					keep = info.itemName == v.name
+				else
+					keep = suffix ~= 0
+					if keep then S.missing, S.waiting[r.id] = true, true end
+				end
+			end
+		end
+		if not keep then table.remove(out, i) end
+	end
+end
+
+local function NamesLoaded(out)
+	if S.variant.plain then return true end
+	for _, r in ipairs(out) do
+		local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(r.key)
+		if not (info and info.itemName) then return false end
+	end
+	return true
+end
+
+-- The browse answer is complete: one match opens its auctions, several stay listed, none says so
+-- (after one more search by the base name). true when it took over.
+function S.VariantDone()
+	local v = S.variant
+	if not (v and S.full and NamesLoaded(S.results)) then return false end
+	local n = #S.results
+	if n == 0 and v.base and not v.again then
+		v.again, S.searching, S.full = true, true, false
+		local q = S.Query()
+		q.searchString = v.base
+		Ask("browse", function() AH.SendBrowseQuery(q) end)
+		ns.RefreshWindow()
+		return true
+	end
+	S.variant = nil
+	if n == 0 then
+		Status(L["%s: none on sale."]:format(v.name))
+	elseif n == 1 then
+		S.Open(S.results[1])
+	else
+		return false
+	end
+	ns.RefreshWindow()
+	return true
+end
+
 -- Shift + left-click on an item (chat link, bag, VendorFloor's lists) searches it on the Buy side
--- while VendorFloor is on screen at the auction house. item: an item ID or link. true when searched.
+-- while VendorFloor is on screen at the auction house. item: an item ID or link, key: its item key
+-- when the list has one. true when searched.
 -- A focused edit box (chat, any field) keeps the game's own shift-click.
-function ns.ShiftSearch(item)
+-- WoW Forever writes a random suffix as a bonus ID in the link, not in its suffix field (see
+-- Variants.lua): a variant is told by its name differing from the item's own.
+function ns.ShiftSearch(item, key)
 	local f = ns.ui
 	if not (item and ns.ahOpen and f and f.IsVisible and f:IsVisible()) then return false end
 	if not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
@@ -1197,16 +1304,21 @@ function ns.ShiftSearch(item)
 	local link = type(item) == "string" and item or nil
 	local id = tonumber(item) or (link and tonumber(link:match("item:(%d+)")))
 	if not id then return false end
-	-- a random suffix ("of the Monkey") is its own auction item: search the full name instead
-	local suffix = link and tonumber(link:match("item:%d+:[^:|]*:[^:|]*:[^:|]*:[^:|]*:[^:|]*:(%-?%d+)"))
-	local name = suffix and suffix ~= 0 and link:match("|h%[(.-)%]|h")
-	if name then
-		ns.BuySearchTerm(name, { exact = true })
+	local base = ns.GetItemInfo(id)
+	local name = link and link:match("|h%[(.-)%]|h")
+	if not name or name == "" then name = base end
+	local suffix = type(key) == "table" and tonumber(key.itemSuffix) or 0
+	local gear = ns.KeepsLevel and ns.KeepsLevel(id)
+	if type(key) == "table" and key.itemID == id and (suffix ~= 0 or (gear and (tonumber(key.itemLevel) or 0) > 0)) then
+		ns.BuyOpenNamed(id, name, key)
+	elseif name and (gear or (base and name ~= base)) then
+		ns.BuySearchExact(id, name, base or name)
 	else
-		ns.BuySearchItem(id)
+		ns.BuyOpenNamed(id, name)
 	end
 	return true
 end
+ns.BuyOpenNamed, ns.BuySearchExact = S.OpenNamed, S.SearchExact
 if HandleModifiedItemClick and hooksecurefunc then
 	hooksecurefunc("HandleModifiedItemClick", function(link) ns.ShiftSearch(link) end)
 end

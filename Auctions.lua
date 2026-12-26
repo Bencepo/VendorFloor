@@ -60,7 +60,7 @@ end
 
 -- Opens a page of the Sell side; your auctions are read again when that page opens.
 function ns.SetSellPage(page)
-	if page ~= "auctions" and page ~= "stats" then page = nil end
+	if page ~= "auctions" and page ~= "stats" and page ~= "groups" then page = nil end
 	if sell.page == page then return end
 	sell.page = page
 	own.sel = nil

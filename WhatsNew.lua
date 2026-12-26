@@ -2,7 +2,11 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
-	{ 1, "Shift + left-click on an item (chat links, bags, VendorFloor's lists) searches it on the Buy side while VendorFloor is open at the auction house. With the chat box or another input focused, shift-click works as before." },
+	{ 1, "Shift + left-click on an item (chat links, bags, VendorFloor's lists) searches it on the Buy side while VendorFloor is open at the auction house: its name goes into the search box, and the search runs from there. With the chat box or another input focused, shift-click works as before." },
+	{ 1, "Random-suffix items (\"… of the Knight\") are searched and priced as exactly that item: shift-click finds them, and the Sell side no longer compares them with other suffixes or the plain item. \"None on sale\" when there is none." },
+	{ 1, "Your own price on the Sell tab is a gold pill: click to change it, x to clear it. \"Clear all\" in the footer (asks first)." },
+	{ 1, "Your auctions: a search box. The list stays whole, matches are highlighted and the arrows jump between them." },
+	{ 1, "Sell > Groups: search groups (name, item type, level range), e.g. one-hand weapons \"of the Monkey\", level 1–10. Each item of a group is priced at its vendor price × the group's ratio (the low quarter of auction house value ÷ vendor price), and goes to the vendor below (vendor price + deposit) ÷ 0.95. Your own price still comes first." },
 	{ "h", "Version 2.0.1" },
 	{ 1, "Statistics, Best items: names instead of \"item:12345\" while the game is still loading an item." },
 	{ 1, "Waylaid: the Merchant's Favor progress has its own line and is no longer cut off; other one-line texts shrink reliably." },
@@ -64,4 +68,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "d408f0e2"
+ns.WhatsNewSum = "c77a241c"
