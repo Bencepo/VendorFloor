@@ -1338,6 +1338,22 @@ local function Running(msg)
 	if ns.RefreshWindow then Outside(ns.RefreshWindow) end
 end
 
+-- A redraw as soon as there is something new to show, at most 5 times a second.
+local function Redraw()
+	if GetTime() - drawnAt < 0.2 and GetTime() >= drawnAt then return end
+	drawnAt = GetTime()
+	if ns.RefreshWindow then Outside(ns.RefreshWindow) end
+end
+
+-- A run started on groups that are not on screen: the view goes to them, else their finds would
+-- only show after a click on one of them.
+local function Follow(groups)
+	local shown = {}
+	for _, g in ipairs(G.folderSel and G.InFolder(G.folderSel) or { G.sel }) do shown[g] = true end
+	for _, g in ipairs(groups) do if shown[g] then return end end
+	G.sel, G.folderSel = groups[1], nil
+end
+
 -- Prices everything that was read: in slices (Start).
 local function Finish(run)
 	local merged, taken, counts = {}, {}, {} -- taken: item -> its place in merged
@@ -1370,6 +1386,13 @@ local function Finish(run)
 			elseif not G.Passes(merged[at]) and G.Passes(c) then
 				merged[at] = c -- another group's margins let it show
 			end
+		end
+		-- what the groups priced so far found is on screen while the others are still priced
+		if i < #run.groups and not run.loop then
+			local priced = {}
+			for j = 1, i do priced[j] = run.groups[j] end
+			G.result = { groups = priced, list = merged }
+			Redraw()
 		end
 	end
 	tsort(merged, ByProfit)
@@ -1645,6 +1668,8 @@ function G.Search(what, loop)
 		G.pick, G.result = nil, nil
 		for _, group in ipairs(groups) do G.found[group] = nil end
 	end
+	-- continuous mode only with its first round: later you may look at another group
+	if not loop or G.loop.round == 1 then Follow(groups) end
 	demand = nil -- sales are read anew for each run
 	Query(run)
 	return true
