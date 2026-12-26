@@ -100,12 +100,18 @@ function ns.SortList(list)
 	if ns.PinBig then ns.PinBig(list) end -- a big find shown at once stays on top (BigFind.lua)
 end
 
+-- The bag list of the Sell tab keeps a sort of its own.
+local function SortSlot()
+	return db.tab == "sell" and ns.SellPage() == "sell" and "sellSort" or "sort"
+end
+
 function ns.SortBy(key)
-	local s = db.sort
+	local slot = SortSlot()
+	local s = db[slot]
 	if s and s.key == key then
 		s.desc = not s.desc
 	else
-		db.sort = { key = key, desc = key ~= "name" and key ~= "price" }
+		db[slot] = { key = key, desc = key ~= "name" and key ~= "price" }
 	end
 	ns.offset = 0
 	ns.Refresh()
@@ -115,10 +121,11 @@ function ns.ListHeader(tab)
 	local auctions = tab == "sell" and ns.SellPage() == "auctions"
 	local h, t = ns.ui and ns.ui.hdr, ns.HEADERS[auctions and "auctions" or tab] or ns.HEADERS.vendor
 	if not h then return end
+	local s = db[tab == "sell" and not auctions and "sellSort" or "sort"]
 	for key, cell in pairs(ns.ui.hdrCells) do
-		local on = db.sort and db.sort.key == key
+		local on = s and s.key == key
 		cell.arrow:SetShown(on and true or false)
-		if on then cell.arrow:SetTexCoord(0, 0.5625, db.sort.desc and 0 or 1, db.sort.desc and 1 or 0) end
+		if on then cell.arrow:SetTexCoord(0, 0.5625, s.desc and 0 or 1, s.desc and 1 or 0) end
 	end
 	h.price:SetText(t[1])
 	h.value:SetText(t[2])

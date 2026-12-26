@@ -135,7 +135,8 @@ describe("groups, round 2", function()
 		Item(924, "Chain Belt", 100, 4, 3, "INVTYPE_WAIST", 45)
 		Item(925, "Great Mace", 100, 2, 5, "INVTYPE_2HWEAPON")
 		assert.is_false(G.Useful(920, "Tome of the Bear"))
-		assert.is_true(G.Useful(920, "Tome of the Owl"))
+		assert.is_false(G.Useful(920, "Tome of the Owl"))
+		assert.is_true(G.Useful(920, "Tome of the Sorcerer"))
 		assert.is_true(G.Useful(921, "Buckler of the Bear"))
 		assert.is_false(G.Useful(922, "Robe of the Monkey"))
 		assert.is_false(G.Useful(922, "Robe of the Knight"))
@@ -436,5 +437,111 @@ describe("groups, round 2", function()
 		assert.equal("vendor", p.rule)
 		assert.equal("similar", p.vendor)
 		assert.is_true(p.hold)
+	end)
+
+	it("the bag list sorts by any column and remembers it; rows without a value come last", function()
+		Item(961, "Aaa", 100, 2, 7, "INVTYPE_WEAPON")
+		Item(962, "Bbb", 100, 2, 7, "INVTYPE_WEAPON")
+		Item(963, "Ccc", 100, 2, 7, "INVTYPE_WEAPON")
+		bags[1] = { itemID = 961, stackCount = 1, hyperlink = Link(961, "Aaa") }
+		bags[2] = { itemID = 962, stackCount = 3, hyperlink = Link(962, "Bbb") }
+		bags[3] = { itemID = 963, stackCount = 2, hyperlink = Link(963, "Ccc") }
+		local function Names()
+			local out = {}
+			for i, r in ipairs(ns.SellScan()) do out[i] = r.name end
+			return out
+		end
+		ns.db.tab = "sell"
+		ns.SellPage = function() return "sell" end
+		ns.Refresh = function() end
+		ns.SortBy("qty")
+		assert.same({ key = "qty", desc = true }, ns.db.sellSort)
+		assert.is_nil(ns.db.sort)
+		assert.same({ "Bbb", "Ccc", "Aaa" }, Names())
+		ns.SortBy("qty")
+		assert.same({ "Aaa", "Ccc", "Bbb" }, Names())
+		ns.SortBy("name")
+		assert.same({ "Aaa", "Bbb", "Ccc" }, Names())
+		ns.db.sellPrices = {}
+		for i, price in ipairs({ 500, 900 }) do ns.SellSetPrice(ns.OwnKey(ns.SellScan()[i]), price) end
+		ns.db.sellSort = { key = "price", desc = true }
+		assert.same({ "Bbb", "Aaa", "Ccc" }, Names())
+		ns.db.sellSort.desc = false
+		assert.same({ "Ccc", "Aaa", "Bbb" }, Names()) -- Ccc: the "no offers" price
+		for _, key in ipairs({ "value", "unit", "profit" }) do
+			ns.db.sellSort = { key = key, desc = true }
+			assert.equal(3, #Names())
+		end
+	end)
+
+	it("outclassed suffixes are never useful; Forever's are, where a spec uses them", function()
+		Item(970, "Robe", 100, 4, 1, "INVTYPE_ROBE")
+		Item(971, "Jerkin", 100, 4, 2, "INVTYPE_CHEST")
+		Item(972, "Hauberk", 100, 4, 3, "INVTYPE_CHEST")
+		Item(973, "Plate", 100, 4, 4, "INVTYPE_CHEST")
+		Item(974, "Cloak", 100, 4, 1, "INVTYPE_CLOAK")
+		Item(975, "Stave", 100, 2, 10, "INVTYPE_2HWEAPON")
+		local function Useful(id, suffix, class) return G.Useful(id, env.items[id].name .. " of " .. suffix, nil, class) end
+		for _, id in ipairs({ 970, 971, 972, 973, 974, 975 }) do
+			for _, s in ipairs({ "the Owl", "the Eagle", "the Whale", "the Falcon", "Spirit" }) do
+				assert.is_false(Useful(id, s), id .. " " .. s)
+			end
+		end
+		assert.is_true(Useful(970, "the Sorcerer", "MAGE"))
+		assert.is_true(Useful(970, "the Elder", "PRIEST"))
+		assert.is_true(Useful(970, "Magic", "WARLOCK"))
+		assert.is_true(Useful(970, "Shadow Wrath", "WARLOCK"))
+		assert.is_false(Useful(970, "Frozen Wrath", "WARLOCK"))
+		assert.is_false(Useful(970, "the Bandit"))
+		assert.is_true(Useful(971, "the Bandit", "ROGUE"))
+		assert.is_true(Useful(971, "the Beast", "DRUID"))
+		assert.is_false(Useful(971, "the Knight", "DRUID"))
+		assert.is_false(Useful(971, "Nature's Wrath", "ROGUE"))
+		assert.is_true(Useful(975, "Nature's Wrath", "DRUID"))
+		-- plate: intellect and healing for the holy paladin, no spirit, no pure caster damage
+		for _, s in ipairs({ "the Knight", "the Champion", "the Defender", "the Physician", "the Sorcerer", "Healing" }) do
+			assert.is_true(Useful(973, s, "PALADIN"), s)
+		end
+		assert.is_false(Useful(973, "Magic", "PALADIN"))
+		assert.is_false(Useful(973, "the Sorcerer", "WARRIOR"))
+		assert.is_false(Useful(973, "the Physician", "WARRIOR"))
+		assert.is_true(Useful(972, "Magic", "SHAMAN"))
+		-- an outclassed suffix is still a substitute
+		for _, id in ipairs({ 976, 977 }) do
+			Item(id, "Cloak " .. id, 100, 4, 1, "INVTYPE_CLOAK")
+			G.session[id] = { id = id, level = 8, name = "Cloak " .. id .. " of the Owl", low = 500 }
+		end
+		G.Forget()
+		assert.equal(2, #G.Substitutes({ id = 974, level = 8, suffix = " of the Owl" }))
+	end)
+
+	it("a set of groups travels as one line; a bad one is refused whole", function()
+		local a = G.Save(nil, { name = "A~1; 100%", text = "of the Bear|of the Beast", type = "2h", min = 1, max = 20, class = "DRUID",
+			minProfit = 500, pct = 30 })
+		local b = G.Save(nil, { name = "B", text = "", type = "cloak", min = 0, max = 0 })
+		local text = G.ExportSet({ a, b }, "Feral Druid")
+		assert.equal("VFGS1:", text:sub(1, 6))
+		assert.is_nil(text:find("[\n|]"))
+		local set = G.ParseSet(text:sub(1, 30) .. "\n" .. text:sub(31))
+		assert.equal("Feral Druid", set.name)
+		assert.equal(2, #set.groups)
+		assert.equal("A~1; 100%", set.groups[1].name)
+		assert.equal("of the Bear|of the Beast", set.groups[1].text)
+		assert.equal(30, set.groups[1].pct)
+		for _, bad in ipairs({ "VFGS1:", "VFGS1:name=x", text .. "~evil=1", text .. "~", "VFGS2:name=x~type=1h" }) do
+			assert.is_nil((G.ParseSet(bad)), bad)
+		end
+		-- the same names are skipped, then replaced on request
+		set.groups[2].min = 5
+		set.groups[3] = G.Parse("VFG1:name=C;type=1h")
+		local added, skipped = G.AddSet(set)
+		assert.equal(1, added)
+		assert.equal(2, #skipped)
+		assert.equal(3, #G.All())
+		assert.equal(0, b.min)
+		G.ReplaceSet(skipped)
+		assert.equal(5, b.min)
+		assert.equal(3, #G.All())
+		assert.truthy(G.Parse(G.Export(a)))
 	end)
 end)

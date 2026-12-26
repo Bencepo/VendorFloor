@@ -137,6 +137,9 @@ local STR_INT, STR_SPI = { str = true, int = true }, { str = true, spi = true }
 -- next to agility and intellect
 local HYBRID = { str = true, int = true, spi = true, spell = true, ap = true }
 local AGI_HYBRID = { agi = true, int = true, spi = true, spell = true }
+-- on plate only the holy paladin casts (intellect and healing), next to of the Knight's strength and
+-- spell power: no spirit
+local PLATE_HYBRID, HOLY = { str = true, int = true, spell = true, ap = true }, { int = true, spell = true }
 
 local CLASS_STATS = {
 	warrior = { MELEE }, rogue = { MELEE },
@@ -173,19 +176,71 @@ local ARMOR_STATS = {
 	[1] = { CASTER },
 	[2] = { MELEE, CASTER, AGI_INT, AGI_SPI, STR_INT, HYBRID, AGI_HYBRID },
 	[3] = { MELEE, CASTER, AGI_INT, AGI_SPI, STR_INT, STR_SPI, HYBRID, AGI_HYBRID },
-	[4] = { MELEE, CASTER, STR_INT, STR_SPI, HYBRID },
+	[4] = { MELEE, STR_INT, PLATE_HYBRID, HOLY },
 	[6] = { MELEE, CASTER, STR_INT, STR_SPI, HYBRID }, -- shields
 }
 local HOLDABLE_STATS = { CASTER }
 
--- the suffixes by their English name, for rows without an auction link (stamina fits everyone)
-local SUFFIX = {
-	bear = "str", monkey = "agi", eagle = "int", whale = "spi", tiger = "agi str", gorilla = "int str",
-	boar = "spi str", falcon = "agi int", wolf = "agi spi", owl = "int spi", champion = "str spi",
-	soldier = "str agi", knight = "str spell",
-}
-local PLAIN_SUFFIX = { strength = "str", agility = "agi", intellect = "int", spirit = "spi", healing = "spell",
-	power = "ap" }
+-- The random suffixes of WoW Forever (by the English name after "of" or "of the"). stats: the main
+-- stats (stamina and defense left out), for rows without an auction link and for who would buy one as
+-- a substitute. who: the classes for which the suffix is competitive; only for them is it "useful" and
+-- a find of a group. An empty who is outclassed by Forever's three-stat suffixes (of the Owl by of the
+-- Elder, of the Eagle by of the Sorcerer ...) or of no interest: such items still count when prices are
+-- compared. kind "cast"/"heal": also on cloth and off-hand items.
+-- Stats: wowhead.com/forever/guide/item-suffixes-in-wow-forever, wowforever.be/guides/item-suffixes
+-- Who: our reading of those stats; neither page ranks them.
+local SUFFIXES = {}
+local function Suffix(name, stats, who, kind) SUFFIXES[name] = { stats = stats, who = who, kind = kind } end
+-- physical
+Suffix("bandit", "ap agi", "warrior rogue hunter shaman druid")
+Suffix("beast", "agi str", "warrior paladin rogue hunter shaman druid")
+Suffix("bear", "str", "warrior paladin shaman druid")
+Suffix("tiger", "agi str", "warrior paladin rogue shaman druid")
+Suffix("monkey", "agi", "rogue hunter druid")
+Suffix("strength", "str", "warrior paladin shaman druid")
+Suffix("agility", "agi", "rogue hunter shaman druid")
+Suffix("power", "ap", "warrior paladin rogue hunter shaman druid")
+Suffix("knight", "str spell", "paladin shaman")
+-- tank
+Suffix("champion", "str", "warrior paladin druid")
+Suffix("defender", "spell", "paladin")
+Suffix("defense", "", "warrior paladin")
+-- casters
+Suffix("sorcerer", "int spell", "paladin shaman druid priest mage warlock", "cast")
+Suffix("elder", "int spi spell", "paladin shaman druid priest mage", "cast")
+Suffix("channeler", "spi spell", "shaman druid priest warlock", "cast")
+Suffix("magic", "spell", "shaman druid priest mage warlock", "cast")
+Suffix("arcane wrath", "spell", "druid mage", "cast")
+Suffix("fiery wrath", "spell", "mage warlock", "cast")
+Suffix("frozen wrath", "spell", "mage", "cast")
+Suffix("nature's wrath", "spell", "shaman druid", "cast")
+Suffix("shadow wrath", "spell", "priest warlock", "cast")
+Suffix("holy wrath", "spell", "paladin priest", "cast")
+-- healers
+Suffix("healing", "spell", "paladin shaman druid priest", "heal")
+Suffix("prophet", "int spi spell", "paladin shaman druid priest", "heal")
+Suffix("physician", "int spell", "paladin shaman druid priest", "heal")
+Suffix("hierophant", "spi spell", "paladin shaman druid priest", "heal")
+-- outclassed or of no interest: never a target
+for name, stats in pairs({ owl = "int spi", eagle = "int", whale = "spi", gorilla = "int str", boar = "spi str",
+	falcon = "agi int", wolf = "agi spi", intellect = "int", spirit = "spi", stamina = "", concentration = "",
+	eluding = "agi", regeneration = "" }) do
+	Suffix(name, stats, "")
+end
+for _, school in ipairs({ "arcane", "fire", "frost", "nature", "shadow" }) do
+	Suffix(school .. " protection", "", "")
+	Suffix(school .. " resistance", "", "")
+end
+
+-- The suffix a name ends with, when it is one of the list.
+local function SuffixEntry(name)
+	local text = (name or ""):lower()
+	for _, pattern in ipairs({ " of the (%a+)$", " of (%a+'?%a* wrath)$", " of (%a+ protection)$",
+		" of (%a+ resistance)$", " of (%a+)$" }) do
+		local found = text:match(pattern)
+		if found and SUFFIXES[found] then return SUFFIXES[found] end
+	end
+end
 local STAT_KEYS = { ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi", ITEM_MOD_INTELLECT_SHORT = "int",
 	ITEM_MOD_SPIRIT_SHORT = "spi", ITEM_MOD_SPELL_POWER_SHORT = "spell", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "spell",
 	ITEM_MOD_ATTACK_POWER_SHORT = "ap" }
@@ -211,12 +266,8 @@ function G.Stats(link, name)
 			if any then return out end
 		end
 	end
-	local text = " " .. (name or ""):lower()
-	local beast = text:match(" of the (%a+)$")
-	if beast then return SUFFIX[beast] and Set(SUFFIX[beast]) or nil end
-	local plain = text:match(" of (%a+)$")
-	if plain and PLAIN_SUFFIX[plain] then return Set(PLAIN_SUFFIX[plain]) end
-	if text:match(" of %a+ wrath$") then return { spell = true } end
+	local entry = SuffixEntry(name)
+	if entry and entry.stats ~= "" then return Set(entry.stats) end
 	return nil
 end
 
@@ -248,13 +299,38 @@ function G.CanUse(class, id, level)
 	return sub <= (max(req, level or 0) >= 40 and rule.high or rule.low)
 end
 
--- Do the item's stats suit a class that can use it (or the class named)? Unknown stats and other
--- items: yes.
+-- Is the suffix competitive for a class that wears or wields this item (or the class named)?
+local function Competitive(entry, class, classID, sub, equipLoc)
+	local function For(c)
+		if not entry.who:find(c, 1, true) then return false end
+		if classID == WEAPON then
+			local users = WEAPON_USERS[sub]
+			return not users or users:find(c, 1, true) ~= nil
+		end
+		if equipLoc == "INVTYPE_HOLDABLE" then return entry.kind ~= nil end
+		if equipLoc == "INVTYPE_CLOAK" or sub < 1 or sub > 6 then return true end
+		local rule = CLASSES[c:upper()]
+		if sub == 6 then return rule.shield == true end
+		-- cloth is for casting: no strength or agility on it
+		if sub == 1 then return entry.kind ~= nil end
+		return sub <= rule.high
+	end
+	if class then return For(class:lower()) end
+	for _, c in ipairs(G.CLASSES) do
+		if For(c:lower()) then return true end
+	end
+	return false
+end
+
+-- Does the item suit a class that can use it (or the class named)? A suffix of the list: whether it
+-- is competitive there; else the item's stats. Unknown stats and other items: yes.
 function G.Useful(id, name, link, class)
 	local get = C_Item and C_Item.GetItemInfoInstant
 	if not get then return true end
 	local _, _, _, equipLoc, _, classID, sub = get(id)
 	if classID ~= WEAPON and classID ~= ARMOR then return true end
+	local entry = SuffixEntry(name)
+	if entry then return Competitive(entry, class, classID, sub, equipLoc) end
 	local stats = G.Stats(link, name)
 	if not (stats and next(stats)) then return true end
 	local own = class and CLASS_STATS[class:lower()]
@@ -1294,7 +1370,7 @@ end
 local TAG, MAX_LEN, MAX_NAME, MAX_TEXT = "VFG1", 600, 80, 200
 
 local function Escape(v)
-	return (tostring(v or ""):gsub("[%%;=|%c]", function(ch) return ("%%%02X"):format(ch:byte()) end))
+	return (tostring(v or ""):gsub("[%%;=|~%c]", function(ch) return ("%%%02X"):format(ch:byte()) end))
 end
 
 function G.Export(group)
@@ -1357,6 +1433,15 @@ function G.Parse(input)
 end
 
 function G.Import(input)
+	if G.IsSet(input) then
+		local set, why = G.ParseSet(input)
+		if not set then
+			Status(why)
+			return nil, why
+		end
+		G.AskSet(set)
+		return set
+	end
 	local values, err = G.Parse(input)
 	if not values then
 		Status(err)
@@ -1365,6 +1450,139 @@ function G.Import(input)
 	local group = G.Save(nil, values)
 	Status(L["Group imported: %s."]:format(group.name))
 	return group
+end
+
+---------------------------------------------------------------------------
+-- A set of groups in one line, to share: VFGS1:name=…~<group>~<group>…, each group as in VFG1:
+-- without the tag. One wrong group and the whole text is refused.
+---------------------------------------------------------------------------
+
+local SET_TAG, SET_MAX_LEN, SET_MAX = "VFGS1", 60000, 100
+
+function G.ExportSet(groups, name)
+	local parts = { "name=" .. Escape(name or "") }
+	for _, group in ipairs(groups) do parts[#parts + 1] = G.Export(group):sub(#TAG + 2) end
+	return SET_TAG .. ":" .. table.concat(parts, "~")
+end
+
+function G.IsSet(input)
+	return type(input) == "string" and input:match("^%s*VFGS%d+:") ~= nil
+end
+
+-- { name, groups = { values, ... } }, or nil and why not.
+function G.ParseSet(input)
+	local bad = L["This is not a VendorFloor group."]
+	if type(input) ~= "string" then return nil, bad end
+	-- forums wrap long lines
+	input = input:gsub("[\r\n\t]", ""):gsub("||", "|"):gsub("^%s+", ""):gsub("%s+$", "")
+	if #input > SET_MAX_LEN then return nil, bad end
+	local tag, rest = input:match("^(VFGS%d+):(.+)$")
+	if not tag then return nil, bad end
+	if tag ~= SET_TAG then return nil, L["This group comes from a newer VendorFloor: please update."] end
+	local set
+	for part in (rest .. "~"):gmatch("(.-)~") do
+		if not set then
+			local name = part:match("^name=([^;]*)$")
+			if not name or name:gsub("%%%x%x", ""):find("%", 1, true) then return nil, bad end
+			name = name:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+			if #name > MAX_NAME or name:find("[|%c]") then return nil, bad end
+			set = { name = name, groups = {} }
+		else
+			local values = G.Parse(TAG .. ":" .. part)
+			if not values or #set.groups >= SET_MAX then return nil, bad end
+			set.groups[#set.groups + 1] = values
+		end
+	end
+	if not (set and set.groups[1]) then return nil, bad end
+	return set
+end
+
+local function Named(name)
+	for _, group in ipairs(G.All()) do
+		if group.name == name then return group end
+	end
+end
+
+-- Adds the groups of a set; a name you already have is skipped. Returns the number added and the
+-- skipped ones ({ group, values }), for G.ReplaceSet.
+function G.AddSet(set)
+	local added, skipped, seen, keep = 0, {}, {}, G.sel
+	for _, values in ipairs(set.groups) do
+		local name = values.name ~= "" and values.name or G.Describe(values)
+		local have = Named(name)
+		if not have then
+			G.Save(nil, values)
+			seen[name], added = true, added + 1
+		elseif not seen[name] then
+			seen[name] = true
+			skipped[#skipped + 1] = { group = have, values = values }
+		end
+	end
+	G.sel = keep or G.sel
+	Status(L["Groups imported: %d, already there: %d."]:format(added, #skipped))
+	if ns.RefreshWindow then ns.RefreshWindow() end
+	return added, skipped
+end
+
+function G.ReplaceSet(skipped)
+	local keep = G.sel
+	for _, s in ipairs(skipped) do G.Save(s.group, s.values) end
+	G.sel = keep
+	Status(L["Groups replaced: %d."]:format(#skipped))
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+local function NameList(names)
+	local shown = {}
+	for i = 1, math.min(#names, 15) do shown[i] = names[i] end
+	if #names > 15 then shown[#shown + 1] = L["and %d more"]:format(#names - 15) end
+	return table.concat(shown, "\n")
+end
+
+local function Library() return _G.LibStub and _G.LibStub("BencepoUI-1.0", true) end
+
+-- The question before a set is imported, and after it whether to replace what was there already.
+function G.AskSet(set)
+	local UI = Library()
+	if not (UI and UI.Confirm) then return end
+	local names = {}
+	for i, values in ipairs(set.groups) do names[i] = values.name ~= "" and values.name or G.Describe(values) end
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = "VendorFloor", key = "groupSet", width = 440,
+		text = L["%s: %d groups"]:format(set.name ~= "" and set.name or L["Groups"], #names) .. "\n\n" .. NameList(names),
+		accept = L["Import all"],
+		onAccept = function()
+			local _, skipped = G.AddSet(set)
+			if not skipped[1] then return end
+			local have = {}
+			for i, s in ipairs(skipped) do have[i] = s.group.name end
+			UI:Confirm(ns.ui and ns.ui.T, {
+				title = "VendorFloor", key = "groupReplace", width = 440,
+				text = L["You already have these groups. Replace them with the imported ones?"] .. "\n\n" .. NameList(have),
+				accept = L["Replace"], cancel = L["Keep mine"],
+				onAccept = function() G.ReplaceSet(skipped) end,
+			})
+		end,
+	})
+end
+
+-- The ticked groups as one text, all of them when none is ticked.
+function G.AskExportSet()
+	local UI = Library()
+	local groups = G.Ticked()
+	if not groups[1] then groups = G.All() end
+	if not (groups[1] and UI and UI.Confirm and ns.ShowCopy) then return end
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = "VendorFloor", key = "groupExport", width = 440,
+		text = L["Export %d groups as one text. Name of the set:"]:format(#groups),
+		edit = { default = "" },
+		accept = L["Export"],
+		onAccept = function(_, name)
+			name = (name or ""):gsub("[|%c]", ""):sub(1, MAX_NAME)
+			ns.ShowCopy(L["Export"] .. ": " .. (name ~= "" and name or L["Groups"]), G.ExportSet(groups, name),
+				L["Ctrl+C copies the text. Others paste it under Buy > Groups > Import."])
+		end,
+	})
 end
 
 ---------------------------------------------------------------------------
@@ -1570,7 +1788,7 @@ function G.AskImport()
 	if not (UI and UI.Confirm) then return end
 	UI:Confirm(ns.ui and ns.ui.T, {
 		title = "VendorFloor", key = "groupImport", width = 440,
-		text = L["Paste a group someone exported (VFG1:...)."],
+		text = L["Paste a group or a set of groups (VFG1: or VFGS1:)."],
 		edit = { default = "" },
 		accept = L["Import"],
 		onAccept = function(_, text) G.Import(text) end,
@@ -1607,8 +1825,11 @@ local function Build(parent)
 	page.list = list
 	page.new = Button(root, 220, L["+ New group"], function() G.Edit(nil) end)
 	page.new:SetPoint("BOTTOMLEFT", 0, 36)
-	page.import = Button(root, 220, L["Import"], G.AskImport)
+	page.import = Button(root, 107, L["Import"], G.AskImport)
 	page.import:SetPoint("BOTTOMLEFT", 0, 6)
+	page.exportSet = Button(root, 107, L["Export set"], G.AskExportSet)
+	page.exportSet:SetPoint("BOTTOMLEFT", 113, 6)
+	Kit.Tip(page.exportSet, L["Export set"], { L["The ticked groups as one text, all of them when none is ticked."] })
 
 	page.del = Button(root, 80, L["Delete"], function() G.AskDelete(G.sel) end)
 	page.del:SetPoint("TOPRIGHT", 0, 0)

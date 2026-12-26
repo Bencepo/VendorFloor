@@ -9,6 +9,9 @@
 - Your auctions: a search box. The list stays whole, matches are highlighted and the arrows jump between them.
 - Groups (Buy > Groups): name filter, item type, level range and an optional minimum profit, e.g. one-hand weapons "of the Monkey", level 1–10. "Search group" lists what is on sale below the group price (vendor price × the group's ratio) with price, group price and profit; one click per purchase. On the Sell side your items of a group are posted at the group price.
 - Groups can be exported and imported as text (VFG1:). There are no built-in groups.
+- Groups: share many at once. "Export set" puts the ticked groups (or all) into one line (VFGS1:); "Import" lists them, adds the new ones and asks before replacing yours of the same name.
+- Groups: "Only useful combinations" now knows Forever's suffixes. Old ones that the new three-stat suffixes beat (of the Owl, Eagle, Whale, Gorilla, Boar, Falcon, Wolf and the like) are no longer finds; they still count when prices are compared. Spirit no longer passes on plate.
+- Sell: click a column header to sort your bags (name, price, current low, break-even, after cut, quantity); the sort is remembered, and "Post next" follows it.
 - Groups: results are sorted by profit, highest first; click the Profit column to turn it around.
 - Groups: "Min. below group price" (%, 20 by default) hides small margins; a group can have its own value (pct= in its text). The status line says how many are shown and how many are below the margin.
 - Sell: a price that is not the current low of exactly this item or your own carries a tag (sim, grp, mkt, cap, tgt, sold, ~ for an older low); the tooltip names the rule and the reference item.

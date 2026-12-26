@@ -499,6 +499,32 @@ local function ByFlipThenName(a, b)
 	return a.key < b.key
 end
 
+-- The sort picked by a click on a column (db.sellSort, UI.lua ns.SortBy): what each column shows. A row
+-- without a value there ("–", "hold", "vendor") comes last either way.
+local SORT = {
+	name = function(r) return (r.name or ""):lower() end,
+	price = function(_, p) return not (p.vendor or p.hold) and p.price or nil end,
+	value = function(_, p) return p.low end,
+	unit = function(_, p) return p.breakEven end,
+	profit = function(_, p) return p.price and not p.hold and floor(p.price * AH_CUT * p.post + 0.5) or nil end,
+	qty = function(r) return r.count end,
+}
+
+local function SortRows(rows)
+	local s = db and db.sellSort
+	local get = s and SORT[s.key]
+	if not get then return tsort(rows, ByFlipThenName) end
+	local value = {}
+	for _, r in ipairs(rows) do value[r] = get(r, ns.SellPlan(r)) end
+	tsort(rows, function(a, b)
+		local x, y = value[a], value[b]
+		if x == y then return ByFlipThenName(a, b) end
+		if x == nil or y == nil then return x ~= nil end
+		if s.desc then return x > y end
+		return x < y
+	end)
+end
+
 -- Reads the bags into sell.rows: one row per commodity, one per item (link) otherwise.
 function ns.SellScan()
 	local rows = sell.rows
@@ -543,7 +569,7 @@ function ns.SellScan()
 			end
 		end
 	end
-	tsort(rows, ByFlipThenName)
+	SortRows(rows)
 	if sell.sel and not seen[sell.sel.key] then sell.sel = nil end
 	if sell.sel then sell.sel = seen[sell.sel.key] end
 	return rows
