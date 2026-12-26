@@ -1474,6 +1474,13 @@ local de = {
 	["Rare"] = "Rar",
 	["Epic"] = "Episch",
 	["Legendary"] = "Legendär",
+	["%d posted, %d sold, %d ran out, %d cancelled"] = "%d eingestellt, %d verkauft, %d abgelaufen, %d abgebrochen",
+	["evaluating …"] = "wird ausgewertet …",
+	["Lowered from %s: yours ran out unsold at %s."] = "Gesenkt von %s: deine liefen bei %s unverkauft ab.",
+	["Lowered: yours ran out unsold at %s."] = "Gesenkt: deine liefen bei %s unverkauft ab.",
+	["No buy offer: yours ran out unsold at %s."] = "Kein Kaufangebot: deine liefen bei %s unverkauft ab.",
+	["Your auctions of it"] = "Deine Auktionen davon",
+	["Yours ran out unsold at %s: at this price it will probably not sell."] = "Deine liefen bei %s unverkauft ab: Zu diesem Preis verkauft es sich wahrscheinlich nicht.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

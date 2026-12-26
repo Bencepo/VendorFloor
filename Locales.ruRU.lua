@@ -1467,6 +1467,13 @@ local ru = {
 	["Rare"] = "Редкое",
 	["Epic"] = "Эпическое",
 	["Legendary"] = "Легендарное",
+    ["%d posted, %d sold, %d ran out, %d cancelled"] = "выставлено: %d, продано: %d, истекло: %d, отменено: %d",
+    ["evaluating …"] = "обработка…",
+    ["Lowered from %s: yours ran out unsold at %s."] = "Снижено с %s: ваши лоты по %s истекли без продажи.",
+    ["Lowered: yours ran out unsold at %s."] = "Снижено: ваши лоты по %s истекли без продажи.",
+    ["No buy offer: yours ran out unsold at %s."] = "Покупка не предлагается: ваши лоты по %s истекли без продажи.",
+    ["Your auctions of it"] = "Ваши лоты этого предмета",
+    ["Yours ran out unsold at %s: at this price it will probably not sell."] = "Ваши лоты по %s истекли без продажи: по этой цене предмет, скорее всего, не продастся.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

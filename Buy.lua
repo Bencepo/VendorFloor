@@ -323,7 +323,7 @@ local function RecordCommodityPrices(d)
 	for i = 1, (AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(d.id) or 0) do
 		local info = AH.GetCommoditySearchResultInfo(d.id, i)
 		if info and info.unitPrice and info.quantity then
-			a[#a + 1] = { info.unitPrice, info.quantity, (info.numOwnerItems or 0) >= info.quantity or nil }
+			a[#a + 1] = { info.unitPrice, info.quantity, ns.OwnUnits(info) >= info.quantity or nil }
 		end
 	end
 	ns.RecordListing(d.pk or (d.key and DealKey(d.key)) or d.id, a)
@@ -332,12 +332,13 @@ end
 local function RecordItemPrices(d)
 	if not ns.RecordListing then return end
 	local a = {}
+	local mine = ns.OwnInResults and ns.OwnInResults(d.key) or {}
 	for i = 1, AH.GetNumItemSearchResults(d.key) do
 		local info = AH.GetItemSearchResultInfo(d.key, i)
 		if i == 1 and info and info.itemLink and ns.Variants then ns.Variants.Learn(d.key, info.itemLink) end
 		if info and info.buyoutAmount and info.buyoutAmount > 0 then
 			local unit, q = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)
-			a[#a + 1] = { unit, q, info.containsOwnerItem or nil }
+			a[#a + 1] = { unit, q, (info.containsOwnerItem or (mine[i] or 0) >= (info.quantity or 1)) or nil }
 		end
 	end
 	ns.RecordListing(d.pk or (d.key and DealKey(d.key)) or d.id, a)

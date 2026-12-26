@@ -192,6 +192,35 @@ describe("group runs", function()
 		assert.is_nil(G.run)
 	end)
 
+	-- Ben, Dec 26: "about 15 s left" stood for a minute
+	it("the time left grows while nothing arrives, and a late answer does not reset it", function()
+		local run = { groups = { {} }, queries = {}, qi = 1, pages = 0, drill = {} }
+		for i = 1, 20 do run.drill[i] = i end
+		G.Progress.Start(run)
+		run.prog.browse, run.prog.stage = false, "items"
+		for _ = 1, 10 do
+			env.now = env.now + 1
+			G.Progress.Answered(run)
+			table.remove(run.drill, 1)
+		end
+		local function Left()
+			local n, unit = G.Progress.Text(run):match("about (%d+) (%a+) left")
+			return tonumber(n) * (unit == "min" and 60 or 1)
+		end
+		local before = Left()
+		assert.equal(10, before)
+		env.now = env.now + 10
+		local at10 = Left()
+		assert.is_true(at10 > before)
+		env.now = env.now + 20
+		assert.is_true(Left() > at10)
+		G.Progress.Answered(run)
+		table.remove(run.drill, 1)
+		assert.is_true(Left() > before)
+		G.Progress.Stage(run, "reading")
+		assert.truthy(G.Progress.Text(run):find("evaluating", 1, true))
+	end)
+
 	it("keeps the share where it was when the total grows", function()
 		local run = { groups = { {} }, queries = {}, qi = 1, pages = 0, drill = { 1, 2, 3 } }
 		G.Progress.Start(run)

@@ -10,7 +10,7 @@
 local _, ns = ...
 local ipairs, next, pairs, pcall, select, setmetatable, type, wipe =
 	ipairs, next, pairs, pcall, select, setmetatable, type, wipe
-local floor, max, min = math.floor, math.max, math.min
+local abs, floor, max, min = math.abs, math.floor, math.max, math.min
 local format = string.format
 local tremove, tsort = table.remove, table.sort
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
@@ -58,6 +58,116 @@ local function CleanStr(v)
 	if type(v) == "string" and not Secret(v) then return v end
 end
 
+---------------------------------------------------------------------------
+-- One history per item, a random suffix its own (Ben, Dec 26: how often an item is posted decides
+-- whether its price has to come down). db.sellHist[key] = { id, name, pk, posted, sold, expired,
+-- cancelled (auctions), lastSold, at, log = { { kind, unit price, when, posted at }, ... } }.
+-- key: ns.HistoryKey, the same as of your own prices (ns.OwnKey). db.sales stays what it was: units
+-- per day, the first buyer and the sell rate per item ID, all suffixes together.
+--
+-- Everything that values an item for resale asks ns.ResalePrice: the Sell proposal, Your auctions,
+-- group prices and material values, Market Flips, the buy-below offer, craft products and disenchant
+-- materials. The rule: only an auction that ran out counts as a failure (a cancel does not). The
+-- second-lowest price of the failures since your last sale (at most FAIL_DAYS old) was too high
+-- twice: the resale price is at most that less STEP. Two more failures there lower it again, a sale
+-- clears it. Copies posted together at one price are one try.
+---------------------------------------------------------------------------
+
+local STEP, FAILS, FAIL_DAYS, TOGETHER = 0.05, 2, 14, 3600
+local LOG, HIST_KEEP = 20, 60 * 86400
+local suffixKeys -- price key of a suffix item -> history key, built when asked for
+
+-- The item ID of a plain item, "ID:full name" of a variant; nil while the item's data is not loaded.
+function ns.HistoryKey(id, name)
+	local base = id and GetItemInfo(id)
+	if not base then return nil end
+	if name and name ~= "" and name ~= base then return id .. ":" .. name end
+	return id
+end
+
+-- kind: "posted", "sold", "expired", "cancelled"; o: the open post (key, id, name, unit, at).
+local function Remember(kind, o, price, at)
+	local key = o.key or ns.HistoryKey(o.id, o.name)
+	if not key then return end
+	db.sellHist = type(db.sellHist) == "table" and db.sellHist or {}
+	local h = db.sellHist[key]
+	if not h then
+		h = { id = o.id, name = o.name, posted = 0, sold = 0, expired = 0, cancelled = 0, log = {} }
+		-- what was counted before there was a history; gear's old counts mix its suffixes
+		local e = db.sales and db.sales[o.id]
+		if e and key == o.id and not (ns.IsGearInstant and ns.IsGearInstant(o.id)) then
+			h.posted, h.sold, h.expired = e.posts or 0, e.firstN or 0, e.expired or 0
+		end
+		db.sellHist[key] = h
+	end
+	h[kind] = (h[kind] or 0) + 1
+	h.at = max(h.at or 0, at)
+	if o.pk and h.pk ~= o.pk then h.pk, suffixKeys = o.pk, nil end
+	if kind == "sold" and at >= (h.lastSold or 0) then h.lastSold, h.price = at, price or h.price end
+	h.log[#h.log + 1] = { kind, price, at, o.at }
+	while #h.log > LOG do tremove(h.log, 1) end
+	if ns.matCache then wipe(ns.matCache) end -- disenchant materials are valued by it too
+end
+
+-- The history of an item: its record with rate (share of the ended auctions that sold, from 3 on),
+-- fails (tries that ran out since the last sale), failed (the price that was too high twice) and
+-- limit (the most to ask now), or nil. key: ns.HistoryKey.
+function ns.SellHistory(key, now)
+	local h = key and db and type(db.sellHist) == "table" and db.sellHist[key]
+	if not h then return nil end
+	now = now or time()
+	local ended = (h.sold or 0) + (h.expired or 0)
+	h.rate = ended >= MIN_ENDED and h.sold / ended or nil
+	h.fails, h.failed, h.limit = 0, nil, nil
+	if (h.expired or 0) == 0 then return h end
+	local tries = {}
+	for _, x in ipairs(h.log or {}) do
+		if x[1] == "expired" and x[2] and x[3] > (h.lastSold or 0) and now - x[3] < FAIL_DAYS * 86400 then
+			local same = false
+			for _, t in ipairs(tries) do
+				if t[1] == x[2] and x[4] and t[2] and abs(t[2] - x[4]) < TOGETHER then same = true end
+			end
+			if not same then tries[#tries + 1] = { x[2], x[4] } end
+		end
+	end
+	h.fails = #tries
+	if #tries >= FAILS then
+		tsort(tries, function(a, b) return a[1] < b[1] end)
+		h.failed = tries[FAILS][1]
+		h.limit = max(floor(h.failed * (1 - STEP) + 1e-6), 1)
+	end
+	return h
+end
+
+-- What an item can be counted to sell for, given price: no more than its history allows, never
+-- below least (the break-even and the vendor level). Second result: the history when it lowered it.
+function ns.ResalePrice(price, key, least)
+	local h = price and ns.SellHistory(key)
+	if not (h and h.limit and price > h.limit) then return price end
+	local to = max(h.limit, least or 1)
+	if to >= price then return price end
+	return to, h
+end
+
+-- The history key of a price key ("ID:level:suffix:pet"); a suffix only once you posted one.
+function ns.HistoryKeyOf(pk)
+	local id, suffix = tostring(pk):match("^(%d+):%-?%d+:(%-?%d+):")
+	if not id then return nil end
+	if suffix == "0" then return tonumber(id) end
+	if not suffixKeys then
+		suffixKeys = {}
+		for key, h in pairs(db and type(db.sellHist) == "table" and db.sellHist or {}) do
+			if h.pk then suffixKeys[h.pk] = key end
+		end
+	end
+	return suffixKeys[pk]
+end
+
+-- "5 posted, 2 sold, 2 ran out, 1 cancelled" for the tooltips.
+function ns.HistoryText(h)
+	return L["%d posted, %d sold, %d ran out, %d cancelled"]:format(h.posted or 0, h.sold or 0, h.expired or 0, h.cancelled or 0)
+end
+
 -- The deposit of a post: lost when it expires or is cancelled. Shown before a cancel (#97); for a
 -- Market Flips purchase it comes off the flip profit then (#96, #97).
 local function PostDeposit(loc, qty, duration, commodity, id)
@@ -81,11 +191,18 @@ local function OnPost(loc, qty, unit, duration, commodity)
 	local u = PositiveNum(unit)
 	local unitVal = u and floor(u + 0.5) or nil
 	local e = Entry(id)
-	e.posts = e.posts + 1
 	e.units = e.units + (qty or 1)
 	e.from = e.from or Day(time())
 	db.open = db.open or {}
-	db.open[#db.open + 1] = { id = id, name = name, unit = unitVal, at = time(), deposit = PostDeposit(loc, qty, duration, commodity, id), qty = commodity and qty or nil }
+	local o = { id = id, name = name, unit = unitVal, at = time(), deposit = PostDeposit(loc, qty, duration, commodity, id), qty = commodity and qty or nil }
+	o.key = ns.HistoryKey(id, name)
+	if not commodity and ns.DealKey and C_AuctionHouse.GetItemKeyFromItem then
+		local ok, k = pcall(C_AuctionHouse.GetItemKeyFromItem, loc)
+		if ok and type(k) == "table" and CleanNum(k.itemID) and (CleanNum(k.itemSuffix) or 0) ~= 0 then o.pk = ns.DealKey(k) end
+	end
+	db.open[#db.open + 1] = o
+	Remember("posted", o, unitVal, o.at)
+	e.posts = e.posts + 1
 end
 
 if C_AuctionHouse and hooksecurefunc then
@@ -149,6 +266,9 @@ local function Purge()
 			end
 		end
 	end
+	for key, h in pairs(type(db.sellHist) == "table" and db.sellHist or {}) do
+		if type(h) ~= "table" or now - (h.at or 0) > HIST_KEEP then db.sellHist[key], suffixKeys = nil, nil end
+	end
 	local seenMail = db.seenMail
 	if type(seenMail) == "table" then
 		for key, entry in pairs(seenMail) do
@@ -166,6 +286,13 @@ local function Sold(name, unit, at, qty)
 	if not o then return end
 	local e = Entry(o.id)
 	local saleAt = at or time()
+	local price = (type(unit) == "number" and unit > 0) and unit or o.unit
+	if not o.hit then
+		Remember("sold", o, price, saleAt)
+	else -- another buyer of the same auction: it still sells
+		local h = ns.SellHistory(o.key or ns.HistoryKey(o.id, o.name))
+		if h and saleAt > (h.lastSold or 0) then h.lastSold, h.price = saleAt, price end
+	end
 	e.sold = e.sold + 1
 	-- units sold per day (#87: how much to post at once)
 	if qty and qty > 0 then
@@ -189,13 +316,19 @@ end
 
 -- The open post of an auction of yours (#97): same item, the same unit price first, oldest first;
 -- posts in taken are skipped (already matched to another auction). Of several commodity posts at
--- that price the one of qty units goes first: each stack has its own deposit.
-function ns.OpenPostFor(id, unit, taken, qty)
+-- that price the one of qty units goes first: each stack has its own deposit. name: only posts of
+-- this variant (its full name), when there is one.
+function ns.OpenPostFor(id, unit, taken, qty, name)
 	local open = db and db.open
 	if not open then return nil end
+	if name then
+		local named = false
+		for _, o in ipairs(open) do if o.id == id and o.name == name and not (taken and taken[o]) then named = true end end
+		if not named then name = nil end
+	end
 	local any, same
 	for _, o in ipairs(open) do
-		if o.id == id and not (taken and taken[o]) then
+		if o.id == id and not (taken and taken[o]) and not (name and o.name ~= name) then
 			if unit and o.unit == unit then
 				if not qty or o.qty == qty then return o end
 				same = same or o
@@ -208,9 +341,10 @@ end
 
 -- An auction of yours was cancelled (#97): its post is over. Returns the deposit lost (nil when
 -- unknown); a Market Flips post's deposit comes off the flip profit (7a).
-function ns.CancelledPost(id, unit)
-	local o = ns.OpenPostFor(id, unit)
+function ns.CancelledPost(id, unit, name)
+	local o = ns.OpenPostFor(id, unit, nil, nil, name)
 	if not o then return nil end
+	if not o.hit then Remember("cancelled", o, o.unit, time()) end
 	for i, x in ipairs(db.open) do
 		if x == o then tremove(db.open, i) break end
 	end
@@ -218,11 +352,14 @@ function ns.CancelledPost(id, unit)
 	return o.deposit
 end
 
-local function Expired(name)
+local function Expired(name, at)
 	local o, i = Oldest(name)
 	if not o then return end
 	local e = Entry(o.id)
-	if not o.hit then e.expired = e.expired + 1 end
+	if not o.hit then
+		Remember("expired", o, o.unit, at or time())
+		e.expired = e.expired + 1
+	end
 	-- a flip post that expired lost its deposit (#96)
 	if o.deposit and ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit) end
 	tremove(db.open, i)
@@ -285,7 +422,7 @@ local function ScanMail()
 					local expiredName = EXPIRED_SUBJECT and subject:match(EXPIRED_SUBJECT)
 					if expiredName then
 						seenMail[key] = { n = occ, at = now }
-						Expired(expiredName)
+						Expired(expiredName, expires - MAIL_DAYS * 86400)
 					end
 				end
 			end
@@ -309,6 +446,22 @@ function ns.SoldMails(since)
 		end
 	end
 	return out
+end
+
+-- What you sold since a time, by the item's full name: from the mail, the sale history and sales
+-- whose mail has not been read yet. The first two tell of the same sales: the larger one counts.
+function ns.SoldSince(since)
+	local sold = {}
+	for _, m in ipairs(ns.SoldMails and ns.SoldMails(since) or {}) do sold[m.name] = (sold[m.name] or 0) + m.n end
+	for _, h in pairs(db and type(db.sellHist) == "table" and db.sellHist or {}) do
+		local n = 0
+		for _, x in ipairs(h.log or {}) do if x[1] == "sold" and x[3] >= since then n = n + 1 end end
+		if h.name and n > (sold[h.name] or 0) then sold[h.name] = n end
+	end
+	for _, r in pairs(db and db.ownSold or {}) do
+		if type(r) == "table" and not r.done and r.name and (r.at or 0) >= since then sold[r.name] = (sold[r.name] or 0) + 1 end
+	end
+	return sold
 end
 
 local events = CreateFrame("Frame")

@@ -48,7 +48,7 @@ local SIMILAR_LEVELS, SIMILAR_MIN = 3, 3
 local WIDE_LEVELS = 5    -- the wider steps of the reference search (G.Similar)
 local LOW_FRESH = 2 * 86400 -- a stored low this young counts as on offer
 local ANSWER_WAIT = 20   -- seconds a browse query may take before it is sent once more
-G.ITEM_WAIT = 8          -- the same for one item's search; after the second time the item is skipped
+G.ITEM_WAIT = 4          -- the same for one item's search; after the second time the item is skipped
 local CACHE_KEEP = 300   -- browse and item results answer another group search this long
 local NAME_TRIES = 25
 local CUT = ns.AH_CUT or 0.95
@@ -493,11 +493,7 @@ end
 local function DemandIndex()
 	if demand and (G.job or GetTime() - demandAt < DEMAND_KEEP) then return demand end
 	local since = time() - DEMAND_DAYS * 86400
-	local sold = {} -- full name -> sales
-	for _, m in ipairs(ns.SoldMails and ns.SoldMails(since) or {}) do sold[m.name] = (sold[m.name] or 0) + m.n end
-	for _, r in pairs(db and db.ownSold or {}) do
-		if type(r) == "table" and not r.done and r.name and (r.at or 0) >= since then sold[r.name] = (sold[r.name] or 0) + 1 end
-	end
+	local sold = ns.SoldSince and ns.SoldSince(since) or {} -- full name -> sales (Sales.lua)
 	local bases = {} -- item name without the suffix -> { { suffix, n }, ... }
 	for name, n in pairs(sold) do
 		local entry = SuffixEntry(name)
@@ -1353,9 +1349,18 @@ local function Post(run)
 		q.sends = q.sends + 1
 		local n = q.sends
 		q.fn()
+		local function Over() return G.run ~= run or run.q ~= q or run.at ~= at or q.sends ~= n end
+		-- an answer without an event (nothing on sale) is taken after a second, not after the whole wait
+		if q.held then
+			local function Poll()
+				if Over() or q.held(run) then return end
+				After(1, Poll)
+			end
+			After(1, Poll)
+		end
 		-- the wait for the answer counts from when the query goes out
 		After(q.wait, function()
-			if G.run ~= run or run.q ~= q or run.at ~= at or q.sends ~= n then return end
+			if Over() then return end
 			-- the client can hold an answer that came without an event
 			if q.held and q.held(run) then return end
 			ns.BuyAnswered()
@@ -1432,10 +1437,33 @@ local function GroupsID(groups)
 	return table.concat(names, "\n")
 end
 
+local RECENT = 8 -- the time left goes by this many answers
 local HOLD = 4 -- seconds another message stays before the progress is written again
 
 function P.Start(run)
-	run.prog = { share = 0, done = 0, at = GetTime(), pages = 0, finished = 0, items = 0, browse = true }
+	run.prog = { share = 0, done = 0, at = GetTime(), pages = 0, finished = 0, items = 0, browse = true,
+		times = { GetTime() }, began = GetTime(), stage = "lists", stageAt = GetTime(), spent = {}, longest = 0 }
+end
+
+-- Where a run's time goes, for the log (Menu > Purchase log): "lists", "reading", "items",
+-- "materials", "pricing".
+function P.Stage(run, stage)
+	local prog, now = run.prog, GetTime()
+	if not prog or prog.stage == stage then return end
+	prog.spent[prog.stage] = (prog.spent[prog.stage] or 0) + now - prog.stageAt
+	prog.stage, prog.stageAt = stage, now
+end
+
+function P.Log(run)
+	local prog = run.prog
+	if not prog then return end
+	P.Stage(run, "end")
+	local parts = {}
+	for _, stage in ipairs({ "lists", "reading", "items", "materials", "pricing" }) do
+		parts[#parts + 1] = ("%s %.0f"):format(stage, prog.spent[stage] or 0)
+	end
+	ns.Log("groups: %d queries in %.0f s (%s), %d skipped, longest wait %.1f s (%s)", prog.done, GetTime() - prog.began,
+		table.concat(parts, ", "), run.skipped or 0, prog.longest, prog.longestAt or "-")
 end
 
 -- The queries still to come, the one under way included.
@@ -1475,7 +1503,11 @@ function P.Answered(run)
 	prog.share = prog.share + (1 - prog.share) / left
 	local now = GetTime()
 	local took = max(0, now - prog.at)
-	prog.avg = prog.avg and prog.avg * 0.7 + took * 0.3 or took
+	if took > prog.longest then
+		prog.longest, prog.longestAt = took, prog.stage .. " " .. (run.drilling and run.drilling.itemID or prog.done + 1)
+	end
+	prog.times[#prog.times + 1] = now
+	if #prog.times > RECENT + 1 then tremove(prog.times, 1) end
 	prog.at, prog.done, prog.left = now, prog.done + 1, left - 1
 	if not prog.browse then prog.items = prog.items + 1 end
 end
@@ -1493,16 +1525,19 @@ function P.Done(run)
 end
 
 -- "Groups 42 % · 9/17 · about 20 s left": every query counts (gear, pages, items, materials), the
--- planned ones too. The time comes from the live rate: an answer that takes longer than usual
--- raises it instead of leaving an old number standing.
+-- planned ones too. The time comes from the last answers and the wait since: it grows while nothing
+-- arrives, and one late answer does not make it forget the wait (Ben, Dec 26: "about 15 s" stood
+-- for a minute). While the answers are read and priced no query is under way: it says so.
 function P.Text(run)
 	local prog = run.prog
 	local left = P.Left(run)
 	local total = prog.done + left
 	local text = L["Groups %d %% · %d/%d"]:format(min(99, floor(prog.share * 100)), min(prog.done + 1, total), total)
-	if prog.done >= 2 and prog.avg and left > 0 then
-		local elapsed = max(0, GetTime() - prog.at)
-		local secs = max(prog.avg, elapsed) * left - min(elapsed, prog.avg)
+	if prog.stage == "reading" or prog.stage == "pricing" then return text .. " · " .. L["evaluating …"] end
+	local n = #prog.times - 1
+	if prog.done >= 2 and n > 0 and left > 0 then
+		local usual = (prog.at - prog.times[1]) / n
+		local secs = (GetTime() - prog.times[1]) / n * left - min(max(0, GetTime() - prog.at), usual)
 		if secs >= 90 then
 			text = text .. " · " .. L["about %d min left"]:format(ceil(secs / 60))
 		else
@@ -1524,7 +1559,8 @@ function P.Tick(run)
 	if G.run ~= run then return end
 	After(1, function() P.Tick(run) end)
 	local prog, shown = run.prog, ns.sideStatus and ns.sideStatus.shop
-	if not prog.wrote or P.Left(run) == 0 then return end
+	if not prog.wrote or (prog.stage == "pricing" and #run.groups > 1) then return end
+	if P.Left(run) == 0 and prog.stage ~= "reading" and prog.stage ~= "pricing" then return end
 	if shown ~= prog.wrote then
 		if shown ~= prog.other then prog.other, prog.otherAt = shown, GetTime() end
 		if GetTime() - prog.otherAt < HOLD then return end
@@ -1589,12 +1625,16 @@ function G.Candidates(group, list, ratio, samples, comps)
 					class = group.class })
 			end
 			if cap and cap < price then price = cap else ref, cap = nil, nil end
+			-- yours ran out unsold at that price: it is not what you get (Sales.lua)
+			local unsold
+			if ns.ResalePrice then price, unsold = ns.ResalePrice(price, ns.HistoryKey(id, e.name), G.Floor(id, vendor)) end
 			if e.low < price then
 				local _, _, quality, _, level = GetItemInfo(id)
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
 					price = price, full = full, vendor = vendor, ratio = ratio, group = group, samples = samples,
 					comps = comps, own = OwnId(id, e.name, e.key.itemLevel), lowered = lowered,
 					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
+					unsold = unsold and unsold.failed or nil,
 					cap = cap, substitute = ref, quality = e.quality or quality, link = e.link, drilled = e.drilled,
 					icon = e.icon, commodity = e.commodity, level = level,
 					usual = ns.shop and ns.shop.Usual and ns.shop.Usual(e.key, id) or nil }
@@ -1636,6 +1676,7 @@ end
 
 -- Prices everything that was read: in slices (Start).
 local function Finish(run)
+	G.Progress.Stage(run, "pricing")
 	local merged, taken, counts = {}, {}, {} -- taken: item -> its place in merged
 	for _, e in ipairs(run.list) do
 		Step()
@@ -1695,6 +1736,7 @@ local function Finish(run)
 	tsort(merged, ByProfit)
 	G.run = nil
 	G.Progress.Done(run)
+	G.Progress.Log(run)
 	G.result = { groups = run.groups, list = merged }
 	local picked = run.loop and G.pick
 	G.pick = nil
@@ -1770,6 +1812,7 @@ Drill = function(run)
 		return Done(run)
 	end
 	run.drilling = key
+	G.Progress.Stage(run, "items")
 	run.drilled, run.asked = run.drilled + 1, run.asked + 1
 	G.Progress.Show(run, Running)
 	DrillQuery(run, key)
@@ -1860,11 +1903,15 @@ local function PlanDrill(run)
 				local list = texts[i]
 				local any = { type = group.type, min = group.min, max = group.max, class = group.class,
 					qmin = group.qmin, qmax = group.qmax, useful = false }
-				local useful = group.useful == false
-				for _, text in ipairs(list) do
-					useful = useful or NamesSuffix(group, text) or G.Useful(id, text, nil, group.class)
+				-- the cheap tests first: most items fall out by type and level
+				local useful = false
+				if list[1] and not HasText(list, e.name) and G.Matches(any, id, e.name) then
+					useful = group.useful == false
+					for _, text in ipairs(list) do
+						useful = useful or NamesSuffix(group, text) or G.Useful(id, text, nil, group.class)
+					end
 				end
-				if list[1] and not HasText(list, e.name) and G.Matches(any, id, e.name) and useful then
+				if useful then
 					local missed = G.miss[MissKey(run, e.key)]
 					if not (missed and time() - missed < MISS_KEEP) then
 						local vendor = select(11, GetItemInfo(id)) or 0
@@ -1905,7 +1952,9 @@ do -- one item's query: its answer, and going on without one (a block: locals)
 
 	local function Held(run)
 		local n = run.drilling and AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(run.drilling)
-		if type(n) ~= "number" or n < 1 then return false end
+		if (type(n) ~= "number" or n < 1) and not (n and AH.HasSearchResults and AH.HasSearchResults(run.drilling) == true) then
+			return false
+		end
 		Take(run)
 		return true
 	end
@@ -1919,6 +1968,7 @@ end
 -- of no group's type are left out before anything is loaded for them.
 Read = function(run, tries)
 	if G.run ~= run then return end
+	G.Progress.Stage(run, "reading")
 	Start(function()
 		local list, missing, variants = run.named or {}, {}, run.variants
 		local instant = C_Item and C_Item.GetItemInfoInstant
@@ -2362,6 +2412,7 @@ function G.Tip(c)
 	elseif suffix then
 		lines[#lines + 1] = L["No cheaper similar item on offer."]
 	end
+	if c.unsold then lines[#lines + 1] = L["Lowered: yours ran out unsold at %s."]:format(Money(c.unsold)) end
 	if c.below then Pair(L["Listings below the group price"], c.below .. (c.more and "+" or "")) end
 	Pair(L["Floor"], Money(c.floor or G.Floor(c.id, c.vendor)))
 	Pair(L["Deposit"], Money(c.deposit or 0))

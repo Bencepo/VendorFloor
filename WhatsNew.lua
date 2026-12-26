@@ -2,6 +2,11 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Sell: how often an item was posted without selling now counts. When two of your auctions of it ran out unsold (random suffixes each on their own, copies posted together count once), the next proposal is 5 % below that price, and again after two more, never below the break-even or the vendor level. A sale clears it, a cancel does not count, and your own price is left alone. The tooltip shows how often it was posted, sold, ran out and was cancelled." },
+	{ 1, "The same history counts everywhere a resale price is used: Your auctions (an undercut is cancelled sooner where yours ran out before), group and material prices, Market Flips, the \"Buy below\" offer, crafting profits and disenchant materials." },
+	{ 1, "Your own auctions, also those of your other characters, no longer count as the current low: the Sell tab reads your auctions before its first scan." },
+	{ 1, "Sell: copies of one item are one row, also when their links differ (\"Gleaming Claymore of the Monkey\" came as two rows of two)." },
+	{ 1, "Groups: the time left grows while the auction house does not answer, the line says when results are being evaluated, and items nobody offers any more no longer hold up the search. Menu > Purchase log shows where a run's time went." },
 	{ 1, "Your auctions: items with a random suffix show their full name (\"... of the Owl\") in their own quality's colour." },
 	{ 1, "Your auctions: the button is greyed for every selected auction that is not worth cancelling (kept, matched, the lowest, none other, not checked); Shift-click cancels it all the same." },
 	{ 1, "Your auctions: an auction that sold or ran out is no longer reported as \"Cancelled\"; it says \"Sold\" or \"Expired\". \"Cancel next\" scrolls to the auction it takes." },
@@ -134,4 +139,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "0df797aa"
+ns.WhatsNewSum = "98da47ce"

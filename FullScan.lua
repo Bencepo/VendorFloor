@@ -421,16 +421,18 @@ local function ReadCraftPrice(id)
 		local info = AH.GetCommoditySearchResultInfo(id, i)
 		-- commodity results count your own units (numOwnerItems) instead of flagging them
 		if info and info.unitPrice then
-			local q = (info.quantity or 0) - (info.numOwnerItems or 0)
+			local q = (info.quantity or 0) - ns.OwnUnits(info)
 			if q > 0 then a[#a + 1] = { info.unitPrice, q } end
 		end
 	end
 	if not a[1] and key then
+		local mine = ns.OwnInResults and ns.OwnInResults(key) or {}
 		for i = 1, (AH.GetNumItemSearchResults(key) or 0) do
 			local info = AH.GetItemSearchResultInfo(key, i)
 			if i == 1 and info and info.itemLink and ns.Variants then ns.Variants.Learn(key, info.itemLink) end
-			if info and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem then
-				local unit, q = ns.ItemResultUnit(info.itemLink or id, info.buyoutAmount, info.quantity)
+			if info and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem
+				and (mine[i] or 0) < (info.quantity or 1) then
+				local unit, q = ns.ItemResultUnit(info.itemLink or id, info.buyoutAmount, (info.quantity or 1) - (mine[i] or 0))
 				a[#a + 1] = { unit, q }
 			end
 		end

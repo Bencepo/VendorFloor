@@ -174,6 +174,9 @@ local MIN_DAYS = 3                       -- daily lows are evidence from 3 days 
 local function Evidence(row, p, target)
 	local sold = not row.variant and ns.SoldPrice and ns.SoldPrice(row.id)
 	if sold and sold >= target then return "sales", sold end
+	-- the row's own history, its suffix included (Sales.lua)
+	local h = ns.SellHistory and row.name and ns.SellHistory(ns.OwnKey(row))
+	if h and h.price and h.price >= target and time() - (h.lastSold or 0) < 14 * 86400 then return "sales", h.price end
 	local n = ns.Groups and ns.Groups.SellDemand(row) or 0
 	if n > 0 then return "suffix", n end
 	if p.robustFrom == "lows" and (p.robustDays or 0) >= MIN_DAYS and p.robust >= target then return "lows", p.robust, p.robustDays end
@@ -210,6 +213,10 @@ function ns.SellRestock(row)
 	if not target then return nil, "notarget" end
 	if units == 0 then return nil, "nobelow" end
 	if target > value then return nil, "above", target, value end
+	if ns.ResalePrice and row.name then
+		local _, unsold = ns.ResalePrice(target, ns.OwnKey(row))
+		if unsold then return nil, "unsold", unsold.failed end
+	end
 	local own = row.count or 1
 	local most = row.commodity and OWN_TIMES * own or max(OWN_TIMES * own, MAX_AUCTIONS)
 	if units > most then return nil, "toomany", units, most end
@@ -236,6 +243,7 @@ function ns.SellRestockWhy(row, why, a, b)
 		return L["No buy offer: no believable target, the next listing (%s) is above the usual value (%s)."]
 			:format(ns.Money(a), ns.Money(b))
 	end
+	if why == "unsold" then return L["No buy offer: yours ran out unsold at %s."]:format(ns.Money(a)) end
 	if why == "nobelow" then return L["No buy offer: no listings below a believable target."] end
 	if why == "toomany" then
 		local text = row.commodity and L["No buy offer: too many to buy (%d units, at most %d)."]

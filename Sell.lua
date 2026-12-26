@@ -148,7 +148,12 @@ M.NEW_RATIOS = { [3] = 5, [4] = 10, [5] = 10 } -- blue and epic gear: more than 
 M.Robust, M.PlausibleLow, M.VendorLimit = R.Value, R.Plausible, R.VendorLimit
 
 -- Your last sale price when your own sales prove buyers above limit, else nil.
-function M.Proof(id, limit)
+-- h: the history of a suffix variant (Sales.lua); the counts per item ID mix all its suffixes.
+function M.Proof(id, limit, h)
+	if h then
+		local fresh = h.price and time() - (h.lastSold or 0) < 3 * 86400
+		return fresh and h.price > limit and h.rate and h.rate >= M.PROOF_RATE and h.sold >= M.PROOF_SALES and h.price or nil
+	end
 	local e = db and db.sales and db.sales[id]
 	local price = ns.SoldPrice and ns.SoldPrice(id)
 	local rate = ns.SellRate and ns.SellRate(id)
@@ -178,7 +183,7 @@ end
 local function MarketValueOf(row)
 	local pk = PriceKey(row)
 	if not pk then return nil end
-	local st = ns.FlipStats and ns.FlipStats(pk)
+	local st = ns.FlipStats and ns.FlipStats(pk, true)
 	if st and st.marketValue then return st.marketValue end
 	return ns.MarketValue and (ns.MarketValue(pk)) or nil
 end
@@ -270,6 +275,8 @@ function ns.SellPlan(row)
 		pk = PriceKey(row), low = low or false, list = search and search.list, fallback = not flipMV and p.mv or nil })
 	low = src == "listing" and value or nil
 	p.low, p.lowOld = low, old
+	local histKey = ns.SellHistory and row.name and ns.OwnKey(row) or nil
+	p.history = histKey and ns.SellHistory(histKey) or nil
 	local ownKey = db and db.sellPrices and ns.OwnKey(row)
 	local own = ownKey and db.sellPrices[ownKey]
 	if flipMV then
@@ -314,7 +321,7 @@ function ns.SellPlan(row)
 		p.slow = slow
 		if slow or (p.price and p.price <= limit)
 			or (p.robust and p.robust <= limit) then
-			local proof = not slow and M.Proof(row.id, limit)
+			local proof = not slow and (not row.variant and M.Proof(row.id, limit) or row.variant and p.history and M.Proof(row.id, limit, p.history))
 			if proof then
 				p.price, p.rule = Coin(proof), "sold"
 			else
@@ -410,8 +417,20 @@ function ns.SellPlan(row)
 		p.price, p.rule = max(ns.PriceAtLow(live), p.breakEven), "low"
 		p.vendor, p.ahPrice, p.below = nil, nil, nil
 	end
-	if own then p.suggested, p.price, p.rule, p.vendor = p.price, own, "yours", nil end
 	local ownFloor = db and db.sellFloors and db.sellFloors[row.id]
+	-- yours ran out unsold at that price (Sales.lua): a step below it, never under the break-even, the
+	-- vendor level or your own floor
+	local function Lower()
+		if not (p.price and not p.vendor and p.history) then return end
+		local least = max(p.breakEven, ownFloor or 0)
+		if vendor > 0 and not flip then
+			least = max(least, Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true))
+		end
+		local price, unsold = ns.ResalePrice(p.price, histKey, least)
+		if unsold then p.lowered, p.unlowered, p.price = unsold.failed, p.price, price end
+	end
+	Lower()
+	if own then p.suggested, p.price, p.rule, p.vendor, p.lowered = p.price, own, "yours", nil, nil end
 	-- 80 % of the robust value (round 14: the usual price is the median of all listings, Scorpid
 	-- Stinger's 34c against a low of 20c held it); a flip keeps its market value at purchase
 	-- (a flip: the market value at purchase)
@@ -420,7 +439,7 @@ function ns.SellPlan(row)
 	local share = base and Coin(ceil(base * FLOOR_SHARE), true)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
-	elseif p.rule == "new" then
+	elseif p.lowered or p.rule == "new" then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 	elseif overruled then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
@@ -439,6 +458,7 @@ function ns.SellPlan(row)
 	if p.vendor and not (p.low or p.ignored or p.slow) and vendor > 0 and ns.Groups and ns.Groups.IsGear(row.id) then
 		Unlisted(row, p, vendor, max(Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true), p.breakEven))
 		p.floor, p.floorBy = p.breakEven, "breakeven"
+		Lower()
 	end
 	if p.price then
 		p.price = max(p.price, COPPER)
@@ -601,7 +621,22 @@ local function RowKey(id, commodity, link)
 	return table.concat(parts, ":")
 end
 
-local byKey = {}
+-- Copies of one item are one row (Ben, Dec 26: four "Gleaming Claymore of the Monkey" came as two rows
+-- of two): their links can differ (unique ID, where it dropped, bonus list) while name, level, suffix
+-- and enchant, all the auction house and the price go by, are the same. nil while a name is missing.
+local function SameKey(link, k)
+	local name = link:match("|h%[(.-)%]|h")
+	local start = link:match("item:%d*:?%d*:?%d*:?%d*:?%d*:?%d*")
+	if not (name and name ~= "" and start and k) then return nil end
+	return start .. "@" .. (Num(k.itemLevel) or 0) .. ":" .. (Num(k.itemSuffix) or 0) .. "@" .. name
+end
+
+-- Does a row hold the bag item of this link key?
+local function Holds(row, linkKey)
+	return row.key == linkKey or (row.links ~= nil and row.links[linkKey] == true)
+end
+
+local byKey, byLink = {}, {}
 local function ByFlipThenName(a, b)
 	if (a.flip ~= nil) ~= (b.flip ~= nil) then return a.flip ~= nil end
 	if a.name ~= b.name then return (a.name or "") < (b.name or "") end
@@ -682,7 +717,19 @@ local function Done(r)
 	return sell.handled[r.key] or r.posted ~= nil
 end
 
--- Reads the bags into sell.rows: one row per commodity, one per item (link) otherwise.
+-- A row goes on under another key with all that is known of it.
+local function Rename(r, key)
+	local old, all = r.key, sell.all
+	byKey[old], byKey[key], r.key = nil, r, key
+	sell.lows[key], sell.lows[old] = sell.lows[old], nil
+	sell.handled[key], sell.handled[old] = sell.handled[old], nil
+	if all then
+		all.want[key], all.want[old] = all.want[old], nil
+		if all.picked == old then all.picked = key end
+	end
+end
+
+-- Reads the bags into sell.rows: one row per commodity, one per item (name, level, suffix) otherwise.
 function ns.SellScan()
 	local rows = sell.rows
 	local C = C_Container
@@ -692,10 +739,12 @@ function ns.SellScan()
 	for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do slots = slots + (C.GetContainerNumSlots(bag) or 0) end
 	if slots == 0 then return rows end
 	wipe(byKey)
+	wipe(byLink)
 	-- the order before the reload: where the selection goes when its item is gone
 	local before, at = {}, nil
 	for i, r in ipairs(rows) do
 		byKey[r.key] = r
+		for linkKey in pairs(r.links or {}) do byLink[linkKey] = r end
 		before[i] = r.key
 		if r == sell.sel then at = i end
 	end
@@ -715,10 +764,18 @@ function ns.SellScan()
 				elseif id then
 					local loc = Location(bag, slot)
 					local commodity = IsCommodityLoc(loc, id)
-					local key = RowKey(id, commodity, info.hyperlink)
+					local linkKey, itemKey = RowKey(id, commodity, info.hyperlink), nil
+					if not commodity and loc and AH and AH.GetItemKeyFromItem then
+						local ok, k = pcall(AH.GetItemKeyFromItem, loc)
+						if ok and type(k) == "table" and type(k.itemID) == "number" then itemKey = k end
+					end
+					local key = not commodity and SameKey(info.hyperlink, itemKey) or linkKey
+					-- its name or level arrived since the last read: the same row under its new key
+					local old = byLink[linkKey]
+					if old and old.key ~= key and not byKey[key] and not seen[key] and not seen[old.key] then Rename(old, key) end
 					-- the selected item stays while it is in the bags: the game calls it unpostable for a
 					-- moment while it is locked or loading
-					local kept = sell.sel and sell.sel.key == key and not info.isBound
+					local kept = sell.sel and Holds(sell.sel, commodity and key or linkKey) and not info.isBound
 					local post, no, said = Postable(info, loc, ask)
 					-- not answered yet (nil) or a kept selection: listed, unless a quest item
 					if post == nil or (post and not ask) or (kept and not post) then post = not QuestItem(id) end
@@ -729,6 +786,7 @@ function ns.SellScan()
 						if not r then
 							r = byKey[key] or {}
 							r.key, r.id, r.commodity, r.count = key, id, commodity, 0
+							r.links = {}
 							r.link, r.icon = info.hyperlink, info.iconFileID
 							-- a random-suffix item goes by its full name ("... of the Knight"): the link's
 							local base = GetItemInfo(id)
@@ -737,15 +795,13 @@ function ns.SellScan()
 							r.name = full or base or r.name or ("item:" .. id)
 							r.variant = (not commodity and full and base and full ~= base) and true or nil
 							-- the item's own key from the start: prices of exactly this level and suffix
-							if not commodity and loc and AH and AH.GetItemKeyFromItem then
-								local ok, k = pcall(AH.GetItemKeyFromItem, loc)
-								if ok and type(k) == "table" and type(k.itemID) == "number" then r.itemKey = k end
-							end
+							r.itemKey = itemKey or r.itemKey
 							r.bag, r.slot = bag, slot
 							r.flip = ns.FlipHolding(id)
 							seen[key] = r
 							rows[#rows + 1] = r
 						end
+						if not commodity then r.links[linkKey] = true end
 						r.count = r.count + (Num(info.stackCount) or 1)
 					end
 				end
@@ -808,7 +864,7 @@ local function FindItem(row)
 	for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do
 		for slot = 1, C.GetContainerNumSlots(bag) or 0 do
 			local info = C.GetContainerItemInfo(bag, slot)
-			if info and Num(info.itemID) == row.id and (row.commodity or RowKey(row.id, false, info.hyperlink) == row.key)
+			if info and Num(info.itemID) == row.id and (row.commodity or Holds(row, RowKey(row.id, false, info.hyperlink)))
 				and not info.isLocked then
 				return Location(bag, slot), bag, slot
 			end
@@ -939,13 +995,13 @@ local function ReadListing(s)
 			local info = AH.GetCommoditySearchResultInfo(s.id, i)
 			local unit, qty = info and Num(info.unitPrice), info and Num(info.quantity)
 			if info and unit and qty then
-				local own = Num(info.numOwnerItems) or 0
+				local own = Num(ns.OwnUnits(info)) or 0
 				if qty - own > 0 then a[#a + 1] = { unit, qty - own } end
 				if own > 0 and not ownLow then ownLow = unit end
 			end
 		end
 	else
-		local mine = ns.OwnInResults and ns.OwnInResults(s.key) or {}
+		local mine = ns.OwnInResults and ns.OwnInResults(s.key, s.row.variant and s.row.name or nil) or {}
 		for i = 1, (AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(s.key) or 0) do
 			local info = AH.GetItemSearchResultInfo(s.key, i)
 			local buyout, qty = info and Num(info.buyoutAmount), info and Num(info.quantity) or 1
@@ -1096,7 +1152,8 @@ function ns.SellScanStep()
 		ns.SellStopScan(true)
 		return
 	end
-	if not sell.opened and sell.rows[1] and ns.SellPage() == "sell" and ns.ui and ns.ui:IsVisible() then
+	if not sell.opened and sell.rows[1] and ns.SellPage() == "sell" and ns.ui and ns.ui:IsVisible()
+		and not (ns.OwnKnown and not ns.OwnKnown()) then
 		sell.opened = true
 		-- everything has its current low already: straight to the top of the list
 		if db.sellAutoScan ~= false and not ns.SellScanAll(true) then SelectTop() end
@@ -1478,6 +1535,7 @@ function ns.SellTip(tt, row)
 	end
 	local s = sell.lows[row.key]
 	if s and s.ownLow then Line(L["Your cheapest auction"], s.ownLow) end
+	if p.history then tt:AddDoubleLine(L["Your auctions of it"], ns.HistoryText(p.history), 0.7, 0.7, 0.7, 1, 1, 1) end
 	-- how fast it sells (#87): your own sales per day (#98) and what other players list near the low
 	local perDay = ns.SoldPerDay and ns.SoldPerDay(row.id)
 	if perDay then
@@ -1512,6 +1570,9 @@ function ns.SellTip(tt, row)
 		tt:AddLine(L["Set by: %s"]:format(ns.SellRuleText(p) or "?"), 0.7, 0.7, 0.7, true)
 		local from = ns.SellSourceText(p)
 		if from then tt:AddLine(from, 1, 0.82, 0, true) end
+		if p.lowered then
+			tt:AddLine(L["Lowered from %s: yours ran out unsold at %s."]:format(Money(p.unlowered), Money(p.lowered)), 1, 0.82, 0, true)
+		end
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
 		if p.vendor and p.ahPrice then Line(L["Auction house price left out"], p.ahPrice) end
 		if hold then tt:AddLine(ns.SellHoldText(p), 1, 0.35, 0.35, true) end

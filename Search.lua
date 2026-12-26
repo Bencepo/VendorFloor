@@ -611,7 +611,8 @@ function S.ReadBrowse()
 			if ns.WaylaidSeen and r.name then ns.WaylaidSeen(r.id, r.name) end
 			r.usual = Usual(key, r.id)
 			-- the cheapest listing now, for crafting costs (round 16): plain items only
-			if (key.itemSuffix or 0) == 0 and (key.battlePetSpeciesID or 0) == 0 and r.unit > 0 and ns.NoteLowest then
+			if (key.itemSuffix or 0) == 0 and (key.battlePetSpeciesID or 0) == 0 and r.unit > 0 and ns.NoteLowest
+				and not b.containsOwnerItem then -- (the lowest price may be your own)
 				ns.NoteLowest(r.id, r.unit)
 			end
 			out[#out + 1] = r
@@ -771,7 +772,7 @@ function S.ReadListings(held)
 		for i = 1, nc do
 			local info = AH.GetCommoditySearchResultInfo(r.id, i)
 			if info and info.unitPrice and info.quantity then
-				local own = info.numOwnerItems or (info.containsOwnerItem and info.quantity or 0)
+				local own = ns.OwnUnits(info)
 				out[#out + 1] = { auctionID = info.auctionID, unit = info.unitPrice, qty = info.quantity, own = own }
 			end
 		end

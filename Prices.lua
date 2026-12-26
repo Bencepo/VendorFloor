@@ -563,11 +563,19 @@ local function RawStats(pk)
 	return atrStats
 end
 
-function ns.FlipStats(pk)
+-- market: the market value itself (the Sell side), not what you can count on getting for one.
+function ns.FlipStats(pk, market)
 	local st = RawStats(pk)
 	-- suffix gear: never above its cheapest substitute on offer (Groups.lua)
-	if ns.CapStats then return ns.CapStats(pk, st) end
-	return st
+	if ns.CapStats then st = ns.CapStats(pk, st) end
+	if market or not (st and st.ready and st.marketValue and ns.ResalePrice) then return st end
+	-- yours ran out unsold at that price: a flip is not counted with it (Sales.lua)
+	local value, unsold = ns.ResalePrice(st.marketValue, ns.HistoryKeyOf(pk))
+	if not unsold then return st end
+	local out = {}
+	for k, v in pairs(st) do out[k] = v end
+	out.marketValue = value
+	return out
 end
 
 ---------------------------------------------------------------------------

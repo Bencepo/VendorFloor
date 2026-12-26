@@ -48,6 +48,7 @@ function M.Value(id)
 		if usual then v = floor(usual + 0.5) end
 	end
 	if not v or v <= 0 then return nil end
+	if ns.ResalePrice then v = ns.ResalePrice(v, id) end -- yours ran out unsold at more
 	return v, days < M.LITTLE_DAYS, days
 end
 
@@ -278,7 +279,7 @@ function M.ReadLadder(id, key)
 		for i = 1, nc do
 			local info = AH.GetCommoditySearchResultInfo(id, i)
 			if info and info.unitPrice and info.quantity then
-				local own = info.numOwnerItems or (info.containsOwnerItem and info.quantity or 0)
+				local own = ns.OwnUnits(info)
 				Put(info.unitPrice, info.quantity - own)
 			end
 		end
@@ -395,6 +396,7 @@ function M.Open(run, r, waited)
 		return C_Timer.After(0.2, function() M.Open(run, r, waited + 1) end)
 	end
 	run.asked = run.asked + 1
+	G.Progress.Stage(run, "materials")
 	G.Progress.Show(run, G.kit.Running)
 	return Send(run, r)
 end
