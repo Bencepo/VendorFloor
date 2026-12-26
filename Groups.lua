@@ -160,9 +160,14 @@ function G.TypeLabel(key)
 	return L["Any item"]
 end
 
-local function TypeFits(key, id)
-	if not key or key == "any" then return true end
+-- gear: "any item" means weapons and armour only (a group with a quality)
+local function TypeFits(key, id, gear)
 	local get = C_Item and C_Item.GetItemInfoInstant
+	if not key or key == "any" then
+		if not gear then return true end
+		local class = get and select(6, get(id))
+		return class == WEAPON or class == ARMOR
+	end
 	if not get then return false end
 	local _, _, _, equipLoc, _, classID, sub = get(id)
 	if key == "weapon" then return classID == WEAPON end
@@ -178,8 +183,8 @@ local function TypeFits(key, id)
 	return false
 end
 
-function G.Filters(key)
-	if not key or key == "any" then return {} end
+function G.Filters(key, gear)
+	if not key or key == "any" then return gear and { { classID = WEAPON }, { classID = ARMOR } } or {} end
 	if key == "armor" then return { { classID = ARMOR } } end
 	if key == "cloak" then return { { classID = ARMOR, subClassID = 1 } } end
 	local kind, n = key:match("^(%a):(%d+)$")
@@ -311,7 +316,8 @@ local function SuffixEntry(name)
 end
 local STAT_KEYS = { ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi", ITEM_MOD_INTELLECT_SHORT = "int",
 	ITEM_MOD_SPIRIT_SHORT = "spi", ITEM_MOD_SPELL_POWER_SHORT = "spell", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "spell",
-	ITEM_MOD_ATTACK_POWER_SHORT = "ap" }
+	ITEM_MOD_ATTACK_POWER_SHORT = "ap", ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = "spell",
+	ITEM_MOD_RANGED_ATTACK_POWER_SHORT = "ap", ITEM_MOD_FERAL_ATTACK_POWER_SHORT = "ap" }
 
 local function Set(text)
 	local out = {}
@@ -337,6 +343,46 @@ function G.Stats(link, name)
 	local entry = SuffixEntry(name)
 	if entry and entry.stats ~= "" then return Set(entry.stats) end
 	return nil
+end
+
+---------------------------------------------------------------------------
+-- Item quality (2 uncommon, 3 rare, 4 epic). A group can name the qualities it takes (qmin, qmax),
+-- and prices are only ever compared within one quality.
+---------------------------------------------------------------------------
+
+local FIXED = 3 -- from rare on the item's own stats count, not what its name ends with
+
+-- nil while the item is not loaded.
+function G.Quality(id)
+	local _, _, quality = GetItemInfo(id)
+	return quality
+end
+
+-- The main stats of the item itself (its plain link), kept per item; nil when it has none.
+local statsOf = {}
+function G.ItemStats(id)
+	local hit = statsOf[id]
+	if hit ~= nil then return hit or nil end
+	local _, link = GetItemInfo(id)
+	if not link then return nil end
+	hit = G.Stats(link) or false
+	statsOf[id] = hit
+	return hit or nil
+end
+
+-- The real stats of a blue or epic item (of its auction link, else of the item); nil for others
+-- and when the game names none.
+local function FixedStats(id, link)
+	if (G.Quality(id) or 0) < FIXED then return nil end
+	return link and G.Stats(link) or G.ItemStats(id)
+end
+
+-- Stats as a suffix of the list would carry them, for the rules of G.Never.
+local function AsEntry(stats)
+	local list = {}
+	for stat in pairs(stats) do list[#list + 1] = stat end
+	tsort(list)
+	return { stats = table.concat(list, " ") }
 end
 
 local function Fits(stats, profiles)
@@ -384,11 +430,15 @@ local function Barred(entry, class, classID, equipLoc)
 	return class == "druid" and equipLoc ~= "INVTYPE_2HWEAPON"
 end
 
-function G.Never(id, name, class)
+function G.Never(id, name, class, link)
 	local get = C_Item and C_Item.GetItemInfoInstant
 	if not get then return false end
 	local _, _, _, equipLoc, _, classID = get(id)
-	return Barred(SuffixEntry(name), class and class:lower(), classID, equipLoc)
+	local entry = SuffixEntry(name)
+	-- a blue or epic by its own stats; any item without a suffix by its link's
+	local stats = FixedStats(id, link) or not entry and link and G.Stats(link)
+	if stats then entry = AsEntry(stats) end
+	return Barred(entry, class and class:lower(), classID, equipLoc)
 end
 
 -- Is the suffix competitive for a class that wears or wields this item (or the class named)?
@@ -541,17 +591,21 @@ function G.Useful(id, name, link, class)
 	local _, _, _, equipLoc, _, classID, sub = get(id)
 	if classID ~= WEAPON and classID ~= ARMOR then return true end
 	local entry = SuffixEntry(name)
-	if G.Never(id, name, class) then return false end
-	if entry then return Competitive(entry, class, classID, sub, equipLoc) or SoldOf(entry, id) > 0 end
-	local stats = G.Stats(link, name)
+	if G.Never(id, name, class, link) then return false end
+	local stats = FixedStats(id, link)
+	if not stats then
+		if entry then return Competitive(entry, class, classID, sub, equipLoc) or SoldOf(entry, id) > 0 end
+		stats = G.Stats(link, name)
+	end
 	if not (stats and next(stats)) then return true end
 	local own = class and CLASS_STATS[class:lower()]
 	if own and not Fits(stats, own) then return false end
 	if classID == WEAPON then
 		local users = WEAPON_USERS[sub]
 		if not users then return true end
+		local as = AsEntry(stats)
 		for user in users:gmatch("%a+") do
-			if Fits(stats, CLASS_STATS[user]) then return true end
+			if Fits(stats, CLASS_STATS[user]) and not Barred(as, user, classID, equipLoc) then return true end
 		end
 		return false
 	end
@@ -591,9 +645,14 @@ function G.Matches(group, id, name, link)
 	if G.IsMat(group) then return false end
 	if not (group and id and name) then return false end
 	if not HasText(G.Texts(group.text), name) then return false end
-	if not TypeFits(group.type, id) then return false end
+	if not TypeFits(group.type, id, group.qmin) then return false end
+	if group.qmin then
+		local quality = G.Quality(id)
+		if not quality then return nil end
+		if quality < group.qmin or quality > (group.qmax or group.qmin) then return false end
+	end
 	if group.class and not G.CanUse(group.class, id, tonumber(group.min)) then return false end
-	if G.Never(id, name, group.class) then return false end
+	if G.Never(id, name, group.class, link) then return false end
 	if group.useful ~= false and not NamesSuffix(group, name) and not G.Useful(id, name, link, group.class) then return false end
 	local lo, hi = tonumber(group.min) or 0, tonumber(group.max) or 0
 	if lo > 0 or hi > 0 then
@@ -616,11 +675,17 @@ function G.Quarter(list)
 	return list[max(1, ceil(#list * 0.25))]
 end
 
--- A group's ratio and the number of samples it rests on (nil with none).
-function G.Ratio(group, now)
+-- A sample's quality: kept with it, for an older one asked of its item.
+local function SampleQuality(pk, s) return s.q or G.Quality(tonumber(pk:match("^(%d+)"))) end
+
+-- A group's ratio and the number of samples it rests on (nil with none). quality: only the samples
+-- of that quality.
+function G.Ratio(group, now, quality)
 	local list, oldest = {}, (now or time()) - G.KEEP_DAYS * 86400
-	for _, s in pairs(group.samples or {}) do
-		if (s.at or 0) >= oldest and (s.ratio or 0) > 0 then list[#list + 1] = s.ratio end
+	for pk, s in pairs(group.samples or {}) do
+		if (s.at or 0) >= oldest and (s.ratio or 0) > 0 and (not quality or SampleQuality(pk, s) == quality) then
+			list[#list + 1] = s.ratio
+		end
 	end
 	return G.Quarter(list), #list
 end
@@ -629,7 +694,7 @@ end
 function G.For(id, name, link)
 	for _, group in ipairs(db and db.groups or {}) do
 		if G.Matches(group, id, name, link) then
-			local ratio, n = G.Ratio(group)
+			local ratio, n = G.Ratio(group, nil, G.Quality(id))
 			if ratio and n >= G.MIN_SAMPLES then return group, ratio, n end
 		end
 	end
@@ -638,7 +703,7 @@ end
 local function OwnId(id, name, level) return id .. ":" .. (name or "") .. ":" .. (level or 0) end
 
 -- What is on sale of a group, each listing as a multiple of its item's vendor price, cheapest first:
--- { r, n (listings at that price), more (units the item list gives no price for), of }.
+-- { r, n (listings at that price), more (units the item list gives no price for), of, q (quality) }.
 function G.Comparables(group, list)
 	local out = {}
 	for _, e in ipairs(list) do
@@ -646,12 +711,12 @@ function G.Comparables(group, list)
 		local id = e.key.itemID
 		local vendor = select(11, GetItemInfo(id)) or 0
 		if vendor > 0 and e.low and e.low > 0 and G.Matches(group, id, e.name, e.link) then
-			local of = OwnId(id, e.name, e.key.itemLevel)
+			local of, q = OwnId(id, e.name, e.key.itemLevel), G.Quality(id)
 			if e.ladder then
-				for _, a in ipairs(e.ladder) do out[#out + 1] = { r = a[1] / vendor, n = a[2], more = 0, of = of } end
+				for _, a in ipairs(e.ladder) do out[#out + 1] = { r = a[1] / vendor, n = a[2], more = 0, of = of, q = q } end
 			else
 				-- the item list tells the lowest price only: the other units may cost anything
-				out[#out + 1] = { r = e.low / vendor, n = 1, more = (e.qty or 1) - 1, of = of }
+				out[#out + 1] = { r = e.low / vendor, n = 1, more = (e.qty or 1) - 1, of = of, q = q }
 			end
 		end
 	end
@@ -661,13 +726,19 @@ end
 
 local function Scaled(vendor, r) return floor(vendor * r + 1e-6) end
 
+-- A listing of another quality is no comparison.
+local function Comparable(x, quality) return not (quality and x.q) or x.q == quality end
+
 -- How many comparable listings are below a price; second: whether there may be more (see "more").
-function G.Under(comps, vendor, price)
-	local n, more = 0, false
+-- id: the item compared with.
+function G.Under(comps, vendor, price, id)
+	local n, more, quality = 0, false, id and G.Quality(id)
 	for _, x in ipairs(comps or {}) do -- cheapest first
 		if Scaled(vendor, x.r) >= price then break end
-		n = n + x.n
-		more = more or x.more > 0
+		if Comparable(x, quality) then
+			n = n + x.n
+			more = more or x.more > 0
+		end
 	end
 	return n, more
 end
@@ -682,9 +753,9 @@ end
 -- the 4th cheapest of them (never below the floor). Returns the price and the price without that rule.
 function G.Price(id, vendor, ratio, comps)
 	local full = floor(vendor * ratio)
-	local n = 0
+	local n, quality = 0, G.Quality(id)
 	for _, x in ipairs(comps or {}) do -- cheapest first (G.Comparables)
-		n = n + x.n
+		if Comparable(x, quality) then n = n + x.n end
 		if n > BELOW_OK then
 			local fourth = Scaled(vendor, x.r)
 			if fourth >= full then break end
@@ -816,7 +887,7 @@ end
 -- replaced by an axe).
 local function Wearers(what)
 	if what.class then return { what.class } end
-	local stats = what.suffix and G.Stats(nil, "item" .. what.suffix)
+	local stats = FixedStats(what.id) or what.suffix and G.Stats(nil, "item" .. what.suffix)
 	local all, keen = {}, {}
 	for _, class in ipairs(G.CLASSES) do
 		if G.CanUse(class, what.id, what.level) then
@@ -877,7 +948,7 @@ end
 -- { id, level, name, vendor, value (to price from), listed (on offer now, may be nil) }.
 -- step (how wide): 1 (default) the same suffix within 3 levels, 2 within 5, 3 any suffix with the
 -- same main stats, 4 any item of the kind, with or without suffix. Always the same armour type and
--- slot (weapons: hand).
+-- slot (weapons: hand) and the same quality.
 function G.Substitutes(what, step)
 	step = step or 1
 	local out, taken = {}, {}
@@ -886,7 +957,7 @@ function G.Substitutes(what, step)
 	if step == 3 and not family then return out end
 	local reach = step == 1 and SIMILAR_LEVELS or WIDE_LEVELS
 	local index, wearers = Index(), Wearers(what)
-	local kind = KindOf(what.id)
+	local kind, mine = KindOf(what.id), G.Quality(what.id)
 	if not kind then return out end
 	local function Add(e)
 		Step()
@@ -899,7 +970,7 @@ function G.Substitutes(what, step)
 		for _, class in ipairs(wearers) do
 			if not G.CanUse(class, e.id) then return end
 		end
-		local name, _, _, ilvl, _, _, _, _, _, _, vendor = GetItemInfo(e.id)
+		local name, _, quality, ilvl, _, _, _, _, _, _, vendor = GetItemInfo(e.id)
 		if not name then
 			if C_Item.RequestLoadItemDataByID and not asked[e.id] then
 				asked[e.id] = true
@@ -907,6 +978,7 @@ function G.Substitutes(what, step)
 			end
 			return
 		end
+		if mine and quality ~= mine then return end -- a blue is never priced from greens, nor the other way
 		local level = (e.level or 0) > 0 and e.level or ilvl or 0
 		if abs(level - what.level) > reach or (vendor or 0) <= 0 then return end
 		if e.id == what.id and level == what.level then return end
@@ -1034,12 +1106,13 @@ end
 -- The usual value / vendor price of an item class (weapons, armour): from your own sales, else from
 -- the samples of your groups. nil without either.
 local typical = {}
-function G.TypicalRatio(classID)
-	local hit = typical[classID]
+function G.TypicalRatio(classID, quality)
+	local key = classID .. ":" .. (quality or "")
+	local hit = typical[key]
 	if hit and GetTime() - hit.at < 30 then return hit.ratio end
 	local list = {}
 	local function Add(id, ratio)
-		if id and IsGear(id) == classID then list[#list + 1] = ratio end
+		if id and IsGear(id) == classID and (not quality or G.Quality(id) == quality) then list[#list + 1] = ratio end
 	end
 	for id in pairs(db and db.sales or {}) do
 		local price = type(id) == "number" and ns.SoldPrice and ns.SoldPrice(id)
@@ -1053,7 +1126,7 @@ function G.TypicalRatio(classID)
 	end
 	tsort(list)
 	local ratio = list[ceil(#list / 2)]
-	typical[classID] = { at = GetTime(), ratio = ratio }
+	typical[key] = { at = GetTime(), ratio = ratio }
 	return ratio
 end
 
@@ -1098,7 +1171,7 @@ function G.Sample(group, list, now)
 			local value = not e.drilled and select(4, ns.RobustPrice(id, { pk = pk, low = false })) or e.low
 			if e.drilled then pk = pk .. ":" .. e.name end
 			if value and value > 0 then
-				group.samples[pk] = { ratio = value / vendor, at = now }
+				group.samples[pk] = { ratio = value / vendor, at = now, q = G.Quality(id) }
 				n = n + 1
 			end
 		end
@@ -1136,7 +1209,7 @@ function G.Query(group, classes)
 		minLevel = lo > 1 and lo or 0, -- "from 1" keeps items without a level requirement
 		maxLevel = tonumber(group.max) or 0,
 		filters = filters,
-		itemClassFilters = classes or G.Filters(group.type),
+		itemClassFilters = classes or G.Filters(group.type, group.qmin),
 		sorts = ns.SORTS,
 	}
 end
@@ -1195,7 +1268,7 @@ function G.Queries(groups)
 	for _, group in ipairs(groups) do
 		local lo = tonumber(group.min) or 0
 		if not G.IsMat(group) then
-			list[#list + 1] = { lo = lo > 1 and lo or 0, hi = tonumber(group.max) or 0, classes = G.Filters(group.type) }
+			list[#list + 1] = { lo = lo > 1 and lo or 0, hi = tonumber(group.max) or 0, classes = G.Filters(group.type, group.qmin) }
 		elseif group.trade then
 			-- a material group's category is asked for like a type; its item list needs no browse search
 			list[#list + 1] = { lo = 0, hi = 0, classes = { { classID = group.trade.classID, subClassID = group.trade.subClassID } } }
@@ -1321,18 +1394,22 @@ end
 -- What of the items found is listed below its group price, the most profitable first. The margins
 -- are applied to what is shown (G.View), so a change of them needs no new search.
 -- profit: the group price after the 5 % cut and the deposit, minus the listing price.
+-- ratio: one for all, or a function (quality) -> ratio, samples.
 function G.Candidates(group, list, ratio, samples, comps)
 	local out = {}
 	if not ratio then return out end
+	local each = type(ratio) == "function" and ratio
 	comps = comps or G.Comparables(group, list)
 	for _, e in ipairs(list) do
 		Step()
 		local id = e.key.itemID
 		local vendor = select(11, GetItemInfo(id)) or 0
-		if vendor > 0 and e.low and e.low > 0 and G.Matches(group, id, e.name, e.link) then
+		if each then ratio, samples = nil, nil end
+		if each and vendor > 0 then ratio, samples = each(G.Quality(id)) end
+		if ratio and vendor > 0 and e.low and e.low > 0 and G.Matches(group, id, e.name, e.link) then
 			local full = floor(vendor * ratio)
 			local price = G.Price(id, vendor, ratio, comps)
-			local lowered = price < full and G.Under(comps, vendor, full) or nil
+			local lowered = price < full and G.Under(comps, vendor, full, id) or nil
 			local suffix, cap, ref = SuffixOf(id, e.name), nil, nil
 			if suffix and e.low < price then
 				cap, ref = G.Cap({ id = id, suffix = suffix, num = e.key.itemSuffix or 0, level = Level(e.key, id),
@@ -1348,7 +1425,7 @@ function G.Candidates(group, list, ratio, samples, comps)
 					cap = cap, substitute = ref, quality = e.quality or quality, link = e.link, drilled = e.drilled,
 					icon = e.icon, commodity = e.commodity, level = level,
 					usual = ns.shop and ns.shop.Usual and ns.shop.Usual(e.key, id) or nil }
-				c.below, c.more = G.Under(comps, vendor, price)
+				c.below, c.more = G.Under(comps, vendor, price, id)
 				c.profit = G.Profit(c, e.low)
 				out[#out + 1] = c
 			end
@@ -1406,10 +1483,21 @@ local function Finish(run)
 			total = 0
 		else
 			G.Sample(group, list)
-			ratio, total = G.Ratio(group)
-			if total < G.MIN_SAMPLES then ratio = nil end
+			-- one ratio per quality; the status line tells the one most items have
+			local by, most = {}, nil
+			for q = 0, 5 do
+				local r, n = G.Ratio(group, nil, q)
+				by[q] = { n >= G.MIN_SAMPLES and r or nil, n }
+				if n > 0 and (not most or n > by[most][2]) then most = q end
+			end
+			local all, count = G.Ratio(group)
+			if count < G.MIN_SAMPLES then all = nil end
+			if most then ratio, total = by[most][1], by[most][2] else ratio, total = all, count end
 			G.comps[group] = G.Comparables(group, list)
-			found = G.Candidates(group, list, ratio, total, G.comps[group])
+			found = G.Candidates(group, list, function(q)
+				if not (q and by[q]) then return all, count end
+				return by[q][1], by[q][2]
+			end, total, G.comps[group])
 		end
 		G.found[group] = found
 		counts[group] = { ratio = ratio, total = total }
@@ -1594,7 +1682,8 @@ local function PlanDrill(run)
 			for i, group in ipairs(gear) do
 				Step()
 				local list = texts[i]
-				local any = { type = group.type, min = group.min, max = group.max, class = group.class, useful = false }
+				local any = { type = group.type, min = group.min, max = group.max, class = group.class,
+					qmin = group.qmin, qmax = group.qmax, useful = false }
 				local useful = group.useful == false
 				for _, text in ipairs(list) do
 					useful = useful or NamesSuffix(group, text) or G.Useful(id, text, nil, group.class)
@@ -1634,7 +1723,7 @@ Read = function(run, tries)
 			local fits = not instant
 			for _, group in ipairs(run.groups) do
 				if fits then break end
-				fits = not G.IsMat(group) and TypeFits(group.type, key.itemID)
+				fits = not G.IsMat(group) and TypeFits(group.type, key.itemID, group.qmin)
 			end
 			if fits then
 				if (key.itemSuffix or 0) ~= 0 then variants = true end
@@ -2109,12 +2198,12 @@ function G.Check(c)
 	end
 	tsort(comps, function(x, y) return x.r < y.r end)
 	local price = G.Price(c.id, c.vendor, c.ratio, comps)
-	local lowered = price < c.full and G.Under(comps, c.vendor, c.full) or nil
+	local lowered = price < c.full and G.Under(comps, c.vendor, c.full, c.id) or nil
 	if c.cap then price = min(price, c.cap) end
 	if not first or first.unit >= price then return G.Drop(c) end
 	local at = PlaceIn((G.View(G.sel)), c)
 	c.unit, c.price, c.lowered, c.comps = first.unit, price, lowered, comps
-	c.below, c.more = G.Under(comps, c.vendor, price)
+	c.below, c.more = G.Under(comps, c.vendor, price, c.id)
 	c.profit = G.Profit(c, first.unit)
 	if G.Passes(c) then return end
 	-- still below the group price, but no longer by enough: hidden, the next one is selected
@@ -2220,6 +2309,10 @@ function G.Export(group, under)
 		"min=" .. floor(tonumber(group.min) or 0), "max=" .. floor(tonumber(group.max) or 0) }
 	parts[#parts + 1] = "useful=" .. (group.useful == false and 0 or 1)
 	if group.class then parts[#parts + 1] = "class=" .. group.class end
+	if group.qmin then
+		local hi = group.qmax or group.qmin
+		parts[#parts + 1] = "q=" .. group.qmin .. (hi > group.qmin and "-" .. hi or "")
+	end
 	if (tonumber(group.minProfit) or 0) > 0 then parts[#parts + 1] = "profit=" .. floor(group.minProfit) end
 	if group.pct then parts[#parts + 1] = "pct=" .. floor(group.pct) end
 	if group.folder and group.folder ~= under then parts[#parts + 1] = "folder=" .. Escape(group.folder) end
@@ -2236,7 +2329,7 @@ function G.ValidType(key)
 end
 
 local KNOWN = { name = "text", text = "text", type = "type", min = 100, max = 100, profit = 999999999, pct = 99, useful = 1, class = "class",
-	folder = "text" }
+	q = "quality", folder = "text" }
 
 local MAT_KNOWN = { name = "text", kind = "kind", ids = "ids", trade = "trade", pct = 99, cap = 999999999,
 	units = 999999, minvol = 999999999, profit = 999999999, folder = "text" }
@@ -2286,6 +2379,11 @@ function G.Parse(input)
 			if not CLASSES[value] then return nil, bad end
 		elseif rule == "type" then
 			if not G.ValidType(value) then return nil, bad end
+		elseif rule == "quality" then
+			local lo, hi = value:match("^([0-5])%-([0-5])$")
+			lo = lo or value:match("^[0-5]$")
+			if not lo or (hi and hi < lo) then return nil, bad end
+			value = { tonumber(lo), tonumber(hi or lo) }
 		elseif rule == "kind" then
 			if value ~= "mat" then return nil, bad end
 		elseif rule == "ids" then
@@ -2311,7 +2409,7 @@ function G.Parse(input)
 	v.min, v.max = v.min or 0, v.max or 0
 	if v.max > 0 and v.max < v.min then return nil, bad end
 	return { name = v.name or "", text = v.text or "", type = v.type, min = v.min, max = v.max, minProfit = v.profit or 0,
-		useful = v.useful ~= 0, class = v.class, pct = v.pct,
+		useful = v.useful ~= 0, class = v.class, pct = v.pct, qmin = v.q and v.q[1], qmax = v.q and v.q[2],
 		folder = v.folder ~= "" and v.folder or nil }
 end
 
@@ -2494,10 +2592,19 @@ function G.ClassName(class)
 	return type(names) == "table" and names[class] or (class:sub(1, 1) .. class:sub(2):lower())
 end
 
+local QUALITY = { [0] = L["Poor"], L["Common"], L["Uncommon"], L["Rare"], L["Epic"], L["Legendary"] }
+
+function G.QualityLabel(lo, hi)
+	if not lo then return L["Any quality"] end
+	if not hi or hi <= lo then return QUALITY[lo] end
+	return QUALITY[lo] .. "–" .. QUALITY[hi]
+end
+
 function G.Describe(group)
 	if G.IsMat(group) then return G.Mat.Describe(group) end
 	local text = G.TypeLabel(group.type)
 	if group.class then text = G.ClassName(group.class) .. ": " .. text end
+	if group.qmin then text = text .. " (" .. G.QualityLabel(group.qmin, group.qmax) .. ")" end
 	if (group.text or "") ~= "" then text = text .. " \"" .. group.text:gsub("|", " / ") .. "\"" end
 	return text .. ", " .. G.Levels(group)
 end
@@ -2701,6 +2808,7 @@ function G.Save(group, values)
 		group.kind, group.samples = "mat", {}
 		-- "none": a version without material groups matches no item with it
 		group.text, group.type, group.min, group.max, group.class = "", "none", 0, 0, nil
+		group.qmin, group.qmax = nil, nil
 		group.ids, group.trade, group.pct, group.cap = values.ids, values.trade, values.pct, values.cap
 		group.units, group.minVolume = values.units, values.minVolume
 		group.minProfit = tonumber(values.minProfit) or 0
@@ -2718,11 +2826,13 @@ function G.Save(group, values)
 	end
 	local useful = values.useful ~= false
 	if not new and (group.text ~= values.text or group.type ~= values.type or group.min ~= values.min or group.max ~= values.max
-		or (group.useful ~= false) ~= useful or group.class ~= values.class) then
+		or (group.useful ~= false) ~= useful or group.class ~= values.class
+		or group.qmin ~= values.qmin or group.qmax ~= values.qmax) then
 		group.samples = {}
 	end
 	G.found[group], G.pick, G.result = nil, nil, nil
 	group.useful, group.class = useful, values.class
+	group.qmin, group.qmax = values.qmin, values.qmin and values.qmax or nil
 	group.minProfit = tonumber(values.minProfit) or 0
 	-- nil: the folder stays; "": the top level
 	if values.folder ~= nil then
@@ -2789,7 +2899,11 @@ end
 local function PaintType()
 	editor.typeBtn:SetText(G.TypeLabel(editor.type))
 	editor.classBtn:SetText(G.ClassName(editor.class))
+	editor.qBtn:SetText(G.QualityLabel(editor.qmin, editor.qmax))
 end
+
+-- the choices of the quality button (an imported range outside them is kept until another is picked)
+local QUALITY_CHOICES = { {}, { 2, 2 }, { 3, 3 }, { 4, 4 }, { 2, 3 }, { 3, 4 }, { 2, 4 } }
 
 local function PaintUseful()
 	editor.useful:SetText(editor.usefulOn and L["Only useful combinations: on"] or L["Only useful combinations: off"])
@@ -2816,7 +2930,7 @@ function G.KindSwitch(w, mat)
 end
 
 local function BuildEditor()
-	local w = ns.DialogWindow("VendorFloorGroupFrame", 360, 410)
+	local w = ns.DialogWindow("VendorFloorGroupFrame", 360, 440)
 	w:SetPoint("CENTER", 0, 60)
 	local Kit = ns.Kit
 	w.switch = G.KindSwitch(w, false)
@@ -2889,8 +3003,27 @@ local function BuildEditor()
 		editor.class = next ~= "" and next or nil
 		PaintType()
 	end)
+	w.qBtn = ns.DialogButton(w, 210, 22)
+	Field(w, -278, L["Quality"], w.qBtn)
+	w.qBtn:SetScript("OnClick", function(self)
+		local function Take(c)
+			editor.qmin, editor.qmax = c[1], c[2]
+			PaintType()
+		end
+		if MenuUtil and MenuUtil.CreateContextMenu then
+			MenuUtil.CreateContextMenu(self, function(_, root)
+				for _, c in ipairs(QUALITY_CHOICES) do
+					root:CreateButton(G.QualityLabel(c[1], c[2]), function() Take(c) end)
+				end
+			end)
+			return
+		end
+		local at = 1
+		for i, c in ipairs(QUALITY_CHOICES) do if c[1] == editor.qmin and c[2] == editor.qmax then at = i end end
+		Take(QUALITY_CHOICES[at % #QUALITY_CHOICES + 1])
+	end)
 	w.useful = ns.DialogButton(w, 324, 22)
-	w.useful:SetPoint("TOPLEFT", 18, -278 - w.dy)
+	w.useful:SetPoint("TOPLEFT", 18, -308 - w.dy)
 	w.useful:SetScript("OnClick", function()
 		editor.usefulOn = not editor.usefulOn
 		PaintUseful()
@@ -2909,6 +3042,8 @@ local function BuildEditor()
 			pct = tonumber(editor.pct:GetText()),
 			useful = editor.usefulOn,
 			class = editor.class,
+			qmin = editor.qmin,
+			qmax = editor.qmax,
 			folder = G.CleanName(editor.folder:GetText()),
 		})
 		local folder = G.sel and G.sel.folder
@@ -2935,6 +3070,7 @@ function G.Edit(group, carry, kind)
 	editor.text:SetText(((group and group.text or ""):gsub("|", "||")))
 	if G.IsMat(group) then group = nil end -- switched to gear: the gear fields start empty
 	editor.class = group and group.class or nil
+	editor.qmin, editor.qmax = group and group.qmin, group and group.qmax
 	editor.type = group and group.type or "1h"
 	editor.min:SetText(tostring(group and group.min or 1))
 	editor.max:SetText(tostring(group and group.max or 10))

@@ -143,6 +143,7 @@ local R = ns.Robust
 local M = { DAYS = R.DAYS, OUTLIER = R.OUTLIER, VENDOR_SHARE = R.VENDOR_SHARE, PROOF_SALES = 5, PROOF_RATE = 2 / 3, SLOW_RATE = 0.2 }
 ns.SellMarket = M
 M.NEW_RATIO = 3 -- gear nobody offers and nothing compares with: at least this many times the vendor price
+M.NEW_RATIOS = { [3] = 5, [4] = 10, [5] = 10 } -- blue and epic gear: more than green
 M.Robust, M.PlausibleLow, M.VendorLimit = R.Value, R.Plausible, R.VendorLimit
 
 -- Your last sale price when your own sales prove buyers above limit, else nil.
@@ -202,6 +203,13 @@ local function LowOf(row)
 	return nil
 end
 
+-- The "no offers" ratio of a piece of gear: what items of its class and quality usually fetch, at
+-- least the ratio of its quality.
+local function NewRatio(id, classID)
+	local quality = ns.Groups.Quality(id)
+	return max(ns.Groups.TypicalRatio(classID, quality) or 0, M.NEW_RATIOS[quality] or M.NEW_RATIO)
+end
+
 -- Gear with no listing of its own that would otherwise go to the vendor (or be dragged there): the
 -- median of the similar items when that is above the vendor level, else the "no offers" price.
 local function Unlisted(row, p, vendor, least)
@@ -217,7 +225,7 @@ local function Unlisted(row, p, vendor, least)
 			return
 		end
 	end
-	local typical = max(ns.Groups.TypicalRatio(ns.Groups.IsGear(row.id)) or 0, M.NEW_RATIO)
+	local typical = NewRatio(row.id, ns.Groups.IsGear(row.id))
 	p.price, p.rule, p.newRatio = max(Coin(vendor * typical), p.breakEven), "new", typical
 end
 
@@ -355,7 +363,7 @@ function ns.SellPlan(row)
 			local classID = ns.Groups.IsGear(row.id)
 			-- rarely sold, but similar items were not even found: not a reason for the vendor
 			if classID then
-				local typical = max(ns.Groups.TypicalRatio(classID) or 0, M.NEW_RATIO)
+				local typical = NewRatio(row.id, classID)
 				p.vendorPrice, p.newRatio = vendor, typical
 				p.price, p.rule, p.vendor, p.below, p.ahPrice = max(Coin(vendor * typical), p.breakEven), "new", nil, nil, nil
 			end

@@ -1458,6 +1458,12 @@ local ru = {
 	["value = median of daily lows, %d days"] = "стоимость = медиана дневных минимумов, дней: %d",
 	["value = usual price, little data (%d days)"] = "стоимость = обычная цена, мало данных (дней: %d)",
 	["−%d%% under value"] = "−%d%% от стоимости",
+	["Poor"] = "Низкое",
+	["Common"] = "Обычное",
+	["Uncommon"] = "Необычное",
+	["Rare"] = "Редкое",
+	["Epic"] = "Эпическое",
+	["Legendary"] = "Легендарное",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

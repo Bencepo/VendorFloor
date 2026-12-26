@@ -1465,6 +1465,12 @@ local de = {
 	["value = median of daily lows, %d days"] = "Wert = Median der Tages-Tiefstpreise, %d Tage",
 	["value = usual price, little data (%d days)"] = "Wert = üblicher Preis, wenig Daten (%d Tage)",
 	["−%d%% under value"] = "−%d%% unter Wert",
+	["Poor"] = "Schlecht",
+	["Common"] = "Verbreitet",
+	["Uncommon"] = "Selten",
+	["Rare"] = "Rar",
+	["Epic"] = "Episch",
+	["Legendary"] = "Legendär",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end
