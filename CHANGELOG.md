@@ -88,6 +88,7 @@
 - Profit > Crafting: recipes whose product the game had not loaded yet now get their icon and quality colour (and their merchant price) as soon as it arrives.
 - Profit > Crafting: the summary line is no longer cut off next to "Ignored recipes".
 - The status line about recipes without prices no longer stays on the Watchlist and other tabs.
+- Neutral auction house: the daily lows are kept apart from your faction's, and a full scan of one house no longer shows as the other's auction price in tooltips.
 
 ## 2.0.1
 

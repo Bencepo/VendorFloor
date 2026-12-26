@@ -239,8 +239,9 @@ function P.Suggest(c)
 		local _, d, src = ns.FlipVolume(pk)
 		if d and d > 0 then perDay, source = d, src end
 	end
-	if not perDay and pk and ns.API and ns.API.current then
-		local e = ns.API.current.entries and ns.API.current.entries[pk]
+	local scan = not perDay and pk and ns.API and ns.API.Here()
+	if scan then
+		local e = scan.entries and scan.entries[pk]
 		local share = ns.Market and ns.Market.VOLUME_SHARE or 0.1
 		if e and (e.quantity or 0) > 0 then perDay, source = e.quantity * share, "scan" end
 	end
