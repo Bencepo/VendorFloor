@@ -208,6 +208,96 @@ describe("groups, round 2", function()
 		assert.equal(1, #H.bids)
 	end)
 
+	local function Finds()
+		local group = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 0, max = 0 })
+		local list = {}
+		for i, unit in ipairs({ 100, 200, 300, 400 }) do
+			list[i] = Candidate(11 + i, i, unit)
+			list[i].group, list[i].own = group, "901:Gladius of the Monkey:" .. (11 + i)
+		end
+		G.found[group], G.sel = list, group
+		G.page = { root = { IsShown = function() return true end } }
+		return group, list
+	end
+	local function Listing(id, price, name)
+		results = { { auctionID = id, buyoutAmount = price, quantity = 1, itemLink = Link(901, name) } }
+		ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED({ itemID = 901 })
+	end
+	local function Bought(id)
+		ns.shop.events.AUCTION_HOUSE_PURCHASE_COMPLETED(id)
+		G.OnEvent(nil, "AUCTION_HOUSE_PURCHASE_COMPLETED", id)
+	end
+
+	it("after a purchase the row below in the current sort is next, not the last one", function()
+		for _, desc in ipairs({ true, false }) do
+			local group, list = Finds()
+			ns.db.groupSort = { key = "profit", desc = desc }
+			local view = G.View(group)
+			local first, second = view[2], view[3]
+			G.Select(first)
+			Listing(4, first.unit, first.name)
+			local text, on = G.ButtonState()
+			assert.is_true(on)
+			assert.equal("Buy for " .. ns.Money(first.unit), text)
+			results = {}
+			G.Buy()
+			-- sent, not confirmed: the row stays where it is
+			assert.equal(first, G.View(group)[2])
+			assert.equal(first, G.pick)
+			local asked = {}
+			env.C_AuctionHouse.SendSearchQuery = function(key) asked[#asked + 1] = key end
+			Bought(4)
+			assert.equal(3, #G.found[group])
+			assert.equal(second, G.pick)
+			assert.equal(second, ns.shop.sel) -- the button acts on the highlighted row
+			assert.equal(second.key, asked[#asked]) -- its live check is under way
+			Listing(5, second.unit, second.name)
+			assert.equal("Buy for " .. ns.Money(second.unit), (G.ButtonState()))
+			assert.equal(#list, 3)
+		end
+		assert.equal(2, #H.bids) -- one per click
+	end)
+
+	it("the selection stays over re-sorting and a new search of the same find", function()
+		Browse()
+		local a = G.Save(nil, { name = "A", text = "of the Monkey", type = "weapon", min = 1, max = 30 })
+		G.Search(a)
+		Answer()
+		G.page = { root = { IsShown = function() return true end } }
+		local c = G.View(a)[1]
+		G.Select(c)
+		local function Read() -- the selected find's own auctions come in
+			results = { { auctionID = 4, buyoutAmount = c.unit, quantity = 1, itemLink = Link(901, c.name) } }
+			ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED({ itemID = 901 })
+		end
+		Read()
+		G.SortBy("name")
+		assert.equal(c, G.pick)
+		G.cache = {}
+		G.Search(a)
+		Answer()
+		assert.is_not_nil(G.pick)
+		assert.are_not.equal(c, G.pick) -- the new search's row
+		assert.equal(c.own, G.pick.own)
+		assert.equal(c.unit, G.pick.unit)
+		assert.equal(G.pick, ns.shop.sel)
+		Read()
+		-- a continuous round keeps the very row
+		local picked = G.pick
+		G.cache = {}
+		G.Search(a, true)
+		Answer()
+		assert.equal(picked, G.pick)
+		assert.equal(picked, G.View(a)[1])
+		assert.equal(picked, G.found[a][1])
+		-- offered at another price now: not the same find
+		G.pick.unit = 1
+		G.cache = {}
+		G.Search(a)
+		Answer()
+		assert.is_nil(G.pick)
+	end)
+
 	it("a stale row is dropped when the item's own search no longer has it below the price", function()
 		local group = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 0, max = 0 })
 		local c = Candidate(12, 1, 100)

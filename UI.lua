@@ -960,6 +960,17 @@ local C = { -- taken from the logo (media/logo.png): warm black, gold rim, light
 }
 ns.C = C
 
+-- The selected row of a list (Profit, Sell, Buy > Groups): one look for all.
+function ns.PaintMark(mark)
+	if ns.blizzardSkin then
+		mark:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+		mark:SetBlendMode("ADD")
+		mark:SetVertexColor(1, 0.82, 0.3, 0.6)
+	else
+		mark:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.22)
+	end
+end
+
 -- Styles the player can pick (Settings > Appearance). "logo" is the default: the colours above.
 -- A style overwrites C's colours in place, at login, so every frame built later uses it.
 -- The names are written as L["..."] so tools/locales.py finds them for the translations.

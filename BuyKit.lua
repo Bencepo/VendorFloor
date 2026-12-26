@@ -239,7 +239,7 @@ Kit.Plain = Kit.Money
 ---------------------------------------------------------------------------
 -- A table: Kit.Table(parent, cols, rowH). cols: { title, width (nil: the rest), justify, sort }.
 -- t:SetRows(rows): each row { cells = { text, ... }, subs = { small text, ... }, icon, indent,
--- colors = { [i] = color }, subColors, tint (background), onClick(row, button), tip(row) }.
+-- colors = { [i] = color }, subColors, tint (background), selected, onClick(row, button), tip(row) }.
 -- t.onSort(key) is called by a click on a column with a sort key; t:SetSort(key, desc).
 ---------------------------------------------------------------------------
 
@@ -332,6 +332,10 @@ function Kit.Table(parent, cols, rowH)
 		r.bg = r:CreateTexture(nil, "BACKGROUND")
 		r.bg:SetAllPoints()
 		r.bg:SetTexture(WHITE)
+		-- row.selected: the same look as the selected row of the Sell and Profit lists
+		r.mark = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+		r.mark:SetAllPoints()
+		r.mark:Hide()
 		r.sep = r:CreateTexture(nil, "BORDER")
 		r.sep:SetTexture(WHITE)
 		r.sep:SetHeight(1)
@@ -395,6 +399,16 @@ function Kit.Table(parent, cols, rowH)
 	t:EnableMouseWheel(true)
 	t:SetScript("OnMouseWheel", function(self, delta) self:Scroll(delta) end)
 
+	-- Scrolls just so far that data row i is visible.
+	function t:ShowRow(i)
+		local n = self:Visible()
+		local off = min(max(self.offset, i - n), i - 1)
+		if off ~= self.offset then
+			self.offset = off
+			self:Render()
+		end
+	end
+
 	function t:SetRows(rows)
 		self.data = rows or {}
 		self.offset = min(self.offset, max(#self.data - self:Visible(), 0))
@@ -422,6 +436,8 @@ function Kit.Table(parent, cols, rowH)
 					r:SetWidth(lineW)
 					local tint = row.tint
 					r.bg:SetVertexColor(tint and tint[1] or 0, tint and tint[2] or 0, tint and tint[3] or 0, tint and (tint[4] or 1) or 0)
+					if row.selected then ns.PaintMark(r.mark) end
+					r.mark:SetShown(row.selected and true or false)
 					local indent = row.indent or 0
 					r.chev:SetShown(row.open ~= nil)
 					if row.open ~= nil then

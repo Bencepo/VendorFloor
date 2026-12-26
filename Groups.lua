@@ -1121,6 +1121,9 @@ end
 
 local function Uid(c) return c.id .. ":" .. c.name .. ":" .. (c.key.itemLevel or 0) end
 
+-- A find's identity over searches: the exact item (key and variant name) at this price.
+local function PickKey(c) return c.own .. ":" .. (c.key.itemSuffix or 0) .. "@" .. c.unit end
+
 local function ByProfit(x, y)
 	if x.profit ~= y.profit then return x.profit > y.profit end
 	return x.name < y.name
@@ -1236,11 +1239,22 @@ local function Finish(run)
 			if Uid(c) == Uid(picked) then
 				for k, v in pairs(c) do picked[k] = v end
 				merged[i], G.pick = picked, picked
+				for _, list in pairs(G.found) do
+					for j, x in ipairs(list) do if x == c then list[j] = picked end end
+				end
 				break
 			end
 		end
 	end
 	if G.loop.on then G.LoopFound(merged) end
+	-- the find selected before a new search stays selected, its auctions read again
+	for _, c in ipairs(run.picked and merged or {}) do
+		if PickKey(c) == run.picked and G.Passes(c) then
+			local page = G.page
+			if page and page.root:IsShown() then Outside(G.Select, c) else G.pick = c end
+			break
+		end
+	end
 	local msg
 	local group = run.groups[1]
 	local shown, hidden = G.View(group)
@@ -1474,11 +1488,14 @@ function G.Search(what, loop)
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return false end
 	local groups = what[1] and what or { what }
 	local run = { groups = groups, queries = G.Queries(groups), qi = 1, pages = 0, rows = {}, taken = {}, asked = 0, reused = 0 }
+	local old = G.run
 	G.run, G.job = run, nil
 	if loop then
 		run.loop, run.keep = true, G.LoopPause()
 		G.loop.round, G.loop.nextAt = G.loop.round + 1, nil
 	else
+		-- the selected find, to be found again in the new results
+		run.picked = G.pick and G.pick.own and PickKey(G.pick) or old and old.picked or nil
 		G.pick, G.result = nil, nil
 		for _, group in ipairs(groups) do G.found[group] = nil end
 	end
@@ -1665,6 +1682,7 @@ function G.Select(c)
 	G.LoopYield()
 	if G.run then return Status(L["Still searching: wait for the search to end."]) end
 	G.pick = c
+	if G.page then G.page.reveal = true end -- scrolled into view with the next redraw
 	ns.shop.Open(c)
 end
 
@@ -1718,20 +1736,20 @@ local SORT = {
 
 -- The rows the table shows: those that keep the margins, sorted; second: how many it hides.
 function G.View(group)
-	local shown, value, gone, hidden = {}, {}, {}, 0
+	local shown, value, hidden = {}, {}, 0
 	local key, desc = G.SortState()
 	local get = SORT[key] or SORT.profit
+	-- by each row's own price (G.Check updates it): a purchase under way does not move the
+	-- selected row, so the next one after it is the one below it
 	for _, c in ipairs(group and G.Rows(group) or {}) do
-		local now = G.Now(c)
-		if G.Passes(c, now) then
+		if G.Passes(c) then
 			shown[#shown + 1] = c
-			value[c], gone[c] = get(c, now), not now
+			value[c] = get(c, c.unit)
 		else
 			hidden = hidden + 1
 		end
 	end
 	tsort(shown, function(x, y)
-		if gone[x] ~= gone[y] then return gone[y] end -- a row that is gone comes last
 		local nx, ny = G.IsNew(x), G.IsNew(y)
 		if nx ~= ny then return nx end -- new finds of continuous mode on top until clicked
 		local a, b = value[x], value[y]
@@ -2824,19 +2842,25 @@ function G.Refresh()
 		if lowered > 0 then info = info .. " · " .. L["%d lowered for supply"]:format(lowered) end
 		ns.FitLine(page.info, info)
 	end
-	local items = {}
+	local items, pickAt = {}, nil
 	local view, hidden = G.View(group)
 	for _, c in ipairs(view) do
 		local now = G.Now(c)
 		items[#items + 1] = { cells = { G.Coloured(c.name, c.quality), tostring(c.level or "–"), now and Kit.Money(now) or "–",
 				Kit.Money(c.price), c.below and L["%s below"]:format(c.below .. (c.more and "+" or "")) or "–",
 				now and ns.Gain(G.Profit(c, now)) or L["gone"] },
-			icon = c.icon, link = c.link, itemID = c.id,
-			tint = G.pick == c and { 1, 0.85, 0.4, 0.14 } or G.IsNew(c) and { 0.3, 0.9, 0.4, 0.14 } or nil,
+			icon = c.icon, link = c.link, itemID = c.id, selected = G.pick == c,
+			tint = G.IsNew(c) and { 0.3, 0.9, 0.4, 0.14 } or nil,
 			onClick = function() G.LoopSeen(c) G.Select(c) ns.RefreshWindow() end,
 			tip = function() return G.Tip(c) end }
+		if G.pick == c then pickAt = #items end
 	end
 	page.items:SetRows(items)
+	-- only once per selection: the player's own scrolling stays
+	if page.reveal and pickAt then
+		page.reveal = nil
+		page.items:ShowRow(pickAt)
+	end
 	page.items:SetEmpty(not (group and G.Rows(group)) and L["Click Search group."] or hidden > 0
 		and L["%d shown, %d below the margin"]:format(0, hidden) or L["Nothing below the group price."])
 	local text, on = G.ButtonState()

@@ -24,6 +24,7 @@ ns.WhatsNew = {
 	{ 1, "Your auctions: click a column header to sort (name, your price, lowest other, undercut by, time left, quantity); the sort is remembered and works with the search." },
 	{ 1, "Sell: click a column header to sort your bags (name, price, current low, break-even, after cut, quantity); the sort is remembered, and \"Post next\" follows it." },
 	{ 1, "Groups: click a column to sort the finds (item, level, price, group price, below, profit; profit by default, remembered)." },
+	{ 1, "Groups: the selected find is highlighted like on the Sell and Profit tabs; after a purchase the find below it in your sorting is selected and checked, ready for the next click. A new search keeps your selection while that find is still offered at the same price." },
 	{ 1, "Groups: overlapping searches share their results: overlapping level ranges are asked once, and what was read in the last 5 minutes is reused. The status line says how many queries were reused." },
 	{ 1, "Groups: at most 3 listings below a group price; with more, the price goes down to the 4th cheapest of them (never below the floor). A new \"Below\" column counts them." },
 	{ 1, "Groups: the tooltip of a find shows price, group price and how it is formed, the similar-item cap, floor, deposit and profit after the 5 % cut and deposit." },
@@ -103,4 +104,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "2c680b35"
+ns.WhatsNewSum = "29e069af"
