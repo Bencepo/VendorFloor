@@ -255,7 +255,7 @@ local function Suffix(name, stats, who, kind) SUFFIXES[name] = { name = name, st
 Suffix("bandit", "ap agi", "warrior rogue hunter shaman druid")
 Suffix("beast", "agi str", "warrior paladin rogue hunter shaman druid")
 Suffix("bear", "str", "warrior paladin shaman druid")
-Suffix("tiger", "agi str", "warrior paladin rogue shaman druid")
+Suffix("tiger", "agi str", "warrior paladin rogue hunter shaman druid")
 Suffix("monkey", "agi", "rogue hunter druid")
 Suffix("strength", "str", "warrior paladin shaman druid")
 Suffix("agility", "agi", "rogue hunter shaman druid")

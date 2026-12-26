@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Groups: "of the Tiger" counts for hunters too (melee weapons).
 - The resize grip at the bottom right shows and works on every tab (it lay under the Buy side and the statistics page).
 - Groups: finds show as they arrive, without clicking the group or folder again. A search started on groups that are not on screen switches to them.
 - Your auctions: after a cancel the next auction of the list is selected, one worth cancelling first (behind the last one, the one before it), and scrolled into view. The selection stays through refreshes and re-sorting.
