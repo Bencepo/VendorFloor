@@ -105,6 +105,9 @@
 - The status line about recipes without prices no longer stays on the Watchlist and other tabs.
 - Neutral auction house: the daily lows are kept apart from your faction's, and a full scan of one house no longer shows as the other's auction price in tooltips.
 - Crafting plan: two quick purchases of one reagent no longer skip the next reagent.
+- Status line: a long message ends with a whole sentence, the full text is in its tooltip; a message about an item in your bags no longer stays under Your auctions.
+- Groups: the number of items of a material group is no longer cut.
+- Less stutter on the Sell side: prices of similar items are kept and worked out over several frames.
 - Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
 
 ## 2.0.1

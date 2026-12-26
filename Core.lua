@@ -372,6 +372,45 @@ function ns.FitLine(fs, text)
 	end
 end
 
+-- The status line at the bottom: a text too long for it even in the smallest font loses its last
+-- sentences instead of ending in "..."; the whole text is in the tooltip then.
+local function TooLong(fs)
+	if not (fs and fs.GetWidth and fs.GetStringWidth) then return false end
+	local w = fs:GetWidth()
+	local text = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()
+	return type(w) == "number" and w > 0 and type(text) == "number" and text > w + 0.5
+end
+function ns.FitStatus(msg)
+	local ui = ns.ui
+	if not (ui and ui.status) then return end
+	msg = msg or ""
+	ns.FitLine(ui.status, msg)
+	local cut = msg
+	while TooLong(ui.status) do
+		local shorter = cut:match("^(.+[%.!%?]) .+$")
+		if not shorter then break end
+		cut = shorter
+		ns.FitLine(ui.status, cut)
+	end
+	ui.statusFull = (cut ~= msg or TooLong(ui.status)) and msg or nil
+	if ui.statusFull and not ui.statusTip then
+		local tip = CreateFrame("Frame", nil, ui.status:GetParent())
+		tip:SetAllPoints(ui.status)
+		tip:EnableMouse(true)
+		if tip.SetMouseClickEnabled then tip:SetMouseClickEnabled(false) end
+		tip:SetScript("OnEnter", function(self)
+			if not ui.statusFull then return end
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(ui.statusFull, 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		tip:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+		ns.TipGone(tip)
+		ui.statusTip = tip
+	end
+	if ui.statusTip then ui.statusTip:SetShown(ui.statusFull ~= nil) end
+end
+
 local function SetStatus(msg, side)
 	msg = msg or ""
 	local shown = ns.Side and ns.Side() or "buy"
@@ -379,7 +418,7 @@ local function SetStatus(msg, side)
 	ns.sideStatus[side] = msg
 	if side ~= shown then return end
 	ns.statusText = msg
-	if ns.ui then ns.FitLine(ns.ui.status, msg) end
+	ns.FitStatus(msg)
 end
 
 -- The character's key in db.recipes and db.craftOff: "Name-Realm". On Forever GetRealmName()

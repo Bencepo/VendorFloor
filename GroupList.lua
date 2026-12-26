@@ -373,11 +373,18 @@ function ns.GroupList(parent)
 
 		right = right - Badge(r, row, right) - 4
 		if not classic and row.levels and row.levels ~= "" then
-			r.sub:SetWidth(36)
+			-- "2 items" of a material group needs more room than "21-35"
+			local w = 36
+			if row.mat then
+				r.sub:SetWidth(0)
+				r.sub:SetText(row.levels)
+				w = min(max(ceil(TextWidth(r.sub)) + 1, 36), 64)
+			end
+			r.sub:SetWidth(w)
 			Kit.Fit(r.sub, row.levels, 8)
-			Left(r.sub, r, right - 36)
+			Left(r.sub, r, right - w)
 			r.sub:Show()
-			right = right - 39
+			right = right - w - 3
 		end
 		local chipW = 0
 		if not classic and row.suffix then

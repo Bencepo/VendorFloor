@@ -215,6 +215,8 @@ function ns.SetSellPage(page)
 	sell.page = page
 	own.sel = nil
 	ns.offset = 0
+	-- the last message belongs to the page left (a verdict on a bag item under Your auctions)
+	if ns.SellBusy and not ns.SellBusy() then ns.SellStatus("") end
 	if page == "auctions" then ns.OwnQuery() end
 	if ns.Refresh then ns.Refresh() end
 end
