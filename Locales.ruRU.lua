@@ -1196,6 +1196,7 @@ local ru = {
 	["Big finds"] = "Крупные находки",
 	["or at least this far below its value"] = "или ниже оценки хотя бы на",
 	["Show big finds at once"] = "Сразу показывать крупные находки",
+	["Loading…"] = "Загрузка…",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

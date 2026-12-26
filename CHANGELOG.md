@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1
+
+- Statistics, Best items: names instead of "item:12345" while the game is still loading an item.
+- Waylaid: the Merchant's Favor progress has its own line and is no longer cut off; other one-line texts shrink reliably.
+
 ## 2.0.0
 
 VendorFloor 2.0: VendorFloor becomes a full auction house addon. Three sides, Buy, Profit and Sell, a Waylaid tab with a goal planner, shopping lists, price history, statistics, cheapest bag items, a new look, and many fixes.

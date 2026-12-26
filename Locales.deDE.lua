@@ -1203,6 +1203,7 @@ local de = {
 	["Big finds"] = "Große Funde",
 	["or at least this far below its value"] = "oder mindestens so weit unter Wert",
 	["Show big finds at once"] = "Große Funde sofort zeigen",
+	["Loading…"] = "Wird geladen …",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end
