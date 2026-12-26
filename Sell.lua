@@ -142,6 +142,7 @@ end
 local R = ns.Robust
 local M = { DAYS = R.DAYS, OUTLIER = R.OUTLIER, VENDOR_SHARE = R.VENDOR_SHARE, PROOF_SALES = 5, PROOF_RATE = 2 / 3, SLOW_RATE = 0.2 }
 ns.SellMarket = M
+M.FLOOR_DAYS = 3 -- the market value holds an item back only when it rests on daily lows of this many days
 M.NEW_RATIO = 3 -- gear nobody offers and nothing compares with: at least this many times the vendor price
 M.NEW_RATIOS = { [3] = 5, [4] = 10, [5] = 10 } -- blue and epic gear: more than green
 M.Robust, M.PlausibleLow, M.VendorLimit = R.Value, R.Plausible, R.VendorLimit
@@ -396,6 +397,9 @@ function ns.SellPlan(row)
 	-- similar item having capped it): no similar, substitute, market or slow verdict then. A flip
 	-- purchase is posted at it from its break-even on, anything else above the vendor level.
 	local live = not p.lowOld and p.low
+	-- under FLOOR_DAYS days of daily lows the market value is no evidence (Ben, Dec 26: "Spiked Club of
+	-- the Monkey" was held at 24s 10c against a value from 2 days): no floor from it
+	local trusted = p.robustFrom == "lows" and (p.robustDays or 0) >= M.FLOOR_DAYS
 	local flip = flipMV or tKind == "flip"
 	local pays = live and live >= p.breakEven
 		and (flip or vendor <= 0 or live > M.VendorLimit(vendor)) and true or false
@@ -410,7 +414,9 @@ function ns.SellPlan(row)
 	local ownFloor = db and db.sellFloors and db.sellFloors[row.id]
 	-- 80 % of the robust value (round 14: the usual price is the median of all listings, Scorpid
 	-- Stinger's 34c against a low of 20c held it); a flip keeps its market value at purchase
-	local base = flipMV or p.robust or p.mv
+	-- (a flip: the market value at purchase)
+	local base
+	if flipMV then base = flipMV elseif trusted then base = p.robust end
 	local share = base and Coin(ceil(base * FLOOR_SHARE), true)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
@@ -1023,9 +1029,11 @@ end
 local function SelectTop(picked)
 	ns.SellScan()
 	if picked and sell.sel and sell.sel.key == picked then return true end
-	for _, r in ipairs(sell.rows) do
+	for i, r in ipairs(sell.rows) do
 		if not Done(r) then
-			sell.sel = r
+			-- sell.top: picked as the top of the list, it stays with the top until you click
+			sell.sel, sell.top, sell.auto, sell.at = r, r, nil, i
+			ns.offset = 0
 			RevealRow(r)
 			return true
 		end
@@ -1099,7 +1107,7 @@ function ns.SellScanStep()
 		sell.restock = nil
 		for _, r in ipairs(ns.SellScan()) do
 			if r.key == key then
-				sell.sel = r
+				sell.sel, sell.top = r, nil
 				if sell.all then sell.all.picked = r.key end
 				ns.SellSearch(r)
 			end
@@ -1141,6 +1149,7 @@ end
 function ns.SellPost(row, all)
 	row = row or sell.sel
 	if not row or sell.posting or (sell.search and not sell.search.auto) then return false end
+	sell.top = nil
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then return ns.SellSearch(row) end
@@ -1255,7 +1264,7 @@ function ns.SellNext(after)
 	for i = 1, #rows - 1 do
 		local r = rows[(start + i - 1) % #rows + 1]
 		if not Done(r) then
-			sell.sel = r
+			sell.sel, sell.top, sell.auto = r, nil, r
 			if sell.all then sell.all.picked = r.key end
 			RevealRow(r)
 			ns.SellSearch(r)
@@ -1361,6 +1370,7 @@ function ns.SellClick(frame, button)
 	local row = frame and frame.sell
 	if not row then return end
 	if row.auctionID then return ns.OwnClick(frame) end -- your auctions (Auctions.lua)
+	sell.top = nil -- your click: the selection stays on its row
 	if button == "RightButton" then
 		if IsShiftKeyDown and IsShiftKeyDown() then return AskFloor(row) end -- Shift-right-click: your floor
 		if MenuUtil and MenuUtil.CreateContextMenu then
@@ -1393,6 +1403,7 @@ function ns.SellAction()
 	if sell.page == "auctions" then return ns.OwnAction() end -- check, or one cancel per click (Auctions.lua)
 	local row = sell.sel
 	if not row then return end
+	sell.top = nil
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then ns.SellSearch(row) return end
 	-- held (vendor verdict, below the floor or the break-even): on to the next item (rounds 21, 22)
@@ -1441,7 +1452,9 @@ function ns.SellTip(tt, row)
 		Line(L["Price paid per unit"], p.paid)
 		Line(L["Market value when bought"], p.mv)
 	elseif p.robustFrom == "lows" then
-		Line(L["Market value (daily lows, %d days)"]:format(p.robustDays or 0), p.robust)
+		local days = p.robustDays or 0
+		Line((days < M.FLOOR_DAYS and L["Market value (daily lows, %d days, not used yet)"]
+			or L["Market value (daily lows, %d days)"]):format(days), p.robust)
 	else
 		Line(L["Market value"], p.mv)
 	end
@@ -1548,9 +1561,27 @@ function ns.SellRefresh()
 	-- the selected row stays where it is on screen when a new price sorts the list anew
 	local was = sell.sel and Place()
 	local rows = ns.SellScan()
-	local now = was and Place()
+	-- the top pick goes with the top of the list when prices or names that arrive sort it anew
+	if sell.top and sell.sel == sell.top and not (sell.search or sell.posting) then
+		for _, r in ipairs(rows) do
+			if not Done(r) then
+				if r ~= sell.sel then
+					sell.sel, sell.top, was = r, r, nil
+					ns.offset = 0
+				end
+				break
+			end
+		end
+	end
+	local now = sell.sel and Place()
 	local offset = ns.offset or 0
-	if now and was > offset and was <= offset + (ns.ROWS or 0) then ns.offset = max(offset + now - was, 0) end
+	if now and (sell.sel == sell.top or sell.sel == sell.auto) then
+		-- our pick: the list does not move with it, it is only kept in view
+		if now ~= sell.at then RevealRow(sell.sel) end
+	elseif now and was and was > offset and was <= offset + (ns.ROWS or 0) then
+		ns.offset = max(offset + now - was, 0)
+	end
+	sell.at = now
 	local flips = 0
 	for _, r in ipairs(rows) do if r.flip then flips = flips + 1 end end
 	return rows, flips

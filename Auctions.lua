@@ -12,8 +12,10 @@
 -- Cancelling is one click on the button per auction, never automatic: the selected one, else the
 -- next undercut one. After a cancel the next auction of the list is selected (PassSelection).
 -- The button and the tooltip show the deposit you lose. A cancelled Market Flips post's deposit comes off the flip profit.
--- With a kept auction selected the button is greyed (Ben, Dec 26): only Shift-click cancels it. So is
--- it on a row the selection moved to after the last auction worth cancelling (own.held).
+-- With a selected auction whose verdict is not "cancel" (keep, matched, lowest, not checked) the
+-- button is greyed (Ben, Dec 26): only Shift-click cancels it.
+-- "Cancelled" is said only of an auction whose cancel we sent (own.sent); one that sold or ran out
+-- is reported as that (Fate).
 -- Speed (Dec 25, "cancelling hangs"): C_AuctionHouse.CancelAuction needs a hardware event (#hwevent), so
 -- it is sent only from the click, never later from an event. A cancel confirmed by AUCTION_CANCELED
 -- removes its row at once and selects the next auction; nothing is read or checked again
@@ -46,7 +48,9 @@ local SOLD = Enum and Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
 -- must not bring them back; the value is the auctions its row held then, a grouped row comes back
 -- with fewer); busyAt: when a click found the throttle busy; ids, posted: your auction IDs and posts
 -- of this visit; units: price per unit of your commodity auctions as a search showed it; stale: posted since your auctions were last asked for
-local own = { rows = {}, sold = {}, results = {}, sel = nil, check = nil, cancelling = nil, read = false,
+-- sent: cancels we called this visit, by auction ID; ended: "sold"/"expired" by auction ID; notes:
+-- the game's sale and expiry messages (by item name); extra: sales the owned list does not show
+local own = { sent = {}, ended = {}, notes = {}, extra = {}, rows = {}, sold = {}, results = {}, sel = nil, check = nil, cancelling = nil, read = false,
 	inflight = {}, gone = {}, busyAt = nil, released = {}, ids = {}, posted = {}, units = {}, stale = false }
 ns.own = own
 
@@ -262,7 +266,7 @@ end
 
 -- The selected auction is gone after its cancel: the next one worth cancelling is selected (from the
 -- top again behind the last one). None left: the next one in the list, behind the last one the one
--- before it, with the button greyed (own.held). "order" is the list as it was.
+-- before it, with the button greyed. "order" is the list as it was.
 local function PassSelection(order, gone)
 	local listed, at = {}, nil
 	for _, r in ipairs(own.rows) do listed[r.auctionID] = r end
@@ -291,7 +295,7 @@ local function PassSelection(order, gone)
 			if nextRow then break end
 		end
 	end
-	own.sel, own.held = nextRow, nextRow
+	own.sel = nextRow
 	if nextRow then
 		SortOwn()
 		Reveal(nextRow)
@@ -309,22 +313,129 @@ local function PerAuction(row)
 end
 
 -- Reads your active auctions into own.rows (sold ones wait for their mail and are left out).
--- An owned auction's link can come with an empty name ("[]") while the item's data is not loaded
--- yet (Ben, Dec 25): use the name once known, else ask for the item and read again when it arrives.
+-- The name, link and quality of an owned auction as the game's tooltip shows them (Ben, Dec 26:
+-- rows were white and without their suffix). The item ID only knows the base item, which is white
+-- for random-suffix gear: the auction's own link (and its item key) name the variant. The link's
+-- bracket can be empty ("[]", item data not loaded, Ben, Dec 25) or the base name, so link and key
+-- are asked and a name other than the base one wins; so does the higher quality.
 local wantName = {}
-local function OwnLink(info, id)
-	local l = Str(info.itemLink)
-	if l and l:find("%[%]") then
-		local name = GetItemInfo(id)
-		if name then
-			l = l:gsub("%[%]", "[" .. name:gsub("%%", "%%%%") .. "]", 1)
+
+local function Want(id)
+	wantName[id] = true
+	if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+end
+
+local function OwnItem(info, id)
+	local link, key = Str(info.itemLink), info.itemKey
+	local base = Str((GetItemInfo(id)))
+	local names, quality = {}, nil
+	local function Named(n)
+		n = Str(n)
+		if not n then return end
+		n = n:gsub("|cn[^:]*:", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+		if n ~= "" then names[#names + 1] = n end
+	end
+	local function Rank(q)
+		q = Num(q)
+		if q and (not quality or q > quality) then quality = q end
+	end
+	if link then
+		Named(link:match("|h%[(.-)%]|h"))
+		Named((GetItemInfo(link)))
+		local tips = rawget(_G, "C_TooltipInfo")
+		if tips and tips.GetHyperlink then
+			local ok, data = pcall(tips.GetHyperlink, link)
+			local line = ok and type(data) == "table" and data.lines and data.lines[1]
+			if line then Named(line.leftText) end
+		end
+		Rank(ns.ItemQuality(link, id))
+	end
+	local keyInfo = key and AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+	if keyInfo then
+		Named(keyInfo.itemName)
+		Rank(keyInfo.quality)
+	end
+	if not quality then Rank(ns.ItemQuality(nil, id)) end
+	local name
+	for _, n in ipairs(names) do
+		if n ~= base then name = n break end
+	end
+	local variant = type(key) == "table" and (Num(key.itemSuffix) or 0) ~= 0
+	-- not there yet: read again when the item's data arrives
+	if not quality or not (name or base) or (variant and not name) then Want(id) end
+	name = name or base
+	local shown = link
+	local data = link and link:match("(|H.-|h)%[.-%]|h")
+	if data and name then
+		if quality and ns.QualityRGB(quality) then
+			shown = ns.Coloured(data .. "[" .. name .. "]|h", quality)
 		else
-			l = nil
-			wantName[id] = true
-			if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+			shown = link:gsub("|h%[.-%]|h", function() return "|h[" .. name .. "]|h" end, 1)
+		end
+	elseif not link or link:find("%[%]") then
+		shown = select(2, GetItemInfo(id))
+	end
+	return shown, name
+end
+
+---------------------------------------------------------------------------
+-- Sold or run out, not cancelled
+---------------------------------------------------------------------------
+
+local NOTE_AGE = 60 -- a sale or expiry message counts for the auction that leaves within this time
+
+local function Pattern(text)
+	if type(text) ~= "string" then return nil end
+	return "^" .. text:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)") .. "$"
+end
+local SOLD_LINE, EXPIRED_LINE = Pattern(ERR_AUCTION_SOLD_S), Pattern(ERR_AUCTION_EXPIRED_S)
+
+-- A message of the game: the chat line and the notification can both tell of one sale.
+local function Note(source, kind, name, auctionID)
+	if auctionID then own.ended[auctionID] = kind end
+	if not name then return end
+	local now = GetTime()
+	for _, n in ipairs(own.notes) do
+		if n.source ~= source and not n.twice and n.kind == kind and n.name == name and now - n.at < 1 then
+			n.twice = true
+			if auctionID then n.used = true end
+			return
 		end
 	end
-	return l or select(2, GetItemInfo(id))
+	own.notes[#own.notes + 1] = { source = source, kind = kind, name = name, at = now, used = auctionID ~= nil }
+end
+
+-- "sold", "expired" or nil for an auction that left the list. byName false: the message of an
+-- item's name is not taken (another auction of that name is still listed, the sale may be its).
+local function Fate(row, byName)
+	local kind = own.ended[row.auctionID]
+	if kind then return kind end
+	if byName ~= false then
+		for _, n in ipairs(own.notes) do
+			if not n.used and n.name == row.name and GetTime() - n.at < NOTE_AGE then
+				n.used = true
+				return n.kind
+			end
+		end
+	end
+	local s = row.timeLeftSeconds
+	if s and s > 0 and row.readAt and GetTime() - row.readAt >= s then return "expired" end
+end
+
+-- The sale of an auction the owned list no longer shows: its gold is on the way all the same.
+local function AddSold(row)
+	for _, x in ipairs(own.sold) do if x.auctionID == row.auctionID then return end end
+	local x = { auctionID = row.auctionID, id = row.id, qty = row.qty, amount = (row.unit or 0) * (row.qty or 1),
+		link = row.link, name = row.name, seen = time() }
+	if ns.SoldRecord and not ns.SoldRecord(x) then return end
+	own.extra[row.auctionID] = x
+	own.sold[#own.sold + 1] = x
+end
+
+local function ReportEnd(row, kind)
+	own.ended[row.auctionID] = kind
+	if kind == "sold" then AddSold(row) end
+	ns.SellStatus((kind == "sold" and L["Sold: %s."] or L["Expired: %s."]):format(row.link or row.name))
 end
 
 local function ReadOwned()
@@ -364,11 +475,15 @@ local function ReadOwned()
 			local x = {
 				auctionID = auctionID, id = id, qty = qty,
 				amount = ns.SoldAmount and ns.SoldAmount(buyout, qty, commodity, ref) or (buyout or 0),
-				link = OwnLink(info, id), name = GetItemInfo(id) or ("item:" .. id),
 				left = Num(info.timeLeftSeconds), seen = soldSeen[auctionID] or time(),
 			}
+			x.link, x.name = OwnItem(info, id)
+			x.name = x.name or ("item:" .. id)
 			if not ns.SoldRecord or ns.SoldRecord(x) then own.sold[#own.sold + 1] = x end
 		end
+	end
+	for aid, x in pairs(own.extra) do
+		if not soldIDs[aid] and (not ns.SoldRecord or ns.SoldRecord(x)) then own.sold[#own.sold + 1] = x end
 	end
 	for i = 1, n do
 		local info = AH.GetOwnedAuctionInfo(i) or {}
@@ -392,14 +507,10 @@ local function ReadOwned()
 			elseif buyout then
 				r.unit = floor(ns.ItemResultUnit(Str(info.itemLink) or id, buyout, qty) + 0.5)
 			end
-			r.link = OwnLink(info, id)
-			r.name = GetItemInfo(id) or r.name or ("item:" .. id)
+			local link, name = OwnItem(info, id)
+			r.link, r.name = link, name or r.name or ("item:" .. id)
 			r.icon = select(10, GetItemInfo(id))
-			-- a name that has to be coloured by quality waits for the item's data like the name itself
-			if not (r.link and r.link:find("^|c")) and not ns.ItemQuality(r.link, id) then
-				wantName[id] = true
-				if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
-			end
+			r.readAt = GetTime()
 			r.timeLeft, r.timeLeftSeconds = Num(info.timeLeft), Num(info.timeLeftSeconds)
 			r.key = "a" .. auctionID
 			r.skey = SearchKey(r)
@@ -413,6 +524,16 @@ local function ReadOwned()
 	end
 	tsort(rows, ByName)
 	own.read = true
+	-- auctions that left without a cancel of ours: say when they sold or ran out
+	local listed = {}
+	for _, r in ipairs(rows) do listed[r.auctionID] = true end
+	for aid, r in pairs(keep) do
+		if soldIDs[aid] then own.ended[aid] = "sold" end
+		if not listed[aid] and not own.gone[aid] and not (own.inflight[aid] or own.released[aid]) then
+			local kind = Fate(r)
+			if kind then ReportEnd(r, kind) end
+		end
+	end
 	-- a cancel whose AUCTION_CANCELED never matched (stacks such as scrolls, Ben, Dec 25) but whose
 	-- auction is no longer listed is done: out of the list instead of being selected again
 	local present = {}
@@ -428,8 +549,9 @@ local function ReadOwned()
 		if GetTime() - at > 30 then own.released[aid] = nil end
 	end
 	for _, aid in ipairs(done) do
-		own.released[aid] = nil
+		if soldIDs[aid] then own.ended[aid] = "sold" end
 		if ns.OwnCancelled then ns.OwnCancelled(aid) end
+		own.released[aid] = nil
 	end
 	if own.sel then
 		local found
@@ -624,6 +746,13 @@ local function Finish(check, text)
 	own.check = nil
 	Resume(check.resume)
 	local cancel, keep = Counts()
+	-- the first one worth cancelling, from the whole list, comes into view
+	if cancel > 0 and not own.sel then
+		SortOwn()
+		for _, r in ipairs(own.rows) do
+			if ns.OwnVerdict(r) == "cancel" then Reveal(r) break end
+		end
+	end
 	ns.SellStatus(text or (cancel + keep > 0 and L["Check done: %d worth cancelling, %d undercut but kept."]:format(cancel, keep)
 		or L["Check done: none of your auctions undercut."]))
 	Refresh()
@@ -716,13 +845,12 @@ end
 
 local function InFlight(row) return row and own.inflight[row.auctionID] ~= nil end
 
--- Why a plain click of the button leaves this row alone, else nil: "keep" (the verdict), or "held"
--- (the selection moved here by itself after the last auction worth cancelling: a click too many
--- must not cancel it).
+-- Why a plain click of the button leaves this row alone, else nil: its verdict ("keep"), or its
+-- state ("matched", "lowest", "unchecked"). Only an undercut worth it is cancelled without Shift.
 local function Held(row)
 	local verdict = ns.OwnVerdict(row)
-	if verdict == "keep" then return "keep" end
-	if own.held == row and verdict ~= "cancel" then return "held" end
+	if verdict == "cancel" then return nil end
+	return verdict or ns.OwnState(row) or "unchecked"
 end
 
 -- The same for the selected auction, for the greyed button and its tooltip.
@@ -803,9 +931,11 @@ function ns.OwnCancel(row)
 	own.busyAt = nil
 	local c = { row = row, at = now }
 	own.inflight[row.auctionID] = c
+	own.sent[row.auctionID] = c
 	SetCancelling()
 	-- the auction being cancelled is the selected one: its place says which one comes next
 	own.sel = row
+	Reveal(row) -- "Cancel next" takes it from the whole list, also out of view
 	AH.CancelAuction(row.auctionID)
 	ns.SellStatus(L["Cancelling %s …"]:format(row.link or row.name))
 	if C_Timer and C_Timer.After then
@@ -819,6 +949,8 @@ end
 
 local function Cancelled(auctionID)
 	if type(auctionID) ~= "number" then return end
+	-- not ours (it sold, ran out, or something else cancelled it): the list tells what it is
+	if not own.sent[auctionID] then return ns.OwnQuery() end
 	local c = own.inflight[auctionID]
 	local row = c and c.row
 	if not row then
@@ -826,6 +958,25 @@ local function Cancelled(auctionID)
 	end
 	own.inflight[auctionID] = nil
 	SetCancelling()
+	local was = row or own.sent[auctionID].row
+	local other = false
+	for _, r in ipairs(own.rows) do
+		if r.auctionID ~= auctionID and r.name == was.name then other = true end
+	end
+	local kind = Fate(was, not other)
+	if kind then
+		own.gone[auctionID] = math.huge
+		ReportEnd(was, kind)
+		for i, r in ipairs(own.rows) do
+			if r == was then
+				local order = own.sel == was and Order()
+				table.remove(own.rows, i)
+				if order then PassSelection(order, was) end
+				break
+			end
+		end
+		return Refresh()
+	end
 	if not row then
 		own.gone[auctionID] = math.huge
 		return
@@ -960,14 +1111,13 @@ function ns.OwnTip(tt, row)
 	if deposit then Line(L["Deposit lost by cancelling"], deposit, 1, 0.35, 0.35)
 	else tt:AddDoubleLine(L["Deposit lost by cancelling"], L["unknown (posted before VendorFloor kept it)"], 0.7, 0.7, 0.7, 1, 1, 1) end
 	if cost and cost > 0 then Line(L["Cancel cost (game)"], cost, 1, 0.35, 0.35) end
-	tt:AddLine(L["Click: select (again: deselect). The button cancels it; then post it again from your bags."], 0.7, 0.7, 0.7, true)
+	tt:AddLine(L["Click: select (again: deselect). The button cancels one worth cancelling (Shift-click: any); then post it again from your bags."], 0.7, 0.7, 0.7, true)
 end
 
 function ns.OwnClick(frame)
 	local row = frame and frame.sell
 	if not row then return end
 	own.sel = own.sel ~= row and row or nil
-	own.held = nil
 	Refresh()
 end
 
@@ -1034,7 +1184,7 @@ local function ReadNow()
 	if sell.page == "auctions" then Refresh() end
 end
 
-local function OnEvent(_, event, arg)
+local function OnEvent(_, event, arg, second, third)
 	if event == "OWNED_AUCTIONS_UPDATED" then
 		-- coalesced: one read READ_DELAY after the first of a burst
 		if not (C_Timer and C_Timer.After) then return ReadNow() end
@@ -1047,13 +1197,29 @@ local function OnEvent(_, event, arg)
 	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
 		local q = own.check and own.check.q
 		if q and not q.commodity and type(arg) == "table" and arg.itemID == q.id then Answered(q) end
+	elseif event == "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION" then
+		local kinds = Enum and Enum.AuctionHouseNotification or {}
+		local kind = Num(arg) and (arg == (kinds.AuctionSold or 4) and "sold" or arg == (kinds.AuctionExpired or 5) and "expired")
+		if kind then
+			local name = Str(second)
+			if name and name:find("%%s") then name = nil end
+			Note("notice", kind, name, Num(third))
+		end
+	elseif event == "CHAT_MSG_SYSTEM" then
+		local msg = Str(arg)
+		if msg then
+			local sold = SOLD_LINE and msg:match(SOLD_LINE)
+			local expired = not sold and EXPIRED_LINE and msg:match(EXPIRED_LINE)
+			if sold or expired then Note("chat", sold and "sold" or "expired", sold or expired) end
+		end
 	elseif event == "AUCTION_CANCELED" then
 		Cancelled(arg)
 	elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
 		if own.cancelling then Dropped() end
 		-- the question for your auctions may have been the one: ask again before the next check
 		if own.queriedAt and GetTime() - own.queriedAt <= DROP_WINDOW then own.stale = true end
-	elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
+	elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT"
+		or event == "ITEM_KEY_ITEM_INFO_RECEIVED" then
 		if arg and wantName[arg] then
 			wantName[arg] = nil
 			if not readDue and C_Timer and C_Timer.After then
@@ -1084,6 +1250,10 @@ local function OnEvent(_, event, arg)
 		wipe(own.posted)
 		wipe(own.units)
 		own.stale = false
+		wipe(own.sent)
+		wipe(own.ended)
+		wipe(own.notes)
+		wipe(own.extra)
 		wipe(own.results) -- undercut results count for one visit
 		own.sel = nil
 	end
@@ -1094,7 +1264,8 @@ if CreateFrame then
 	for _, e in ipairs({ "OWNED_AUCTIONS_UPDATED", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
 		"AUCTION_CANCELED", "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_CLOSED",
 		"AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY",
-		"AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }) do
+		"AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
+		"ITEM_KEY_ITEM_INFO_RECEIVED", "CHAT_MSG_SYSTEM", "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", OnEvent)

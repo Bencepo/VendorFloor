@@ -112,6 +112,12 @@ describe("Sell tab: smart posting (#87)", function()
 		Bag(1, 7001, 10)
 		local r = Row(7001)
 		db.prices = { [ns.PlainKey(7001)] = { 5000, 5000, 5000 } }
+		-- a floor needs daily lows of 3 days
+		db.lowDays = {}
+		for pk, v in pairs(db.prices) do
+			local day = math.floor(env.time() / 86400)
+			db.lowDays[pk] = { [day] = v[1], [day - 1] = v[1], [day - 2] = v[1] }
+		end
 		S.lows[r.key] = { low = 3000 }
 		local p = ns.SellPlan(r)
 		assert.equal(4000, p.floor)
@@ -131,10 +137,43 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.is_false(ns.SellPlan(r).hold)
 	end)
 
+	-- Ben, Dec 26: "Spiked Club of the Monkey" was held against a market value from 2 days
+	it("the market value holds nothing back on fewer than 3 days of daily lows", function()
+		env.items[7005] = { name = "Spiked Club of the Monkey", quality = 2, sell = 610, stack = 1, classID = 2 }
+		rawset(AH, "CalculateItemDeposit", function() return 90 end)
+		rawset(AH, "CalculateCommodityDeposit", function() return 30 end)
+		Bag(1, 7005, 1)
+		local r = Row(7005)
+		local day = math.floor(env.time() / 86400)
+		db.lowDays = { [ns.PlainKey(7005)] = { [day] = 4805, [day - 1] = 4805 } }
+		S.lows[r.key] = { low = 2410, near = 16 }
+		local p = ns.SellPlan(r)
+		assert.equal(4805, p.robust)
+		assert.equal(2, p.robustDays)
+		assert.equal(674, p.breakEven)
+		assert.equal(2410, p.price)
+		assert.equal("low", p.rule)
+		assert.is_false(p.hold)
+		local lines = {}
+		local tt = { AddLine = function() end, AddDoubleLine = function(_, a) lines[#lines + 1] = a end }
+		ns.SellTip(tt, r)
+		assert.truthy(table.concat(lines, "\n"):find("(daily lows, 2 days, not used yet)", 1, true))
+		db.lowDays[ns.PlainKey(7005)][day - 2] = 4805
+		p = ns.SellPlan(r)
+		assert.equal("market", p.floorBy)
+		assert.is_true(p.hold)
+	end)
+
 	it("your own floor per item replaces the default, Shift-right-click asks for it", function()
 		Bag(1, 7001, 10)
 		local r = Row(7001)
 		db.prices = { [ns.PlainKey(7001)] = { 5000, 5000, 5000 } }
+		-- a floor needs daily lows of 3 days
+		db.lowDays = {}
+		for pk, v in pairs(db.prices) do
+			local day = math.floor(env.time() / 86400)
+			db.lowDays[pk] = { [day] = v[1], [day - 1] = v[1], [day - 2] = v[1] }
+		end
 		S.lows[r.key] = { low = 3000 }
 		local asked
 		env.LibStub = function() return { Confirm = function(_, _, o) asked = o end } end
@@ -167,6 +206,12 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.same({ 7001, 7004, 7000 }, { rows[1].id, rows[2].id, rows[3].id }) -- by name
 		local ore, linen = Row(7001), Row(7004)
 		db.prices = { [ns.PlainKey(7004)] = { 9000, 9000, 9000 } }
+		-- a floor needs daily lows of 3 days
+		db.lowDays = {}
+		for pk, v in pairs(db.prices) do
+			local day = math.floor(env.time() / 86400)
+			db.lowDays[pk] = { [day] = v[1], [day - 1] = v[1], [day - 2] = v[1] }
+		end
 		S.lows[linen.key] = { low = 6000 } -- below the floor (7200), no outlier (round 14: not under half of 9000)
 		S.lows[ore.key] = { low = 4500 }
 		S.sel = ore

@@ -26,7 +26,10 @@ M.LITTLE_DAYS = 3  -- under this many days of daily lows the usual price counts,
 M.MAX_OPEN = 60    -- items of a category opened per run
 M.TRADE = 7        -- Trade Goods
 M.bought = {}      -- itemID -> units bought through a material group this session
-M.INFO_TRIES = 8   -- times 0.2 s a search waits for the item's data
+M.INFO_TRIES = 4   -- times 0.2 s a search waits for the item's data
+M.PIPE = 3         -- commodity searches under way at once, as the throttle lets them out
+M.ITEM_WAIT = 3    -- seconds without an answer: asked once more,
+M.RETRY_WAIT = 2   -- and skipped after this many more
 local VOLUME_DAYS = 14
 
 local function Money(v) return ns.Money(v) end
@@ -260,6 +263,8 @@ function M.Prepare(run)
 		if i <= M.MAX_OPEN then Add(o.id) else run.left = (run.left or 0) + 1 end
 	end
 	run.matq, run.ladders = q, {}
+	-- under way by item ID, their number, those to send again
+	run.matIn, run.matN, run.matRetry = {}, 0, {}
 end
 
 -- The listings of an item as the game holds them: { { unit, units of others }, ... } cheapest first.
@@ -297,77 +302,160 @@ local function Store(key, ladder)
 	G.items[G.kit.KeyID(key)] = { at = GetTime(), ladder = ladder }
 end
 
--- The next material: from a young earlier answer, else a search; with none left the run is priced.
-function M.Next(run)
-	if G.run ~= run then return end
-	local q = run.matq
-	while true do
-		G.Step()
-		q.at = q.at + 1
-		local id = q.all[q.at]
-		if not id then
-			run.matID = nil
-			return G.kit.Done(run)
+-- One search per material, up to PIPE commodities at once (one after the other took 60 to 90 s for
+-- 14 items): the Buy side's queue is freed as soon as a search went out, so the next one follows as
+-- the throttle allows. A record per search under way in run.matIn[itemID].
+local POLL, EMPTY_AFTER, GAP = 0.5, 1, 0.1
+
+local function Later(s, fn)
+	if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(s, fn) end
+end
+
+local function UnderWay(run, r) return G.run == run and run.matIn[r.id] == r end
+
+local function Free(run, r)
+	run.matIn[r.id] = nil
+	run.matN = run.matN - 1
+	if r.alone then run.matAlone = false end
+	if run.matSending == r then
+		run.matSending = nil
+		ns.BuyAnswered()
+	end
+	run.sent = run.matN > 0
+end
+
+local function Take(run, r)
+	G.Progress.Answered(run)
+	Free(run, r)
+	local ladder = M.ReadLadder(r.id, r.key)
+	run.ladders[r.id] = ladder
+	Store(r.key, ladder)
+	M.Next(run)
+end
+
+-- Has the client the answer? Also an empty one, which may come without an event.
+local function Arrived(r)
+	local c = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(r.id)
+	local i = AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(r.key)
+	if (type(c) == "number" and c > 0) or (type(i) == "number" and i > 0) then return true end
+	if AH.HasFullCommoditySearchResults and AH.HasFullCommoditySearchResults(r.id) == true then return true end
+	return AH.HasSearchResults ~= nil and AH.HasSearchResults(r.key) == true
+end
+
+local function Again(run, r)
+	r.gen = r.gen + 1 -- the wait of the last send is off
+	run.matRetry[#run.matRetry + 1] = r
+	M.Next(run)
+end
+
+local function Send(run, r)
+	run.matSending = r
+	local gen = r.gen
+	local function go()
+		if not (UnderWay(run, r) and r.gen == gen) then return ns.BuyAnswered() end
+		if run.matSending == r then run.matSending = nil end
+		local at = GetTime()
+		run.sent = true
+		AH.SendSearchQuery(r.key, ns.SORTS, true)
+		ns.BuyAnswered() -- the queue is free for the next one
+		run.matOrder = (run.matOrder or 0) + 1
+		r.out, r.order = true, run.matOrder
+		local function Poll()
+			if not (UnderWay(run, r) and r.gen == gen) then return end
+			local waited = GetTime() - at
+			if waited >= EMPTY_AFTER and Arrived(r) then return Take(run, r) end
+			if waited < (r.retried and M.RETRY_WAIT or M.ITEM_WAIT) - 0.01 then return Later(POLL, Poll) end
+			if not r.retried then
+				r.retried = true
+				return Again(run, r)
+			end
+			run.skipped = (run.skipped or 0) + 1
+			G.Progress.Answered(run)
+			Free(run, r)
+			M.Next(run)
 		end
+		Later(POLL, Poll)
+		Later(GAP, function() if G.run == run then M.Next(run) end end)
+	end
+	if not G.kit.Outside(ns.BuyAsk, go) then return G.kit.Stop(run, L["The auction house must be open."]) end
+	-- another search took the queue's one place before ours went out
+	local function Watch()
+		if not (UnderWay(run, r) and r.gen == gen and run.matSending == r) then return end
+		if ns.BuyWaiting and not ns.BuyWaiting(go) then return G.kit.Stop(run, L["Search stopped by another search."]) end
+		Later(2, Watch)
+	end
+	Later(2, Watch)
+end
+
+-- Waits a moment for the item's data, then searches.
+function M.Open(run, r, waited)
+	if not UnderWay(run, r) then return end
+	if not Known(r.id, r.key) and waited < M.INFO_TRIES and C_Timer and type(C_Timer.After) == "function" then
+		if waited == 0 and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(r.id) end
+		return C_Timer.After(0.2, function() M.Open(run, r, waited + 1) end)
+	end
+	run.asked = run.asked + 1
+	G.Progress.Show(run, G.kit.Running)
+	return Send(run, r)
+end
+
+local function Commodity(key)
+	local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+	return not (info and info.isCommodity == false)
+end
+
+-- Sends what may go out next: a search to repeat, else the next material (from a young earlier
+-- answer without one); with none left or under way the run is priced.
+function M.Next(run)
+	if G.run ~= run or run.matDone or run.matSending then return end
+	local again = tremove(run.matRetry, 1)
+	while again and not UnderWay(run, again) do again = tremove(run.matRetry, 1) end
+	if again then return Send(run, again) end
+	local q = run.matq
+	while run.matN < M.PIPE and not run.matAlone do
+		G.Step()
+		local id = q.all[q.at + 1]
+		if not id then break end
 		local key = AH.MakeItemKey and AH.MakeItemKey(id) or { itemID = id }
 		local hit = G.items[G.kit.KeyID(key)]
 		if hit and hit.ladder and GetTime() - hit.at < (run.keep or 300) then
+			q.at = q.at + 1
 			run.ladders[id] = hit.ladder
 			run.reused = run.reused + 1
 		else
-			run.matID = nil
-			return M.Open(run, id, key, 0)
+			-- what does not stack goes alone
+			local alone = not Commodity(key)
+			if alone and run.matN > 0 then return end
+			q.at = q.at + 1
+			local r = { id = id, key = key, gen = 0, alone = alone }
+			run.matIn[id], run.matN, run.matAlone, run.matSending = r, run.matN + 1, alone, r
+			return M.Open(run, r, 0)
 		end
 	end
-end
-
-local function Take(run)
-	local id, key = run.matID, run.matKey
-	G.Progress.Answered(run)
-	run.sent, run.matID = false, nil
-	run.at = run.at + 1
-	ns.BuyAnswered()
-	local ladder = M.ReadLadder(id, key)
-	run.ladders[id] = ladder
-	Store(key, ladder)
-	M.Next(run)
-end
-
-local function Skip(run)
-	run.matID = nil
-	M.Next(run)
-end
-
--- An answer the client has without an event having come.
-local function Held(run)
-	local id = run.matID
-	if not id then return false end
-	local c = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(id)
-	local i = AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(run.matKey)
-	if not ((type(c) == "number" and c > 0) or (type(i) == "number" and i > 0)) then return false end
-	Take(run)
-	return true
-end
-
--- Searches one material, once its data is there (or after a short wait for it).
-function M.Open(run, id, key, waited)
-	if G.run ~= run then return end
-	if not Known(id, key) and waited < M.INFO_TRIES and C_Timer and type(C_Timer.After) == "function" then
-		if waited == 0 and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
-		return C_Timer.After(0.2, function() M.Open(run, id, key, waited + 1) end)
+	if run.matN == 0 and not q.all[q.at + 1] then
+		run.matDone = true
+		return G.kit.Done(run)
 	end
-	run.matID, run.matKey = id, key
-	run.asked = run.asked + 1
-	G.kit.Running(G.Progress.Text(run, run.matq.at, #run.matq.all))
-	return G.kit.Ask(run, function() AH.SendSearchQuery(key, ns.SORTS, true) end, Skip, Held)
+end
+
+-- The throttle dropped a message, maybe one of ours: the last one sent goes again.
+function M.Dropped(run)
+	local last
+	for _, r in pairs(run.matIn) do
+		if r.out and (not last or r.order > last.order) then last = r end
+	end
+	if not last or (last.drops or 0) >= 3 then return end
+	last.drops = (last.drops or 0) + 1
+	last.out = nil
+	Again(run, last)
 end
 
 -- A search answer (commodity: the item ID; else the item key). true when it was ours.
 function M.OnResults(run, arg)
-	local id = run.matID
-	if not id then return false end
-	if (type(arg) == "table" and arg.itemID or arg) ~= id then return false end
-	Take(run)
+	local id = type(arg) == "table" and arg.itemID or arg
+	local r = run.matIn and run.matIn[id]
+	if not (r and r.out) then return false end
+	Take(run, r)
 	return true
 end
 

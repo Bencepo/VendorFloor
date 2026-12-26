@@ -2,6 +2,12 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Your auctions: items with a random suffix show their full name (\"... of the Owl\") in their own quality's colour." },
+	{ 1, "Your auctions: the button is greyed for every selected auction that is not worth cancelling (kept, matched, the lowest, none other, not checked); Shift-click cancels it all the same." },
+	{ 1, "Your auctions: an auction that sold or ran out is no longer reported as \"Cancelled\"; it says \"Sold\" or \"Expired\". \"Cancel next\" scrolls to the auction it takes." },
+	{ 1, "Groups: material searches run up to three at once, an empty answer is taken at once and a missing one after 3 s, so a few items no longer take a minute or more. The progress line counts materials as well, and its time left follows the real speed." },
+	{ 1, "Sell: the market value only holds an item back (\"hold\") when it rests on daily lows of at least 3 days; with fewer, the current low is taken. The tooltip says when it is not used yet." },
+	{ 1, "Sell: the row selected after \"Scan all\" stays the first of the whole list when new prices sort it, with the list scrolled to the top." },
 	{ 1, "Groups: a material search no longer hangs on the first item and gives up. A query the auction house drops is sent again, item data is loaded before the search, and an item that stays unanswered is asked once more, then skipped (the status says how many)." },
 	{ 1, "Groups: the status line shows the progress of a search, \"Groups 42 % · 3/14 · about 20 s left\", for gear and material groups." },
 	{ 1, "Groups: when a search has finished, the first find of the list is selected and the buy button is ready; each purchase moves on to the next one (one click each). A find you click while the search runs stays selected; continuous mode only selects when nothing is." },
@@ -128,4 +134,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "b16a2d89"
+ns.WhatsNewSum = "0df797aa"

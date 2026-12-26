@@ -193,6 +193,7 @@ describe("Sell tab: your auctions (#97)", function()
 	end)
 
 	it("cancels only the selected auction on a click of the button and shows the deposit lost", function()
+		env.IsShiftKeyDown = function() return true end -- not checked: greyed
 		ns.RecordBuy(7000, 20, 20000, 30000, "flips")
 		ns.salesTest.OnPost({ id = 7000 }, 20, 1500, 2, true) -- deposit 400
 		Owned(11, 7000, 20, 1500)
@@ -240,7 +241,7 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.same({ 11 }, cancels) -- the undercut one, not the matched or lowest ones
 		ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
 		assert.equal(Row(12), O.sel) -- the next one of the list, though not undercut
-		assert.equal("held", ns.OwnHeld())
+		assert.equal("lowest", ns.OwnHeld())
 		assert.is_false(ns.SellAction())
 		assert.same({ 11 }, cancels)
 		ns.SellClick({ sell = O.sel }, "LeftButton") -- deselect
@@ -282,6 +283,7 @@ describe("Sell tab: your auctions (#97)", function()
 	end)
 
 	it("a cancelled post of something not bought as a flip leaves the Market Flips totals alone", function()
+		env.IsShiftKeyDown = function() return true end -- not checked: greyed
 		ns.salesTest.OnPost({ id = 7004 }, 5, 300, 1, true)
 		Owned(14, 7004, 5, 300)
 		Show()
@@ -311,6 +313,8 @@ describe("Sell tab: your auctions (#97)", function()
 
 	-- Dec 26 (Ben): a selected auction, and after its cancel the next one in the list's order
 	describe("selection", function()
+		-- the rows are not checked: a plain click of the greyed button cancels nothing
+		before_each(function() env.IsShiftKeyDown = function() return true end end)
 		-- by name: Bronze Sword 15, Iron Bar 14, Silk Cloth 11 and 12
 		local function Four()
 			Owned(11, 7000, 20, 1500)
@@ -370,7 +374,6 @@ describe("Sell tab: your auctions (#97)", function()
 
 		it("scrolls the next row into view", function()
 			Four()
-			env.IsShiftKeyDown = function() return true end -- unchecked rows: greyed after a cancel
 			ns.ROWS, ns.offset = 2, 0
 			ns.SellClick({ sell = Row(14) }, "LeftButton")
 			Cancel(14)
@@ -460,7 +463,7 @@ describe("Sell tab: your auctions (#97)", function()
 			assert.same({ 14, 11 }, cancels)
 			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
 			assert.equal(Row(15), O.sel) -- the last row went: the one before it
-			assert.equal("held", ns.OwnHeld())
+			assert.equal("lowest", ns.OwnHeld())
 			assert.is_false(ns.SellAction())
 			assert.same({ 14, 11 }, cancels)
 			env.IsShiftKeyDown = function() return true end
@@ -677,6 +680,7 @@ describe("Sell tab: your auctions (#97)", function()
 		end)
 
 		it("cancelling one of a grouped row keeps the others in the list", function()
+			env.IsShiftKeyDown = function() return true end -- not checked: greyed
 			Owned(16, 7002, 3, 80000)
 			Show()
 			ns.SellClick({ sell = Row(16) }, "LeftButton")
@@ -839,3 +843,131 @@ describe("Sell tab: your auctions (#97)", function()
 	end)
 end)
 
+
+-- Ben, Dec 26 (round after the in-game test): names and colours from the auction's own link, the
+-- greyed button, sold is not cancelled
+describe("your auctions: real owned-auction data", function()
+	local ns, env, AH, owned, O, timers, cancels, tips
+
+	-- the shape of C_AuctionHouse.GetOwnedAuctionInfo for random-suffix gear: the link's bracket is
+	-- empty, the suffix is in its bonus data and in the item key
+	local LINK = "|cnIQ1:|Hitem:14168::::::::15:1488::::1:12920|h[]|h|r"
+	local function Gloves(auctionID, status)
+		return { auctionID = auctionID, quantity = 1, buyoutAmount = 16000, status = status or 0, timeLeftSeconds = 5 * 3600,
+			itemKey = { itemID = 14168, itemLevel = 20, itemSuffix = 1234, battlePetSpeciesID = 0 }, itemLink = LINK }
+	end
+
+	before_each(function()
+		owned, timers, cancels, tips = {}, {}, {}, {}
+		ns, env = wow.Load("VendorFloor",
+			{ "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua", "Auctions.lua", "AuctionsSum.lua" },
+			function(e)
+				e.VendorFloorDB = {}
+				e.Enum = e.Enum or {}
+				rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+				rawset(e.Enum, "AuctionStatus", { Active = 0, Sold = 1 })
+				e.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+				e.ERR_AUCTION_SOLD_S = "A buyer has been found for your auction of %s."
+				e.ERR_AUCTION_EXPIRED_S = "Your auction of %s has expired."
+				e.ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 }, [2] = { r = 0.12, g = 1, b = 0 } }
+				e.C_TooltipInfo = { GetHyperlink = function(l) return tips[l] end }
+			end)
+		env.IsShiftKeyDown = function() return false end
+		ns.test.Init()
+		O = ns.own
+		AH = env.C_AuctionHouse
+		rawset(AH, "IsThrottledMessageSystemReady", function() return true end)
+		rawset(AH, "QueryOwnedAuctions", function() end)
+		rawset(AH, "GetNumOwnedAuctions", function() return #owned end)
+		rawset(AH, "GetOwnedAuctionInfo", function(i) return owned[i] end)
+		rawset(AH, "GetItemKeyInfo", function(key)
+			if key.itemID == 14168 then return { itemName = "Buccaneer's Gloves of the Owl", quality = 2, isCommodity = false } end
+		end)
+		rawset(AH, "CanCancelAuction", function() return true end)
+		rawset(AH, "GetCancelCost", function() return 0 end)
+		rawset(AH, "CancelAuction", function(id) cancels[#cancels + 1] = id end)
+		ns.ahOpen = true
+		-- the base item is white and has no suffix
+		env.items[14168] = { name = "Buccaneer's Gloves", quality = 1, sell = 500, stack = 1, classID = 4 }
+	end)
+
+	local function Show()
+		ns.SetSellPage("auctions")
+		ns.ownTest.ReadNow()
+	end
+	local function Event(...) ns.ownTest.OnEvent(nil, ...) end
+	local function Status() return ns.sideStatus.sell or "" end
+
+	it("shows the suffix name in the variant's colour", function()
+		owned[1] = Gloves(1)
+		Show()
+		local name = ns.OwnColumns(O.rows[1])
+		assert.truthy(name:find("[Buccaneer's Gloves of the Owl]", 1, true))
+		assert.truthy(name:find("^|cff1fff00|Hitem:14168"))
+		assert.equal("Buccaneer's Gloves of the Owl", O.rows[1].name)
+	end)
+
+	it("takes the name from the tooltip of the link when the key is not loaded", function()
+		rawset(AH, "GetItemKeyInfo", function() return nil end)
+		tips[LINK] = { lines = { { leftText = "Buccaneer's Gloves of the Owl" } } }
+		owned[1] = Gloves(1)
+		Show()
+		assert.equal("Buccaneer's Gloves of the Owl", O.rows[1].name)
+	end)
+
+	it("greys the button on every verdict but cancel", function()
+		owned[1] = Gloves(1)
+		Show()
+		local r = O.rows[1]
+		ns.OwnClick({ sell = r })
+		assert.equal("unchecked", ns.OwnHeld())
+		assert.is_false(ns.OwnAction())
+		O.results[r.skey] = { levels = {} }
+		assert.equal("lowest", ns.OwnHeld())
+		O.results[r.skey] = { low = 16000, levels = { { 16000, 1 } } }
+		assert.equal("matched", ns.OwnHeld())
+		assert.is_false(ns.OwnAction())
+		assert.same({}, cancels)
+		env.IsShiftKeyDown = function() return true end
+		ns.OwnAction()
+		assert.same({ 1 }, cancels)
+	end)
+
+	it("says sold, not cancelled, when it sold while our cancel was on the way", function()
+		owned[1] = Gloves(1)
+		Show()
+		ns.OwnCancel(O.rows[1])
+		Event("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Buccaneer's Gloves of the Owl.")
+		owned = {}
+		ns.ownTest.ReadNow()
+		assert.truthy(Status():find("Sold:", 1, true))
+		assert.equal(1, #O.sold)
+		assert.equal(0, #O.rows)
+	end)
+
+	it("says sold or expired for one that leaves without a cancel of ours, never cancelled", function()
+		owned[1], owned[2] = Gloves(1), Gloves(2)
+		owned[2].timeLeftSeconds = 60
+		Show()
+		Event("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4, "Buccaneer's Gloves of the Owl", 1)
+		Event("AUCTION_CANCELED", 1) -- not sent by us
+		owned = { Gloves(2) }
+		owned[1].timeLeftSeconds = 60
+		ns.ownTest.ReadNow()
+		assert.truthy(Status():find("Sold:", 1, true))
+		env.now = env.now + 61
+		owned = {}
+		ns.ownTest.ReadNow()
+		assert.truthy(Status():find("Expired:", 1, true))
+		assert.is_nil(Status():find("Cancelled", 1, true))
+	end)
+
+	it("scrolls to the next undercut auction from anywhere in the list", function()
+		owned[1], owned[2], owned[3] = Gloves(1), Gloves(2), Gloves(3)
+		Show()
+		ns.db.tab = "sell"
+		ns.ROWS, ns.offset = 1, 2
+		ns.OwnCancel(O.rows[1])
+		assert.equal(0, ns.offset)
+	end)
+end)

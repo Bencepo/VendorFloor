@@ -85,6 +85,29 @@ describe("sell list", function()
 		assert.equal(903, S.sel.id)
 	end)
 
+	-- Ben, Dec 26: the view stayed where the selection had drifted to, not at the top of the list
+	it("the top pick stays the first row of the whole list when new prices sort it", function()
+		ns.SellScan()
+		ns.db.sellPrices = { [901] = 1000, [902] = 3000, [903] = 2000 }
+		ns.db.sellSort = { key = "profit", desc = true }
+		ns.SellScan()
+		ns.offset, ns.ROWS = 2, 1
+		ns.SellScanAll()
+		Finish()
+		assert.equal(902, S.sel.id)
+		assert.equal(0, ns.offset)
+		ns.db.sellPrices[903] = 9000 -- a price that arrives later
+		ns.SellRefresh()
+		assert.equal(903, S.sel.id)
+		assert.equal(0, ns.offset)
+		-- after your click the selection stays on its row
+		ns.SellClick({ sell = S.sel })
+		S.search = nil
+		ns.db.sellPrices[901] = 20000
+		ns.SellRefresh()
+		assert.equal(903, S.sel.id)
+	end)
+
 	it("a row clicked during the scan stays selected; gone, the top one is taken", function()
 		ns.SellScan()
 		ns.SellScanAll()

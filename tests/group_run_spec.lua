@@ -115,27 +115,66 @@ describe("group runs", function()
 		assert.same({ 11175 }, sent)
 	end)
 
+	it("sends up to three searches at once", function()
+		G.Search(Group())
+		Advance(0.5)
+		assert.same({ 11175, 11174, 14047 }, sent)
+	end)
+
 	it("asks an unanswered item once more, then skips it and says so", function()
 		Book()
-		local g = Group()
 		books[11175] = nil
+		local g = Group()
 		G.Search(g)
-		Advance(G.ITEM_WAIT)
-		assert.same({ 11175, 11175 }, sent)
-		Advance(G.ITEM_WAIT)
-		assert.same({ 11175, 11175, 11174 }, sent)
+		Advance(0.5)
 		Answer(11174)
 		Answer(14047)
+		Advance(ns.Groups.Mat.ITEM_WAIT)
+		assert.same({ 11175, 11174, 14047, 11175 }, sent)
+		Advance(ns.Groups.Mat.ITEM_WAIT + 1)
 		assert.is_nil(G.run)
+		assert.equal(4, #sent)
 		assert.equal(2, #G.found[g])
 		assert.truthy(Status():find("1 items skipped", 1, true))
 	end)
 
-	it("takes an answer the client holds when no event came", function()
+	it("takes an answer the client holds when no event came, an empty one too", function()
 		Book()
-		G.Search(Group())
-		Advance(G.ITEM_WAIT)
-		assert.same({ 11175, 11174 }, sent)
+		books[11175] = nil
+		env.C_AuctionHouse.HasSearchResults = function(key) return key.itemID == 11175 end
+		local g = Group()
+		G.Search(g)
+		Advance(2)
+		assert.is_nil(G.run)
+		assert.equal(3, #sent)
+		assert.equal(2, #G.found[g])
+		assert.is_nil(Status():find("skipped", 1, true))
+	end)
+
+	-- Ben, Dec 26: 14 materials took 60 to 90 s
+	it("reads 14 materials, empty and listed ones, in about 15 s", function()
+		local ids = {}
+		for i = 1, 14 do
+			local id = 20000 + i
+			ids[i] = id
+			env.items[id] = { name = "Ore " .. i, sell = 100, classID = 7, subclassID = 5, stack = 20 }
+		end
+		-- every second one has no listing and no event, the others answer after 1 s
+		local send = env.C_AuctionHouse.SendSearchQuery
+		env.C_AuctionHouse.SendSearchQuery = function(key)
+			send(key)
+			if key.itemID % 2 == 0 then
+				books[key.itemID] = { { 500, 3 } }
+				timers[#timers + 1] = { at = env.now + 1, fn = function() Answer(key.itemID) end }
+			end
+		end
+		local g = Group(ids)
+		local start = env.now
+		G.Search(g)
+		while G.run and env.now - start < 60 do Advance(0.5) end
+		assert.is_nil(G.run)
+		assert.is_true(env.now - start <= 17, "took " .. (env.now - start) .. " s")
+		assert.equal(21, #sent) -- the seven without an answer were asked twice
 	end)
 
 	it("shows the share, the count and the time left, never backwards and under 100 %", function()

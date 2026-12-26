@@ -1432,6 +1432,8 @@ local function GroupsID(groups)
 	return table.concat(names, "\n")
 end
 
+local HOLD = 4 -- seconds another message stays before the progress is written again
+
 function P.Start(run)
 	run.prog = { share = 0, done = 0, at = GetTime(), pages = 0, finished = 0, items = 0, browse = true }
 end
@@ -1461,7 +1463,7 @@ function P.Left(run)
 	end
 	left = #(run.drill or {}) + (run.drilling and 1 or 0)
 	local q = run.matq
-	if q then left = left + max(0, #q.all - q.at) + (run.matID and 1 or 0) end
+	if q then left = left + max(0, #q.all - q.at) + (run.matN or 0) end
 	return left
 end
 
@@ -1490,11 +1492,17 @@ function P.Done(run)
 	if run.prog and not run.prog.browse then Estimates().items[GroupsID(run.groups)] = run.prog.items end
 end
 
-function P.Text(run, at, total)
+-- "Groups 42 % · 9/17 · about 20 s left": every query counts (gear, pages, items, materials), the
+-- planned ones too. The time comes from the live rate: an answer that takes longer than usual
+-- raises it instead of leaving an old number standing.
+function P.Text(run)
 	local prog = run.prog
-	local text = L["Groups %d %% · %d/%d"]:format(min(99, floor(prog.share * 100)), at, max(at, total))
-	if prog.done >= 2 and prog.avg and (prog.left or 0) > 0 then
-		local secs = prog.avg * prog.left
+	local left = P.Left(run)
+	local total = prog.done + left
+	local text = L["Groups %d %% · %d/%d"]:format(min(99, floor(prog.share * 100)), min(prog.done + 1, total), total)
+	if prog.done >= 2 and prog.avg and left > 0 then
+		local elapsed = max(0, GetTime() - prog.at)
+		local secs = max(prog.avg, elapsed) * left - min(elapsed, prog.avg)
 		if secs >= 90 then
 			text = text .. " · " .. L["about %d min left"]:format(ceil(secs / 60))
 		else
@@ -1503,6 +1511,29 @@ function P.Text(run, at, total)
 		end
 	end
 	return text
+end
+
+-- The progress as the status line, from a step of the run.
+function P.Show(run, write)
+	run.prog.wrote = P.Text(run)
+	write(run.prog.wrote)
+end
+
+-- The line between two answers, once a second.
+function P.Tick(run)
+	if G.run ~= run then return end
+	After(1, function() P.Tick(run) end)
+	local prog, shown = run.prog, ns.sideStatus and ns.sideStatus.shop
+	if not prog.wrote or P.Left(run) == 0 then return end
+	if shown ~= prog.wrote then
+		if shown ~= prog.other then prog.other, prog.otherAt = shown, GetTime() end
+		if GetTime() - prog.otherAt < HOLD then return end
+	end
+	local text = P.Text(run)
+	if text ~= shown then
+		prog.wrote = text
+		ns.ShopStatus(text)
+	end
 end
 end
 
@@ -1740,7 +1771,7 @@ Drill = function(run)
 	end
 	run.drilling = key
 	run.drilled, run.asked = run.drilled + 1, run.asked + 1
-	Running(G.Progress.Text(run, run.drilled, run.drilled + #run.drill))
+	G.Progress.Show(run, Running)
 	DrillQuery(run, key)
 end
 
@@ -1929,7 +1960,7 @@ Read = function(run, tries)
 end
 
 local function Progress(run)
-	Running(G.Progress.Text(run, run.qi, #run.queries))
+	G.Progress.Show(run, Running)
 end
 
 local function AddRows(run, rows)
@@ -1984,6 +2015,7 @@ function G.Search(what, loop)
 	if not loop or G.loop.round == 1 then Follow(groups) end
 	demand = nil -- sales are read anew for each run
 	Query(run)
+	G.Progress.Tick(run)
 	return true
 end
 
@@ -2000,12 +2032,16 @@ function G.OnEvent(_, event, arg)
 		return
 	end
 	if not (run and run.sent) then return end
-	if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then return Dropped(run) end
+	local mats = run.matIn and next(run.matIn) ~= nil
+	if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
+		if mats then return G.Mat.Dropped(run) end
+		return Dropped(run)
+	end
 	if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_ADDED" then
 		return G.Mat and G.Mat.OnResults(run, arg)
 	end
 	local item = event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED"
-	if run.matID then
+	if mats then
 		if item then G.Mat.OnResults(run, arg) end
 		return
 	end
@@ -2236,7 +2272,7 @@ local function Reading()
 end
 
 -- What GroupsMat.lua takes from the run above.
-G.kit = { Ask = Ask, Done = Done, Running = Running, KeyID = KeyID, Reading = Reading }
+G.kit = { Stop = Stop, Outside = Outside, Done = Done, Running = Running, KeyID = KeyID, Reading = Reading }
 
 -- The rows the table shows for the group picked: the whole run it was part of, else its own.
 function G.Rows(group)
