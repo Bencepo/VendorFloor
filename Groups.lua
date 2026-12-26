@@ -302,7 +302,7 @@ local function ReadVariants(run, key)
 		local buyout = info and info.buyoutAmount
 		local name = info and info.itemLink and info.itemLink:match("|h%[(.-)%]|h")
 		local n = info and (info.quantity or 1) - (mine[i] or (info.containsOwnerItem and info.quantity) or 0) or 0
-		if buyout and buyout > 0 and name and name ~= "" and n > 0 then
+		if info and buyout and buyout > 0 and name and name ~= "" and n > 0 then
 			local unit = floor((ns.ItemResultUnit(info.itemLink, buyout, info.quantity)))
 			local e = byName[name]
 			if not e then

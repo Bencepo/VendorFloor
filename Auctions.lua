@@ -102,7 +102,7 @@ local function OwnByPrice(key)
 		local buyout = info and Num(info.buyoutAmount)
 		local aid = info and Num(info.auctionID)
 		if aid then own.ids[aid] = true end
-		if buyout and Num(info.status) ~= SOLD and SameVariant(info.itemKey, key)
+		if info and buyout and Num(info.status) ~= SOLD and SameVariant(info.itemKey, key)
 			and not (aid and Gone(aid, Num(info.quantity) or 1)) then
 			listed[buyout] = (listed[buyout] or 0) + (Num(info.quantity) or 1)
 		end
