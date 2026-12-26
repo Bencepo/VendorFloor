@@ -24,6 +24,7 @@ local STEPS = {
 }
 
 local box, step
+local paused -- the step hidden while another side is shown
 
 local function Target(ui, name)
 	if name == "scan" then return ui.scan end
@@ -129,15 +130,38 @@ end
 
 function ns.IntroDone()
 	if ns.db then ns.db.introSeen = true end
-	step = nil
+	step, paused = nil, nil
 	if box then box:Hide() end
 end
 
--- force: show it again (menu). Without: only until the player has finished or closed it.
+-- The callouts point at the Profit side: on Buy and Sell they are put away until it shows again
+-- (ns.UpdateSideControls).
+function ns.IntroSide()
+	if ns.Side() ~= "buy" then
+		if box and box:IsShown() then
+			paused = step
+			box:Hide()
+		end
+	elseif paused then
+		local i = paused
+		paused = nil
+		ShowStep(i)
+	elseif ns.ui and ns.ui:IsShown() then
+		ns.ShowIntro()
+	end
+end
+
+-- force: show it again (menu), on the Profit side. Without: only until the player has finished or
+-- closed it, and only once that side shows.
 function ns.ShowIntro(force)
 	local ui = ns.ui
 	if not ui or not ns.db then return end
 	if not force and ns.db.introSeen then return end
+	if ns.Side and ns.Side() ~= "buy" then
+		if not force then return end
+		ns.SetSide("buy")
+	end
+	paused = nil
 	if not box then Build(ui) end
 	ShowStep(1)
 end

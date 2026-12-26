@@ -1320,6 +1320,18 @@ function ns.SellActionState()
 	return L["Post 1 at %s (%d h)"]:format(Money(p.price), hours), true
 end
 
+-- No confirmation in time: the button is free again. Not while the warning's question is open: its
+-- answer must still count.
+local function AwaitPost(post)
+	if not (C_Timer and C_Timer.After) then return end
+	C_Timer.After(POST_WAIT, function()
+		if sell.posting == post and not post.asking then
+			sell.posting = nil
+			if ns.RefreshWindow then ns.RefreshWindow() end
+		end
+	end)
+end
+
 -- all: post the whole stack (Shift-click on the button), not only what sells during the duration.
 function ns.SellPost(row, all)
 	row = row or sell.sel
@@ -1351,14 +1363,7 @@ function ns.SellPost(row, all)
 		AH.PostItem(loc, dur, 1, nil, p.price)
 	end
 	ns.SellStatus(L["Posting %s ×%d at %s …"]:format(row.link or row.name, units, Money(p.price)))
-	if C_Timer and C_Timer.After then
-		C_Timer.After(POST_WAIT, function()
-			if sell.posting == post then
-				sell.posting = nil
-				if ns.RefreshWindow then ns.RefreshWindow() end
-			end
-		end)
-	end
+	AwaitPost(post)
 	if ns.RefreshWindow then ns.RefreshWindow() end
 	return true
 end
@@ -1370,15 +1375,19 @@ local function PostWarning()
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if not (UI and UI.Confirm) then
 		sell.posting = nil
+		if ns.PostNotSent then ns.PostNotSent(post.row.id) end
 		ns.SellStatus(L["The auction house warns about this price. Not posted."])
 		return
 	end
+	post.asking = true
 	UI:Confirm(ns.ui and ns.ui.T, {
 		title = "VendorFloor", key = "sellWarning",
 		text = L["The auction house warns that %s is far below the usual price of %s. Post anyway?"],
 		args = { Money(post.price), post.row.link or post.row.name },
 		accept = L["Post"],
 		onAccept = function()
+			post.asking = nil
+			AwaitPost(post)
 			if post.row.commodity and AH.ConfirmPostCommodity then
 				AH.ConfirmPostCommodity(post.loc, post.dur, post.units, post.price)
 			elseif AH.ConfirmPostItem then
@@ -1387,6 +1396,7 @@ local function PostWarning()
 		end,
 		onCancel = function()
 			if sell.posting == post then sell.posting = nil end
+			if ns.PostNotSent then ns.PostNotSent(post.row.id) end
 			ns.SellStatus(L["Not posted."])
 			if ns.RefreshWindow then ns.RefreshWindow() end
 		end,

@@ -488,7 +488,16 @@ function ns.ShowStats(on)
 	local f = ns.ui
 	if not (f and f.stats) or (f.stats:IsShown() and true or false) == on then return end
 	f.stats:SetShown(on)
-	if on then ns.RefreshStats(true) end
+	-- the page's background is a little see-through (window look): what lies under it is hidden
+	local under = { f.action, f.share, f.gold, f.summary, f.ledger, f.status, f.count, f.listInset,
+		f.hdrCells and f.hdrCells.name:GetParent(), f.scrollBar }
+	if f.sharePill and f.sharePill:GetParent() == f.body then under[#under + 1] = f.sharePill end -- Blizzard's look
+	for _, w in pairs(under) do w:SetShown(not on) end
+	if on then
+		for _, row in ipairs(f.rows or {}) do row:Hide() end
+		if f.empty then f.empty:Hide() end
+		ns.RefreshStats(true)
+	end
 end
 
 -- The list's scroll calls (UI.lua): the page does not scroll.

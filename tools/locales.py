@@ -17,7 +17,7 @@ for f in glob.glob("*.lua"):
 files = sorted(glob.glob("Locales.????.lua"))
 langs = {f[8:12]: set(ENTRY.findall(open(f, encoding="utf-8").read())) for f in files}
 dynamic = set().union(*langs.values()) - code if langs else set()
-keys = sorted(code | dynamic, key=lambda k: k.lower())
+keys = sorted(code | dynamic, key=lambda k: (k.lower(), k))  # same order on every run
 
 out = ["-- VendorFloor translation template. Copy this file to Locales.xxXX.lua (your client language,",
        "-- e.g. frFR), set the language in the line below and translate the right side of each line.",

@@ -227,6 +227,7 @@ function ns.UpdateSideControls()
 	if f.side then f.side:Update() end
 	if ns.ShowShop then ns.ShowShop(ns.Side() == "shop") end
 	ns.UpdateSellButton()
+	if ns.IntroSide then ns.IntroSide() end
 end
 
 -- "Search" (the current low of the item clicked) on Sell; lit while it runs or waits for the Buy

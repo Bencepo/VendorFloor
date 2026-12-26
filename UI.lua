@@ -373,7 +373,7 @@ local function RefreshOwnAuctions()
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(ns.own.read and L["You have no auctions on the auction house."] or L["Reading your auctions …"])
 	ns.RenderRows()
-	ns.FitLine(ns.ui.summary, #rows == 0 and "" or L["%d auctions: %d worth cancelling, %d undercut but kept."]:format(#rows, cancel, keep))
+	ns.FitSummary(#rows == 0 and "" or L["%d auctions: %d worth cancelling, %d undercut but kept."]:format(#rows, cancel, keep))
 	local text, enabled = ns.OwnActionState()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
@@ -390,7 +390,10 @@ function ns.RefreshSellTab()
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(L["Nothing in your bags to post on the auction house. Items you can post appear here, your Market Flips purchases first."])
 	ns.RenderRows()
-	ns.FitLine(ns.ui.summary, #rows == 0 and "" or L["%d items to post, %d of them Market Flips. Click one for its current low."]:format(#rows, flips))
+	-- again: reading the bags can move the selection to another row
+	if ns.UpdateRestock then ns.UpdateRestock(true) end
+	if ns.PlaceSummary then ns.PlaceSummary(true) end
+	ns.FitSummary(#rows == 0 and "" or L["%d items to post, %d of them Market Flips. Click one for its current low."]:format(#rows, flips))
 	local text, enabled = ns.SellActionState()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
@@ -441,6 +444,7 @@ ns.Refresh = function()
 	if ns.OwnFind then ns.OwnFind.Show(curTab == "sell" and page == "auctions") end
 	if ns.UpdateClearAll then ns.UpdateClearAll(curTab == "sell" and page == "sell") end
 	if ns.UpdateRestock then ns.UpdateRestock(curTab == "sell" and page == "sell") end
+	if ns.PlaceSummary then ns.PlaceSummary(curTab == "sell" and page ~= "stats") end
 	if curTab == "shop" then
 		-- the Buy side draws its own panel over the list (Search.lua)
 		ns.cachedView, ns.cachedCraft = ns.viewList, false

@@ -61,7 +61,9 @@ function ns.SoldRecord(x, now)
 	local r = recs and recs[x.auctionID]
 	if x.left == 0 then
 		-- the game says the mail went out: nothing on its way any more
-		if recs then recs[x.auctionID] = { at = r and r.at or now - MAIL_DELAY, name = x.name, qty = x.qty, done = true } end
+		if recs then
+			recs[x.auctionID] = { at = r and r.at or now - MAIL_DELAY, name = x.name, qty = x.qty, done = true, mail = r and r.mail }
+		end
 		return false
 	end
 	local at
@@ -100,7 +102,8 @@ function ns.SoldDue(x, now)
 end
 
 -- The mailbox: an auction-sold mail ("seller" invoice) that arrived after a sale is that sale's
--- gold: the sale is done. Matched by item name, the same quantity first, the oldest sale first.
+-- gold: the sale is done. Matched by item name, the same quantity first, the oldest sale first. A
+-- mail counts for one sale only, however often the inbox is read (record.mail: when it arrived).
 -- inbox: a list of { name, count, arrived } (for the tests), else read from the game.
 function ns.SoldFromMail(inbox, now)
 	now = now or Now()
@@ -120,9 +123,19 @@ function ns.SoldFromMail(inbox, now)
 		end
 	end
 	local used, marked = {}, 0
-	for _, m in ipairs(inbox) do
-		local best, bestID
+	-- the mails of earlier reads, still in the inbox: their sales are done already
+	local counted = {}
+	for i, m in ipairs(inbox) do
 		for id, r in pairs(recs) do
+			if not used[id] and r.done and r.mail and r.name == m.name and m.arrived and math.abs(r.mail - m.arrived) < 120 then
+				used[id], counted[i] = true, true
+				break
+			end
+		end
+	end
+	for i, m in ipairs(inbox) do
+		local best, bestID
+		for id, r in pairs(not counted[i] and recs or {}) do
 			if not r.done and not used[id] and r.name == m.name and r.at and r.at <= (m.arrived or now) + 60 then
 				local better = not best
 					or ((r.qty == m.count) and best.qty ~= m.count)
@@ -131,7 +144,7 @@ function ns.SoldFromMail(inbox, now)
 			end
 		end
 		if best then
-			best.done, used[bestID] = true, true
+			best.done, best.mail, used[bestID] = true, m.arrived, true
 			marked = marked + 1
 		end
 	end

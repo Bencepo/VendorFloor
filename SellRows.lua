@@ -138,16 +138,14 @@ function ns.UpdateClearAll(on)
 	local n = on and ns.SellOwnCount() or 0
 	local b = f.clearAll
 	if n == 0 then
-		if b and b:IsShown() then
-			b:Hide()
-			f.summary:SetPoint("RIGHT", f.share, "LEFT", -12, 0)
-		end
+		if b then b:Hide() end
 		return
 	end
 	if not b then
 		b = ns.FlatButton(f.share:GetParent(), 160, 18)
-		-- anchored to Share only: the summary anchors to this button (#146)
-		b:SetPoint("BOTTOMRIGHT", f.share, "TOPRIGHT", 0, 4)
+		-- above "Scan all", not above Share: the summary line needs that room. Anchored to the big
+		-- button only: the summary anchors to this button (#146)
+		b:SetPoint("BOTTOMRIGHT", f.action, "TOPLEFT", -8, 4)
 		b:SetScript("OnClick", AskClearAll)
 		Tip(b, L["Clear all"], L["Removes every price you set yourself. Asks first."])
 		f.clearAll = b
@@ -157,7 +155,48 @@ function ns.UpdateClearAll(on)
 	local w = fs and fs.GetStringWidth and fs:GetStringWidth()
 	if type(w) == "number" then b:SetWidth(ceil(w) + 20) end
 	b:Show()
-	f.summary:SetPoint("RIGHT", b, "LEFT", -12, 0)
+end
+
+-- The summary line of the Sell side runs above the footer's buttons, so it ends at what stands in
+-- its own row (Clear all, the buy offer, the gold on hand), not at Share further down: there it was
+-- cut ("... Click one for its current l..."). off: the other sides, as built (Window.lua).
+function ns.PlaceSummary(on)
+	local f = ns.ui
+	if not (f and f.summary and f.share) then return end
+	if not (on or f.summaryPlaced) then return end
+	f.summaryPlaced = on or nil
+	local x = f.modern and 14 or 6
+	f.summary:ClearAllPoints()
+	f.summary:SetPoint("BOTTOMLEFT", x, 48)
+	f.summary:SetWordWrap(false)
+	if not on then
+		f.summary:SetPoint("RIGHT", f.share, "LEFT", -12, 0)
+		return
+	end
+	local right = f.clearAll and f.clearAll:IsShown() and f.clearAll or f.restock and f.restock:IsShown() and f.restock
+	if right then
+		f.summary:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", -12, 0)
+	elseif f.gold then
+		f.summary:SetPoint("BOTTOMRIGHT", f.gold, "BOTTOMLEFT", -12, -2)
+	else
+		f.summary:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -12, 48)
+	end
+end
+
+-- The summary whole: smaller first, and two small lines where one is still too long.
+function ns.FitSummary(text)
+	local fs = ns.ui and ns.ui.summary
+	if not fs then return end
+	fs:SetWordWrap(false)
+	ns.FitLine(fs, text)
+	if not (fs.GetFont and fs.GetWidth and fs.GetStringWidth) then return end
+	local w = fs:GetWidth()
+	local need = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()
+	if type(w) ~= "number" or w <= 0 or type(need) ~= "number" or need <= w + 0.5 then return end
+	local font, _, flags = fs:GetFont()
+	if font then fs:SetFont(font, 10, flags) end
+	fs:SetWordWrap(true)
+	if fs.SetMaxLines then fs:SetMaxLines(2) end
 end
 
 ---------------------------------------------------------------------------

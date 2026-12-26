@@ -101,9 +101,33 @@ local function LoadMissing()
 	end)
 end
 
+-- List windows (watchlist, ignore list, hidden on the Sell tab) whose rows wait for an item's data:
+-- asked once per item, the shown windows filled again when it arrives.
+local listWindows, wanted, refill = {}, {}, false
+
+local function WantItem(id)
+	if wanted[id] ~= nil or not (C_Item and C_Item.RequestLoadItemDataByID) then return end
+	wanted[id] = true
+	C_Item.RequestLoadItemDataByID(id)
+end
+
+local function FillWindows()
+	refill = false
+	for _, w in ipairs(listWindows) do
+		if w:IsShown() then w:Fill() end
+	end
+end
+
 -- An item's data arrived: into the index and the name cache; open lists refresh once.
 local function Arrived(id, success)
 	id = tonumber(id)
+	if id and wanted[id] and success ~= false then
+		wanted[id] = false
+		if not refill and C_Timer and C_Timer.After then
+			refill = true
+			C_Timer.After(0.2, FillWindows)
+		end
+	end
 	if not (id and asked[id]) then return end
 	asked[id] = nil
 	if success == false then return end
@@ -553,10 +577,19 @@ local function ListWindow(name, title, topHeight)
 			row.removeFn = it and it.remove or nil
 			if it then
 				-- an entry without item (an ignored recipe whose product is unknown) shows its own text and icon
-				local link, icon
-				if it.id then _, link, _, _, _, _, _, _, _, icon = GetItemInfo(it.id) end
+				local link, icon, text
+				if it.id then
+					_, link, _, _, _, _, _, _, _, icon = GetItemInfo(it.id)
+					icon = icon or it.icon or (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(it.id))
+				end
+				text = link or it.text
+				if it.id and not link then
+					WantItem(it.id)
+					local cache = not text and NameCache()
+					text = text or cache and cache[it.id] or (wanted[it.id] and L["Loading…"])
+				end
 				row.icon:SetTexture(icon or it.icon or 134400)
-				row.text:SetText(link or it.text or ("item:" .. tostring(it.id)))
+				row.text:SetText(text or ("item:" .. tostring(it.id)))
 				row.detail:SetText(it.detail or "")
 				row:Show()
 			else
@@ -574,6 +607,7 @@ local function ListWindow(name, title, topHeight)
 		self.items = self:Items()
 		self:Render()
 	end
+	listWindows[#listWindows + 1] = w
 	w:HookScript("OnShow", function(self) self:Fill() end)
 	w:Hide()
 	return w

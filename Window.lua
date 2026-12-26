@@ -363,20 +363,22 @@ function ns.LayoutModern(f)
 	-- and its tabs at the bottom in our look
 	local function blizzParts()
 		local a = AuctionHouseFrame
-		return a and { a.PortraitContainer, a.portrait, a.PortraitFrame, a.NineSlice, a.TitleContainer } or {}
+		-- the money frame at the bottom left shone through our footer (we show the gold ourselves)
+		return a and { a.PortraitContainer, a.portrait, a.PortraitFrame, a.NineSlice, a.TitleContainer,
+			a.MoneyFrameBorder, a.MoneyFrameInset, a.MoneyFrame } or {}
 	end
 	f:HookScript("OnShow", function()
 		closeBtn:SetShown(not AHT.Embedded())
 		if not AHT.Embedded() then return end
 		for _, p in pairs(blizzParts()) do
-			if p.SetAlpha then p:SetAlpha(0) end
+			if type(p) == "table" and p.SetAlpha then p:SetAlpha(0) end
 		end
 		UI:SkinAHTabs(f.T, AHT.tab)
 		UI:SkinCloseButton(AuctionHouseFrame.CloseButton or AuctionHouseFrameCloseButton, f.T, f.art)
 	end)
 	f:HookScript("OnHide", function()
 		for _, p in pairs(blizzParts()) do
-			if p.SetAlpha then p:SetAlpha(1) end
+			if type(p) == "table" and p.SetAlpha then p:SetAlpha(1) end
 		end
 		UI:UnskinAHTabs(AHT.tab)
 		UI:UnskinCloseButton(AuctionHouseFrame and (AuctionHouseFrame.CloseButton or AuctionHouseFrameCloseButton))
