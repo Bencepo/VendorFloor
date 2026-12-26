@@ -18,7 +18,12 @@ ns.WhatsNew = {
 	{ 1, "Sell: gear no longer goes to the vendor just because the cheapest of loosely similar items sits at the vendor price." },
 	{ 1, "Your auctions: click a column header to sort (name, your price, lowest other, undercut by, time left, quantity); the sort is remembered and works with the search." },
 	{ 1, "Sell: click a column header to sort your bags (name, price, current low, break-even, after cut, quantity); the sort is remembered, and \"Post next\" follows it." },
-	{ 1, "Groups: results are sorted by profit, highest first; click the Profit column to turn it around." },
+	{ 1, "Groups: click a column to sort the finds (item, level, price, group price, below, profit; profit by default, remembered)." },
+	{ 1, "Groups: overlapping searches share their results: overlapping level ranges are asked once, and what was read in the last 5 minutes is reused. The status line says how many queries were reused." },
+	{ 1, "Groups: at most 3 listings below a group price; with more, the price goes down to the 4th cheapest of them (never below the floor). A new \"Below\" column counts them." },
+	{ 1, "Groups: the tooltip of a find shows price, group price and how it is formed, the similar-item cap, floor, deposit and profit after the 5 % cut and deposit." },
+	{ 1, "Groups: overlapping searches share their results: overlapping level ranges are asked once, and what was read in the last 5 minutes is reused. The status line says how many queries were reused." },
+	{ 1, "Groups: searching many groups no longer freezes the game: the results are priced a little each frame." },
 	{ 1, "Groups: \"Min. below group price\" (%, 20 by default) hides small margins; a group can have its own value (pct= in its text). The status line says how many are shown and how many are below the margin." },
 	{ 1, "Sell: a price that is not the current low of exactly this item or your own carries a tag (sim, grp, mkt, cap, tgt, sold, ~ for an older low); the tooltip names the rule and the reference item." },
 	{ 1, "Sell and Groups: a similar item only counts when everyone who would wear yours can use it (no axe prices for a staff)." },
@@ -28,7 +33,7 @@ ns.WhatsNew = {
 	{ 1, "Your auctions: a stack is counted once, no longer each unit at the price of the whole auction." },
 	{ 1, "Checking your auctions for undercuts stops a running Profit scan; continuous mode goes on afterwards." },
 	{ 1, "Groups: tick several and search them in one run; an item that fits two of them is listed once. Names have their quality colour, and the search asks once per level range, with its progress shown." },
-	{ 1, "Groups: a bought or sold-out row leaves the list once the auction house confirms it, and the next one is selected (never bought). Many units on offer lower an item's group price, never below vendor price and deposit." },
+	{ 1, "Groups: a bought or sold-out row leaves the list once the auction house confirms it, and the next one is selected (never bought)." },
 	{ 1, "Groups: \"Only useful combinations\" (on by default) leaves out suffixes no wearer wants, e.g. strength on cloth. A group can be set to a class and then only takes what it can equip; \"of the Bear||of the Beast\" matches either." },
 	{ 1, "Sell: your own price comes first, then the current low of exactly this item; a group price no longer replaces it. An item that is not on offer is priced from similar ones (same suffix and kind, 3 levels around, at least 3), and a cheaper similar item caps the price. The tooltip names them." },
 	{ 1, "Sell: fixed prices of other suffixes of an item leaking into its own. \"After cut\" is now price less the 5 % cut; the deposit is named in the tooltip." },
@@ -93,4 +98,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "beefff8b"
+ns.WhatsNewSum = "98b20c23"

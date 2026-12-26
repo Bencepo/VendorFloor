@@ -75,6 +75,115 @@ describe("groups, round 2", function()
 		assert.equal(2, #G.Queries({ a, { type = "1h", min = 21, max = 30 } }))
 	end)
 
+	local function Answer() G.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end
+
+	it("overlapping level ranges of a common class are one query; each group takes its own levels", function()
+		local a = { type = "1h", min = 1, max = 20 }
+		local q = G.Queries({ a, { type = "weapon", min = 15, max = 30 }, { type = "1h", min = 25, max = 40 } })
+		assert.equal(1, #q)
+		assert.equal(0, q[1].minLevel)
+		assert.equal(40, q[1].maxLevel)
+		assert.same({ { classID = 2 } }, q[1].itemClassFilters)
+		assert.equal(2, #G.Queries({ a, { type = "cloak", min = 10, max = 30 } }))
+		assert.equal(2, #G.Queries({ a, { type = "1h", min = 21, max = 30 } }))
+	end)
+
+	it("a query covered by a recent one is not sent again, and the status says so", function()
+		Browse()
+		local a = G.Save(nil, { name = "A", text = "of the Monkey", type = "weapon", min = 1, max = 30 })
+		local b = G.Save(nil, { name = "B", text = "monkey", type = "1h", min = 5, max = 20 })
+		G.Search(a)
+		Answer()
+		assert.equal(1, #H.queries)
+		G.Search(b)
+		assert.equal(1, #H.queries)
+		assert.equal(1, #G.found[b])
+		assert.truthy(ns.sideStatus.shop:find("Queries: 0, reused: 1.", 1, true))
+		-- not covered: a wider range is asked
+		b.max = 40
+		G.Search(b)
+		assert.equal(2, #H.queries)
+		Answer()
+		-- after 5 minutes everything is asked again
+		env.now = env.now + 301
+		G.Search(a)
+		assert.equal(3, #H.queries)
+	end)
+
+	it("an item read a moment ago is not searched again", function()
+		local searched = 0
+		env.C_AuctionHouse.SendSearchQuery = function() searched = searched + 1 end
+		env.C_AuctionHouse.GetItemKeyInfo = function() return { itemName = "Gladius", quality = 2 } end
+		H.browse = { { itemKey = Key(901, 8, 0), totalQuantity = 1, minPrice = 100 } }
+		results = { { auctionID = 1, buyoutAmount = 100, quantity = 1, itemLink = Link(901, "Gladius of the Monkey") } }
+		local a = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 0, max = 0 })
+		G.Search(a)
+		Answer()
+		assert.equal(1, searched)
+		G.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 901 })
+		assert.equal(1, G.Ratio(a) and select(2, G.Ratio(a)))
+		a.samples = {}
+		G.Search(a)
+		assert.equal(1, searched)
+		assert.equal(1, select(2, G.Ratio(a))) -- read again from what was kept
+		assert.equal(1, #H.queries)
+		assert.truthy(ns.sideStatus.shop:find("Queries: 0, reused: 2.", 1, true))
+	end)
+
+	local function Answer() G.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end
+
+	it("overlapping level ranges of a common class are one query; each group takes its own levels", function()
+		local a = { type = "1h", min = 1, max = 20 }
+		local q = G.Queries({ a, { type = "weapon", min = 15, max = 30 }, { type = "1h", min = 25, max = 40 } })
+		assert.equal(1, #q)
+		assert.equal(0, q[1].minLevel)
+		assert.equal(40, q[1].maxLevel)
+		assert.same({ { classID = 2 } }, q[1].itemClassFilters)
+		assert.equal(2, #G.Queries({ a, { type = "cloak", min = 10, max = 30 } }))
+		assert.equal(2, #G.Queries({ a, { type = "1h", min = 21, max = 30 } }))
+	end)
+
+	it("a query covered by a recent one is not sent again, and the status says so", function()
+		Browse()
+		local a = G.Save(nil, { name = "A", text = "of the Monkey", type = "weapon", min = 1, max = 30 })
+		local b = G.Save(nil, { name = "B", text = "monkey", type = "1h", min = 5, max = 20 })
+		G.Search(a)
+		Answer()
+		assert.equal(1, #H.queries)
+		G.Search(b)
+		assert.equal(1, #H.queries)
+		assert.truthy(ns.sideStatus.shop:find("Queries: 0, reused: 1.", 1, true))
+		-- not covered: a wider range is asked
+		b.max = 40
+		G.Search(b)
+		assert.equal(2, #H.queries)
+		Answer()
+		-- after 5 minutes everything is asked again
+		env.now = env.now + 301
+		G.Search(a)
+		assert.equal(3, #H.queries)
+	end)
+
+	it("an item read a moment ago is not searched again", function()
+		local searched = 0
+		env.C_AuctionHouse.SendSearchQuery = function() searched = searched + 1 end
+		env.C_AuctionHouse.GetItemKeyInfo = function() return { itemName = "Gladius", quality = 2 } end
+		H.browse = { { itemKey = Key(901, 8, 0), totalQuantity = 1, minPrice = 100 } }
+		results = { { auctionID = 1, buyoutAmount = 100, quantity = 1, itemLink = Link(901, "Gladius of the Monkey") } }
+		local a = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 0, max = 0 })
+		G.Search(a)
+		Answer()
+		assert.equal(1, searched)
+		G.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 901 })
+		assert.equal(1, G.Ratio(a) and select(2, G.Ratio(a)))
+		a.samples = {}
+		G.Search(a)
+		assert.equal(1, searched)
+		assert.equal(1, select(2, G.Ratio(a))) -- read again from what was kept
+		assert.equal(1, #H.queries)
+		assert.truthy(ns.sideStatus.shop:find("Queries: 0, reused: 2.", 1, true))
+	end)
+
 	local function Candidate(level, suffix, unit)
 		return { key = Key(901, level, suffix), id = 901, name = "Gladius of the Monkey", unit = unit, qty = 1,
 			price = 800, full = 800, vendor = 200, ratio = 4, profit = 760 - unit }
@@ -112,19 +221,67 @@ describe("groups, round 2", function()
 		assert.equal(0, #H.bids)
 	end)
 
-	it("many units on offer lower the group price, never below vendor price and deposit", function()
-		assert.equal(1200, (G.Price(901, 200, 6, 5)))
-		local price, full = G.Price(901, 200, 6, 10)
-		assert.equal(1200, full)
-		assert.equal(848, price)
-		assert.equal(600, (G.Price(901, 200, 6, 500)))
-		local deposit = ns.UnitDeposit and ns.UnitDeposit(901) or 0
-		assert.equal(math.ceil((200 + deposit) / 0.95), (G.Price(901, 200, 1.2, 500)))
-		local group = G.Save(nil, { name = "", text = "of the Monkey", type = "1h", min = 0, max = 0 })
-		local list = { { key = Key(901, 12, 1), name = "Gladius of the Monkey", low = 100, qty = 20 } }
-		local found = G.Candidates(group, list, 6)
-		assert.equal(600, found[1].price)
-		assert.equal(1200, found[1].full)
+	local function Monkeys(prices)
+		local list = {}
+		for i, price in ipairs(prices) do
+			list[i] = { key = Key(901, 7 + i, i), name = "Gladius of the Monkey", low = price, qty = 1 }
+		end
+		return list
+	end
+	local function Group() return G.Save(nil, { name = "", text = "of the Monkey", type = "1h", min = 0, max = 0 }) end
+
+	it("at most 3 listings below the group price: else the 4th cheapest, never below the floor", function()
+		local group = Group()
+		local function Price(prices, ratio) return (G.Price(901, 200, ratio or 6, G.Comparables(group, Monkeys(prices)))) end
+		assert.equal(1200, Price({ 100, 200, 300, 1200, 1300 }))
+		assert.equal(400, Price({ 500, 100, 300, 200, 400 }))
+		local floorPrice = G.Floor(901, 200)
+		assert.equal(floorPrice, Price({ 10, 20, 30, 40, 50 }))
+		assert.equal(210, Price({ 10, 20, 30, 40, 50 }, 1.05)) -- never above vendor x ratio
+		-- the units of an item's auctions count one by one
+		local list = Monkeys({ 100 })
+		list[1].ladder = { { 100, 2 }, { 500, 2 }, { 900, 7 } }
+		assert.equal(500, (G.Price(901, 200, 6, G.Comparables(group, list))))
+	end)
+
+	it("a find tells how many are below, and that the price was lowered for supply", function()
+		local group = Group()
+		local found = G.Candidates(group, Monkeys({ 100, 200, 300, 600, 900 }), 6, 5)
+		assert.equal(3, #found)
+		for _, c in ipairs(found) do
+			assert.equal(600, c.price)
+			assert.equal(1200, c.full)
+			assert.equal(5, c.lowered) -- below the price before the rule
+			assert.equal(3, c.below)
+			assert.is_false(c.more)
+			assert.equal(math.floor(600 * 0.95) - c.deposit - c.unit, c.profit)
+		end
+		local text = {}
+		for _, line in ipairs(G.Tip(found[1])) do text[#text + 1] = type(line) == "table" and table.concat(line, ": ") or line end
+		text = table.concat(text, "\n")
+		for _, part in ipairs({ "Gladius of the Monkey", "Suffix: of the Monkey", "Lowered for supply (5 listings)",
+			"Listings below the group price: 3", "Items the ratio rests on: 5", "Floor: ", "Deposit: ",
+			"Profit after 5% cut and deposit: ", "× 6.0 = " }) do
+			assert.truthy(text:find(part, 1, true), part)
+		end
+		-- the item list gives one price per item: more units of it are not counted, but marked
+		local list = Monkeys({ 100 })
+		list[1].qty = 9
+		local c = G.Candidates(group, list, 6, 5)[1]
+		assert.equal(1, c.below)
+		assert.is_true(c.more)
+	end)
+
+	it("a cheaper similar item (same suffix, within 3 levels) caps a find", function()
+		local group = Group()
+		Item(903, "Cutlass", 200, 2, 7, "INVTYPE_WEAPON", 8)
+		for level = 8, 10 do G.session["903:" .. level] = { id = 903, level = level, name = "Cutlass of the Monkey", low = 500 } end
+		G.Forget()
+		local c = G.Candidates(group, Monkeys({ 100 }), 6, 5)[1]
+		assert.equal(500, c.price)
+		assert.equal(500, c.cap)
+		assert.equal(903, c.substitute.id)
+		assert.equal(1200, c.full)
 	end)
 
 	it("only useful combinations: stats that no wearer wants count neither as find nor sample", function()
@@ -290,15 +447,23 @@ describe("groups, round 2", function()
 		return out
 	end
 
-	it("sorts by profit, highest first, and remembers the other direction", function()
+	it("sorts by profit, highest first, or by the column clicked, and remembers it", function()
 		local group = G.Save(nil, { name = "A", text = "", type = "1h", min = 0, max = 0 })
 		local c = Found(group, { 500, 100, 300 })
-		assert.same({ c[2], c[3], c[1] }, (G.View(group)))
-		G.ToggleSort()
-		assert.is_true(ns.db.groupSortAsc)
-		assert.same({ c[1], c[3], c[2] }, (G.View(group)))
-		G.ToggleSort()
-		assert.is_nil(ns.db.groupSortAsc)
+		c[1].level, c[2].level, c[3].level = 9, 10, 8
+		c[1].below, c[2].below, c[3].below = 1, 3, 2
+		c[1].price, c[3].price = 1100, 900
+		local function By(key) if key then G.SortBy(key) end return (G.View(group)) end
+		assert.same({ c[2], c[3], c[1] }, By())
+		assert.same({ c[1], c[3], c[2] }, By("profit"))
+		assert.same({ key = "profit", desc = false }, ns.db.groupSort)
+		assert.same({ c[1], c[2], c[3] }, By("name"))
+		assert.same({ c[3], c[2], c[1] }, By("name"))
+		assert.same({ c[2], c[1], c[3] }, By("level"))
+		assert.same({ c[2], c[3], c[1] }, By("price"))
+		assert.same({ c[1], c[2], c[3] }, By("group"))
+		assert.same({ c[2], c[3], c[1] }, By("below"))
+		assert.same({ "below", true }, { G.SortState() })
 	end)
 
 	it("hides rows short of the minimum profit or percent and counts them", function()

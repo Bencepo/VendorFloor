@@ -219,7 +219,7 @@ describe("2.0.2", function()
 		local all = G.Candidates(group, list, 5)
 		assert.equal(2, #all)
 		assert.equal(1000, all[1].price)
-		assert.equal(650, all[1].profit)
+		assert.equal(645, all[1].profit) -- after the cut and the deposit
 		group.minProfit = 200
 		local kept = 0
 		for _, c in ipairs(G.Candidates(group, list, 5)) do if G.Passes(c) then kept = kept + 1 end end
