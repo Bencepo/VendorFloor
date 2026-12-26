@@ -13,7 +13,8 @@
 --
 -- "Only useful combinations" (on by default): a suffix counts as a find and a sample when a class
 -- that wears or wields the item wants its stats, when you sold that suffix on that kind of item in
--- the last 14 days (G.Demand), or when the group's filter names the suffix.
+-- the last 14 days (G.Demand), or when the group's filter names the suffix. Some combinations are
+-- never a find (G.Never), whatever else says so.
 -- At most 3 comparable listings may be below a group price: with more, the price goes down to the 4th
 -- cheapest of them (never below the floor). Ticked groups are
 -- searched together. Substitutes (the same suffix on the same kind of item within 3 levels) cap what
@@ -363,10 +364,34 @@ function G.CanUse(class, id, level)
 	return sub <= (max(req, level or 0) >= 40 and rule.high or rule.low)
 end
 
+-- A physical suffix: strength, agility or attack power, nothing for casters.
+local function Physical(entry)
+	local stats = not entry.kind and entry.stats or ""
+	return stats:find("str", 1, true) ~= nil or stats:find("agi", 1, true) ~= nil or stats:find("ap", 1, true) ~= nil
+end
+
+-- Never a find, whatever the group names or you sold before (Ben, Dec 26): a physical suffix on a
+-- held-in-off-hand item, pure strength on an off-hand-only weapon, and for druids any physical
+-- suffix on a weapon that is not two-handed (feral druids wield two-handers only).
+local function Barred(entry, class, classID, equipLoc)
+	if not (entry and Physical(entry)) then return false end
+	if equipLoc == "INVTYPE_HOLDABLE" then return true end
+	if classID ~= WEAPON then return false end
+	if equipLoc == "INVTYPE_WEAPONOFFHAND" and entry.stats == "str" then return true end
+	return class == "druid" and equipLoc ~= "INVTYPE_2HWEAPON"
+end
+
+function G.Never(id, name, class)
+	local get = C_Item and C_Item.GetItemInfoInstant
+	if not get then return false end
+	local _, _, _, equipLoc, _, classID = get(id)
+	return Barred(SuffixEntry(name), class and class:lower(), classID, equipLoc)
+end
+
 -- Is the suffix competitive for a class that wears or wields this item (or the class named)?
 local function Competitive(entry, class, classID, sub, equipLoc)
 	local function For(c)
-		if not entry.who:find(c, 1, true) then return false end
+		if not entry.who:find(c, 1, true) or Barred(entry, c, classID, equipLoc) then return false end
 		if classID == WEAPON then
 			local users = WEAPON_USERS[sub]
 			return not users or users:find(c, 1, true) ~= nil
@@ -506,6 +531,7 @@ function G.Useful(id, name, link, class)
 	local _, _, _, equipLoc, _, classID, sub = get(id)
 	if classID ~= WEAPON and classID ~= ARMOR then return true end
 	local entry = SuffixEntry(name)
+	if G.Never(id, name, class) then return false end
 	if entry then return Competitive(entry, class, classID, sub, equipLoc) or SoldOf(entry, id) > 0 end
 	local stats = G.Stats(link, name)
 	if not (stats and next(stats)) then return true end
@@ -555,6 +581,7 @@ function G.Matches(group, id, name, link)
 	if not HasText(G.Texts(group.text), name) then return false end
 	if not TypeFits(group.type, id) then return false end
 	if group.class and not G.CanUse(group.class, id, tonumber(group.min)) then return false end
+	if G.Never(id, name, group.class) then return false end
 	if group.useful ~= false and not NamesSuffix(group, name) and not G.Useful(id, name, link, group.class) then return false end
 	local lo, hi = tonumber(group.min) or 0, tonumber(group.max) or 0
 	if lo > 0 or hi > 0 then

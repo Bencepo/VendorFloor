@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Groups: held-in-off-hand items with strength, agility or attack power (\"Orb of the Bear\") and off-hand weapons of pure strength are never a find, and druid groups take no physical suffix on one-handed or off-hand weapons, only on two-handed ones." },
 	{ 1, "Sell: the list no longer collapses to a single nameless row while bags change or an item is posted." },
 	{ 1, "Sell: item names appear at once again; loading similar items no longer crowds out your own." },
 	{ 1, "Sell: a row that was searched and can be posted at an auction house price has a thin gold edge on its left." },
@@ -104,4 +105,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "f1e2b23a"
+ns.WhatsNewSum = "82460a67"

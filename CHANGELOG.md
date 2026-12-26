@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Groups: held-in-off-hand items with strength, agility or attack power ("Orb of the Bear") and off-hand weapons of pure strength are never a find, and druid groups take no physical suffix on one-handed or off-hand weapons, only on two-handed ones.
 - Sell: the list no longer collapses to a single nameless row while bags change or an item is posted.
 - Sell: item names appear at once again; loading similar items no longer crowds out your own.
 - Sell: a row that was searched and can be posted at an auction house price has a thin gold edge on its left.

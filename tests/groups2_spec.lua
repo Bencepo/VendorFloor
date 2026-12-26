@@ -400,7 +400,8 @@ describe("groups, round 2", function()
 		local on = { text = "", type = "any" }
 		local off = { text = "of the Bear", type = "any", useful = false }
 		assert.is_false(G.Matches(on, 920, "Tome of the Bear"))
-		assert.is_true(G.Matches(off, 920, "Tome of the Bear"))
+		-- never, also with the filter off and the suffix named (Ben, Dec 26)
+		assert.is_false(G.Matches(off, 920, "Tome of the Bear"))
 	end)
 
 	it("a class group only takes what the class can equip; | means or", function()
@@ -839,5 +840,27 @@ describe("groups, round 2", function()
 		assert.equal(5, b.min)
 		assert.equal(3, #G.All())
 		assert.truthy(G.Parse(G.Export(a)))
+	end)
+
+	it("off-hand items with physical suffixes and druid one-handers are never a find", function()
+		Item(980, "Orb", 100, 4, 0, "INVTYPE_HOLDABLE")
+		Item(981, "Club", 100, 2, 4, "INVTYPE_WEAPON")
+		Item(982, "War Staff", 100, 2, 10, "INVTYPE_2HWEAPON")
+		Item(983, "Left Claw", 100, 2, 13, "INVTYPE_WEAPONOFFHAND")
+		local function Has(type, class, id, name, useful)
+			return G.Matches({ text = "of the Bear|of the Tiger", type = type, class = class, useful = useful }, id, name)
+		end
+		for _, useful in ipairs({ true, false }) do
+			assert.is_false(Has("any", nil, 980, "Orb of the Bear", useful))
+			assert.is_false(Has("any", nil, 980, "Orb of the Tiger", useful))
+			assert.is_false(Has("1h", "DRUID", 981, "Club of the Bear", useful))
+			assert.is_false(Has("any", nil, 983, "Left Claw of the Bear", useful))
+			assert.is_true(Has("2h", "DRUID", 982, "War Staff of the Bear", useful))
+		end
+		assert.is_false(G.Useful(980, "Orb of the Bear", nil, "DRUID"))
+		assert.is_false(G.Useful(981, "Club of the Bear", nil, "DRUID"))
+		assert.is_true(G.Useful(981, "Club of the Bear", nil, "WARRIOR"))
+		assert.is_true(G.Useful(981, "Club of the Sorcerer", nil, "DRUID"))
+		assert.is_true(G.Useful(982, "War Staff of the Bear", nil, "DRUID"))
 	end)
 end)
