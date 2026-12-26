@@ -1388,6 +1388,16 @@ local ru = {
 	["With finds"] = "С находками",
 	["Keep: not worth cancelling (gap, cheaper units, deposits). Shift-click to cancel anyway."] = "Оставить: снимать не стоит (разница, дешевле выставленное, залоги). Shift-клик всё равно снимет лот.",
 	["Nothing left worth cancelling. Shift-click to cancel the selected auction anyway."] = "Лотов, которые стоит снять, больше нет. Shift-клик всё равно снимет выбранный лот.",
+	["Buy %d below · sell at %s"] = "Купить %d дешевле · продать за %s",
+	["Buy the cheaper listings first"] = "Сначала скупить лоты подешевле",
+	["Daily lows of %d days: %s."] = "Дневные минимумы за %d дн.: %s.",
+	["Deposits to post everything"] = "Залоги за выставление всего",
+	["Gain over selling to the vendor"] = "Выгода по сравнению с продажей торговцу",
+	["Opens Buy > Search with these listings marked. Every purchase is your click."] = "Открывает Покупка > Поиск, эти лоты отмечены. Каждая покупка — только по вашему клику.",
+	["Sales of this suffix in the last 14 days: %d."] = "Продажи этого суффикса за последние 14 дней: %d.",
+	["Target price per unit"] = "Целевая цена за штуку",
+	["Units to buy"] = "Сколько купить",
+	["Your last sale: %s."] = "Ваша последняя продажа: %s.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

@@ -1007,6 +1007,17 @@ function ns.SellScanStep()
 		sell.opened = true
 		if db.sellAutoScan ~= false then ns.SellScanAll(true) end
 	end
+	-- back from buying the cheap listings (SellRows.lua): that row is searched again
+	if sell.restock and ns.SellPage() == "sell" and not sell.posting and not Busy() then
+		local key = sell.restock
+		sell.restock = nil
+		for _, r in ipairs(ns.SellScan()) do
+			if r.key == key then
+				sell.sel = r
+				ns.SellSearch(r)
+			end
+		end
+	end
 	ns.SellScanTick()
 end
 
@@ -1473,6 +1484,7 @@ local function OnEvent(_, event, arg)
 		if db and db.tab == "sell" then Later() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		sell.search, sell.posting, sell.pending, sell.all, sell.opened = nil, nil, nil, nil, nil
+		sell.restock = nil
 	end
 end
 

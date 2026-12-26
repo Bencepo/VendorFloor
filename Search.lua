@@ -749,6 +749,7 @@ end
 
 -- Opens the listings of a result (or of any item: ns.ShopOpenItem).
 function S.Open(r)
+	if S.mark and S.mark.id ~= r.id then S.mark = nil end
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.listOffset, S.loading = r, {}, nil, 0, true
 	S.qty = 1
@@ -2081,10 +2082,18 @@ local function ListRow(i)
 	return r
 end
 
+local MARKED = { 0.25, 0.65, 0.35, 0.28 }
+
+-- Marks the listings of an item below a unit price (the Sell side's buy-below button).
+function ns.BuyMark(id, below) S.mark = { id = id, below = below } end
+
 function S.PaintListRow(r)
 	local C = ns.C
 	local picked = r.listing and (r.listing == S.pick or (S.sel and S.sel.commodity and r.inQty))
-	local bg = picked and C.goldDim or (r.hover and C.panel or { 0, 0, 0, 0 })
+	-- the listings the Sell side suggests to buy (ns.BuyMark)
+	local a, m = r.listing, S.mark
+	local marked = a and m and S.sel and S.sel.id == m.id and a.unit < m.below and (a.own or 0) < a.qty
+	local bg = picked and C.goldDim or (r.hover and C.panel or marked and MARKED or { 0, 0, 0, 0 })
 	ns.Flat(r, bg, { 0, 0, 0, 0 })
 end
 

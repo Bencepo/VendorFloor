@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Sell: where a row says \"vendor it\", a button above can offer to buy the cheaper listings of exactly this item first, when that pays clearly more than the vendor (at least 1g and a quarter of the cost, little to buy, and something says it sells at that price). It opens Buy > Search with those listings marked; every purchase is your click." },
 	{ 1, "Your auctions: an item listed several times is offered for cancelling again. The game shows equal auctions as one row, and the deposits of all of them were held against the cancel of one, so it said \"keep\". Each auction is now judged on its own." },
 	{ 1, "Sell: \"Scan all\" (also when the tab opens) goes through the items in the order of the list as it is sorted, and follows a change of the sort from the next item on." },
 	{ 1, "Sell: an item's own current low that pays is matched: no more \"Vendor it\", cheaper similar item or market value against it (a random suffix staff listed at 1g 50s was sent to the vendor). A flip purchase is posted at it from its break-even on, anything else above the vendor level. Only your own price wins over it." },
@@ -115,4 +116,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "5fac6580"
+ns.WhatsNewSum = "b7abde9f"

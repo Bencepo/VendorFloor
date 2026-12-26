@@ -485,6 +485,13 @@ function G.Demand(suffix, kind, level)
 	return n
 end
 
+-- Sales of a bag row's suffix on its kind of item (the Sell side's buy-below offer).
+function G.SellDemand(row)
+	local entry = row.variant and SuffixEntry(row.name)
+	local kind = entry and DemandKind(row.id)
+	return kind and G.Demand(entry.name, kind, select(5, GetItemInfo(row.id))) or 0
+end
+
 local function SoldOf(entry, id)
 	if entry.who == "" and not entry.situational then return 0 end
 	local kind = DemandKind(id)

@@ -414,6 +414,7 @@ ns.Refresh = function()
 	if ns.ShowOwnSummary then ns.ShowOwnSummary(curTab == "sell" and page == "auctions") end
 	if ns.OwnFind then ns.OwnFind.Show(curTab == "sell" and page == "auctions") end
 	if ns.UpdateClearAll then ns.UpdateClearAll(curTab == "sell" and page == "sell") end
+	if ns.UpdateRestock then ns.UpdateRestock(curTab == "sell" and page == "sell") end
 	if curTab == "shop" then
 		-- the Buy side draws its own panel over the list (Search.lua)
 		ns.cachedView, ns.cachedCraft = ns.viewList, false

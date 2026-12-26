@@ -1395,6 +1395,16 @@ local de = {
 	["With finds"] = "Mit Funden",
 	["Keep: not worth cancelling (gap, cheaper units, deposits). Shift-click to cancel anyway."] = "Halten: Abbrechen lohnt sich nicht (Abstand, günstigere Menge, Gebühren). Umschalt-Klick bricht trotzdem ab.",
 	["Nothing left worth cancelling. Shift-click to cancel the selected auction anyway."] = "Nichts mehr, das sich abzubrechen lohnt. Umschalt-Klick bricht die gewählte Auktion trotzdem ab.",
+	["Buy %d below · sell at %s"] = "%d darunter kaufen · für %s verkaufen",
+	["Buy the cheaper listings first"] = "Erst die günstigeren Angebote kaufen",
+	["Daily lows of %d days: %s."] = "Tagestiefstpreise von %d Tagen: %s.",
+	["Deposits to post everything"] = "Gebühren, um alles einzustellen",
+	["Gain over selling to the vendor"] = "Gewinn gegenüber dem Verkauf beim Händler",
+	["Opens Buy > Search with these listings marked. Every purchase is your click."] = "Öffnet Kaufen > Suche, diese Angebote sind markiert. Jeder Kauf ist dein Klick.",
+	["Sales of this suffix in the last 14 days: %d."] = "Verkäufe dieses Suffixes in den letzten 14 Tagen: %d.",
+	["Target price per unit"] = "Zielpreis pro Stück",
+	["Units to buy"] = "Zu kaufende Menge",
+	["Your last sale: %s."] = "Dein letzter Verkauf: %s.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

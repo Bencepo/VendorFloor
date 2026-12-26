@@ -161,6 +161,128 @@ function ns.UpdateClearAll(on)
 end
 
 ---------------------------------------------------------------------------
+-- Vendor verdict: buy the cheap listings of exactly this item when that pays (Ben, Dec 26)
+---------------------------------------------------------------------------
+
+local CUT = 0.95
+local MIN_EXTRA, MIN_SHARE = 10000, 0.25 -- extra gain over the vendor: 1g and a quarter of the cost
+local MAX_AUCTIONS, OWN_TIMES = 5, 3     -- at most 5 auctions (items) or 3 times your own units
+local MIN_DAYS = 3                       -- daily lows are evidence from 3 days on, not from this search alone
+
+-- What speaks for a sale at target: "sales" (yours), "suffix" (sales of this suffix) or "lows" (the
+-- robust value of the daily lows).
+local function Evidence(row, p, target)
+	local sold = not row.variant and ns.SoldPrice and ns.SoldPrice(row.id)
+	if sold and sold >= target then return "sales", sold end
+	local n = ns.Groups and ns.Groups.SellDemand(row) or 0
+	if n > 0 then return "suffix", n end
+	if p.robustFrom == "lows" and (p.robustDays or 0) >= MIN_DAYS and p.robust >= target then return "lows", p.robust, p.robustDays end
+end
+
+-- For a row held at the vendor price: what buying the cheaper listings of others brings, or nil
+-- when it is not worth it. target: the next price above them that is over the vendor level and at
+-- most the robust value (without one: the similar items' value); units, cost, deposit (of all you
+-- would post), extra (over selling your own units to the vendor), evidence.
+function ns.SellRestock(row)
+	if not row then return nil end
+	local p = row.plan or ns.SellPlan(row)
+	local vendor = p.vendorPrice
+	if not (p.vendor and p.hold and p.rule ~= "yours" and vendor and vendor > 0) then return nil end
+	if p.slow or p.vendor == "slow" or p.vendor == "substitute" then return nil end
+	local s = ns.sell.lows[row.key]
+	if not (s and s.list and s.list[1]) then return nil end
+	-- a variant whose key names no suffix: its listings and prices are not its own
+	if row.variant and not (row.itemKey and (row.itemKey.itemSuffix or 0) ~= 0) then return nil end
+	local value = p.robust
+	if not value and ns.Groups then
+		local ratio = ns.Groups.Similar(row)
+		value = ratio and floor(vendor * ratio)
+	end
+	if not value then return nil end
+	local limit = ns.SellMarket.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil)
+	local target, units, cost = nil, 0, 0
+	for _, e in ipairs(s.list) do
+		if e[1] > limit and e[1] >= p.breakEven then target = e[1] break end
+		units, cost = units + e[2], cost + e[1] * e[2]
+	end
+	if not target or target > value or units == 0 then return nil end
+	local own = row.count or 1
+	if units > OWN_TIMES * own and (row.commodity or units > MAX_AUCTIONS) then return nil end
+	local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration()) or 0
+	local deposit = floor(one * (units + own) + 0.5)
+	local extra = (units + own) * floor(target * CUT) - cost - deposit - own * vendor
+	if extra < max(MIN_EXTRA, ceil(cost * MIN_SHARE)) then return nil end
+	local kind, n, days = Evidence(row, p, target)
+	if not kind then return nil end
+	return { target = target, units = units, cost = cost, deposit = deposit, extra = extra,
+		evidence = kind, n = n, days = days }
+end
+
+function ns.SellRestockText(o)
+	return L["Buy %d below · sell at %s"]:format(o.units, ns.Money(o.target)) .. "  " .. ns.Gain(o.extra)
+end
+
+-- Opens Buy > Search for exactly this item with the listings below the target marked. Nothing is
+-- bought: each purchase is a click there. The row is searched again when you are back on Sell.
+function ns.SellRestockClick(row)
+	local o = ns.SellRestock(row)
+	if not o then return false end
+	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
+	ns.sell.restock = row.key
+	ns.sell.lows[row.key] = nil
+	if row.commodity or not row.itemKey then ns.BuySearchItem(row.id)
+	else ns.BuyOpenNamed(row.id, row.name, row.itemKey) end
+	if ns.BuyMark then ns.BuyMark(row.id, o.target) end
+	return true
+end
+
+local function RestockTip(self)
+	local o = self.offer
+	if not o then return end
+	local function Line(label, text) GameTooltip:AddDoubleLine(label, text, 0.7, 0.7, 0.7, 1, 1, 1) end
+	GameTooltip:SetOwner(self, "ANCHOR_TOP")
+	GameTooltip:AddLine(L["Buy the cheaper listings first"])
+	Line(L["Target price per unit"], ns.Money(o.target))
+	Line(L["Units to buy"], tostring(o.units))
+	Line(L["Cost"], ns.Money(o.cost))
+	Line(L["Deposits to post everything"], ns.Money(o.deposit))
+	Line(L["Gain over selling to the vendor"], ns.Gain(o.extra))
+	local why = o.evidence == "sales" and L["Your last sale: %s."]:format(ns.Money(o.n))
+		or o.evidence == "suffix" and L["Sales of this suffix in the last 14 days: %d."]:format(o.n)
+		or L["Daily lows of %d days: %s."]:format(o.days or 0, ns.Money(o.n))
+	GameTooltip:AddLine(why, 0.7, 0.7, 0.7, true)
+	GameTooltip:AddLine(L["Opens Buy > Search with these listings marked. Every purchase is your click."], 1, 1, 1, true)
+	GameTooltip:Show()
+end
+
+-- The button above "Skip · vendor it", only while the offer pays.
+function ns.UpdateRestock(on)
+	local f = ns.ui
+	if not (f and f.action and f.share and ns.SellRestock) then return end
+	local row = on and ns.sell.sel or nil
+	local o = row and ns.SellRestock(row)
+	local b = f.restock
+	if not o then
+		if b then b:Hide() end
+		return
+	end
+	if not b then
+		b = ns.FlatButton(f.share:GetParent(), 200, 18)
+		b:SetPoint("BOTTOMRIGHT", f.action, "TOPRIGHT", 0, 4)
+		b:SetScript("OnClick", function(self) ns.SellRestockClick(self.row) end)
+		b:HookScript("OnEnter", RestockTip)
+		b:HookScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+		f.restock = b
+	end
+	b.row, b.offer = row, o
+	b:SetText(ns.SellRestockText(o))
+	local fs = b:GetFontString()
+	local w = fs and fs.GetStringWidth and fs:GetStringWidth()
+	if type(w) == "number" then b:SetWidth(ceil(w) + 20) end
+	b:Show()
+end
+
+---------------------------------------------------------------------------
 -- Search in Your auctions
 ---------------------------------------------------------------------------
 
