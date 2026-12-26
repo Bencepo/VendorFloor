@@ -297,6 +297,15 @@ end
 
 -- Crafting tab: rows show recipes instead of auctions.
 local missShown = 0 -- recipes without prices last named in the status line
+local missNote      -- that line: it belongs to the crafting tab and goes with it
+
+local function DropMissNote()
+	if missNote and ns.sideStatus.buy == missNote then
+		ns.BuyStatus("")
+		missShown = 0 -- named again on the next visit
+	end
+	missNote = nil
+end
 local function RefreshCraft()
 	local src, miss = {}, 0
 	if ns.CraftResults then src, miss = ns.CraftResults() end
@@ -314,18 +323,32 @@ local function RefreshCraft()
 	local all = ns.CraftProfessions and ns.CraftProfessions() or {}
 	local on = ns.CraftProfessions and ns.CraftProfessions(true) or all
 	local profText = table.concat(on, ", ")
-	ns.FitLine(ns.ui.summary, #list == 0 and "" or profText == "" and L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
+	-- first: the button takes its room from the summary's line, which is fitted to what is left
+	if ns.CraftPlan then ns.CraftPlan.UpdateIgnored(true) end
+	local short = L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
+	local summary = ns.ui.summary
+	ns.FitLine(summary, #list == 0 and "" or profText == "" and short
 		or L[#list == 1 and "1 craft with profit; %s" or "%d crafts with profit; %s"]:format(#list, profText))
+	-- still too long in the smallest font: without the professions (the button's menu lists them)
+	local room = summary.GetWidth and summary:GetWidth()
+	local need = summary.GetUnboundedStringWidth and summary:GetUnboundedStringWidth()
+	if #list > 0 and type(room) == "number" and type(need) == "number" and room > 0 and need > room + 0.5 then
+		ns.FitLine(summary, short)
+	end
 	-- only when the number changes: a refresh must not overwrite other messages (#68)
 	if not craft.active and miss ~= missShown then
 		missShown = miss
-		if miss > 0 then SetStatus(L["%d recipes have no prices yet (reagent or product never seen in a full scan)."]:format(miss)) end
+		if miss > 0 then
+			missNote = L["%d recipes have no prices yet (reagent or product never seen in a full scan)."]:format(miss)
+			SetStatus(missNote)
+		else
+			DropMissNote()
+		end
 	end
 	-- with recipes read, the button picks the professions to show
 	ns.ui.action:SetText(#all == 0 and L["Read recipes: open a profession window"]
 		or L["Professions (%d of %d)"]:format(#on, #all))
 	ns.ui.action:SetEnabled(#all > 0)
-	if ns.CraftPlan then ns.CraftPlan.UpdateIgnored(true) end
 	ns.cueReady = false
 	ns.ui.loop:SetChecked(db.loop)
 end
@@ -408,7 +431,10 @@ ns.Refresh = function()
 		end
 	end
 	ns.UpdateProgress()
-	if curTab ~= "craft" and ns.CraftPlan then ns.CraftPlan.UpdateIgnored(false) end
+	if curTab ~= "craft" then
+		DropMissNote()
+		if ns.CraftPlan then ns.CraftPlan.UpdateIgnored(false) end
+	end
 	ns.cachedSell, ns.cachedStats = nil, nil
 	ns.ShowStats(curTab == "sell" and page == "stats")
 	if ns.ShowOwnSummary then ns.ShowOwnSummary(curTab == "sell" and page == "auctions") end

@@ -57,7 +57,7 @@ end
 -- The most recent auction price of an item and when it was seen: this session's full scan
 -- (API.lua), else the latest low of a full scan or a search (db.lows). Nil when none was seen.
 local function LatestScan(pk)
-	local c = ns.API and ns.API.current
+	local c = ns.API and ns.API.Here()
 	local e = c and c.entries and c.entries[pk]
 	local l = ns.db and ns.db.lows and ns.db.lows[pk]
 	if e and e.minBuyout and not (l and l[2] and l[2] > (c.time or 0)) then return e.minBuyout, c.time end

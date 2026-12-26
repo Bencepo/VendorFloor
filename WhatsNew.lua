@@ -89,6 +89,11 @@ ns.WhatsNew = {
 	{ 1, "Groups: \"Only useful combinations\" (on by default) leaves out suffixes no wearer wants, e.g. strength on cloth. A group can be set to a class and then only takes what it can equip; \"of the Bear||of the Beast\" matches either." },
 	{ 1, "Sell: your own price comes first, then the current low of exactly this item; a group price no longer replaces it. An item that is not on offer is priced from similar ones (same suffix and kind, 3 levels around, at least 3), and a cheaper similar item caps the price. The tooltip names them." },
 	{ 1, "Sell: fixed prices of other suffixes of an item leaking into its own. \"After cut\" is now price less the 5 % cut; the deposit is named in the tooltip." },
+	{ 1, "Profit > Crafting: recipes whose product the game had not loaded yet now get their icon and quality colour (and their merchant price) as soon as it arrives." },
+	{ 1, "Profit > Crafting: the summary line is no longer cut off next to \"Ignored recipes\"." },
+	{ 1, "The status line about recipes without prices no longer stays on the Watchlist and other tabs." },
+	{ 1, "Neutral auction house: the daily lows are kept apart from your faction's, and a full scan of one house no longer shows as the other's auction price in tooltips." },
+	{ 1, "Crafting plan: two quick purchases of one reagent no longer skip the next reagent." },
 	{ "h", "Version 2.0.1" },
 	{ 1, "Statistics, Best items: names instead of \"item:12345\" while the game is still loading an item." },
 	{ 1, "Waylaid: the Merchant's Favor progress has its own line and is no longer cut off; other one-line texts shrink reliably." },
@@ -150,4 +155,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "b6e2d6db"
+ns.WhatsNewSum = "698fa8ee"

@@ -584,7 +584,7 @@ end
 -- scan time (#63). db.house names the house whose data is in the usual fields; the data of
 -- the other one waits in db.houses[house]. Data from before the split counts as your faction's.
 ---------------------------------------------------------------------------
-local HOUSE_FIELDS = { "prices", "lows", "buyNow", "marketHistory", "marketDays", "lastFull", "lastFinds" }
+local HOUSE_FIELDS = { "prices", "lows", "lowDays", "buyNow", "marketHistory", "marketDays", "lastFull", "lastFinds" }
 
 local function Readable(v)
 	return type(v) == "string" and not (issecretvalue and issecretvalue(v))
@@ -604,6 +604,15 @@ end
 function ns.SwitchHouse(house)
 	if not db or (house ~= "faction" and house ~= "neutral") then return false end
 	db.house = db.house or "faction"
+	-- once: the daily lows were one table for both houses; they count as your faction's
+	if not db.lowDaysByHouse then
+		db.lowDaysByHouse = true
+		if db.house == "neutral" then
+			db.houses = type(db.houses) == "table" and db.houses or {}
+			db.houses.faction = type(db.houses.faction) == "table" and db.houses.faction or {}
+			db.houses.faction.lowDays, db.lowDays = db.lowDays, nil
+		end
+	end
 	if db.house == house then return false end
 	db.houses = type(db.houses) == "table" and db.houses or {}
 	local stash, load = {}, type(db.houses[house]) == "table" and db.houses[house] or {}
@@ -616,6 +625,7 @@ function ns.SwitchHouse(house)
 	db.house = house
 	wipe(matCache)
 	wipe(ns.noOffer)
+	ns.craftDirty = true
 	if ns.Market then
 		ns.Market:EnsureDB(db)
 		ns.Market:Prune(db)
