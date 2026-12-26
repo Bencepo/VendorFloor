@@ -111,4 +111,50 @@ describe("sell list", function()
 		assert.equal("new", p.rule)
 		assert.is_nil(p.vendor)
 	end)
+
+	local function Names()
+		local t = {}
+		for i, r in ipairs(ns.SellScan()) do t[i] = r.name end
+		return t
+	end
+
+	it("still lists the bags after a Scan all", function()
+		ns.SellScan()
+		ns.SellScanAll()
+		for id = 901, 903 do
+			Answer(id)
+			ns.SellScanTick()
+		end
+		assert.is_nil(S.all)
+		assert.same({ "Axe", "Bow", "Club" }, Names())
+	end)
+
+	it("still lists the bags after the auto scan on opening the tab", function()
+		ns.db.tab = "sell"
+		ns.ui = { IsVisible = function() return true end }
+		ns.RefreshWindow = function() end
+		ns.SellScan()
+		ns.SellScanStep()
+		assert.truthy(S.all)
+		for id = 901, 903 do
+			Answer(id)
+			ns.SellScanStep()
+		end
+		assert.is_nil(S.all)
+		assert.same({ "Axe", "Bow", "Club" }, Names())
+	end)
+
+	it("is not emptied by a game that refuses every item", function()
+		env.C_AuctionHouse.IsSellItemValid = function() return false end
+		assert.same({ "Axe", "Bow", "Club" }, Names())
+		bags[2].isBound = true
+		assert.same({ "Axe", "Club" }, Names())
+		-- one accepted item: the game's answer counts
+		env.C_AuctionHouse.IsSellItemValid = function(loc) return loc.slot == 3 end
+		assert.same({ "Club" }, Names())
+		-- auction house closed: not asked at all
+		ns.ahOpen = false
+		env.C_AuctionHouse.IsSellItemValid = function() error("asked") end
+		assert.same({ "Axe", "Club" }, Names())
+	end)
 end)

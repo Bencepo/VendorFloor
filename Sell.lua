@@ -485,15 +485,20 @@ local function Location(bag, slot)
 	return ItemLocation and ItemLocation.CreateFromBagAndSlot and ItemLocation:CreateFromBagAndSlot(bag, slot)
 end
 
--- May this item be posted? With the auction house open the game says so; otherwise any item
--- that is not bound.
-local function Postable(info, loc)
-	if info.isBound then return false end
-	if loc and AH and AH.IsSellItemValid then
+-- May this item be posted? Never a bound one. With the auction house open the game says so (ask);
+-- the second return tells that it was the game that refused.
+local function Postable(info, loc, ask)
+	if info.isBound then return false, false end
+	if ask and loc and AH and AH.IsSellItemValid then
 		local ok, valid = pcall(AH.IsSellItemValid, loc, false)
-		if ok and valid ~= nil and not Secret(valid) then return valid and true or false end
+		if ok and valid ~= nil and not Secret(valid) then return valid and true or false, not valid end
 	end
-	return true
+	return true, false
+end
+
+-- Without the game's answer: quest items are never offered.
+local function QuestItem(id)
+	return C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(id)) == 12
 end
 
 -- what the game said once per item: while item data loads it answers "unknown" again, and a row
@@ -571,44 +576,60 @@ function ns.SellScan()
 	wipe(rows)
 	local C = C_Container
 	if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return rows end
-	local seen = {}
-	for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do
-		for slot = 1, C.GetContainerNumSlots(bag) or 0 do
-			local info = C.GetContainerItemInfo(bag, slot)
-			local id = info and Num(info.itemID)
-			if id then
-				local loc = Location(bag, slot)
-				local commodity = IsCommodityLoc(loc, id)
-				local key = RowKey(id, commodity, info.hyperlink)
-				-- the selected item stays while it is in the bags: the game calls it unpostable for a
-				-- moment while it is locked or loading
-				local kept = sell.sel and sell.sel.key == key and not info.isBound
-				if (kept or Postable(info, loc)) and not (db.sellHidden and db.sellHidden[id]) then
-					local r = seen[key]
-					if not r then
-						r = byKey[key] or {}
-						r.key, r.id, r.commodity, r.count = key, id, commodity, 0
-						r.link, r.icon = info.hyperlink, info.iconFileID
-						-- a random-suffix item goes by its full name ("... of the Knight"): the link's
-						local base = GetItemInfo(id)
-						local full = r.link and r.link:match("|h%[(.-)%]|h")
-						if full == "" then full = nil end
-						r.name = full or base or r.name or ("item:" .. id)
-						r.variant = (not commodity and full and base and full ~= base) and true or nil
-						-- the item's own key from the start: prices of exactly this level and suffix
-						if not commodity and loc and AH and AH.GetItemKeyFromItem then
-							local ok, k = pcall(AH.GetItemKeyFromItem, loc)
-							if ok and type(k) == "table" and type(k.itemID) == "number" then r.itemKey = k end
+	local seen, refused = {}, 0
+	local function Read(ask)
+		for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do
+			for slot = 1, C.GetContainerNumSlots(bag) or 0 do
+				local info = C.GetContainerItemInfo(bag, slot)
+				local id = info and Num(info.itemID)
+				if id then
+					local loc = Location(bag, slot)
+					local commodity = IsCommodityLoc(loc, id)
+					local key = RowKey(id, commodity, info.hyperlink)
+					-- the selected item stays while it is in the bags: the game calls it unpostable for a
+					-- moment while it is locked or loading
+					local kept = sell.sel and sell.sel.key == key and not info.isBound
+					local post, no = kept and true or false, false
+					if not post then post, no = Postable(info, loc, ask) end
+					if post and not ask then post = not QuestItem(id) end
+					if no then refused = refused + 1 end
+					if post and not (db.sellHidden and db.sellHidden[id]) then
+						local r = seen[key]
+						if not r then
+							r = byKey[key] or {}
+							r.key, r.id, r.commodity, r.count = key, id, commodity, 0
+							r.link, r.icon = info.hyperlink, info.iconFileID
+							-- a random-suffix item goes by its full name ("... of the Knight"): the link's
+							local base = GetItemInfo(id)
+							local full = r.link and r.link:match("|h%[(.-)%]|h")
+							if full == "" then full = nil end
+							r.name = full or base or r.name or ("item:" .. id)
+							r.variant = (not commodity and full and base and full ~= base) and true or nil
+							-- the item's own key from the start: prices of exactly this level and suffix
+							if not commodity and loc and AH and AH.GetItemKeyFromItem then
+								local ok, k = pcall(AH.GetItemKeyFromItem, loc)
+								if ok and type(k) == "table" and type(k.itemID) == "number" then r.itemKey = k end
+							end
+							r.bag, r.slot = bag, slot
+							r.flip = ns.FlipHolding(id)
+							seen[key] = r
+							rows[#rows + 1] = r
 						end
-						r.bag, r.slot = bag, slot
-						r.flip = ns.FlipHolding(id)
-						seen[key] = r
-						rows[#rows + 1] = r
+						r.count = r.count + (Num(info.stackCount) or 1)
 					end
-					r.count = r.count + (Num(info.stackCount) or 1)
 				end
 			end
 		end
+	end
+	Read(ns.ahOpen)
+	-- The game refusing every single item is no answer about the items (Ben: a full bag, an empty
+	-- list): list what is not bound, the post itself still goes through the game's own check.
+	if not rows[1] and refused > 0 then
+		if not sell.refusedAll then ns.Log("sell: the game refused all %d bag slots, listing the unbound items", refused) end
+		sell.refusedAll = true
+		Read(false)
+	else
+		sell.refusedAll = nil
 	end
 	SortRows(rows)
 	if sell.sel then

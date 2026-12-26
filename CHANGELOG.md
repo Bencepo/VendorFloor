@@ -13,6 +13,7 @@
 - Groups: "Only useful combinations" now knows Forever's suffixes. Old ones that the new three-stat suffixes beat (of the Owl, Eagle, Whale, Gorilla, Boar, Falcon, Wolf and the like) are no longer finds; they still count when prices are compared. Spirit no longer passes on plate.
 - Groups: folders. Collapsible rows with a tick box for all groups inside; move a group with a right-click or the Folder field; rename, export or delete a folder. An imported set (VFGS1:) lands in a folder with the set's name.
 - Sell: "Scan all" next to the big button searches every item of the list, one after the other, and can be stopped. The Sell tab also does this when it opens (Settings > Selling, on by default).
+- Sell: the list no longer comes up empty when the game refuses every item (e.g. with the auction house closed).
 - Sell: the selection stays when the list reloads; when the selected item is gone, the next one is selected.
 - Sell: gear no longer goes to the vendor just because the cheapest of loosely similar items sits at the vendor price.
 - Your auctions: click a column header to sort (name, your price, lowest other, undercut by, time left, quantity); the sort is remembered and works with the search.
