@@ -782,17 +782,19 @@ function ns.OwnTip(tt, row)
 			Line(L["Undercut by"], gap, 1, 0.35, 0.35)
 			if seller then tt:AddDoubleLine(L["By"], seller, 0.7, 0.7, 0.7, 1, 1, 1) end
 			local verdict, v = ns.OwnVerdict(row)
-			tt:AddDoubleLine(L["Cheaper units listed"], tostring(v.units), 0.7, 0.7, 0.7, 1, 1, 1)
-			Line(L["Expected loss if it stays"], v.loss)
-			if v.cost then Line(L["Deposits to cancel and post again"], v.cost)
-			else tt:AddDoubleLine(L["Deposits to cancel and post again"], "–", 0.7, 0.7, 0.7, 1, 1, 1) end
-			tt:AddDoubleLine(L["Time left"], TimeLeft(row), 0.7, 0.7, 0.7, 1, 1, 1)
-			if verdict == "cancel" then
-				tt:AddLine(L["Cancel: staying loses clearly more than the deposits."], 1, 0.44, 0.4, true)
-			elseif v.short and v.units < LARGE * (row.qty or 1) then
-				tt:AddLine(L["Keep: little time left and not much listed below yours."], 0.88, 0.75, 0.38, true)
-			else
-				tt:AddLine(L["Keep: cancelling costs about as much as staying, or more."], 0.88, 0.75, 0.38, true)
+			if v then
+				tt:AddDoubleLine(L["Cheaper units listed"], tostring(v.units), 0.7, 0.7, 0.7, 1, 1, 1)
+				Line(L["Expected loss if it stays"], v.loss)
+				if v.cost then Line(L["Deposits to cancel and post again"], v.cost)
+				else tt:AddDoubleLine(L["Deposits to cancel and post again"], "–", 0.7, 0.7, 0.7, 1, 1, 1) end
+				tt:AddDoubleLine(L["Time left"], TimeLeft(row), 0.7, 0.7, 0.7, 1, 1, 1)
+				if verdict == "cancel" then
+					tt:AddLine(L["Cancel: staying loses clearly more than the deposits."], 1, 0.44, 0.4, true)
+				elseif v.short and v.units < LARGE * (row.qty or 1) then
+					tt:AddLine(L["Keep: little time left and not much listed below yours."], 0.88, 0.75, 0.38, true)
+				else
+					tt:AddLine(L["Keep: cancelling costs about as much as staying, or more."], 0.88, 0.75, 0.38, true)
+				end
 			end
 		elseif state == "matched" then
 			tt:AddLine((row.commodity and L["Matched: %d units by others at the same price."]

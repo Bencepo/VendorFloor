@@ -2807,7 +2807,7 @@ function G.AskDeleteAll()
 					L["Ctrl+C copies the text. Others paste it under Buy > Groups > Import."])
 			end
 		end)
-		wipeWin.cancel = B(CANCEL or "Cancel", 155, function() wipeWin:Hide() end)
+		wipeWin.cancel = B(rawget(_G, "CANCEL") or "Cancel", 155, function() wipeWin:Hide() end)
 		wipeWin.ok = B("|cffff6b5e" .. L["Delete all"] .. "|r", 293, function()
 			wipeWin:Hide()
 			G.DeleteMany({ unpack(G.All()) })
