@@ -9,7 +9,7 @@
 -- ns.ShowPriceHistory(itemID) opens an item here (e.g. from the Search tab).
 
 local _, ns = ...
-local floor, max, min = math.floor, math.max, math.min
+local floor, max = math.floor, math.max
 local tremove, tinsert = table.remove, table.insert
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
 local Kit = ns.Kit
@@ -166,31 +166,54 @@ end
 -- The tab
 ---------------------------------------------------------------------------
 
+-- Names the client has not loaded: asked for, and the tab drawn again when they arrive.
+local waiting = {}
+local loader = CreateFrame("Frame")
+loader:SetScript("OnEvent", function(self, _, id)
+	if not waiting[id] then return end
+	waiting[id] = nil
+	if not next(waiting) then self:UnregisterEvent("GET_ITEM_INFO_RECEIVED") end
+	if H.Refresh then H.Refresh() end
+end)
+
+local function ItemName(id)
+	local name = GetItemInfo(id)
+	if not name and not waiting[id] and C_Item and C_Item.RequestLoadItemDataByID then
+		waiting[id] = true
+		loader:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+		C_Item.RequestLoadItemDataByID(id)
+	end
+	return name
+end
+
 local function Refresh()
 	if not (ui and ui.root:IsVisible() and ns.db) then return end
 	local db = ns.db
 	-- recently viewed
 	local recent = type(db.historyRecent) == "table" and db.historyRecent or {}
-	local x = 0
-	for i, chip in ipairs(ui.chips) do
-		local id = recent[i]
-		local name = id and GetItemInfo(id)
-		if id and x < ui.chipBar:GetWidth() - 60 then
+	-- a chip is as wide as its text; one that does not fit the line is left out
+	local x, room, n = 0, ui.chipBar:GetWidth(), 0
+	for _, id in ipairs(recent) do
+		local chip = ui.chips[n + 1]
+		if not chip then break end
+		local name = ItemName(id)
+		chip:SetText(name or ("#" .. id))
+		local w = chip:GetFontString():GetStringWidth() + 20
+		if x + w <= room then
+			n = n + 1
 			chip.id = id
-			chip:SetText(name or ("#" .. id))
-			local w = min(chip:GetFontString():GetStringWidth() + 20, 150)
 			chip:SetWidth(w)
 			chip:ClearAllPoints()
 			chip:SetPoint("LEFT", ui.chipBar, "LEFT", x, 0)
 			x = x + w + 6
 			chip:Show()
-		else
-			chip:Hide()
 		end
 	end
+	for i = n + 1, #ui.chips do ui.chips[i]:Hide() end
 	ui.body:SetShown(current ~= nil)
 	ui.empty:SetShown(current == nil)
 	if not current then return end
+	ItemName(current)
 	local name, link, _, _, _, _, _, _, _, icon = GetItemInfo(current)
 	ui.icon:SetTexture(icon or (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(current)) or 134400)
 	Kit.Fit(ui.name, link or name or ("#" .. current))
@@ -234,7 +257,8 @@ end
 local function Build(parent)
 	ui = { root = CreateFrame("Frame", nil, parent) }
 	local root = ui.root
-	root:SetAllPoints()
+	root:SetPoint("TOPLEFT", 16, 0)
+	root:SetPoint("BOTTOMRIGHT", -16, 0)
 	local box = Kit.Edit(root, 240)
 	box:SetPoint("TOPLEFT", 0, -6)
 	if ns.ItemSuggest then ns.ItemSuggest(box) end

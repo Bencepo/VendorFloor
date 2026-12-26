@@ -945,7 +945,8 @@ W.OnChange = function() if W.shown then ns.WaylaidRefresh() end end
 
 local function Build(parent)
 	ui = { root = CreateFrame("Frame", nil, parent) }
-	ui.root:SetAllPoints()
+	ui.root:SetPoint("TOPLEFT", 16, 0)
+	ui.root:SetPoint("BOTTOMRIGHT", -16, 0)
 	ui.pill = Kit.Pill(ui.root, { L["Waylaid Crates"], L["Craftsman's Writs"], L["Goal planner"] }, function(i)
 		view.mode = i
 		Refresh()

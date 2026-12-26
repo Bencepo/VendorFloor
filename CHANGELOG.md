@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Buy: "Available" is no longer cut, recent chips are as wide as their text and no longer overlap, the price history shows item names instead of numbers, and Shopping lists, Price history and Waylaid keep the same side margin as the other tabs.
 - Tooltips no longer stay on screen after their row is gone (another page, the window or the auction house closed).
 - Shopping lists: Delete removes the list the question names, also when another list was clicked meanwhile.
 - Buy: an amount changed while the price is still being asked drops that price, and a purchase you confirmed before picking something else is counted for the right item and amount.

@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Buy: \"Available\" is no longer cut, recent chips are as wide as their text and no longer overlap, the price history shows item names instead of numbers, and Shopping lists, Price history and Waylaid keep the same side margin as the other tabs." },
 	{ 1, "Tooltips no longer stay on screen after their row is gone (another page, the window or the auction house closed)." },
 	{ 1, "Shopping lists: Delete removes the list the question names, also when another list was clicked meanwhile." },
 	{ 1, "Buy: an amount changed while the price is still being asked drops that price, and a purchase you confirmed before picking something else is counted for the right item and amount." },
@@ -149,4 +150,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "1f0b7fc6"
+ns.WhatsNewSum = "b6e2d6db"

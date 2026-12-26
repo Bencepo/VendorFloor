@@ -1448,6 +1448,8 @@ local COLS = { "name", "level", "dps", "qty", "usual", "unit" }
 -- narrow number columns in the small font, right-aligned, so the name gets one line where the
 -- window allows (Ben, Dec 24: every name wrapped)
 local COL_W = { level = 30, dps = 40, qty = 52, usual = 84, unit = 100 }
+-- one item's listings head this column "AVAILABLE": wider than the results' "ON SALE"
+local LISTING_QTY_W = 76
 local COL_GAP = 6
 S.COLS = COLS
 
@@ -2118,8 +2120,9 @@ local function Columns(w, dps, listing)
 		local key = COLS[i]
 		local skip = (key == "dps" and not dps) or (listing and (key == "dps" or key == "level"))
 		if not skip then
-			cols[key] = { r - COL_W[key], r }
-			r = r - COL_W[key] - COL_GAP
+			local cw = listing and key == "qty" and LISTING_QTY_W or COL_W[key]
+			cols[key] = { r - cw, r }
+			r = r - cw - COL_GAP
 		end
 	end
 	cols.name = { 36, r }
