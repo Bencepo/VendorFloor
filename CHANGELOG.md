@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- For other addons: `VendorFloorAPI.GetDisenchantValue(item)` gives the expected disenchant value of an item.
 - Shift + left-click on an item (chat links, bags, VendorFloor's lists) searches it on the Buy side while VendorFloor is open at the auction house: its name goes into the search box, and the search runs from there. With the chat box or another input focused, shift-click works as before.
 - Random-suffix items ("… of the Knight") are searched and priced as exactly that item: shift-click finds them, and the Sell side no longer compares them with other suffixes or the plain item. "None on sale" when there is none.
 - Your own price on the Sell tab is a gold pill: click to change it, x to clear it. "Clear all" in the footer (asks first).
