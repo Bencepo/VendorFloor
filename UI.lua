@@ -37,7 +37,7 @@ end
 function ns.RowColumns(row, price, value, unit, profit, qty)
 	row.price:SetText(price)
 	row.value:SetText(value)
-	row.unit:SetText(unit)
+	ns.FitLine(row.unit, unit) -- the verdict word too: smaller rather than cut
 	row.profit:SetText(profit)
 	row.qty:SetText(qty)
 end
@@ -245,7 +245,7 @@ local function RenderRowsNow()
 				if search and search.auto and search.row == s then price = "|cffffd100…|r" end
 				ns.RowColumns(row, price, low, breakEven, net, qty)
 				row.mark:SetShown(s == ns.sell.sel or (ns.own ~= nil and s == ns.own.sel))
-				row.alert:SetShown(s.auctionID ~= nil and ns.OwnState(s) == "under")
+				row.alert:SetShown(s.auctionID ~= nil and ns.OwnVerdict(s) == "cancel")
 				row:Show()
 			else
 				row:Hide()
@@ -333,13 +333,13 @@ end
 -- Sell tab: the items in the bags to post (Sell.lua), the button posts the selected one.
 -- The Sell tab with the "Your auctions" switch on (Auctions.lua, #97).
 local function RefreshOwnAuctions()
-	local rows, under = ns.OwnRefresh()
+	local rows, cancel, keep = ns.OwnRefresh()
 	if ns.OwnFind then ns.OwnFind.Update() end
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(ns.own.read and L["You have no auctions on the auction house."] or L["Reading your auctions …"])
 	ns.RenderRows()
-	ns.FitLine(ns.ui.summary, #rows == 0 and "" or L["%d auctions, %d of them undercut (someone is cheaper)."]:format(#rows, under))
+	ns.FitLine(ns.ui.summary, #rows == 0 and "" or L["%d auctions: %d worth cancelling, %d undercut but kept."]:format(#rows, cancel, keep))
 	local text, enabled = ns.OwnActionState()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)

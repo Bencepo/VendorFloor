@@ -7,6 +7,8 @@
 -- (when the game names them). Undercut means cheaper than yours (#119): at the same price yours is
 -- matched, and on WoW Forever the newest auction at the lowest price sells first, so the tooltip
 -- says how many others match it and, for single auctions, how many of them are newer.
+-- An undercut is worth cancelling only when staying is expected to lose clearly more than the
+-- deposits of cancelling and posting again (ns.OwnVerdict, Ben, Dec 26); else "keep".
 -- Cancelling is one click on the button per auction, never automatic: the selected one, else the
 -- next undercut one. The button and the tooltip show the deposit you lose. A cancelled Market Flips post's deposit comes off the flip profit.
 -- Speed (Dec 25, "cancelling hangs"): C_AuctionHouse.CancelAuction needs a hardware event (#hwevent), so
@@ -355,6 +357,59 @@ function ns.OwnState(row)
 end
 
 ---------------------------------------------------------------------------
+-- Is an undercut worth a cancel? (Ben, Dec 26: a copper is not)
+---------------------------------------------------------------------------
+
+local WORTH = 1.5      -- the expected loss of staying has to be this many times the cost of cancelling
+local TINY = 1         -- a gap up to this (copper) is never worth it
+local SHORT = 2 * 3600 -- with less time left the auction is kept, unless much is listed below it
+local LARGE = 3        -- "much": this many times your quantity
+
+local function Short(row)
+	local s = row.timeLeftSeconds
+	if s and s > 0 then return s < SHORT end
+	return row.timeLeft ~= nil and row.timeLeft <= 1
+end
+
+-- "cancel" or "keep" for an undercut auction (else nil), and what it rests on: gap (per unit),
+-- units (others' listed below your price), before (those of them that count: at most your
+-- quantity), loss (gap x before), cost (the deposit lost, the game's cancel cost and the deposit of
+-- posting again; nil when unknown), short (little time left).
+function ns.OwnVerdict(row)
+	local state, _, gap = ns.OwnState(row)
+	if state ~= "under" then return nil end
+	local units = 0
+	for _, lv in ipairs(own.results[row.skey].levels or {}) do
+		if lv[1] < row.unit then units = units + (lv[2] or 1) end
+	end
+	local qty = row.qty or 1
+	units = max(units, 1)
+	local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration and ns.SellDuration())
+	local fresh = one and floor(one * qty + 0.5)
+	local lost = row.deposit or fresh
+	local cost
+	if lost then
+		local ok, game = false, nil
+		if AH.GetCancelCost then ok, game = pcall(AH.GetCancelCost, row.auctionID) end
+		cost = lost + (fresh or lost) + (ok and Num(game) or 0)
+	end
+	local v = { gap = gap, units = units, before = min(units, qty), cost = cost, short = Short(row) }
+	v.loss = gap * v.before
+	local worth = gap > TINY and v.loss > WORTH * (cost or 0) and (not v.short or units >= LARGE * qty)
+	return worth and "cancel" or "keep", v
+end
+
+-- Undercut auctions: those worth cancelling, and those kept.
+local function Counts()
+	local cancel, keep = 0, 0
+	for _, r in ipairs(own.rows) do
+		local v = ns.OwnVerdict(r)
+		if v == "cancel" then cancel = cancel + 1 elseif v == "keep" then keep = keep + 1 end
+	end
+	return cancel, keep
+end
+
+---------------------------------------------------------------------------
 -- Check: one search per item, one after another (a click on "Check", never on its own)
 ---------------------------------------------------------------------------
 
@@ -445,9 +500,8 @@ local function Finish(check, text)
 	if own.check ~= check then return end
 	own.check = nil
 	Resume(check.resume)
-	local under = 0
-	for _, r in ipairs(own.rows) do if ns.OwnState(r) == "under" then under = under + 1 end end
-	ns.SellStatus(text or (under > 0 and L["Check done: %d of your auctions undercut."]:format(under)
+	local cancel, keep = Counts()
+	ns.SellStatus(text or (cancel + keep > 0 and L["Check done: %d worth cancelling, %d undercut but kept."]:format(cancel, keep)
 		or L["Check done: none of your auctions undercut."]))
 	Refresh()
 end
@@ -539,12 +593,12 @@ end
 
 local function InFlight(row) return row and own.inflight[row.auctionID] ~= nil end
 
--- The next undercut auction, in the order of the list, and how many there are; cancels on their way
--- are left out.
+-- The next auction worth cancelling, in the order of the list, and how many there are; cancels on
+-- their way are left out.
 local function NextUnder()
 	local first, n = nil, 0
 	for _, r in ipairs(own.rows) do
-		if not InFlight(r) and ns.OwnState(r) == "under" then
+		if not InFlight(r) and ns.OwnVerdict(r) == "cancel" then
 			n = n + 1
 			first = first or r
 		end
@@ -696,8 +750,13 @@ function ns.OwnColumns(row)
 	local lowText = not state and "–" or low and Money(low) or L["none"]
 	local gapText = "–"
 	if state == "under" then
-		-- coin colours and a small red arrow (Ben, Dec 24), not the whole number in red
-		gapText = Money(gap) .. " " .. ns.MARK.loss
+		-- coin colours and a small red arrow (Ben, Dec 24), not the whole number in red; the word
+		-- is the verdict
+		if ns.OwnVerdict(row) == "cancel" then
+			gapText = Money(gap) .. " " .. ns.MARK.loss .. " |cffff7066" .. L["cancel"] .. "|r"
+		else
+			gapText = Money(gap) .. " |cffe0c060" .. L["keep"] .. "|r"
+		end
 	elseif state == "matched" then
 		gapText = "|cffe0c060" .. ((newer or 0) > 0 and L["matched, %d newer"]:format(newer) or L["matched"]) .. "|r"
 	elseif state == "lowest" then
@@ -722,6 +781,19 @@ function ns.OwnTip(tt, row)
 		if state == "under" then
 			Line(L["Undercut by"], gap, 1, 0.35, 0.35)
 			if seller then tt:AddDoubleLine(L["By"], seller, 0.7, 0.7, 0.7, 1, 1, 1) end
+			local verdict, v = ns.OwnVerdict(row)
+			tt:AddDoubleLine(L["Cheaper units listed"], tostring(v.units), 0.7, 0.7, 0.7, 1, 1, 1)
+			Line(L["Expected loss if it stays"], v.loss)
+			if v.cost then Line(L["Deposits to cancel and post again"], v.cost)
+			else tt:AddDoubleLine(L["Deposits to cancel and post again"], "–", 0.7, 0.7, 0.7, 1, 1, 1) end
+			tt:AddDoubleLine(L["Time left"], TimeLeft(row), 0.7, 0.7, 0.7, 1, 1, 1)
+			if verdict == "cancel" then
+				tt:AddLine(L["Cancel: staying loses clearly more than the deposits."], 1, 0.44, 0.4, true)
+			elseif v.short and v.units < LARGE * (row.qty or 1) then
+				tt:AddLine(L["Keep: little time left and not much listed below yours."], 0.88, 0.75, 0.38, true)
+			else
+				tt:AddLine(L["Keep: cancelling costs about as much as staying, or more."], 0.88, 0.75, 0.38, true)
+			end
 		elseif state == "matched" then
 			tt:AddLine((row.commodity and L["Matched: %d units by others at the same price."]
 				or L["Matched: %d other auctions at the same price."]):format(matched or 0), 0.88, 0.75, 0.38, true)
@@ -767,7 +839,7 @@ function ns.OwnActionState()
 	if own.cancelling then
 		-- one on its way: the button stays usable for the next one (never the same one twice)
 		local _, n = NextUnder()
-		if row then n = n + ((ns.OwnState(row) == "under") and 0 or 1) end
+		if row then n = n + ((ns.OwnVerdict(row) == "cancel") and 0 or 1) end
 		if n > 0 then return L["Cancelling … (next: %d)"]:format(n), true end
 		return L["Cancelling …"], false
 	end
@@ -798,10 +870,10 @@ local OWN_SORT = {
 	name = function(r) return (r.name or ""):lower() end,
 	price = function(r) return r.unit end,
 	value = function(r) local state, low = ns.OwnState(r) return state and low or nil end, -- lowest other
-	-- undercut by: the gap, then matched (0), then the lowest (-1)
+	-- undercut by: worth cancelling before kept (each by the gap), then matched (0), the lowest (-1)
 	unit = function(r)
 		local state, _, gap = ns.OwnState(r)
-		if state == "under" then return gap end
+		if state == "under" then return ns.OwnVerdict(r) == "cancel" and 1e12 + gap or gap end
 		return state == "matched" and 0 or state == "lowest" and -1 or nil
 	end,
 	-- time left: seconds, else the middle of the game's band
@@ -830,12 +902,10 @@ end
 
 function ns.OwnRefresh()
 	SortOwn()
-	local under = 0
 	for _, r in ipairs(own.rows) do
 		r.flip = ns.FlipHolding and ns.FlipHolding(r.id) or nil
-		if ns.OwnState(r) == "under" then under = under + 1 end
 	end
-	return own.rows, under
+	return own.rows, Counts()
 end
 
 ---------------------------------------------------------------------------

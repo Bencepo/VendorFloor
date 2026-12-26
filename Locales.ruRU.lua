@@ -397,7 +397,6 @@ local ru = {
 	["Settings, lists and tools."] = "Настройки, списки и инструменты.",
 	-- round 11: the texts still missing (translated by Claude, to be checked)
 	["%d auctions · %d expire within 1 h"] = "Лотов: %d · истекают в течение 1 ч: %d",
-	["%d auctions, %d of them undercut (someone is cheaper)."] = "Лотов: %d, перебито: %d (кто-то продаёт дешевле).",
 	["%d crates or writs found, but their tooltips name no material VendorFloor can read. Type /vf debug waylaid and send the lines."] = "Найдено ящиков или заказов: %d, но в их подсказках нет материалов, которые VendorFloor может прочитать. Введите /vf debug waylaid и пришлите строки.",
 	["%d days ago"] = "%d дн. назад",
 	["%d empty crates from your bags."] = "Пустых ящиков из сумок: %d.",
@@ -547,7 +546,6 @@ local ru = {
 	["Cheapest total"] = "Дешевле всего в сумме",
 	["Cheapest way: %s for %d %s (%s)."] = "Самый дешёвый путь: %s за %d %s (%s).",
 	["Check an item"] = "Проверить предмет",
-	["Check done: %d of your auctions undercut."] = "Проверка завершена: перебито ваших лотов: %d.",
 	["Check done: none of your auctions undercut."] = "Проверка завершена: ни один ваш лот не перебит.",
 	["Check for undercuts"] = "Проверить перебитые лоты",
 	["Check stopped."] = "Проверка остановлена.",
@@ -1363,6 +1361,16 @@ local ru = {
 	["Competitive for %s"] = "Востребовано: %s",
 	["Named in the group's filter"] = "Указано в фильтре группы",
 	["Sells: %d sold in the last %d days"] = "Продаётся: %d за последние %d дн.",
+	["cancel"] = "снять",
+	["keep"] = "оставить",
+	["Check done: %d worth cancelling, %d undercut but kept."] = "Проверка закончена: стоит снять %d, перебиты, но оставлены: %d.",
+	["%d auctions: %d worth cancelling, %d undercut but kept."] = "Аукционов: %d, стоит снять: %d, перебиты, но оставлены: %d.",
+	["Cheaper units listed"] = "Более дешёвых штук выставлено",
+	["Expected loss if it stays"] = "Ожидаемая потеря, если оставить",
+	["Deposits to cancel and post again"] = "Залоги за снятие и повторное выставление",
+	["Cancel: staying loses clearly more than the deposits."] = "Снять: оставить выйдет заметно дороже залогов.",
+	["Keep: little time left and not much listed below yours."] = "Оставить: времени мало и дешевле выставлено немного.",
+	["Keep: cancelling costs about as much as staying, or more."] = "Оставить: снять стоит примерно столько же, сколько оставить, или дороже.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

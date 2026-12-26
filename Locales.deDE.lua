@@ -440,7 +440,6 @@ local de = {
 	["Amount unknown: counted as 1 until you take the writ's quest once (the quest log names the amount)."] = "Menge unbekannt: zählt als 1, bis du die Quest des Auftrags einmal annimmst (das Questlog nennt die Menge).",
 	-- round 11: the texts still missing (translated by Claude, to be checked)
 	["%d auctions · %d expire within 1 h"] = "%d Auktionen · %d laufen in 1 Std. ab",
-	["%d auctions, %d of them undercut (someone is cheaper)."] = "%d Auktionen, davon %d unterboten (jemand ist billiger).",
 	["%d crates or writs found, but their tooltips name no material VendorFloor can read. Type /vf debug waylaid and send the lines."] = "%d Kisten oder Aufträge gefunden, aber ihre Tooltips nennen kein Material, das VendorFloor lesen kann. Gib /vf debug waylaid ein und schick die Zeilen.",
 	["%d days ago"] = "vor %d Tagen",
 	["%d empty crates from your bags."] = "%d leere Kisten aus deinen Taschen.",
@@ -583,7 +582,6 @@ local de = {
 	["Cheapest total"] = "Am billigsten insgesamt",
 	["Cheapest way: %s for %d %s (%s)."] = "Günstigster Weg: %s für %d %s (%s).",
 	["Check an item"] = "Gegenstand prüfen",
-	["Check done: %d of your auctions undercut."] = "Prüfung fertig: %d deiner Auktionen unterboten.",
 	["Check done: none of your auctions undercut."] = "Prüfung fertig: keine deiner Auktionen unterboten.",
 	["Check for undercuts"] = "Auf Unterbietungen prüfen",
 	["Check stopped."] = "Prüfung gestoppt.",
@@ -1370,6 +1368,16 @@ local de = {
 	["Competitive for %s"] = "Konkurrenzfähig für %s",
 	["Named in the group's filter"] = "Im Filter der Gruppe genannt",
 	["Sells: %d sold in the last %d days"] = "Verkauft sich: %d in den letzten %d Tagen",
+	["cancel"] = "abbrechen",
+	["keep"] = "halten",
+	["Check done: %d worth cancelling, %d undercut but kept."] = "Prüfung fertig: %d lohnen den Abbruch, %d unterboten, aber behalten.",
+	["%d auctions: %d worth cancelling, %d undercut but kept."] = "%d Auktionen: %d lohnen den Abbruch, %d unterboten, aber behalten.",
+	["Cheaper units listed"] = "Günstigere Stück im Angebot",
+	["Expected loss if it stays"] = "Erwarteter Verlust beim Stehenlassen",
+	["Deposits to cancel and post again"] = "Gebühren für Abbrechen und neu Einstellen",
+	["Cancel: staying loses clearly more than the deposits."] = "Abbrechen: Stehenlassen verliert deutlich mehr als die Gebühren.",
+	["Keep: little time left and not much listed below yours."] = "Halten: wenig Restzeit und nicht viel günstiger im Angebot.",
+	["Keep: cancelling costs about as much as staying, or more."] = "Halten: Abbrechen kostet etwa so viel wie Stehenlassen oder mehr.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

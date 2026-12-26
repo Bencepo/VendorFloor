@@ -547,4 +547,46 @@ describe("Sell tab: your auctions (#97)", function()
 			assert.is_not_nil(ns.scan.nextAt)
 		end)
 	end)
+
+	-- Ben, Dec 26: an undercut is cancelled only when staying loses clearly more than the deposits
+	it("judges an undercut: a copper is kept, much cheaper supply far below is cancelled, little time left is kept", function()
+		Owned(11, 7000, 20, 1500) -- deposits: 200 lost + 200 again
+		Show()
+		local row = Row(11)
+		local function Judge(unit, n)
+			O.results[row.skey] = { low = unit, at = 0, commodity = true, levels = { { unit, n } } }
+			return ns.OwnVerdict(row)
+		end
+		assert.equal("keep", Judge(1499, 5000))
+		assert.equal("keep", Judge(1400, 5)) -- 100 x 5: not clearly more than 400
+		local verdict, v = Judge(1400, 50)
+		assert.equal("cancel", verdict)
+		assert.same({ 100, 50, 20, 2000, 400 }, { v.gap, v.units, v.before, v.loss, v.cost })
+		row.timeLeftSeconds = 3600
+		assert.equal("keep", (Judge(1400, 50)))
+		assert.equal("cancel", (Judge(1400, 60)))
+		row.timeLeftSeconds = 5 * 3600
+		Judge(1499, 5000)
+		assert.truthy(select(4, ns.SellColumns(row)):find("keep", 1, true))
+		assert.equal("Check for undercuts", (ns.OwnActionState()))
+		local _, cancel, keep = ns.OwnRefresh()
+		assert.same({ 0, 1 }, { cancel, keep })
+		Judge(1400, 50)
+		assert.truthy(select(4, ns.SellColumns(row)):find("cancel", 1, true))
+		assert.equal("Cancel next undercut (1)", (ns.OwnActionState()))
+	end)
+
+	it("sorts the auctions worth cancelling before the kept ones", function()
+		Owned(11, 7000, 20, 1500)
+		Owned(13, 7004, 20, 9000)
+		Show()
+		db.tab = "sell"
+		O.results[Row(11).skey] = { low = 1400, at = 0, commodity = true, levels = { { 1400, 50 } } }
+		O.results[Row(13).skey] = { low = 8999, at = 0, commodity = true, levels = { { 8999, 500 } } }
+		ns.SortBy("unit")
+		ns.OwnRefresh()
+		if not db.ownSort.desc then ns.SortBy("unit") ns.OwnRefresh() end
+		assert.equal(11, O.rows[1].auctionID)
+	end)
 end)
+

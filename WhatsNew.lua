@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Your auctions: an undercut is only worth cancelling when staying is expected to lose clearly more than the deposits of cancelling and posting again (and with little time left only when much is listed below yours). Others show \"keep\": a copper no longer counts. \"Cancel next undercut\", the red row and the summary follow this; the tooltip shows gap, cheaper units, deposits and time left. A click still cancels any auction." },
 	{ 1, "Groups: held-in-off-hand items with strength, agility or attack power (\"Orb of the Bear\") and off-hand weapons of pure strength are never a find, and druid groups take no physical suffix on one-handed or off-hand weapons, only on two-handed ones." },
 	{ 1, "Sell: the list no longer collapses to a single nameless row while bags change or an item is posted." },
 	{ 1, "Sell: item names appear at once again; loading similar items no longer crowds out your own." },
@@ -105,4 +106,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "82460a67"
+ns.WhatsNewSum = "5367a3c0"
