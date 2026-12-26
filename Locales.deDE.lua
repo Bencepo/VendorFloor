@@ -1366,6 +1366,9 @@ local de = {
 	["Searches the current low of every item in the list, one after the other. Click again to stop. Your selection stays."] = "Sucht den aktuellen Tiefstpreis jedes Items der Liste, eins nach dem anderen. Nochmal klicken stoppt. Deine Auswahl bleibt.",
 	["Scan bags when the Sell tab opens"] = "Taschen beim Öffnen des Verkaufen-Tabs scannen",
 	["Searches the current low of every item not searched yet since the game started, one after the other. The button next to the big one stops it."] = "Sucht den aktuellen Tiefstpreis jedes seit Spielstart noch nicht gesuchten Items, eins nach dem anderen. Der Knopf neben dem großen stoppt das.",
+	["Competitive for %s"] = "Konkurrenzfähig für %s",
+	["Named in the group's filter"] = "Im Filter der Gruppe genannt",
+	["Sells: %d sold in the last %d days"] = "Verkauft sich: %d in den letzten %d Tagen",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

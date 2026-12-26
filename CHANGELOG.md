@@ -15,7 +15,7 @@
 - Groups (Buy > Groups): name filter, item type, level range and an optional minimum profit, e.g. one-hand weapons "of the Monkey", level 1–10. "Search group" lists what is on sale below the group price (vendor price × the group's ratio) with price, group price and profit; one click per purchase. On the Sell side your items of a group are posted at the group price.
 - Groups can be exported and imported as text (VFG1:). There are no built-in groups.
 - Groups: share many at once. "Export set" puts the ticked groups (or all) into one line (VFGS1:); "Import" lists them, adds the new ones and asks before replacing yours of the same name.
-- Groups: "Only useful combinations" now knows Forever's suffixes. Old ones that the new three-stat suffixes beat (of the Owl, Eagle, Whale, Gorilla, Boar, Falcon, Wolf and the like) are no longer finds; they still count when prices are compared. Spirit no longer passes on plate.
+- Groups: "Only useful combinations" follows Forever's suffixes and what sells. A suffix passes when a class that can use the item wants it, when you sold that suffix on that kind of item in the last 14 days, or when the group's filter names it. The classic two-stat suffixes (of the Eagle, Owl, Whale, Wolf, Falcon, Boar, Gorilla) need your own sales or their name in the filter. The find's tooltip says why it passed. Spirit no longer passes on plate.
 - Groups: folders. Collapsible rows with a tick box for all groups inside; move a group with a right-click or the Folder field; rename, export or delete a folder. An imported set (VFGS1:) lands in a folder with the set's name.
 - Sell: "Scan all" next to the big button searches every item of the list, one after the other, and can be stopped. The Sell tab also does this when it opens (Settings > Selling, on by default).
 - Sell: the list no longer comes up empty when the game refuses every item (e.g. with the auction house closed).
@@ -28,7 +28,6 @@
 - Groups: overlapping searches share their results: overlapping level ranges are asked once, and what was read in the last 5 minutes is reused. The status line says how many queries were reused.
 - Groups: at most 3 listings below a group price; with more, the price goes down to the 4th cheapest of them (never below the floor). A new "Below" column counts them.
 - Groups: the tooltip of a find shows price, group price and how it is formed, the similar-item cap, floor, deposit and profit after the 5 % cut and deposit.
-- Groups: overlapping searches share their results: overlapping level ranges are asked once, and what was read in the last 5 minutes is reused. The status line says how many queries were reused.
 - Groups: searching many groups no longer freezes the game: the results are priced a little each frame.
 - Groups: "Min. below group price" (%, 20 by default) hides small margins; a group can have its own value (pct= in its text). The status line says how many are shown and how many are below the margin.
 - Sell: a price that is not the current low of exactly this item or your own carries a tag (sim, grp, mkt, cap, tgt, sold, ~ for an older low); the tooltip names the rule and the reference item.

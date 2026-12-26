@@ -11,8 +11,9 @@
 -- posts your own items of a group at the group price, and they go to the vendor below (vendor price +
 -- deposit) / 0.95. No built-in groups: you make them or import a text (VFG1:).
 --
--- "Only useful combinations" (on by default): a suffix whose stats no class that wears or wields the
--- item wants (e.g. "of the Bear" on an off-hand book) counts neither as a find nor as a sample.
+-- "Only useful combinations" (on by default): a suffix counts as a find and a sample when a class
+-- that wears or wields the item wants its stats, when you sold that suffix on that kind of item in
+-- the last 14 days (G.Demand), or when the group's filter names the suffix.
 -- At most 3 comparable listings may be below a group price: with more, the price goes down to the 4th
 -- cheapest of them (never below the floor). Ticked groups are
 -- searched together. Substitutes (the same suffix on the same kind of item within 3 levels) cap what
@@ -242,11 +243,13 @@ local HOLDABLE_STATS = { CASTER }
 -- a substitute. who: the classes for which the suffix is competitive; only for them is it "useful" and
 -- a find of a group. An empty who is outclassed by Forever's three-stat suffixes (of the Owl by of the
 -- Elder, of the Eagle by of the Sorcerer ...) or of no interest: such items still count when prices are
--- compared. kind "cast"/"heal": also on cloth and off-hand items.
+-- compared. "situational": the classic two-stat suffixes, which no spec wants first but which do
+-- sell: useful with your own sales (G.Demand) or when a group names them. The rest of the empty ones
+-- only when a group names them. kind "cast"/"heal": also on cloth and off-hand items.
 -- Stats: wowhead.com/forever/guide/item-suffixes-in-wow-forever, wowforever.be/guides/item-suffixes
 -- Who: our reading of those stats; neither page ranks them.
 local SUFFIXES = {}
-local function Suffix(name, stats, who, kind) SUFFIXES[name] = { stats = stats, who = who, kind = kind } end
+local function Suffix(name, stats, who, kind) SUFFIXES[name] = { name = name, stats = stats, who = who, kind = kind } end
 -- physical
 Suffix("bandit", "ap agi", "warrior rogue hunter shaman druid")
 Suffix("beast", "agi str", "warrior paladin rogue hunter shaman druid")
@@ -277,9 +280,14 @@ Suffix("healing", "spell", "paladin shaman druid priest", "heal")
 Suffix("prophet", "int spi spell", "paladin shaman druid priest", "heal")
 Suffix("physician", "int spell", "paladin shaman druid priest", "heal")
 Suffix("hierophant", "spi spell", "paladin shaman druid priest", "heal")
--- outclassed or of no interest: never a target
+-- situational: the classic two-stat suffixes
 for name, stats in pairs({ owl = "int spi", eagle = "int", whale = "spi", gorilla = "int str", boar = "spi str",
-	falcon = "agi int", wolf = "agi spi", intellect = "int", spirit = "spi", stamina = "", concentration = "",
+	falcon = "agi int", wolf = "agi spi" }) do
+	Suffix(name, stats, "")
+	SUFFIXES[name].situational = true
+end
+-- outclassed or of no interest
+for name, stats in pairs({ intellect = "int", spirit = "spi", stamina = "", concentration = "",
 	eluding = "agi", regeneration = "" }) do
 	Suffix(name, stats, "")
 end
@@ -378,15 +386,127 @@ local function Competitive(entry, class, classID, sub, equipLoc)
 	return false
 end
 
+---------------------------------------------------------------------------
+-- Demand: what you sold. Evidence is a sale of the same suffix on the same kind of item (armour of
+-- one type, cloaks, weapons of one hand) within DEMAND_LEVELS levels, in the last DEMAND_DAYS days:
+-- the auction mails, and sold auctions whose mail has not been read yet. Neither the price history
+-- nor shared prices tell what sold (no sale data; gear is not shared), so they are not evidence.
+---------------------------------------------------------------------------
+
+local DEMAND_DAYS, DEMAND_LEVELS, DEMAND_KEEP = 14, 10, 60
+G.DEMAND_DAYS = DEMAND_DAYS
+local demand, demandAt = nil, 0
+
+local HAND = { INVTYPE_WEAPON = 1, INVTYPE_WEAPONMAINHAND = 1, INVTYPE_WEAPONOFFHAND = 1, INVTYPE_2HWEAPON = 2,
+	INVTYPE_RANGED = 3, INVTYPE_RANGEDRIGHT = 3, INVTYPE_THROWN = 3 }
+
+local function DemandKind(id)
+	local get = C_Item and C_Item.GetItemInfoInstant
+	if not get then return nil end
+	local _, _, _, loc, _, classID, sub = get(id)
+	if classID == WEAPON then return "w:" .. (HAND[loc] or 0) end
+	if classID ~= ARMOR then return nil end
+	if loc == "INVTYPE_CLOAK" then return "cloak" end
+	return "a:" .. tostring(sub)
+end
+
+-- suffix -> { { id, kind, level (once known), n }, ... }
+local function DemandIndex()
+	if demand and (G.job or GetTime() - demandAt < DEMAND_KEEP) then return demand end
+	local since = time() - DEMAND_DAYS * 86400
+	local sold = {} -- full name -> sales
+	for _, m in ipairs(ns.SoldMails and ns.SoldMails(since) or {}) do sold[m.name] = (sold[m.name] or 0) + m.n end
+	for _, r in pairs(db and db.ownSold or {}) do
+		if type(r) == "table" and not r.done and r.name and (r.at or 0) >= since then sold[r.name] = (sold[r.name] or 0) + 1 end
+	end
+	local bases = {} -- item name without the suffix -> { { suffix, n }, ... }
+	for name, n in pairs(sold) do
+		local entry = SuffixEntry(name)
+		local base = entry and name:match("^(.*) of ")
+		if base then
+			bases[base] = bases[base] or {}
+			table.insert(bases[base], { suffix = entry.name, n = n })
+		end
+	end
+	local index = {}
+	if next(bases) then
+		for id, base in pairs(db and db.itemNames and db.itemNames.names or {}) do
+			local kind = bases[base] and DemandKind(id)
+			if kind then
+				for _, s in ipairs(bases[base]) do
+					index[s.suffix] = index[s.suffix] or {}
+					-- one sale counts once, however many items share the name
+					table.insert(index[s.suffix], { id = id, kind = kind, n = s.n, of = base .. "|" .. s.suffix })
+				end
+			end
+		end
+	end
+	demand, demandAt = index, GetTime()
+	return index
+end
+
+-- How many sales speak for a suffix ("eagle") on this kind of item at this level (0 or nil: any).
+function G.Demand(suffix, kind, level)
+	local n, counted = 0, {}
+	for _, e in ipairs(DemandIndex()[suffix] or {}) do
+		if e.kind == kind and not counted[e.of] then
+			if not e.level then e.level = select(5, GetItemInfo(e.id)) end
+			-- a sold item the client has not loaded: its level does not rule it out
+			if not (e.level and level and level > 0) or abs(max(e.level, 1) - level) <= DEMAND_LEVELS then
+				n, counted[e.of] = n + e.n, true
+			end
+		end
+	end
+	return n
+end
+
+local function SoldOf(entry, id)
+	if entry.who == "" and not entry.situational then return 0 end
+	local kind = DemandKind(id)
+	return kind and G.Demand(entry.name, kind, select(5, GetItemInfo(id))) or 0
+end
+
+-- Does the group's filter name the item's suffix ("of the Eagle", "eagle")?
+local function NamesSuffix(group, name)
+	local entry = SuffixEntry(name)
+	if not entry then return false end
+	local lower = name:lower()
+	for _, text in ipairs(G.Texts(group.text)) do
+		local rest = text:match("^(.*)" .. entry.name .. "$")
+		if rest and lower:find(text, 1, true) and (rest == "" or rest == "the " or rest:find("of $") or rest:find("of the $")) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Why a suffix item passes the filter: a line for the tooltip, or nil.
+function G.Why(c)
+	local get = C_Item and C_Item.GetItemInfoInstant
+	local entry = SuffixEntry(c.name)
+	if not (get and entry) then return nil end
+	local _, _, _, equipLoc, _, classID, sub = get(c.id)
+	if classID ~= WEAPON and classID ~= ARMOR then return nil end
+	local only = c.group and c.group.class
+	local classes = {}
+	for _, class in ipairs(only and { only } or G.CLASSES) do
+		if Competitive(entry, class, classID, sub, equipLoc) then classes[#classes + 1] = G.ClassName(class) end
+	end
+	if classes[1] then return L["Competitive for %s"]:format(table.concat(classes, ", ")) end
+	local n = SoldOf(entry, c.id)
+	if n > 0 then return L["Sells: %d sold in the last %d days"]:format(n, DEMAND_DAYS) end
+	if c.group and NamesSuffix(c.group, c.name) then return L["Named in the group's filter"] end
+end
+
 -- Does the item suit a class that can use it (or the class named)? A suffix of the list: whether it
--- is competitive there; else the item's stats. Unknown stats and other items: yes.
+-- is competitive there or you sold it there; else the item's stats. Unknown stats and other items: yes.
 function G.Useful(id, name, link, class)
 	local get = C_Item and C_Item.GetItemInfoInstant
 	if not get then return true end
 	local _, _, _, equipLoc, _, classID, sub = get(id)
 	if classID ~= WEAPON and classID ~= ARMOR then return true end
 	local entry = SuffixEntry(name)
-	if entry then return Competitive(entry, class, classID, sub, equipLoc) end
+	if entry then return Competitive(entry, class, classID, sub, equipLoc) or SoldOf(entry, id) > 0 end
 	local stats = G.Stats(link, name)
 	if not (stats and next(stats)) then return true end
 	local own = class and CLASS_STATS[class:lower()]
@@ -435,7 +555,7 @@ function G.Matches(group, id, name, link)
 	if not HasText(G.Texts(group.text), name) then return false end
 	if not TypeFits(group.type, id) then return false end
 	if group.class and not G.CanUse(group.class, id, tonumber(group.min)) then return false end
-	if group.useful ~= false and not G.Useful(id, name, link, group.class) then return false end
+	if group.useful ~= false and not NamesSuffix(group, name) and not G.Useful(id, name, link, group.class) then return false end
 	local lo, hi = tonumber(group.min) or 0, tonumber(group.max) or 0
 	if lo > 0 or hi > 0 then
 		local known, _, _, _, level = GetItemInfo(id)
@@ -566,9 +686,6 @@ local function SuffixOf(id, name)
 	local suffix = name:sub(#base + 1)
 	return suffix ~= "" and suffix or nil
 end
-
-local HAND = { INVTYPE_WEAPON = 1, INVTYPE_WEAPONMAINHAND = 1, INVTYPE_WEAPONOFFHAND = 1, INVTYPE_2HWEAPON = 2,
-	INVTYPE_RANGED = 3, INVTYPE_RANGEDRIGHT = 3, INVTYPE_THROWN = 3 }
 
 local function SlotOf(loc) return loc == "INVTYPE_ROBE" and "INVTYPE_CHEST" or loc end
 
@@ -1384,7 +1501,9 @@ local function PlanDrill(run)
 				local list = texts[i]
 				local any = { type = group.type, min = group.min, max = group.max, class = group.class, useful = false }
 				local useful = group.useful == false
-				for _, text in ipairs(list) do useful = useful or G.Useful(id, text, nil, group.class) end
+				for _, text in ipairs(list) do
+					useful = useful or NamesSuffix(group, text) or G.Useful(id, text, nil, group.class)
+				end
 				if list[1] and not HasText(list, e.name) and G.Matches(any, id, e.name) and useful then
 					local missed = G.miss[MissKey(run, e.key)]
 					if not (missed and time() - missed < MISS_KEEP) then
@@ -1499,6 +1618,7 @@ function G.Search(what, loop)
 		G.pick, G.result = nil, nil
 		for _, group in ipairs(groups) do G.found[group] = nil end
 	end
+	demand = nil -- sales are read anew for each run
 	Query(run)
 	return true
 end
@@ -1782,6 +1902,8 @@ function G.Tip(c)
 	local suffix = c.suffix or SuffixOf(c.id, c.name)
 	Pair(L["Item"], GetItemInfo(c.id) or c.name)
 	if suffix then Pair(L["Suffix"], (suffix:gsub("^ ", ""))) end
+	local why = G.Why(c)
+	if why then lines[#lines + 1] = why end
 	Pair(L["Price"], now and Money(now) or L["gone"])
 	Pair(L["Group price"], Money(c.price))
 	Pair(L["Vendor price × ratio"], ("%s × %.1f = %s"):format(Money(c.vendor), c.ratio, Money(c.full)))

@@ -290,6 +290,23 @@ local function ScanMail()
 	wipe(seenThisPass)
 end
 
+-- Your sales read from the mail since a time, by the item's full name (Groups: what sells).
+-- db.seenMail keys are "subject|money|expiry / 600"; the sale was about MAIL_DAYS before the
+-- mail expires. Returns a list of { name, n }.
+function ns.SoldMails(since)
+	local out = {}
+	local sold = Pattern(AUCTION_SOLD_MAIL_SUBJECT)
+	if not (sold and db and db.seenMail) then return out end
+	for key, entry in pairs(db.seenMail) do
+		local subject, bucket = key:match("^(.*)|%d+|(%d+)$")
+		local name = subject and subject:match(sold)
+		if name and tonumber(bucket) * 600 - SALE_MAIL_OFFSET >= since then
+			out[#out + 1] = { name = (name:gsub(" %(%d+%)$", "")), n = type(entry) == "table" and entry.n or 1 }
+		end
+	end
+	return out
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("MAIL_INBOX_UPDATE")
 events:RegisterEvent("PLAYER_LOGIN")

@@ -1359,6 +1359,9 @@ local ru = {
 	["Searches the current low of every item in the list, one after the other. Click again to stop. Your selection stays."] = "Ищет текущую минимальную цену каждого предмета списка по очереди. Повторный щелчок останавливает. Выбор сохраняется.",
 	["Scan bags when the Sell tab opens"] = "Сканировать сумки при открытии вкладки продажи",
 	["Searches the current low of every item not searched yet since the game started, one after the other. The button next to the big one stops it."] = "Ищет по очереди текущую минимальную цену каждого предмета, ещё не искавшегося с запуска игры. Кнопка рядом с большой останавливает.",
+	["Competitive for %s"] = "Востребовано: %s",
+	["Named in the group's filter"] = "Указано в фильтре группы",
+	["Sells: %d sold in the last %d days"] = "Продаётся: %d за последние %d дн.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

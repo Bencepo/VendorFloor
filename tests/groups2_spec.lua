@@ -15,7 +15,7 @@ describe("groups, round 2", function()
 	before_each(function()
 		bags, results = {}, {}
 		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua",
-			"SellRows.lua", "Search.lua", "BuyKit.lua", "Groups.lua" }, function(e)
+			"SellRows.lua", "Search.lua", "BuyKit.lua", "Groups.lua", "Sales.lua" }, function(e)
 			e.VendorFloorDB = {}
 			e.Enum = e.Enum or {}
 			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
@@ -397,7 +397,7 @@ describe("groups, round 2", function()
 		assert.is_true(G.Useful(924, "Chain Belt of the Knight", nil, "SHAMAN"))
 		assert.is_true(G.Useful(925, "Great Mace of the Knight", nil, "SHAMAN"))
 		assert.is_false(G.Useful(923, "Plate Belt of the Knight", nil, "WARRIOR"))
-		local on = { text = "of the Bear", type = "any" }
+		local on = { text = "", type = "any" }
 		local off = { text = "of the Bear", type = "any", useful = false }
 		assert.is_false(G.Matches(on, 920, "Tome of the Bear"))
 		assert.is_true(G.Matches(off, 920, "Tome of the Bear"))
@@ -727,6 +727,47 @@ describe("groups, round 2", function()
 			ns.db.sellSort = { key = key, desc = true }
 			assert.equal(3, #Names())
 		end
+	end)
+
+	it("a two-stat suffix passes with your own sales or when the group names it", function()
+		ns.test.Init()
+		Item(980, "Willow Robe", 100, 4, 1, "INVTYPE_ROBE", 12)
+		Item(981, "Willow Belt", 100, 4, 1, "INVTYPE_WAIST", 11)
+		Item(982, "Silk Robe", 100, 4, 1, "INVTYPE_ROBE", 40)
+		Item(983, "Jerkin", 100, 4, 2, "INVTYPE_CHEST", 12)
+		local db = env.VendorFloorDB
+		local any = { text = "", type = "any" }
+		assert.is_false(G.Matches(any, 980, "Willow Robe of the Eagle"))
+		for _, text in ipairs({ "of the Eagle", "eagle", "of the Bear|of the Eagle", "Willow Robe of the Eagle" }) do
+			assert.is_true(G.Matches({ text = text, type = "any" }, 980, "Willow Robe of the Eagle"), text)
+		end
+		assert.is_false(G.Matches({ text = "willow", type = "any" }, 980, "Willow Robe of the Eagle"))
+
+		-- a belt of the same suffix and armour sold, read from the mail
+		db.itemNames = db.itemNames or {}
+		db.itemNames.names = { [981] = "Willow Belt" }
+		env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
+		local function Mail(daysAgo)
+			local bucket = math.floor((env.time() - daysAgo * 86400 + 30 * 86400 + 3600) / 600)
+			db.seenMail = { ["Auction successful: Willow Belt of the Eagle|0|" .. bucket] = { n = 2, at = env.time() } }
+			env.now = env.now + 61
+		end
+		Mail(20)
+		assert.is_false(G.Matches(any, 980, "Willow Robe of the Eagle"))
+		Mail(3)
+		assert.is_true(G.Matches(any, 980, "Willow Robe of the Eagle"))
+		assert.equal(2, G.Demand("eagle", "a:1", 12))
+		assert.is_false(G.Matches(any, 982, "Silk Robe of the Eagle")) -- too far in level
+		assert.is_false(G.Matches(any, 983, "Jerkin of the Eagle")) -- leather did not sell
+		assert.is_false(G.Matches(any, 980, "Willow Robe of the Owl"))
+		assert.equal("Sells: 2 sold in the last 14 days", G.Why({ id = 980, name = "Willow Robe of the Eagle" }))
+		assert.truthy(G.Why({ id = 980, name = "Willow Robe of the Sorcerer" }):find("^Competitive for "))
+
+		-- sold, the mail not read yet
+		db.seenMail = {}
+		db.ownSold = { [1] = { at = env.time() - 60, name = "Willow Belt of the Eagle", qty = 1 } }
+		env.now = env.now + 61
+		assert.is_true(G.Matches(any, 980, "Willow Robe of the Eagle"))
 	end)
 
 	it("outclassed suffixes are never useful; Forever's are, where a spec uses them", function()
