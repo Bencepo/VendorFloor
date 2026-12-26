@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Shopping lists: Delete removes the list the question names, also when another list was clicked meanwhile.
 - Buy: an amount changed while the price is still being asked drops that price, and a purchase you confirmed before picking something else is counted for the right item and amount.
 - Groups: what a group search sees on sale is kept (lowest price per item, level and suffix, also per day), so the Sell side prices the same and similar items from it later, after a reload too. A listing a later search no longer finds stops counting as on offer.
 - Sell: the tooltip shows how long an item took to sell on average, for each random suffix on its own; the history of an item is kept for 180 days.

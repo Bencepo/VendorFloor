@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Shopping lists: Delete removes the list the question names, also when another list was clicked meanwhile." },
 	{ 1, "Buy: an amount changed while the price is still being asked drops that price, and a purchase you confirmed before picking something else is counted for the right item and amount." },
 	{ 1, "Groups: what a group search sees on sale is kept (lowest price per item, level and suffix, also per day), so the Sell side prices the same and similar items from it later, after a reload too. A listing a later search no longer finds stops counting as on offer." },
 	{ 1, "Sell: the tooltip shows how long an item took to sell on average, for each random suffix on its own; the history of an item is kept for 180 days." },
@@ -147,4 +148,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "d1ad2f1d"
+ns.WhatsNewSum = "768d565f"

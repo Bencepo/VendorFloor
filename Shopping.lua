@@ -419,7 +419,13 @@ local function Build(parent)
 			local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 			if UI and UI.Confirm then
 				UI:Confirm(ns.ui and ns.ui.T, { title = "VendorFloor", key = "vfShopDel", text = L["Delete the list \"%s\"?"]:format(l.name),
-					accept = YES, cancel = NO, onAccept = function() tremove(S.Lists(), sel) S.Refresh() end })
+					accept = YES, cancel = NO, onAccept = function()
+					-- the list the question names, whichever is picked by now
+					for i, x in ipairs(S.Lists()) do
+						if x == l then tremove(S.Lists(), i) break end
+					end
+					S.Refresh()
+				end })
 			end
 		end },
 	}
