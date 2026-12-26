@@ -125,7 +125,7 @@ local RANGED = { INVTYPE_RANGED = true, INVTYPE_RANGEDRIGHT = true, INVTYPE_THRO
 
 -- What the game tells of an item never changes: asked once and kept (the similar-item search goes
 -- through thousands of them per row). Items not loaded yet are asked again.
-G.facts = { inst = {}, info = {}, lower = {}, parsed = {}, kind = {}, NONE = {}, usable = {}, families = {} }
+G.facts = { inst = {}, info = {}, lower = {}, parsed = {}, has = {}, hasCount = 0, kind = {}, NONE = {}, usable = {}, families = {} }
 
 function G.facts.Instant(id)
 	local e = G.facts.inst[id]
@@ -193,14 +193,13 @@ end
 
 -- gear: "any item" means weapons and armour only (a group with a quality)
 local function TypeFits(key, id, gear)
-	local get = C_Item and C_Item.GetItemInfoInstant
 	if not key or key == "any" then
 		if not gear then return true end
-		local class = get and select(6, get(id))
+		local _, class = G.facts.Instant(id)
 		return class == WEAPON or class == ARMOR
 	end
-	if not get then return false end
-	local _, _, _, equipLoc, _, classID, sub = get(id)
+	local equipLoc, classID, sub = G.facts.Instant(id)
+	if not classID then return false end
 	if key == "weapon" then return classID == WEAPON end
 	if key == "1h" then return classID == WEAPON and ONE_HAND[equipLoc] == true end
 	if key == "2h" then return classID == WEAPON and TWO_HAND[equipLoc] == true end
@@ -659,16 +658,32 @@ end
 
 local function HasText(texts, name)
 	if not texts[1] then return true end
-	local lower = G.facts.lower[name]
-	if not lower then
-		lower = name:lower()
-		G.facts.lower[name] = lower
+	-- the same answer for as long as the session: asked for every group, row and redraw
+	local by = G.facts.has[texts]
+	if not by then
+		by = {}
+		G.facts.has[texts] = by
 	end
-	name = lower
-	for _, text in ipairs(texts) do
-		if name:find(text, 1, true) then return true end
+	local hit = by[name]
+	if hit == nil then
+		local lower = G.facts.lower[name]
+		if not lower then
+			lower = name:lower()
+			G.facts.lower[name] = lower
+		end
+		hit = false
+		for _, text in ipairs(texts) do
+			if lower:find(text, 1, true) then hit = true break end
+		end
+		-- group searches see thousands of names: start again rather than grow without end
+		G.facts.hasCount = G.facts.hasCount + 1
+		if G.facts.hasCount > 20000 then
+			G.facts.has, G.facts.lower, G.facts.hasCount = {}, {}, 0
+		else
+			by[name] = hit
+		end
 	end
-	return false
+	return hit
 end
 
 -- Does an item (ID, full name with suffix, its link where known) belong to a group? nil while its
