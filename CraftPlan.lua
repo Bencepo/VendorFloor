@@ -382,9 +382,11 @@ end
 -- Search.lua tells every purchase of the Buy side.
 function ns.CraftBought(id, qty)
 	local e = stepper.list and stepper.list[stepper.i]
-	if not (e and e.id == id) then return end
+	-- e.done: the next step is already on its way; a second purchase must not skip one
+	if not (e and e.id == id) or e.done then return end
 	e.left = e.left - (tonumber(qty) or 1)
 	if e.left > 0 then return end
+	e.done = true
 	if e.product then
 		-- every product bought ready-made: no reagents needed
 		return Done(L["Bought %s ready-made: no reagents needed."]:format(Name(e.id)))

@@ -42,3 +42,17 @@ describe("crafting tab: items the client had not loaded", function()
 		assert.is_string(ns.CraftResults()[1].link)
 	end)
 end)
+
+describe("crafting plan: two purchases before the next step", function()
+	it("goes one step on, not two", function()
+		local timers = {}
+		local ns = wow.Load("VendorFloor", { "Locales.lua", "Core.lua", "CraftPlan.lua" }, function(e)
+			e.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+		end)
+		local stepper = ns.CraftPlan.stepper
+		stepper.list, stepper.i = { { id = 1, left = 1 }, { id = 2, left = 1 } }, 1
+		ns.CraftBought(1, 1)
+		ns.CraftBought(1, 1)
+		assert.are.equal(1, #timers)
+	end)
+end)
