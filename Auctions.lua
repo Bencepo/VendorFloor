@@ -225,7 +225,7 @@ local OWN_SORT = {
 local function SortOwn()
 	local s = ns.db and ns.db.ownSort
 	local get = s and OWN_SORT[s.key]
-	if not get then return tsort(own.rows, ByName) end
+	if not (s and get) then return tsort(own.rows, ByName) end
 	local value = {}
 	for _, r in ipairs(own.rows) do value[r] = get(r) end
 	tsort(own.rows, function(a, b)
