@@ -985,6 +985,8 @@ function S.Action()
 				return
 			end
 			S.buying, S.buyAt = "confirming", GetTime()
+			-- what is on its way: another item or amount may be picked before the answer
+			S.confirming = { r = r, qty = S.qty, total = S.quote }
 			AH.ConfirmCommoditiesPurchase(r.id, S.qty)
 			ns.RefreshWindow()
 			return
@@ -999,8 +1001,10 @@ end
 
 function S.SetQty(n)
 	n = floor(tonumber(n) or 1)
+	local old = S.qty
 	S.qty = max(1, min(n, 99999))
-	if S.buying == "quote" then S.CancelQuote() end
+	-- a price under way is for the old amount: it must not stand next to the new one
+	if S.buying == "quote" or (S.buying == "quoting" and S.qty ~= old) then S.CancelQuote() end
 	ns.RefreshWindow()
 end
 
@@ -1052,13 +1056,17 @@ function ev.COMMODITY_PRICE_UNAVAILABLE()
 end
 function ev.COMMODITY_PURCHASE_SUCCEEDED()
 	if S.buying ~= "confirming" then return end
-	local r = S.sel
-	S.buying = nil
-	Status(L["Bought: %s ×%d for %s."]:format(r and r.name or "?", S.qty, Money(S.quote or 0)))
+	local p = S.confirming
+	local r, bought = p and p.r, p and p.qty or S.qty
+	S.buying, S.confirming = nil, nil
+	Status(L["Bought: %s ×%d for %s."]:format(r and r.name or "?", bought, Money(p and p.total or 0)))
 	S.quote = nil
-	local bought = S.qty
 	if ns.GroupBought then ns.GroupBought(r, bought) end
-	if r then S.Open(r) end -- the auctions as they are now
+	if r and S.sel == r then
+		S.Open(r) -- the auctions as they are now
+	else
+		ns.RefreshWindow()
+	end
 	if r and ns.OnShopBought then pcall(ns.OnShopBought, r.id, bought) end
 	if r and ns.CraftBought then pcall(ns.CraftBought, r.id, bought) end -- crafting tab (CraftPlan.lua)
 end
