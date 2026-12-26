@@ -654,12 +654,13 @@ local SORT = {
 	qty = function(r) return r.count end,
 }
 
-local function SortRows(rows)
+-- kept: rows whose plan is already worked out are sorted by it (the list was just drawn)
+local function SortRows(rows, kept)
 	local s = db and db.sellSort
 	local get = s and SORT[s.key]
 	if not get then return tsort(rows, ByFlipThenName) end
 	local value = {}
-	for _, r in ipairs(rows) do value[r] = get(r, ns.SellPlan(r)) end
+	for _, r in ipairs(rows) do value[r] = get(r, kept and r.plan or ns.SellPlan(r)) end
 	tsort(rows, function(a, b)
 		local x, y = value[a], value[b]
 		if x == y then return ByFlipThenName(a, b) end
@@ -1062,7 +1063,7 @@ local view = {}
 local function NextToScan(want)
 	wipe(view)
 	for i, r in ipairs(sell.rows) do view[i] = r end
-	SortRows(view)
+	SortRows(view, true)
 	for _, r in ipairs(view) do if want[r.key] then return r end end
 end
 
