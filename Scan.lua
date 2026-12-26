@@ -311,12 +311,12 @@ ns.RESUME_WAIT = 2     -- seconds the resumed browse may take to answer before t
 function ns.UrgentPause()
 	local left = MAX_CHECKS - (scan.checked or 0)
 	if scan.paused or not db or left <= 0 then return false end
-	local list, minProfit = nil, db.minProfit or 0
+	local list = nil
 	for _, d in ipairs(queue) do
 		-- each candidate is looked at once per round; flips wait for the end of the scan
 		-- (a big flip does not wait: BigFind.lua)
 		if d.urgentRound ~= scan.round and not d.dropped and (d.mode ~= "flips" or ns.BigScore(d)) and d.vendor
-			and d.vendor - (d.browsePrice or d.price or d.vendor) >= minProfit then
+			and d.vendor - (d.browsePrice or d.price or d.vendor) >= ns.GetMin(d.mode, "unit") then
 			d.urgentRound = scan.round
 			list = list or {}
 			list[#list + 1] = d

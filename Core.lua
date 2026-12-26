@@ -43,8 +43,9 @@ local TABS = { "vendor", "de", "flips", "craft", "wish", "sell", "shop" }
 ns.SIDE_TABS = { buy = { "vendor", "de", "flips", "craft", "wish" }, sell = { "sell", "auctions", "stats" }, shop = { "shop" } }
 
 local defaults = {
-	minPercent = 0,       -- minimum profit in percent of the price (0: off)
-	deMargin = 20,        -- disenchant finds: minimum profit in percent of the price, on top (0: off)
+	minPercent = 0,       -- vendor finds: minimum profit in percent of the price (0: off). Every kind has its own
+	                      -- minimums (Finds.lua ns.MINS); the others start from these (ns.SplitMins)
+	deMargin = 20,        -- disenchant finds: minimum profit in percent of the price (0: off)
 	minSlot = 0,          -- minimum profit per auction, i.e. per bag slot, in copper (0: off)
 	minNet = 0,           -- minimum net profit of a find, all its units together, in copper (0: off)
 	flash = true,         -- flash the taskbar icon on new finds while the game is in the background
@@ -143,7 +144,8 @@ local function Shown(d)
 	if ns.OverCap(d) then return false end -- above the max price per purchase (settings)
 	-- watchlist: your own price limit, no profit filter; gone with the item's watchlist entry
 	if d.mode == "wish" then return (db and db.wishlist and db.wishlist[d.id]) ~= nil end
-	if db and (db.minNet or 0) > 0 and d.profit and d.profit < db.minNet then return false end
+	local net = db and ns.GetMin and ns.GetMin(d.mode, "net") or 0
+	if net > 0 and d.profit and d.profit < net then return false end
 	if d.mode == "de" and ns.CanDisenchant and not ns.CanDisenchant(d.id) then return false end
 	if d.mode == "flips" then -- Market Flips: discount and net profit after the cut (Market settings)
 		return ns.FlipFast and ns.FlipFast(d.pk or d.key, d.price) and true or false

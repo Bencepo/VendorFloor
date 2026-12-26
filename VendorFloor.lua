@@ -14,7 +14,7 @@ local full, noOffer, order, pendingBuys, pendingInfo, queue = ns.full, ns.noOffe
 local queued, scan, triedBids = ns.queued, ns.scan, ns.triedBids
 -- from Finds.lua
 local Confirm, DeText, Evaluate, IsIgnored, NextVariant, Process = ns.Confirm, ns.DeText, ns.Evaluate, ns.IsIgnored, ns.NextVariant, ns.Process
-local RemoveDeal, SetMinProfit, SortDeals, VendorPrice, Worth = ns.RemoveDeal, ns.SetMinProfit, ns.SortDeals, ns.VendorPrice, ns.Worth
+local RemoveDeal, SortDeals, VendorPrice, Worth = ns.RemoveDeal, ns.SortDeals, ns.VendorPrice, ns.Worth
 -- from Scan.lua
 local ContinueScan, FinishScan, StartQuick = ns.ContinueScan, ns.FinishScan, ns.StartQuick
 -- from Buy.lua
@@ -289,6 +289,7 @@ function handlers.ADDON_LOADED(name)
 		for itemID, n in pairs(db.debought or {}) do db.deBasket[itemID] = n end
 	end
 	db.minSlotSilver = floor((db.minSlot or 0) / 100)
+	ns.SplitMins()
 	db.perf, db.fullperf = nil, nil -- timing logs of test builds
 	local known = false
 	for _, mode in ipairs(TABS) do known = known or db.tab == mode end
@@ -743,8 +744,9 @@ SlashCmdList.VENDORFLOOR = function(msg)
 	_G.LibStub("BencepoUI-1.0"):Trail("VendorFloor", "/vf " .. (msg or ""))
 	local num, money = tonumber(arg), ParseMoney(arg)
 	if cmd == "profit" and money then
-		SetMinProfit(money)
-		Print(L["Minimum profit per unit: %s"]:format(Money(db.minProfit)))
+		local mode = ns.MinMode() or "vendor"
+		ns.SetMin(mode, "unit", money)
+		Print(L["Minimum profit per unit: %s"]:format(Money(ns.GetMin(mode, "unit"))))
 	elseif cmd == "interval" and num then
 		db.interval = max(floor(num), 1)
 		Print(L["Pause between rounds: %d seconds"]:format(db.interval))
@@ -766,9 +768,9 @@ SlashCmdList.VENDORFLOOR = function(msg)
 	elseif cmd == "export" then
 		ns.ShowExport()
 	elseif cmd == "percent" and num then
-		db.minPercent = max(floor(num), 0)
-		Print(L["Minimum profit in percent: %d%%"]:format(db.minPercent))
-		if ns.ui then ns.ui.ShowPct() ns.Refresh() end
+		local mode = ns.MinMode() or "vendor"
+		ns.SetMin(mode, "pct", num)
+		Print(L["Minimum profit in percent: %d%%"]:format(ns.GetMin(mode, "pct")))
 	elseif cmd == "slot" and money then
 		db.minSlot = max(floor(money), 0)
 		db.minSlotSilver = floor(db.minSlot / 100)

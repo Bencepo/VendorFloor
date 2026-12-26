@@ -3,14 +3,14 @@
 
 local _, ns = ...
 local GetItemInfo = ns.GetItemInfo
-local floor, min, max = math.floor, math.min, math.max
+local floor, max = math.floor, math.max
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local L, Money, ParseMoney, PlainMoney, ROW_HEIGHT, SetStatus = ns.L, ns.Money, ns.ParseMoney, ns.PlainMoney, ns.ROW_HEIGHT, ns.SetStatus
 local buy, craft, full, queue, scan = ns.buy, ns.craft, ns.full, ns.queue, ns.scan
 -- from Finds.lua
-local Ignore, SetMinProfit = ns.Ignore, ns.SetMinProfit
+local Ignore = ns.Ignore
 -- from Buy.lua
 local CancelQuote, Select = ns.CancelQuote, ns.Select
 -- from FullScan.lua
@@ -279,30 +279,35 @@ function ns.LayoutModern(f)
 	-- row 3: the filters, centred
 	local filterRow = row(-78)
 	x = 0
-	for _, box in ipairs({ f.profit, f.net }) do
+	for _, box in ipairs({ f.profit, f.pct, f.net }) do
 		box:ClearAllPoints()
 		box.label:ClearAllPoints()
 		box.label:SetPoint("LEFT", filterRow, "LEFT", x, 0)
 		box.label:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-		box:SetSize(70, 24)
+		local w = box == f.pct and 52 or 70
+		box:SetSize(w, 24)
 		box:SetPoint("LEFT", box.label, "RIGHT", 6, 0)
-		x = x + math.ceil(box.label:GetStringWidth()) + 6 + 70 + 16
+		local lw = math.ceil(box.label:GetStringWidth())
+		box:SetHitRectInsets(-(lw + 6), 0, 0, 0) -- a click on the label counts for the field
+		x = x + lw + 6 + w + 14
 	end
-	addIcon(f.pct, "chart")
 	addIcon(f.editWish, "eye")
 	addIcon(f.flipSearch, "search")
 	addIcon(f.sellDur, "clock")
 	local shared = 0
-	for _, b in ipairs({ f.pct, f.editWish, f.flipSearch }) do
+	for _, b in ipairs({ f.editWish, f.flipSearch }) do
 		b:ClearAllPoints()
 		b:SetHeight(24)
 		b:SetWidth(math.max(120, math.ceil(b:GetFontString():GetStringWidth() + 44)))
 		b:SetPoint("LEFT", filterRow, "LEFT", x, 0)
 		-- the watchlist button and the item check take turns (one tab each): one place for both
-		if b == f.pct then x = x + b:GetWidth() + 8 else shared = math.max(shared, b:GetWidth()) end
+		shared = math.max(shared, b:GetWidth())
 	end
 	x = x + shared + 8
 	filterRow:SetWidth(x - 8)
+	-- the watchlist has no minimums: its button alone in the middle of the row
+	f.editWish:ClearAllPoints()
+	f.editWish:SetPoint("CENTER", filterRow, "CENTER", 0, 0)
 	-- the Sell side has only the post duration in this row: in the middle (#113)
 	f.sellDur:ClearAllPoints()
 	f.sellDur:SetHeight(24)
@@ -586,84 +591,21 @@ local function BuildUI()
 	f.count = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.count:SetPoint("BOTTOMRIGHT", -6, AHT.bottom + 2)
 
-	-- Money input fields on the left (min. profit per unit, min. net profit): the list follows while
-	-- you type; Enter or clicking elsewhere keeps the value, Escape undoes it.
-	-- get(): stored copper; set(copper, typing): store it; floorAt: the smallest value kept.
-	local function MoneyInput(y, label, get, set, floorAt, tooltip)
-		local box = CreateFrame("EditBox", nil, body, "InputBoxTemplate, BackdropTemplate")
-		box:SetFontObject("GameFontHighlight")
-		box:SetSize(LEFT_W - 28, 20)
+	-- The minimums of the tab shown (ns.MinBox): profit per unit, in percent, net per find. The list
+	-- follows while you type; a right-click opens them for every kind in the settings.
+	local function MinInput(y, label, what)
+		local box = ns.MinBox(body, what, nil, LEFT_W - 28)
 		box:SetPoint("TOPLEFT", blizz and 16 or 10, y)
-		box:SetAutoFocus(false)
-		box:SetMaxLetters(16)
-		box:SetText(PlainMoney(get()))
-		if not blizz then -- a flat field in the style's colours instead of Blizzard's frame
-			for _, part in ipairs({ box.Left, box.Middle, box.Right }) do if part then part:Hide() end end
-			Flat(box, C.well, C.line)
-			box:SetTextInsets(6, 6, 0, 0)
-		end
-		box:SetScript("OnEditFocusGained", function(self)
-			self.before = get()
-			self:RegisterEvent("GLOBAL_MOUSE_DOWN")
-		end)
-		-- every readable value is taken and saved at once (text set by the addon is the stored value, a no-op)
-		box:SetScript("OnTextChanged", function(self)
-			local copper = ParseMoney(self:GetText())
-			if copper and max(floor(copper), floorAt) ~= get() then set(copper, true) end
-		end)
-		-- a WoW input field keeps the keyboard when you click elsewhere: any click outside ends the input
-		box:SetScript("OnEvent", function(self)
-			if self:HasFocus() and not self:IsMouseOver() then self:ClearFocus() end
-		end)
-		box:SetScript("OnEnterPressed", function(self)
-			if not ParseMoney(self:GetText()) then
-				SetStatus(L["Amount not recognised. Examples: 50%s, 5%s, 1%s 20%s"]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER))
-			end
-			self:ClearFocus()
-		end)
-		box:SetScript("OnEscapePressed", function(self)
-			if self.before and self.before ~= get() then set(self.before, true) end
-			self.before = nil
-			self:ClearFocus()
-		end)
-		box:SetScript("OnEditFocusLost", function(self)
-			self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
-			-- text left unreadable ("50k"): back to the value from before the input, not the part
-			-- taken while typing ("50")
-			if self.before and not ParseMoney(self:GetText()) and self.before ~= get() then
-				set(self.before, true)
-			end
-			self.before = nil
-			self:SetText(PlainMoney(get()))
-		end)
-		box:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_TOP")
-			tooltip()
-			GameTooltip:AddLine(L["Examples: 50%s, 5%s, 1%s 20%s. The list follows as you type."]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER), 0.7, 0.7, 0.7, true)
-			GameTooltip:Show()
-		end)
-		box:SetScript("OnLeave", function(self)
-			if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-		end)
 		local text = body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		text:SetPoint("BOTTOMLEFT", box, "TOPLEFT", -4, 3)
 		text:SetText(label)
 		box.label = text
+		box:SetHitRectInsets(0, 0, -14, 0) -- a click on the label counts for the field
 		return box
 	end
-
-	-- Minimum profit per unit: how far below the vendor price an auction must be
-	f.profit = MoneyInput(-176, L["Min. profit/unit"], function() return db.minProfit end, SetMinProfit, 1, function()
-		GameTooltip:AddLine(L["Minimum profit per unit"])
-		GameTooltip:AddLine(db.tab == "de" and L["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."]
-			or db.tab == "flips" and L["Estimated profit per unit when posted again at the usual price, after the auction house cut."]
-			or L["How far below the vendor price an auction must be."], 1, 1, 1, true)
-	end)
-	-- Minimum net profit: what a find must bring with all its units together (0: off)
-	f.net = MoneyInput(-218, L["Min. net profit"], function() return db.minNet or 0 end, ns.SetMinNet, 0, function()
-		GameTooltip:AddLine(L["Minimum net profit"])
-		GameTooltip:AddLine(L["Hides finds whose net profit, all units together, is lower. 0 turns it off."], 1, 1, 1, true)
-	end)
+	f.profit = MinInput(-176, L["Min. profit/unit"], "unit")
+	f.pct = MinInput(-216, L["Min. profit in %"], "pct")
+	f.net = MinInput(-256, L["Min. net profit"], "net")
 
 	-- tabs: one list per kind of find, never mixed
 	f.tabs = {}
@@ -724,51 +666,14 @@ local function BuildUI()
 	end
 	ns.LayoutTabs(f.tabs)
 
-	-- minimum profit in percent: click for more, right-click for less
-	local PRESETS = { 0, 5, 10, 15, 20, 25, 35, 50 }
-	local pct = FlatButton(body, LEFT_W - 12, 22)
-	pct:SetPoint("TOPLEFT", 6, -246)
-	pct:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	local function ShowPct()
-		local v = db.minPercent or 0
-		pct:SetText(v > 0 and L["Min. profit %d%%"]:format(v) or L["Min. profit: any"])
-		pct:SetOn(v > 0)
-	end
-	pct:SetScript("OnClick", function(self, button)
-		local v, i = db.minPercent or 0, 1
-		for k, p in ipairs(PRESETS) do if p <= v then i = k end end
-		if button == "RightButton" then
-			i = PRESETS[i] == v and i - 1 or i
-			if i < 1 then i = 1 end
-		else
-			i = min(i + 1, #PRESETS)
-		end
-		db.minPercent = PRESETS[i]
-		ShowPct()
-		ns.Refresh()
-		if GameTooltip:GetOwner() == self then self:GetScript("OnEnter")(self) end
-	end)
-	pct:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Minimum profit in percent"])
-		GameTooltip:AddLine(L["Finds below this profit (in percent of the price) are hidden, also the ones already listed."], 1, 1, 1, true)
-		GameTooltip:AddLine(L["Click: more. Right-click: less."], 0.7, 0.7, 0.7)
-		GameTooltip:Show()
-	end)
-	pct:SetScript("OnLeave", function(self)
-		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-	end)
-	ShowPct()
-	f.pct, f.ShowPct = pct, ShowPct
-
 	-- watchlist and ignore list: windows of their own (Lists.lua)
 	f.editWish = FlatButton(body, LEFT_W - 12, 22)
-	f.editWish:SetPoint("TOPLEFT", 6, -280)
+	f.editWish:SetPoint("TOPLEFT", 6, -284)
 	f.editWish:SetText(L["Edit watchlist"])
 	f.editWish:SetScript("OnClick", function() if ns.ToggleWishlist then ns.ToggleWishlist() end end)
 	-- Market Flips: check one item (Lists.lua), in the same place on the Market Flips tab (#95)
 	f.flipSearch = FlatButton(body, LEFT_W - 12, 22)
-	f.flipSearch:SetPoint("TOPLEFT", 6, -280)
+	f.flipSearch:SetPoint("TOPLEFT", 6, -284)
 	f.flipSearch:SetText(L["Check an item"])
 	f.flipSearch:SetScript("OnClick", function() if ns.ToggleFlipSearch then ns.ToggleFlipSearch() end end)
 	f.flipSearch:Hide()
@@ -1187,6 +1092,138 @@ local function ShowWindow()
 	ns.Refresh()
 end
 ns.ShowWindow = ShowWindow
+
+---------------------------------------------------------------------------
+-- The minimum fields (Ben, Dec 27): one input field per minimum (Finds.lua ns.MINS). In the auction
+-- house they belong to the tab shown, in the settings each to its own kind. All of them are drawn
+-- again by ns.ShowMins.
+---------------------------------------------------------------------------
+
+local minBoxes = {}
+local MIN_TITLE = { unit = L["Minimum profit per unit"], pct = L["Minimum profit in percent"], net = L["Minimum net profit"] }
+local MIN_TIP = {
+	unit = { vendor = L["How far below the vendor price an auction must be."],
+		de = L["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."],
+		flips = L["What one unit must bring after the 5% auction house cut, minus its price."],
+		craft = L["Profit of one item the recipe makes. 0 turns it off."] },
+	pct = { vendor = L["Profit in percent of the price. 0 turns it off."],
+		de = L["Profit in percent of the price. The value of disenchanted materials is an estimate, so leave some room. 0 turns it off."],
+		flips = L["How far below its market value (median of the market value window) an auction must be to count as a flip."],
+		craft = L["Profit in percent of what the materials cost. 0 turns it off."] },
+	net = { craft = L["Profit of one whole craft. 0 turns it off."] },
+}
+
+-- The kind of find whose minimums the window shows: its tab; nil on the watchlist, which goes by
+-- your price limits.
+function ns.MinMode()
+	local tab = ns.BuyTab()
+	return ns.MINS[tab] and tab or nil
+end
+
+-- what: "unit", "pct" or "net"; mode: the kind, nil: the one of the tab shown.
+function ns.MinBox(parent, what, mode, width)
+	local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate, BackdropTemplate")
+	box:SetFontObject("GameFontHighlight")
+	box:SetSize(width, 20)
+	box:SetAutoFocus(false)
+	box:SetMaxLetters(16)
+	if db.style ~= "blizzard" then -- a flat field in the style's colours instead of Blizzard's frame
+		for _, part in ipairs({ box.Left, box.Middle, box.Right }) do if type(part) == "table" then part:Hide() end end
+		Flat(box, C.well, C.line)
+		box:SetTextInsets(6, 6, 0, 0)
+	end
+	-- the kind stays the one the input began with, also when the tab changes meanwhile (a big find)
+	local function Mode() return box.typingFor or mode or ns.MinMode() or "vendor" end
+	local function Read(text)
+		if what ~= "pct" then return ParseMoney(text) end
+		return tonumber((text or ""):match("^%s*(%d+)%s*%%?%s*$"))
+	end
+	local function Text(v)
+		if v <= 0 then return L["off"] end
+		return what == "pct" and v .. "%" or PlainMoney(v)
+	end
+	function box:ShowValue()
+		if self:HasFocus() then return end
+		local text = Text(ns.GetMin(Mode(), what))
+		if self:GetText() ~= text then self:SetText(text) end
+	end
+	box:SetScript("OnEditFocusGained", function(self)
+		self.typingFor = Mode()
+		self.before = ns.GetMin(self.typingFor, what)
+		if self.before <= 0 then self:SetText("0") end
+		self:HighlightText()
+		self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+	end)
+	-- every readable value is taken and saved at once
+	box:SetScript("OnTextChanged", function(self)
+		if not self.typingFor then return end
+		local v = Read(self:GetText())
+		if v and floor(v) ~= ns.GetMin(self.typingFor, what) then ns.SetMin(self.typingFor, what, v, true) end
+	end)
+	-- a WoW input field keeps the keyboard when you click elsewhere: any click outside ends the input
+	box:SetScript("OnEvent", function(self)
+		if self:HasFocus() and not self:IsMouseOver() then self:ClearFocus() end
+	end)
+	box:SetScript("OnEnterPressed", function(self)
+		if not Read(self:GetText()) then
+			SetStatus(L["Amount not recognised. Examples: 50%s, 5%s, 1%s 20%s"]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER))
+		end
+		self:ClearFocus()
+	end)
+	box:SetScript("OnEscapePressed", function(self)
+		if self.before and self.typingFor then ns.SetMin(self.typingFor, what, self.before, true) end
+		self.before = nil
+		self:ClearFocus()
+	end)
+	box:SetScript("OnEditFocusLost", function(self)
+		self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+		-- text left unreadable ("50k"): back to the value from before the input, not the part
+		-- taken while typing ("50")
+		if self.before and self.typingFor and not Read(self:GetText()) then
+			ns.SetMin(self.typingFor, what, self.before, true)
+		end
+		self.before, self.typingFor = nil, nil
+		self:HighlightText(0, 0)
+		ns.ShowMins()
+	end)
+	if not mode then
+		box:SetScript("OnMouseUp", function(self, button)
+			if button ~= "RightButton" then return end
+			self:ClearFocus()
+			GameTooltip:Hide()
+			ns.ShowSettingsTab("profit", "profit")
+		end)
+	end
+	box:SetScript("OnEnter", function(self)
+		local kind = Mode()
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(MIN_TITLE[what])
+		GameTooltip:AddLine(MIN_TIP[what][kind] or L["Hides finds whose net profit, all units together, is lower. 0 turns it off."], 1, 1, 1, true)
+		if what ~= "pct" then
+			GameTooltip:AddLine(L["Examples: 50%s, 5%s, 1%s 20%s. The list follows as you type."]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER), 0.7, 0.7, 0.7, true)
+		end
+		if not mode then GameTooltip:AddLine(L["Right-click: the minimums of every tab."], 0.7, 0.7, 0.7, true) end
+		GameTooltip:Show()
+	end)
+	box:SetScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
+	minBoxes[#minBoxes + 1] = box
+	box:ShowValue()
+	return box
+end
+
+-- Every minimum field with its value of now; those of the window only on a Profit tab with minimums.
+function ns.ShowMins()
+	for _, box in ipairs(minBoxes) do box:ShowValue() end
+	local f = ns.ui
+	if not (f and f.profit) then return end
+	local on = ns.Side() == "buy" and ns.MinMode() ~= nil
+	for _, box in ipairs({ f.profit, f.pct, f.net }) do
+		box:SetShown(on)
+		box.label:SetShown(on)
+	end
+end
 
 function ns.RefreshWindow()
 	if ns.ui and ns.ui:IsShown() then ns.Refresh() end

@@ -221,9 +221,10 @@ function ns.UpdateSideControls()
 	local f = ns.ui
 	if not f then return end
 	local onProfit = ns.Side() == "buy"
-	for _, w in ipairs({ f.scan, f.full, f.loop, f.profit, f.net, f.pct, f.profit.label, f.net.label }) do
+	for _, w in ipairs({ f.scan, f.full, f.loop }) do
 		w:SetShown(onProfit)
 	end
+	if ns.ShowMins then ns.ShowMins() end
 	if f.side then f.side:Update() end
 	if ns.ShowShop then ns.ShowShop(ns.Side() == "shop") end
 	ns.UpdateSellButton()

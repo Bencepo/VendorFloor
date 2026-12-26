@@ -488,7 +488,8 @@ function ns.CraftResults()
 	local db = ns.db
 	local mine = db and db.recipes and db.recipes[char]
 	if not mine then return results, missing end
-	local minProfit = db.minProfit or 1
+	local Min = ns.GetMin or function() return 0 end
+	local minUnit, minPct, minNet = Min("craft", "unit"), Min("craft", "pct"), Min("craft", "net")
 	local off = db.craftOff and db.craftOff[char]
 	local hidden = db.craftHidden and db.craftHidden[char] -- right-click on a row (CraftPlan.lua)
 	local cache = {}
@@ -508,7 +509,8 @@ function ns.CraftResults()
 					local r = CP.Recipe(rec.r, rec.out, rec.qty, cache)
 					if not r.profit then
 						missing = missing + 1
-					elseif r.profit >= minProfit then
+					elseif r.profit >= max(minNet, 1) and r.profit >= minUnit * max(r.qty or 1, 1)
+						and r.profit * 100 >= minPct * r.cost then
 						local name, link, _, _, _, _, _, _, _, icon = GetItemInfo(rec.out)
 						-- the icon is known without the item's data
 						if not icon and C_Item and C_Item.GetItemIconByID then icon = C_Item.GetItemIconByID(rec.out) end

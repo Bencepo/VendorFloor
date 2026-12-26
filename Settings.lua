@@ -9,7 +9,6 @@ ns.ShareDB(function(value) db = value end)
 local L, Money, Print, queue = ns.L, ns.Money, ns.Print, ns.queue
 local queued, scan = ns.queued, ns.scan
 -- from Finds.lua
-local SetMinProfit = ns.SetMinProfit
 -- from UI.lua
 local AHT, C = ns.AHT, ns.C
 
@@ -314,29 +313,36 @@ local function BuildSettings()
 		end)
 
 	w:Tab("profit")
-	sec = w:Section("profit", L["Profit"], 160, "coin")
-	Slider(sec, 16, -8, L["Minimum profit per unit (silver)"], 0, 500, 1, function() return db.minProfitSilver end,
-		function(v) SetMinProfit(v * 100) end,
-		L["How far below the vendor price an auction must be. Finer amounts can be typed into the window."], 190, silver)
-	Slider(sec, 270, -8, L["Minimum profit in percent"], 0, 100, 5, function() return db.minPercent end,
-		function(v)
-			db.minPercent = v
-			if ns.ui then ns.ui.ShowPct() end
-			ns.RefreshWindow()
-		end, L["Profit in percent of the price, for every tab. 0 turns it off."], 190, percent)
-	Slider(sec, 16, -48, L["Minimum profit per bag slot (silver)"], 0, 500, 5, function() return db.minSlotSilver or 0 end,
+	-- the minimums of each kind of find (Ben, Dec 27): the same fields as in the auction house
+	sec = w:Section("profit", L["Minimum profit"], 224, "coin")
+	do
+		local COLS = { { "unit", 170, L["per unit"] }, { "pct", 288, L["in percent"] }, { "net", 406, L["per find, net"] } }
+		local NAMES = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], craft = L["Crafting"] }
+		local ICONS = { vendor = "coin", de = "sparkle", flips = "flame", craft = "layers" }
+		for _, c in ipairs(COLS) do sec:Text(c[2], -4, c[3], 108):SetJustifyH("CENTER") end
+		for i, kind in ipairs(ns.MIN_ORDER) do
+			local y = -22 - (i - 1) * 28
+			local icon = UI and UI.ArtTex and UI:ArtTex(sec, UI:Art("VendorFloor"), ICONS[kind], "ARTWORK", 16, sec.T.accent)
+			if icon then icon:SetPoint("TOPLEFT", 16, y - 4) end
+			local name = sec:Text(40, y - 5, NAMES[kind])
+			name:SetFontObject("GameFontHighlight")
+			name:SetTextColor(sec.T.text[1], sec.T.text[2], sec.T.text[3])
+			for _, c in ipairs(COLS) do
+				local box = ns.MinBox(sec, c[1], kind, 108)
+				box:SetHeight(24)
+				box:SetPoint("TOPLEFT", c[2], y)
+				box:SetJustifyH("CENTER")
+			end
+		end
+		sec:OnRefresh(function() ns.ShowMins() end)
+	end
+	sec:Text(16, -140, L["Groups keep their own minimum, set in each group."], 480)
+	Slider(sec, 16, -162, L["Minimum profit per bag slot (silver)"], 0, 500, 5, function() return db.minSlotSilver or 0 end,
 		function(v)
 			db.minSlotSilver = v
 			db.minSlot = v * 100
 		end, L["Profit an auction must bring as a whole (one auction takes one bag slot). 0 turns it off."], 190, silver)
-	Slider(sec, 270, -48, L["Minimum net profit (silver)"], 0, 1000, 10, function() return floor((db.minNet or 0) / 100) end,
-		function(v) ns.SetMinNet(v * 100) end, L["Hides finds whose net profit, all units together, is lower. 0 turns it off."], 190, silver)
-	Slider(sec, 16, -88, L["Disenchant: minimum margin in percent"], 0, 100, 5, function() return db.deMargin or 0 end,
-		function(v)
-			db.deMargin = v
-			ns.RefreshWindow()
-		end, L["Disenchant finds need this profit in percent of the price on top of the other minimums: their value is an estimate. 0 turns it off."], 190, percent)
-	sec:Text(16, -128, L["Finer amounts and the other filters are set in the auction house window. VendorFloor never buys on its own: every purchase is your click or key."], 480)
+	sec:Text(16, -204, L["VendorFloor never buys on its own: every purchase is your click or key."], 480)
 
 	sec = w:Section("limits", L["Limits"], 126, "clock")
 	Slider(sec, 16, -8, L["Spending limit per session (gold)"], 0, 1000, 10, function() return db.spendLimit or 0 end,
@@ -414,46 +420,35 @@ local function BuildSettings()
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	if mcfg then
 		w:Tab("flips")
-		sec = w:Section("flips", L["Market Flips"], 196, "flame")
+		sec = w:Section("flips", L["Market Flips"], 156, "flame")
 		Check(sec, 16, -8, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
-		Slider(sec, 16, -36, L["Minimum discount below market value"], 10, 90, 5, function() return mcfg.minDiscountPct end,
-			function(v)
-				mcfg.minDiscountPct = v
-				ns.RefreshWindow()
-			end, L["How far below its market value (median of the market value window) an auction must be to count as a flip."], 190, percent)
-		Slider(sec, 270, -36, L["Minimum net profit per unit (silver)"], 0, 2000, 10,
-			function() return floor((mcfg.minNetProfit or 0) / 100) end,
-			function(v)
-				mcfg.minNetProfit = v * 100
-				ns.RefreshWindow()
-			end, L["What one unit must bring after the 5% auction house cut, minus its price."], 190, silver)
-		Slider(sec, 16, -76, L["Market value window (days)"], 7, 14, 1, function() return mcfg.windowDays end,
+		Slider(sec, 16, -36, L["Market value window (days)"], 7, 14, 1, function() return mcfg.windowDays end,
 			function(v)
 				mcfg.windowDays = v
 				ns.RefreshWindow()
 			end, L["How many recent days the market value is the median of. Fewer days follow price changes faster, e.g. after a patch; more days resist single outliers. Applies to Auctionator's price history too."], 190, function(v) return v .. " d" end)
 		local resetFlips = sec:Button(L["Reset flip history"], 200, AskResetFlips,
 			L["Clears VendorFloor's Market Flips price history. Your other prices and the ledger stay."])
-		resetFlips:SetPoint("TOPLEFT", 270, -80)
+		resetFlips:SetPoint("TOPLEFT", 270, -40)
 		-- thin markets (#95)
-		Slider(sec, 16, -116, L["Minimum days of price history"], 3, 14, 1, function() return ns.Market:MinDays(db) end,
+		Slider(sec, 16, -76, L["Minimum days of price history"], 3, 14, 1, function() return ns.Market:MinDays(db) end,
 			function(v)
 				mcfg.minDays = v
 				ns.RefreshWindow()
 			end, L["Days of price history an item needs before its auctions count as flips. More days keep out thin markets whose market value rests on a few readings."], 190, function(v) return v .. " d" end)
-		Check(sec, 270, -116, L["Grey items"], L["Also looks for flips among poor (grey) items. Their markets are thin and their prices erratic, so this is off by default."],
+		Check(sec, 270, -76, L["Grey items"], L["Also looks for flips among poor (grey) items. Their markets are thin and their prices erratic, so this is off by default."],
 			function() return mcfg.greyItems == true end, function(v)
 				mcfg.greyItems = v and true or false
 				ns.RefreshWindow()
 			end)
 		-- how many count: what the market takes (#95)
-		Slider(sec, 16, -156, L["Count what sells in (days)"], 1, 7, 1, function() return ns.Market:VolumeDays(db) end,
+		Slider(sec, 16, -116, L["Count what sells in (days)"], 1, 7, 1, function() return ns.Market:VolumeDays(db) end,
 			function(v)
 				mcfg.volumeDays = v
 				ns.RefreshWindow()
 			end, L["A flip counts (and buys) only as many units as sell in this many days: your own sales of the item per day where you sell it, else 10% of the units other players list on a day. Applies from the next check of a flip."], 190, function(v) return v .. " d" end)
-		Slider(sec, 270, -156, L["Minimum auctions by other players"], 1, 10, 1, function() return ns.Market:MinListings(db) end,
+		Slider(sec, 270, -116, L["Minimum auctions by other players"], 1, 10, 1, function() return ns.Market:MinListings(db) end,
 			function(v)
 				mcfg.minListings = v
 				ns.RefreshWindow()
@@ -566,7 +561,8 @@ end
 -- Report a bug, What's new and settings strings (BencepoUI 33): the options and the lists the player
 -- made (watchlist, ignore lists, hidden items); no histories, ledgers, totals or positions.
 local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "wishSoundPick", "readySoundPick",
-	"loop", "interval", "groupBelow", "groupLoopPause", "groupLook", "groupClassChips", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin",
+	"loop", "interval", "groupBelow", "groupLoopPause", "groupLook", "groupClassChips", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin", "deMinProfit", "deMinNet",
+	"flipMinNet", "craftMinProfit", "craftMinPercent", "craftMinNet",
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
 	"marketSettings", "sellDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden",

@@ -402,6 +402,7 @@ describe("VendorFloor", function()
 
 		it("needs the disenchant margin on top of the minimum profit", function()
 			db.minProfit, db.minPercent = 1, 0
+			db.deMinProfit = 1
 			assert.equal(20, db.deMargin) -- the default
 			assert.is_true(T.Worth(100, 90))         -- 11%: enough for a vendor find
 			assert.is_false(T.Worth(100, 90, nil, "de")) -- not for a disenchant find

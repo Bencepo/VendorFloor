@@ -8,7 +8,7 @@ local floor, min, max = math.floor, math.min, math.max
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
-local FULL_COOLDOWN, L, Money, NO_OFFER_KEEP, PlainMoney, Print = ns.FULL_COOLDOWN, ns.L, ns.Money, ns.NO_OFFER_KEEP, ns.PlainMoney, ns.Print
+local FULL_COOLDOWN, L, Money, NO_OFFER_KEEP, Print = ns.FULL_COOLDOWN, ns.L, ns.Money, ns.NO_OFFER_KEEP, ns.Print
 local SetStatus, deals, noOffer, order, pendingInfo, queue = ns.BuyStatus, ns.deals, ns.noOffer, ns.order, ns.pendingInfo, ns.queue
 local queued, scan = ns.queued, ns.scan
 
@@ -521,15 +521,52 @@ local function IsIgnored(itemID)
 	return db.ignore and db.ignore[itemID] and true or false
 end
 
+-- The minimums of each kind of find (Ben, Dec 27: set for each kind on its own): the profit per unit
+-- (copper), in percent, and net per find (copper), 0 = off. The names are the saved keys; vendor
+-- keeps the ones that once counted for every kind. Market Flips keep unit and pct with their other
+-- settings (pct: the discount below the market value). A craft's find is one craft, its unit one of
+-- the items it makes.
+ns.MIN_ORDER = { "vendor", "de", "flips", "craft" }
+ns.MINS = {
+	vendor = { unit = "minProfit", pct = "minPercent", net = "minNet" },
+	de = { unit = "deMinProfit", pct = "deMargin", net = "deMinNet" },
+	flips = { unit = "minNetProfit", pct = "minDiscountPct", net = "flipMinNet", market = true },
+	craft = { unit = "craftMinProfit", pct = "craftMinPercent", net = "craftMinNet" },
+}
+
+local function MinPlace(mode, what)
+	local kind = ns.MINS[mode or "vendor"] or ns.MINS.vendor
+	if kind.market and what ~= "net" then
+		return type(db.marketSettings) == "table" and db.marketSettings or nil, kind[what]
+	end
+	return db, kind[what]
+end
+
+function ns.GetMin(mode, what)
+	local at, key = MinPlace(mode, what)
+	return at and tonumber(at[key]) or 0
+end
+
+-- Once: the minimums that counted for every kind become the start values of each kind, so the
+-- lists stay as they were.
+function ns.SplitMins()
+	if db.minsSplit then return end
+	db.minsSplit = true
+	db.deMinProfit, db.deMinNet = db.minProfit, db.minNet
+	db.deMargin = max(db.deMargin or 0, db.minPercent or 0)
+	db.flipMinNet = db.minNet
+	-- crafting compared the profit of a whole craft
+	db.craftMinProfit, db.craftMinPercent, db.craftMinNet = 0, 0, db.minProfit
+end
+
 -- Is buying at unit worth it against target (what one unit brings)? The minimum per unit,
 -- the minimum in percent of the price and, with count, the minimum for the whole auction
--- (one auction takes one bag slot). Disenchant finds (mode "de") also need their own margin
--- in percent: their value is an estimate, the vendor price is not.
+-- (one auction takes one bag slot). Per unit and percent are those of the kind of find (mode).
 local function Worth(target, unit, count, mode)
 	local gain = target - unit
-	if unit < 1 or gain < db.minProfit then return false end
-	if (db.minPercent or 0) > 0 and gain / unit * 100 < db.minPercent then return false end
-	if mode == "de" and (db.deMargin or 0) > 0 and gain / unit * 100 < db.deMargin then return false end
+	if unit < 1 or gain < max(ns.GetMin(mode, "unit"), 1) then return false end
+	local pct = ns.GetMin(mode, "pct")
+	if pct > 0 and gain / unit * 100 < pct then return false end
 	if count and (db.minSlot or 0) > 0 and gain * count < db.minSlot then return false end
 	return true
 end
@@ -913,8 +950,7 @@ end
 local function SetMinProfit(copper, typing)
 	db.minProfit = max(floor(copper), 1)
 	db.minProfitSilver = floor(db.minProfit / 100)
-	ns.craftDirty = true -- the crafting tab filters by the same minimum
-	if ns.ui and not typing then ns.ui.profit:SetText(PlainMoney(db.minProfit)) end
+	if ns.ShowMins and not typing then ns.ShowMins() end
 	SetStatus(L["Minimum profit per unit: %s"]:format(Money(db.minProfit)))
 	ns.Refresh()
 end
@@ -923,8 +959,28 @@ end
 -- SetMinProfit a filter on the list; typing: the value comes from the input field.
 local function SetMinNet(copper, typing)
 	db.minNet = max(floor(copper), 0)
-	if ns.ui and ns.ui.net and not typing then ns.ui.net:SetText(PlainMoney(db.minNet)) end
+	if ns.ShowMins and not typing then ns.ShowMins() end
 	SetStatus(db.minNet > 0 and L["Minimum net profit: %s"]:format(Money(db.minNet)) or L["Minimum net profit: off"])
+	ns.Refresh()
+end
+
+-- Set one minimum of a kind of find ("unit", "pct", "net"); a filter on the list like the two above.
+function ns.SetMin(mode, what, value, typing)
+	value = max(floor(value), 0)
+	if what == "pct" then value = min(value, mode == "flips" and 95 or 999) end
+	if (mode or "vendor") == "vendor" and what == "unit" then return SetMinProfit(value, typing) end
+	local at, key = MinPlace(mode, what)
+	if not at then return end
+	at[key] = value
+	if mode == "craft" then ns.craftDirty = true end
+	if ns.ShowMins and not typing then ns.ShowMins() end
+	if what == "pct" then
+		SetStatus(L["Minimum profit in percent: %d%%"]:format(value))
+	elseif what == "net" then
+		SetStatus(value > 0 and L["Minimum net profit: %s"]:format(Money(value)) or L["Minimum net profit: off"])
+	else
+		SetStatus(L["Minimum profit per unit: %s"]:format(Money(value)))
+	end
 	ns.Refresh()
 end
 
