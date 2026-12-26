@@ -962,7 +962,9 @@ function ns.SellSearch(row, auto)
 	local s = { row = row, id = row.id, key = key, commodity = row.commodity, at = GetTime(), auto = auto or nil }
 	sell.search = s
 	ns.Send(function() AH.SendSearchQuery(key, ns.SORTS, true) end)
-	if not auto then ns.SellStatus(L["Searching the current low of %s …"]:format(row.link or row.name)) end
+	-- right after a reload the bag's link has no name yet ("[]")
+	local named = row.link and not row.link:find("[]", 1, true) and row.link
+	if not auto then ns.SellStatus(L["Searching the current low of %s …"]:format(named or row.name or "")) end
 	if C_Timer and C_Timer.After then
 		C_Timer.After(SEARCH_WAIT, function()
 			if sell.search == s then
