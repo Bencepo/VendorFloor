@@ -10,10 +10,11 @@
 -- An undercut is worth cancelling only when staying is expected to lose clearly more than the
 -- deposits of cancelling and posting again (ns.OwnVerdict, Ben, Dec 26); else "keep".
 -- Cancelling is one click on the button per auction, never automatic: the selected one, else the
--- next undercut one. The button and the tooltip show the deposit you lose. A cancelled Market Flips post's deposit comes off the flip profit.
+-- next undercut one. After a cancel the next auction of the list is selected (PassSelection).
+-- The button and the tooltip show the deposit you lose. A cancelled Market Flips post's deposit comes off the flip profit.
 -- Speed (Dec 25, "cancelling hangs"): C_AuctionHouse.CancelAuction needs a hardware event (#hwevent), so
 -- it is sent only from the click, never later from an event. A cancel confirmed by AUCTION_CANCELED
--- removes its row at once and selects the next undercut auction; nothing is read or checked again
+-- removes its row at once and selects the next auction; nothing is read or checked again
 -- (the former QueryOwnedAuctions after each cancel held the throttle, so the next click's cancel was
 -- dropped and the button waited 10 s). A click while the throttle is busy sends nothing and says so;
 -- the button comes back on AUCTION_HOUSE_THROTTLED_SYSTEM_READY (or a poll every 0.5 s). A dropped cancel frees its
@@ -200,6 +201,95 @@ local function ByName(a, b)
 	return a.auctionID < b.auctionID
 end
 
+-- The sort picked on a column header (db.ownSort, UI.lua ns.SortBy): what each column shows. A row
+-- without a value there comes last either way.
+local OWN_SORT = {
+	name = function(r) return (r.name or ""):lower() end,
+	price = function(r) return r.unit end,
+	value = function(r) local state, low = ns.OwnState(r) return state and low or nil end, -- lowest other
+	-- undercut by: worth cancelling before kept (each by the gap), then matched (0), the lowest (-1)
+	unit = function(r)
+		local state, _, gap = ns.OwnState(r)
+		if state == "under" then return ns.OwnVerdict(r) == "cancel" and 1e12 + gap or gap end
+		return state == "matched" and 0 or state == "lowest" and -1 or nil
+	end,
+	-- time left: seconds, else the middle of the game's band
+	profit = function(r)
+		local s = r.timeLeftSeconds
+		if s and s > 0 then return s end
+		return r.timeLeft and ({ 900, 4500, 25200, 64800 })[r.timeLeft + 1] or nil
+	end,
+	qty = function(r) return r.qty end,
+}
+
+local function SortOwn()
+	local s = ns.db and ns.db.ownSort
+	local get = s and OWN_SORT[s.key]
+	if not get then return tsort(own.rows, ByName) end
+	local value = {}
+	for _, r in ipairs(own.rows) do value[r] = get(r) end
+	tsort(own.rows, function(a, b)
+		local x, y = value[a], value[b]
+		if x == y then return ByName(a, b) end
+		if x == nil or y == nil then return x ~= nil end
+		if s.desc then return x > y end
+		return x < y
+	end)
+end
+
+-- The rows in the order of the list, as a copy.
+local function Order()
+	SortOwn()
+	local order = {}
+	for i, r in ipairs(own.rows) do order[i] = r end
+	return order
+end
+
+-- Scrolls a row of your auctions into view.
+local function Reveal(row)
+	if sell.page ~= "auctions" or (ns.db and ns.db.tab ~= "sell") then return end
+	for i, r in ipairs(own.rows) do
+		if r == row then
+			local offset, rows = ns.offset or 0, ns.ROWS or #own.rows
+			if i <= offset then ns.offset = i - 1
+			elseif i > offset + rows then ns.offset = i - rows end
+			return
+		end
+	end
+end
+
+-- The selected auction is gone after its cancel: the next one in the list is selected, one worth
+-- cancelling first; behind the last one, the one before it. "order" is the list as it was.
+local function PassSelection(order, gone)
+	local listed, at = {}, nil
+	for _, r in ipairs(own.rows) do listed[r.auctionID] = r end
+	for i, r in ipairs(order) do if r.auctionID == gone.auctionID then at = i end end
+	local function Free(i)
+		local r = listed[order[i].auctionID]
+		if r and r.auctionID ~= gone.auctionID and not own.inflight[r.auctionID] then return r end
+	end
+	local nextRow, worth
+	for i = (at or #order) + 1, #order do
+		local r = Free(i)
+		if r then
+			nextRow = nextRow or r
+			if ns.OwnVerdict(r) == "cancel" then worth = r break end
+		end
+	end
+	nextRow = worth or nextRow
+	if not nextRow then
+		for i = (at or 1) - 1, 1, -1 do
+			nextRow = Free(i)
+			if nextRow then break end
+		end
+	end
+	own.sel = nextRow
+	if nextRow then
+		SortOwn()
+		Reveal(nextRow)
+	end
+end
+
 -- Reads your active auctions into own.rows (sold ones wait for their mail and are left out).
 -- An owned auction's link can come with an empty name ("[]") while the item's data is not loaded
 -- yet (Ben, Dec 25): use the name once known, else ask for the item and read again when it arrives.
@@ -220,6 +310,10 @@ local function OwnLink(info, id)
 end
 
 local function ReadOwned()
+	-- the list as it was, should the selected auction turn out to be cancelled
+	local was = own.sel
+	local order = was and Order()
+	local ours = was and (own.inflight[was.auctionID] or own.released[was.auctionID])
 	local rows, keep = own.rows, {}
 	for _, r in ipairs(rows) do keep[r.auctionID] = r end
 	wipe(rows)
@@ -317,7 +411,13 @@ local function ReadOwned()
 	if own.sel then
 		local found
 		for _, r in ipairs(rows) do if r.auctionID == own.sel.auctionID then found = r end end
-		own.sel = found
+		if found then
+			own.sel = found
+		elseif ours and own.sel == was then
+			PassSelection(order, was)
+		else
+			own.sel = nil -- sold or expired: no other auction is picked for you
+		end
 	end
 	return rows
 end
@@ -593,17 +693,19 @@ end
 
 local function InFlight(row) return row and own.inflight[row.auctionID] ~= nil end
 
--- The next auction worth cancelling, in the order of the list, and how many there are; cancels on
--- their way are left out.
+-- The next auction worth cancelling, in the order of the list (behind the selected one first), and
+-- how many there are; cancels on their way are left out.
 local function NextUnder()
-	local first, n = nil, 0
+	local first, behind, n, past = nil, nil, 0, false
 	for _, r in ipairs(own.rows) do
 		if not InFlight(r) and ns.OwnVerdict(r) == "cancel" then
 			n = n + 1
 			first = first or r
+			if past then behind = behind or r end
 		end
+		if r == own.sel then past = true end
 	end
-	return first, n
+	return behind or first, n
 end
 
 -- Gives up on a cancel without an answer (or dropped): its row can be cancelled again by a click.
@@ -665,8 +767,8 @@ function ns.OwnCancel(row)
 	local c = { row = row, at = now }
 	own.inflight[row.auctionID] = c
 	SetCancelling()
-	-- the next click goes to the next auction straight away
-	if own.sel == row then own.sel = nil end
+	-- the auction being cancelled is the selected one: its place says which one comes next
+	own.sel = row
 	AH.CancelAuction(row.auctionID)
 	ns.SellStatus(L["Cancelling %s …"]:format(row.link or row.name))
 	if C_Timer and C_Timer.After then
@@ -691,6 +793,7 @@ local function Cancelled(auctionID)
 		own.gone[auctionID] = math.huge
 		return
 	end
+	local order = own.sel == row and Order()
 	local grouped = not row.commodity and (row.qty or 1) > 1
 	own.gone[auctionID] = grouped and row.qty or math.huge
 	for i, p in ipairs(own.posted) do
@@ -703,11 +806,14 @@ local function Cancelled(auctionID)
 		ns.OwnQuery()
 	else
 		for i, r in ipairs(own.rows) do
-			if r == row then table.remove(own.rows, i) break end
+			if r == row then
+				table.remove(own.rows, i)
+				-- the next one is selected: the next click cancels it (no new read or check)
+				if order then PassSelection(order, row) end
+				break
+			end
 		end
 	end
-	-- the next undercut auction is selected: the next click cancels it (no new read or check)
-	if own.sel == row or not own.sel then own.sel = (NextUnder()) end
 	-- short, so the status line keeps it whole (round 8: it was cut); posting again is in the row's tooltip
 	ns.SellStatus(lost and lost > 0 and L["Cancelled: %s. Deposit lost: %s."]:format(row.link or row.name, Money(lost))
 		or L["Cancelled: %s."]:format(row.link or row.name))
@@ -864,42 +970,6 @@ function ns.OwnAction()
 	if row then return ns.OwnCancel(row) end
 	if own.cancelling then return false end -- nothing more to cancel: wait for the answer
 	return ns.OwnCheck()
-end
-
--- The sort picked on a column header (db.ownSort, UI.lua ns.SortBy): what each column shows. A row
--- without a value there comes last either way.
-local OWN_SORT = {
-	name = function(r) return (r.name or ""):lower() end,
-	price = function(r) return r.unit end,
-	value = function(r) local state, low = ns.OwnState(r) return state and low or nil end, -- lowest other
-	-- undercut by: worth cancelling before kept (each by the gap), then matched (0), the lowest (-1)
-	unit = function(r)
-		local state, _, gap = ns.OwnState(r)
-		if state == "under" then return ns.OwnVerdict(r) == "cancel" and 1e12 + gap or gap end
-		return state == "matched" and 0 or state == "lowest" and -1 or nil
-	end,
-	-- time left: seconds, else the middle of the game's band
-	profit = function(r)
-		local s = r.timeLeftSeconds
-		if s and s > 0 then return s end
-		return r.timeLeft and ({ 900, 4500, 25200, 64800 })[r.timeLeft + 1] or nil
-	end,
-	qty = function(r) return r.qty end,
-}
-
-local function SortOwn()
-	local s = ns.db and ns.db.ownSort
-	local get = s and OWN_SORT[s.key]
-	if not get then return tsort(own.rows, ByName) end
-	local value = {}
-	for _, r in ipairs(own.rows) do value[r] = get(r) end
-	tsort(own.rows, function(a, b)
-		local x, y = value[a], value[b]
-		if x == y then return ByName(a, b) end
-		if x == nil or y == nil then return x ~= nil end
-		if s.desc then return x > y end
-		return x < y
-	end)
 end
 
 function ns.OwnRefresh()

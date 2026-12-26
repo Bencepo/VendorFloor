@@ -2,6 +2,8 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Groups: finds show as they arrive, without clicking the group or folder again. A search started on groups that are not on screen switches to them." },
+	{ 1, "Your auctions: after a cancel the next auction of the list is selected, one worth cancelling first (behind the last one, the one before it), and scrolled into view. The selection stays through refreshes and re-sorting." },
 	{ 1, "Groups: a new list. Compact (the default): one line per group with tick box, class icon, suffix chip, levels and finds, and filter chips per class on top. Classic: folder bands and class colours. Choose under Settings > Buying > Groups list look. New continuous finds glow and are marked \"NEW\"." },
 	{ 1, "Groups: delete quickly. An x appears on the row under the mouse (a folder asks \"Keep groups\" or \"Delete all\"; Shift-click skips the question). \"Delete (n)\" removes the ticked groups, \"Delete all (n)\" removes everything after a question and offers the export first." },
 	{ 1, "Your auctions: an undercut is only worth cancelling when staying is expected to lose clearly more than the deposits of cancelling and posting again (and with little time left only when much is listed below yours). Others show \"keep\": a copper no longer counts. \"Cancel next undercut\", the red row and the summary follow this; the tooltip shows gap, cheaper units, deposits and time left. A click still cancels any auction." },
@@ -108,4 +110,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "3e1368a5"
+ns.WhatsNewSum = "f431ed66"

@@ -216,7 +216,8 @@ describe("Sell tab: your auctions (#97)", function()
 		ns.SellAction()
 		assert.same({ 11 }, cancels) -- the undercut one, not the matched or lowest ones
 		ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
-		assert.equal("Check for undercuts", (ns.OwnActionState()))
+		assert.equal(Row(12), O.sel) -- the next one of the list, though not undercut
+		assert.same({ 11 }, cancels) -- nothing by itself
 	end)
 
 	it("the same price is matched, not undercut; single auctions tell how many others are newer (#119)", function()
@@ -281,6 +282,102 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.equal(0, #cancels)
 	end)
 
+	-- Dec 26 (Ben): a selected auction, and after its cancel the next one in the list's order
+	describe("selection", function()
+		-- by name: Bronze Sword 15, Iron Bar 14, Silk Cloth 11 and 12
+		local function Four()
+			Owned(11, 7000, 20, 1500)
+			Owned(12, 7000, 10, 1400)
+			Owned(14, 7004, 5, 300)
+			Owned(15, 7002, 1, 90000)
+			Show()
+			db.tab = "sell"
+			ns.OwnRefresh()
+		end
+
+		local function Cancel(id)
+			ns.SellAction()
+			assert.equal(id, cancels[#cancels])
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", id)
+		end
+
+		it("stays on its auction across a re-sort and a new read of the list", function()
+			Four()
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			ns.SortBy("price")
+			ns.OwnRefresh()
+			assert.equal(14, O.sel.auctionID)
+			ns.SortBy("qty")
+			ns.ownTest.ReadNow()
+			ns.OwnRefresh()
+			assert.equal(Row(14), O.sel)
+		end)
+
+		it("goes to the next row in the current order after a cancel", function()
+			Four()
+			db.ownSort = { key = "qty", desc = false } -- 1 (15), 5 (14), 10 (12), 20 (11)
+			ns.OwnRefresh()
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			Cancel(14)
+			assert.equal(Row(12), O.sel)
+			assert.same({ 14 }, cancels)
+		end)
+
+		it("prefers the next row worth cancelling over the one right behind", function()
+			Four()
+			O.results[Row(11).skey] = { low = 1450, at = 0, commodity = true, levels = { { 1450, 500 } } }
+			assert.equal("cancel", ns.OwnVerdict(Row(11)))
+			ns.SellClick({ sell = Row(15) }, "LeftButton")
+			Cancel(15)
+			assert.equal(Row(11), O.sel) -- past Iron Bar and the other Silk Cloth
+		end)
+
+		it("goes to the row before after the last one was cancelled", function()
+			Four()
+			db.ownSort = { key = "qty", desc = false }
+			ns.OwnRefresh()
+			ns.SellClick({ sell = Row(11) }, "LeftButton")
+			Cancel(11)
+			assert.equal(Row(12), O.sel)
+		end)
+
+		it("scrolls the next row into view", function()
+			Four()
+			ns.ROWS, ns.offset = 2, 0
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			Cancel(14)
+			assert.equal(Row(11), O.sel) -- second of 15, 11, 12
+			assert.equal(0, ns.offset)
+			Cancel(11)
+			assert.equal(Row(12), O.sel) -- second of 15, 12
+			ns.ROWS = 1
+			Cancel(12)
+			assert.equal(Row(15), O.sel)
+			assert.equal(0, ns.offset)
+		end)
+
+		it("moves on when a cancel without an event is seen in the list, not when an auction sold", function()
+			Four()
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			ns.SellAction()
+			for i = #owned, 1, -1 do if owned[i].auctionID == 14 then table.remove(owned, i) end end
+			ns.ownTest.ReadNow()
+			assert.equal(11, O.sel.auctionID)
+			for i = #owned, 1, -1 do if owned[i].auctionID == 11 then table.remove(owned, i) end end
+			ns.ownTest.ReadNow()
+			assert.is_nil(O.sel)
+		end)
+
+		it("leaves another row you selected while the cancel was on its way", function()
+			Four()
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			ns.SellAction()
+			ns.SellClick({ sell = Row(12) }, "LeftButton")
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 14)
+			assert.equal(Row(12), O.sel)
+		end)
+	end)
+
 	-- Dec 25 (Ben: "cancelling on undercut is very slow or hangs")
 	describe("cancel speed", function()
 		local status
@@ -334,8 +431,8 @@ describe("Sell tab: your auctions (#97)", function()
 			ns.SellAction()
 			assert.same({ 14, 11 }, cancels)
 			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
-			assert.is_nil(O.sel) -- the sword is the lowest: nothing more to cancel
-			assert.equal("Check for undercuts", (ns.OwnActionState()))
+			assert.equal(Row(15), O.sel) -- the last row went: the one before it
+			assert.same({ 14, 11 }, cancels)
 		end)
 
 		it("an owned list that still has the cancelled auction does not bring it back", function()
