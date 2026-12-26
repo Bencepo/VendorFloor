@@ -298,6 +298,16 @@ local function PassSelection(order, gone)
 	end
 end
 
+-- The units of one auction of a row, what one click cancels: a commodity row is one auction. A row
+-- of an item that does not stack holds several equal auctions under one auction ID (row.qty = how
+-- many), so there it is one unit (Ben, Dec 26: the deposits of all of them were held against the
+-- cancel of one, and no cancel was ever offered for an item listed several times).
+local function PerAuction(row)
+	local qty = row.qty or 1
+	if row.commodity then return qty end
+	return (select(3, ns.ItemResultUnit(row.id, row.unit or 0, qty)))
+end
+
 -- Reads your active auctions into own.rows (sold ones wait for their mail and are left out).
 -- An owned auction's link can come with an empty name ("[]") while the item's data is not loaded
 -- yet (Ben, Dec 25): use the name once known, else ask for the item and read again when it arrives.
@@ -390,7 +400,7 @@ local function ReadOwned()
 			r.skey = SearchKey(r)
 			r.flip = ns.FlipHolding and ns.FlipHolding(id) or nil
 			-- the deposit, from the record of the post (Sales.lua), when VendorFloor saw it
-			local o = ns.OpenPostFor and ns.OpenPostFor(id, r.unit, taken)
+			local o = ns.OpenPostFor and ns.OpenPostFor(id, r.unit, taken, PerAuction(r))
 			if o then taken[o] = true end
 			r.deposit = o and o.deposit or nil
 			rows[#rows + 1] = r
@@ -480,8 +490,8 @@ local function Short(row)
 end
 
 -- "cancel" or "keep" for an undercut auction (else nil), and what it rests on: gap (per unit),
--- units (others' listed below your price), before (those of them that count: at most your
--- quantity), loss (gap x before), cost (the deposit lost, the game's cancel cost and the deposit of
+-- qty (units of one auction), units (others' listed below your price), before (those of them
+-- that count: at most qty), loss (gap x before), cost (the deposit lost, the game's cancel cost and the deposit of
 -- posting again; nil when unknown), short (little time left).
 function ns.OwnVerdict(row)
 	local state, _, gap = ns.OwnState(row)
@@ -490,7 +500,7 @@ function ns.OwnVerdict(row)
 	for _, lv in ipairs(own.results[row.skey].levels or {}) do
 		if lv[1] < row.unit then units = units + (lv[2] or 1) end
 	end
-	local qty = row.qty or 1
+	local qty = PerAuction(row)
 	units = max(units, 1)
 	local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration and ns.SellDuration())
 	local fresh = one and floor(one * qty + 0.5)
@@ -501,7 +511,7 @@ function ns.OwnVerdict(row)
 		if AH.GetCancelCost then ok, game = pcall(AH.GetCancelCost, row.auctionID) end
 		cost = lost + (fresh or lost) + (ok and Num(game) or 0)
 	end
-	local v = { gap = gap, units = units, before = min(units, qty), cost = cost, short = Short(row) }
+	local v = { gap = gap, qty = qty, units = units, before = min(units, qty), cost = cost, short = Short(row) }
 	v.loss = gap * v.before
 	local worth = gap > TINY and v.loss > WORTH * (cost or 0) and (not v.short or units >= LARGE * qty)
 	return worth and "cancel" or "keep", v
@@ -816,7 +826,8 @@ local function Cancelled(auctionID)
 		return
 	end
 	local order = own.sel == row and Order()
-	local grouped = not row.commodity and (row.qty or 1) > 1
+	-- (a single stack of an item is one auction: its whole row goes)
+	local grouped = (row.qty or 1) > PerAuction(row)
 	own.gone[auctionID] = grouped and row.qty or math.huge
 	for i, p in ipairs(own.posted) do
 		if p.buyout == row.unit and SameVariant(p.key, row.itemKey) then table.remove(own.posted, i) break end
@@ -918,7 +929,7 @@ function ns.OwnTip(tt, row)
 				tt:AddDoubleLine(L["Time left"], TimeLeft(row), 0.7, 0.7, 0.7, 1, 1, 1)
 				if verdict == "cancel" then
 					tt:AddLine(L["Cancel: staying loses clearly more than the deposits."], 1, 0.44, 0.4, true)
-				elseif v.short and v.units < LARGE * (row.qty or 1) then
+				elseif v.short and v.units < LARGE * v.qty then
 					tt:AddLine(L["Keep: little time left and not much listed below yours."], 0.88, 0.75, 0.38, true)
 				else
 					tt:AddLine(L["Keep: cancelling costs about as much as staying, or more."], 0.88, 0.75, 0.38, true)

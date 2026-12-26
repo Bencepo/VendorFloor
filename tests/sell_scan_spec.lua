@@ -79,6 +79,46 @@ describe("sell list", function()
 		assert.equal(2, #S.all.keys)
 	end)
 
+	-- Ben, Dec 26: the scan goes by the sort on screen
+	local function Shown()
+		local out = {}
+		for i, r in ipairs(ns.SellRefresh()) do out[i] = r.id end
+		return out
+	end
+
+	it("Scan all goes in the order on screen; a new sort counts from the next row", function()
+		ns.SellScan()
+		ns.db.sellPrices = { [901] = 1000, [902] = 3000, [903] = 2000 }
+		ns.db.sellSort = { key = "profit", desc = true } -- After cut, descending
+		assert.same({ 902, 903, 901 }, Shown())
+		ns.SellScanAll()
+		for i = 1, 3 do
+			Answer(sent[i])
+			ns.SellScanTick()
+		end
+		assert.same({ 902, 903, 901 }, sent)
+		assert.is_nil(S.all)
+		sent = {}
+		ns.SellScanAll()
+		assert.same({ 902 }, sent)
+		ns.db.sellSort = { key = "name" }
+		Answer(902)
+		ns.SellScanTick()
+		assert.same({ 902, 901 }, sent) -- Axe is first by name; by After cut it would be Club
+		Answer(901)
+		ns.SellScanTick()
+		assert.same({ 902, 901, 903 }, sent) -- Bow is done and passed by
+	end)
+
+	it("Post next goes on in the order on screen", function()
+		ns.SellScan()
+		ns.db.sellPrices = { [901] = 1000, [902] = 3000, [903] = 2000 }
+		ns.db.sellSort = { key = "profit", desc = true }
+		Shown()
+		S.sel = S.rows[1]
+		assert.equal(903, ns.SellNext(S.sel).id)
+	end)
+
 	it("your click during Scan all goes first; the scanned row is asked again", function()
 		ns.SellScan()
 		ns.SellScanAll()

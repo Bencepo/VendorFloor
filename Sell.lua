@@ -817,8 +817,9 @@ end
 -- A search of Scan all gives way to yours: its row is asked again afterwards.
 local function DropAuto()
 	if sell.search and sell.search.auto then
+		local all, row = sell.all, sell.search.row
 		sell.search = nil
-		if sell.all then sell.all.i = sell.all.i - 1 end
+		if all then all.i, all.want[row.key] = all.i - 1, true end
 	end
 end
 
@@ -909,6 +910,9 @@ local function SearchAnswered(s)
 	sell.search = nil
 	local a, ownLow = ReadListing(s)
 	local row = s.row
+	-- searched by your click while Scan all runs: passed by there
+	local all = sell.all
+	if all and all.want[row.key] then all.i, all.want[row.key] = all.i + 1, nil end
 	local n = 0
 	for _, e in ipairs(a) do n = n + e[2] end
 	sell.lows[row.key] = { low = a[1] and a[1][1] or nil, units = n, auctions = #a, ownLow = ownLow, at = GetTime(), list = a }
@@ -939,16 +943,26 @@ end
 -- the other; the selection stays
 ---------------------------------------------------------------------------
 
+-- The rows go in the order of the list on screen (Ben, Dec 26), read again at every step: a new
+-- sort, or a row moved by its new price, counts from the next row on.
+local view = {}
+local function NextToScan(want)
+	wipe(view)
+	for i, r in ipairs(sell.rows) do view[i] = r end
+	SortRows(view)
+	for _, r in ipairs(view) do if want[r.key] then return r end end
+end
+
 -- fresh: only rows without a current low of this session (when the Sell tab opens).
 function ns.SellScanAll(fresh)
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	if sell.all then return false end
-	local keys = {}
+	local keys, want = {}, {}
 	for _, r in ipairs(sell.rows) do
-		if not (fresh and sell.lows[r.key]) then keys[#keys + 1] = r.key end
+		if not (fresh and sell.lows[r.key]) then keys[#keys + 1], want[r.key] = r.key, true end
 	end
 	if not keys[1] then return false end
-	sell.all = { keys = keys, i = 0 }
+	sell.all = { keys = keys, want = want, i = 0 }
 	ns.SellScanTick()
 	return true
 end
@@ -967,16 +981,14 @@ function ns.SellScanTick()
 	local all = sell.all
 	if not all or sell.search or sell.posting or sell.pending or Busy() then return end
 	while true do
-		all.i = all.i + 1
-		local key = all.keys[all.i]
-		if not key then
+		local row = NextToScan(all.want)
+		if not row then
 			sell.all = nil
 			ns.SellStatus(L["Scanned: %d items."]:format(#all.keys))
 			break
 		end
-		local row
-		for _, r in ipairs(sell.rows) do if r.key == key then row = r end end
-		if row and ns.SellSearch(row, true) then
+		all.i, all.want[row.key] = all.i + 1, nil
+		if ns.SellSearch(row, true) then
 			ns.SellStatus(L["Scanning %d of %d …"]:format(all.i, #all.keys))
 			break
 		end

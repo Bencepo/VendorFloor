@@ -696,6 +696,85 @@ describe("Sell tab: your auctions (#97)", function()
 		end)
 	end)
 
+	-- Ben, Dec 26: an item listed several times was never offered for cancelling
+	describe("several auctions of one item", function()
+		local function Results(list)
+			rawset(AH, "GetNumItemSearchResults", function() return #list end)
+			rawset(AH, "GetItemSearchResultInfo", function(_, i) return list[i] end)
+			ns.ownTest.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7002 })
+		end
+
+		it("three equal auctions in one row: one other far cheaper offers each of the three", function()
+			Owned(16, 7002, 3, 80000) -- deposit 1000 each: cancelling one costs 2000
+			Show()
+			ns.OwnCheck()
+			-- 4000 cheaper: more than 1.5 x 2000, less than 1.5 x the deposits of all three
+			Results({ { auctionID = 40, buyoutAmount = 76000, quantity = 1 },
+				{ auctionID = 16, buyoutAmount = 80000, quantity = 3, containsOwnerItem = true, totalNumberOfOwners = 1 } })
+			for left = 3, 1, -1 do
+				assert.equal("cancel", ns.OwnVerdict(Row(16)))
+				if not O.sel then ns.SellClick({ sell = Row(16) }, "LeftButton") end
+				assert.is_nil(ns.OwnHeld())
+				ns.SellAction()
+				assert.equal(4 - left, #cancels) -- one per click
+				ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 16)
+				if left > 1 then
+					owned[1].quantity = left - 1
+					ns.ownTest.ReadNow()
+					assert.equal(left - 1, Row(16).qty)
+				end
+			end
+			assert.is_nil(Row(16))
+		end)
+
+		it("three auctions in three rows are each cancelled in turn", function()
+			for id = 21, 23 do Owned(id, 7002, 1, 80000) end
+			Show()
+			ns.OwnCheck()
+			Results({ { auctionID = 40, buyoutAmount = 60000, quantity = 1 } })
+			for _, id in ipairs({ 21, 22, 23 }) do assert.equal("cancel", ns.OwnVerdict(Row(id))) end
+			for n = 1, 3 do
+				ns.SellAction()
+				assert.equal(n, #cancels)
+				ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", cancels[n])
+			end
+			assert.equal(0, #O.rows)
+		end)
+
+		it("your own cheaper auction does not undercut your others", function()
+			Owned(21, 7002, 1, 80000)
+			Owned(22, 7002, 1, 60000)
+			Owned(11, 7000, 20, 1500)
+			Owned(12, 7000, 20, 1000)
+			Show()
+			ns.OwnCheck()
+			Results({ { auctionID = 22, buyoutAmount = 60000, quantity = 1 }, { auctionID = 21, buyoutAmount = 80000, quantity = 1 } })
+			Answer(7000, { { 1000, 20, 20 }, { 1500, 20, 20 } })
+			for _, id in ipairs({ 21, 22, 11, 12 }) do
+				assert.equal("lowest", (ns.OwnState(Row(id))))
+				assert.is_nil(ns.OwnVerdict(Row(id)))
+			end
+		end)
+
+		it("a copper is kept, however many you have listed", function()
+			Owned(16, 7002, 3, 80000)
+			Show()
+			ns.OwnCheck()
+			Results({ { auctionID = 40, buyoutAmount = 79999, quantity = 1 } })
+			assert.equal("keep", ns.OwnVerdict(Row(16)))
+		end)
+
+		it("each stack of a commodity gets the deposit of its own post", function()
+			ns.salesTest.OnPost({ id = 7000 }, 200, 1500, 2, true) -- deposit 4000
+			ns.salesTest.OnPost({ id = 7000 }, 5, 1500, 2, true)   -- deposit 100
+			Owned(11, 7000, 5, 1500)
+			Owned(12, 7000, 200, 1500)
+			Show()
+			assert.equal(100, Row(11).deposit)
+			assert.equal(4000, Row(12).deposit)
+		end)
+	end)
+
 	-- Ben, Dec 26: an undercut is cancelled only when staying loses clearly more than the deposits
 	it("judges an undercut: a copper is kept, much cheaper supply far below is cancelled, little time left is kept", function()
 		Owned(11, 7000, 20, 1500) -- deposits: 200 lost + 200 again

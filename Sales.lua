@@ -85,7 +85,7 @@ local function OnPost(loc, qty, unit, duration, commodity)
 	e.units = e.units + (qty or 1)
 	e.from = e.from or Day(time())
 	db.open = db.open or {}
-	db.open[#db.open + 1] = { id = id, name = name, unit = unitVal, at = time(), deposit = PostDeposit(loc, qty, duration, commodity, id) }
+	db.open[#db.open + 1] = { id = id, name = name, unit = unitVal, at = time(), deposit = PostDeposit(loc, qty, duration, commodity, id), qty = commodity and qty or nil }
 end
 
 if C_AuctionHouse and hooksecurefunc then
@@ -188,18 +188,22 @@ local function Sold(name, unit, at, qty)
 end
 
 -- The open post of an auction of yours (#97): same item, the same unit price first, oldest first;
--- posts in taken are skipped (already matched to another auction).
-function ns.OpenPostFor(id, unit, taken)
+-- posts in taken are skipped (already matched to another auction). Of several commodity posts at
+-- that price the one of qty units goes first: each stack has its own deposit.
+function ns.OpenPostFor(id, unit, taken, qty)
 	local open = db and db.open
 	if not open then return nil end
-	local any
+	local any, same
 	for _, o in ipairs(open) do
 		if o.id == id and not (taken and taken[o]) then
-			if unit and o.unit == unit then return o end
+			if unit and o.unit == unit then
+				if not qty or o.qty == qty then return o end
+				same = same or o
+			end
 			any = any or o
 		end
 	end
-	return any
+	return same or any
 end
 
 -- An auction of yours was cancelled (#97): its post is over. Returns the deposit lost (nil when
