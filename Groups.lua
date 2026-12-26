@@ -828,7 +828,7 @@ end
 local simIndex, simIndexAt, capCache, likeCache = nil, 0, {}, {}
 
 function G.Forget()
-	G.stale.jobs, G.stale.keys, G.stale.at, G.stale.building = {}, {}, 1, nil
+	G.stale.jobs, G.stale.keys, G.stale.at, G.stale.building = {}, {}, 1, nil -- (a queued Pump finds nothing to do)
 	simIndex, capCache, likeCache = nil, {}, {}
 end
 
@@ -934,6 +934,10 @@ end
 
 function G.stale.Pump()
 	local q = G.stale
+	if not ns.ahOpen then -- closed: nothing is shown any more, the rest is computed when asked for
+		q.jobs, q.keys, q.at, q.running, q.changed, q.building = {}, {}, 1, false, false, nil
+		return
+	end
 	-- an old index is built anew first, so the answers are computed from the new one
 	if not G.job then q.Index() end
 	if q.building then return C_Timer.After(0, q.Pump) end

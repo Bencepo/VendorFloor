@@ -33,6 +33,7 @@ describe("similar items: kept facts and caches renewed over frames", function()
 		ns.test.Init()
 		G = ns.Groups
 		ns.db.lows = {}
+		ns.ahOpen = true
 		Item(1, "Robe")
 		for id = 21, 23 do
 			Item(id, "Other " .. id)
@@ -65,6 +66,20 @@ describe("similar items: kept facts and caches renewed over frames", function()
 		for id = 21, 23 do Low(id, 3000) end
 		G.Forget()
 		assert.equal(15, Ratio())
+	end)
+
+	it("with the auction house closed the renewing stops, the next question is computed at once", function()
+		assert.equal(5, Ratio())
+		for id = 21, 23 do Low(id, 2000) end
+		env.now = 200
+		assert.equal(5, Ratio())
+		ns.ahOpen = false
+		local redraws = 0
+		ns.RefreshWindow = function() redraws = redraws + 1 end
+		Run()
+		assert.equal(0, redraws)
+		env.now = 2000
+		assert.equal(10, Ratio())
 	end)
 
 	it("an item not loaded yet is asked again, not remembered as useless", function()
