@@ -199,6 +199,16 @@ function ns.PruneDB()
 			end
 		end
 	end
+	-- the daily lows of items not seen for as long as they count (group searches keep thousands)
+	if type(db.lowDays) == "table" then
+		for pk, days in pairs(db.lowDays) do
+			local kept = false
+			for d in pairs(type(days) == "table" and days or {}) do
+				if type(d) == "number" and d > priceCutoff then kept = true else days[d] = nil end
+			end
+			if not kept then db.lowDays[pk] = nil end
+		end
+	end
 	if type(db.buyNow) == "table" then
 		for id, e in pairs(db.buyNow) do
 			if type(id) ~= "number" or type(e) ~= "table" or type(e[2]) ~= "number" or e[2] < lowCutoff then db.buyNow[id] = nil end

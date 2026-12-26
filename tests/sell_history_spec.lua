@@ -74,6 +74,7 @@ describe("sale history", function()
 		local h = ns.SellHistory(KEY)
 		assert.same({ 5, 1, 4, 0 }, { h.posted, h.sold, h.expired, h.cancelled })
 		assert.equal(13537, h.price)
+		assert.equal("2.0 h", ns.SellSpeed(h))
 		assert.equal(15000, Plan(15000).price)
 	end)
 

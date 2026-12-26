@@ -507,7 +507,8 @@ function Kit.Table(parent, cols, rowH)
 						Kit.Fit(fs, row.cells[j] or "", 7)
 						-- still too wide at the smallest size (round 10, "Potion of Demon Sla…"): two lines
 						-- where the row has no small text under it, never cut
-						if not hasSub and fs:GetStringWidth() > max(w, 10) + 0.5 then
+						-- (the unbounded width: a cut text can measure as wide as its room)
+						if not hasSub and ((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()) > max(w, 10) + 0.5 then
 							fs:SetWordWrap(true)
 							if fs.SetMaxLines then fs:SetMaxLines(2) end
 							fs:SetHeight(rowH - 4)

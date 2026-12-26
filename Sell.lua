@@ -1081,21 +1081,123 @@ end
 
 -- The list is searched (Ben, Dec 26): its top row still to do is selected, so that the button goes
 -- through all of it, one click each. A row you picked during the scan (picked) stays selected while
--- it is there. false: nothing left to do.
+-- it is there. false: nothing left to do. A price from the quick look (below) is searched exactly
+-- for the row the button is about to post.
+local function Exact()
+	local s = sell.sel and sell.lows[sell.sel.key]
+	if s and s.quick then ns.SellSearch(sell.sel) end
+	return true
+end
+
 local function SelectTop(picked)
 	ns.SellScan()
-	if picked and sell.sel and sell.sel.key == picked then return true end
+	if picked and sell.sel and sell.sel.key == picked then return Exact() end
 	for i, r in ipairs(sell.rows) do
 		if not Done(r) then
 			-- sell.top: picked as the top of the list, it stays with the top until you click
 			sell.sel, sell.top, sell.auto, sell.at = r, r, nil, i
 			ns.offset = 0
 			RevealRow(r)
-			return true
+			return Exact()
 		end
 	end
 	sell.sel = nil
 	return false
+end
+
+---------------------------------------------------------------------------
+-- The quick look (Ben, Dec 26: 40 items took a minute): one query for all the items at once gives the
+-- lowest price of each. Searched one by one are only those where that price does not tell enough:
+-- your own auction may be the lowest, it looks like an outlier, or the item's key does not name its
+-- suffix. The selected row is always searched exactly before it can be posted.
+---------------------------------------------------------------------------
+
+local QUICK = { MOST = 50, LEAST = 3, WAIT = 4, UNSENT = 12 } -- items a query, items it is worth it for, seconds
+
+local function QuickKey(row)
+	if row.commodity then return AH.MakeItemKey and AH.MakeItemKey(row.id) end
+	local k = row.itemKey
+	if not k or row.variant and (k.itemSuffix or 0) == 0 then return nil end
+	return k
+end
+
+-- Is a result of the item list this row's item? A level the key does not tell matches any.
+local function IsRow(row, k)
+	if k.itemID ~= row.id then return false end
+	if row.commodity then return true end
+	local own = row.itemKey
+	local a, b = own.itemLevel or 0, k.itemLevel or 0
+	return (own.itemSuffix or 0) == (k.itemSuffix or 0) and (a == 0 or b == 0 or a == b)
+end
+
+-- The next query of the quick look; none left: the scan goes on one by one with what still needs it.
+local function QuickSend(all)
+	local q = all.quick
+	q.keys, q.rows, q.ids = {}, {}, {}
+	while q.todo[1] and #q.keys < QUICK.MOST do
+		local row = table.remove(q.todo, 1)
+		local key = all.want[row.key] and QuickKey(row)
+		if key then
+			q.keys[#q.keys + 1], q.rows[#q.rows + 1], q.ids[row.id] = key, row, true
+		end
+	end
+	if not q.keys[1] then all.quick = nil return end
+	q.sent, q.at = false, GetTime()
+	ns.Send(function()
+		if all.quick ~= q then return end
+		q.sent, q.at = true, GetTime()
+		AH.SearchForItemKeys(q.keys, ns.SORTS)
+	end)
+end
+
+local function QuickRead(all)
+	local q = all.quick
+	local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
+	-- not our answer, or one without anything: one by one, as before
+	if not list[1] then all.quick = nil return end
+	for _, b in ipairs(list) do
+		if not (type(b.itemKey) == "table" and q.ids[b.itemKey.itemID]) then all.quick = nil return end
+	end
+	local now = GetTime()
+	for _, row in ipairs(q.rows) do
+		local hit
+		for _, b in ipairs(list) do
+			if IsRow(row, b.itemKey) and (not hit or (b.minPrice or 0) < (hit.minPrice or 0)) then hit = b end
+		end
+		local price = hit and Num(hit.minPrice)
+		local ownLow = not row.commodity and ns.OwnLowest and ns.OwnLowest(row.itemKey, row.variant and row.name or nil) or nil
+		local sure = true
+		if hit then
+			sure = price ~= nil and price > 0
+			-- one of yours is among them: sure only when all of yours are known and dearer
+			if sure and (hit.containsOwnerItem or hit.containsAccountItem or ownLow) then
+				sure = ownLow ~= nil and not hit.containsAccountItem and ownLow > price
+			end
+		end
+		if sure and all.want[row.key] then
+			local units = hit and Num(hit.totalQuantity) or 0
+			sell.lows[row.key] = { low = price and floor(price) or nil, units = units, auctions = hit and 1 or 0, ownLow = ownLow,
+				at = now, list = price and { { floor(price), 1 } } or {}, quick = true }
+			if ns.SellPlan(row).ignored then
+				sell.lows[row.key] = nil -- which listing counts then is in the whole list only
+			else
+				all.want[row.key], all.i = nil, all.i + 1
+				if price and not row.commodity and ns.StoreLow then ns.StoreLow(ns.DealKey(row.itemKey), price) end
+			end
+		end
+	end
+	QuickSend(all)
+end
+
+local function QuickAnswered()
+	local all = sell.all
+	if not (all and all.quick and all.quick.sent) then return end
+	if AH.HasFullBrowseResults and AH.HasFullBrowseResults() == false and AH.RequestMoreBrowseResults then
+		all.quick.at = GetTime()
+		return ns.Send(AH.RequestMoreBrowseResults)
+	end
+	QuickRead(all)
+	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
 -- fresh: only rows without a current low of this session (when the Sell tab opens).
@@ -1107,7 +1209,11 @@ function ns.SellScanAll(fresh)
 		if not (fresh and sell.lows[r.key]) then keys[#keys + 1], want[r.key] = r.key, true end
 	end
 	if not keys[1] then return false end
-	sell.all = { keys = keys, want = want, i = 0 }
+	sell.all = { keys = keys, want = want, i = 0, began = GetTime() }
+	if type(AH.SearchForItemKeys) == "function" and #keys >= QUICK.LEAST then
+		sell.all.quick = { todo = {} }
+		for i, r in ipairs(sell.rows) do sell.all.quick.todo[i] = r end
+	end
 	ns.SellScanTick()
 	return true
 end
@@ -1125,12 +1231,23 @@ end
 function ns.SellScanTick()
 	local all = sell.all
 	if not all or sell.search or sell.posting or sell.pending or Busy() then return end
+	local q = all.quick
+	if q then
+		if not q.keys then
+			ns.SellStatus(L["Scanning %d items …"]:format(#all.keys))
+			QuickSend(all)
+		elseif GetTime() - q.at >= (q.sent and QUICK.WAIT or QUICK.UNSENT) then
+			all.quick = nil -- no answer: one by one
+		end
+		if all.quick then return end
+	end
 	while true do
 		local row = NextToScan(all.want)
 		if not row then
 			sell.all = nil
 			if SelectTop(all.picked) then
-				ns.SellStatus(L["Scanned: %d items."]:format(#all.keys))
+				if not sell.search then ns.SellStatus(L["Scanned: %d items."]:format(#all.keys)) end
+				ns.Log("sell: %d items in %.0f s, %d searched one by one", #all.keys, GetTime() - (all.began or 0), all.single or 0)
 			else
 				ns.SellStatus(L["All items done."])
 			end
@@ -1138,6 +1255,7 @@ function ns.SellScanTick()
 		end
 		all.i, all.want[row.key] = all.i + 1, nil
 		if ns.SellSearch(row, true) then
+			all.single = (all.single or 0) + 1
 			ns.SellStatus(L["Scanning %d of %d …"]:format(all.i, #all.keys))
 			break
 		end
@@ -1210,6 +1328,8 @@ function ns.SellPost(row, all)
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then return ns.SellSearch(row) end
+	local known = sell.lows[row.key]
+	if known and known.quick and p.rule ~= "yours" then return ns.SellSearch(row) end
 	if p.hold and p.rule ~= "yours" then
 		ns.SellStatus(ns.SellHoldText(p))
 		return false
@@ -1535,7 +1655,11 @@ function ns.SellTip(tt, row)
 	end
 	local s = sell.lows[row.key]
 	if s and s.ownLow then Line(L["Your cheapest auction"], s.ownLow) end
-	if p.history then tt:AddDoubleLine(L["Your auctions of it"], ns.HistoryText(p.history), 0.7, 0.7, 0.7, 1, 1, 1) end
+	if p.history then
+		tt:AddDoubleLine(L["Your auctions of it"], ns.HistoryText(p.history), 0.7, 0.7, 0.7, 1, 1, 1)
+		local speed = ns.SellSpeed(p.history)
+		if speed then tt:AddDoubleLine(L["Sold after, on average"], speed, 0.7, 0.7, 0.7, 1, 1, 1) end
+	end
 	-- how fast it sells (#87): your own sales per day (#98) and what other players list near the low
 	local perDay = ns.SoldPerDay and ns.SoldPerDay(row.id)
 	if perDay then
@@ -1663,6 +1787,8 @@ local function OnEvent(_, event, arg)
 		-- not a late answer for another suffix of the same item
 		if s and not s.commodity and type(arg) == "table" and arg.itemID == s.id
 			and (not arg.itemSuffix or not s.key.itemSuffix or arg.itemSuffix == s.key.itemSuffix) then SearchAnswered(s) end
+	elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
+		QuickAnswered()
 	elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
 		Posted()
 	elseif event == "AUCTION_HOUSE_POST_WARNING" then
@@ -1679,7 +1805,8 @@ if CreateFrame then
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_ADDED", "ITEM_SEARCH_RESULTS_UPDATED",
 		"ITEM_SEARCH_RESULTS_ADDED", "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_POST_WARNING", "BAG_UPDATE_DELAYED",
-		"AUCTION_HOUSE_CLOSED", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }) do
+		"AUCTION_HOUSE_CLOSED", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+		"AUCTION_HOUSE_BROWSE_RESULTS_ADDED" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", OnEvent)

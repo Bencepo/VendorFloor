@@ -2,6 +2,10 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Groups: what a group search sees on sale is kept (lowest price per item, level and suffix, also per day), so the Sell side prices the same and similar items from it later, after a reload too. A listing a later search no longer finds stops counting as on offer." },
+	{ 1, "Sell: the tooltip shows how long an item took to sell on average, for each random suffix on its own; the history of an item is kept for 180 days." },
+	{ 1, "Sell: the scan on opening the tab (and \"Scan all\") asks for the prices of all items in one query instead of one by one. Searched one by one are only items where that is not enough, and always the one you are about to post." },
+	{ 1, "Groups: item names in the finds list are shown in full, with the suffix on a line of its own." },
 	{ 1, "Groups: a search no longer leaves out most of what is on sale. The game loads the names of thousands of listings too slowly, and those without one in time were dropped (9 of 10 in a large search); names are now put together from the item and its suffix. The search is also much faster at its end." },
 	{ 1, "Groups: an auction of yours that sells or runs out no longer stops a running search (\"Search stopped by another search\")." },
 	{ 1, "Buttons: the text stays centred after a click." },
@@ -142,4 +146,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "2cb2ee23"
+ns.WhatsNewSum = "ac4dede0"

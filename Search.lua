@@ -281,7 +281,7 @@ local function Held()
 	if craft.active then return L["Waiting for the crafting price check …"] end
 	if buy.state then return L["Waiting for the Profit side's check or purchase …"] end
 	local sell = ns.sell
-	if sell and (sell.search or sell.posting) or (ns.OwnBusy and ns.OwnBusy()) then return L["Waiting for the Sell side …"] end
+	if sell and (sell.search or sell.posting or sell.all and sell.all.quick) or (ns.OwnBusy and ns.OwnBusy()) then return L["Waiting for the Sell side …"] end
 	return nil
 end
 

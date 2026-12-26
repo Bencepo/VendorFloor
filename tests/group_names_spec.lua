@@ -87,6 +87,35 @@ describe("groups: names of the item list", function()
 		assert.same({ 0, 200 }, { wrong, right })
 	end)
 
+	it("keeps what the scan saw, by level and suffix, but no price that may be your own", function()
+		browse[7].containsOwnerItem = true
+		Run()
+		local today = math.floor(os.time() / 86400)
+		assert.equal(500, ns.db.lows["1:15:11:0"][1])
+		assert.equal(500, ns.db.lows["1:15:12:0"][1]) -- a suffix no group wants prices similar items later
+		assert.equal(500, ns.db.lowDays["200:15:13:0"][today])
+		assert.is_nil(ns.db.lows["7:15:11:0"])
+		ns.db.lowDays["9:1:1:0"] = { [today - 40] = 5 }
+		ns.db.lowDays["8:1:1:0"] = { [today - 40] = 5, [today - 1] = 6 }
+		ns.PruneDB()
+		assert.is_nil(ns.db.lowDays["9:1:1:0"])
+		assert.same({ [today - 1] = 6 }, ns.db.lowDays["8:1:1:0"])
+	end)
+
+	it("a stored low the last search no longer saw is not on offer any more", function()
+		Run()
+		local what = { id = 2, level = 15, num = 11, suffix = " of the Monkey" }
+		local function Listed(at)
+			ns.db.lows["1:16:11:0"] = { 7, at }
+			G.Forget()
+			for _, e in ipairs(G.Substitutes(what)) do
+				if e.id == 1 and e.level == 16 then return e.listed or "gone" end
+			end
+		end
+		assert.equal("gone", Listed(os.time() - 3600))
+		assert.equal(7, Listed(os.time() + 1))
+	end)
+
 	it("stops waiting for names that never come", function()
 		AH.GetItemKeyInfo = function() return nil end
 		G.Search(G.Save(nil, { name = "M", text = "of the Monkey", type = "1h", min = 0, max = 0, useful = false }))

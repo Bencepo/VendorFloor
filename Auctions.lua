@@ -168,6 +168,15 @@ local function Flagged(info)
 	return false
 end
 
+-- The lowest buyout of your own active auctions of a variant, or nil (none, or not known yet).
+function ns.OwnLowest(key, name)
+	local low
+	for buyout in pairs(type(key) == "table" and OwnByPrice(key, name) or {}) do
+		if not low or buyout < low then low = buyout end
+	end
+	return low
+end
+
 -- For the item search results of one key: how many auctions of each row are yours (by index), those
 -- of your other characters included. name: the variant searched for, where the key does not tell it.
 function ns.OwnInResults(key, name)
@@ -1150,6 +1159,8 @@ function ns.OwnTip(tt, row)
 	local h = ns.SellHistory and ns.SellHistory(ns.HistoryKey(row.id, row.name))
 	if h then
 		tt:AddDoubleLine(L["Your auctions of it"], ns.HistoryText(h), 0.7, 0.7, 0.7, 1, 1, 1)
+		local speed = ns.SellSpeed(h)
+		if speed then tt:AddDoubleLine(L["Sold after, on average"], speed, 0.7, 0.7, 0.7, 1, 1, 1) end
 		if h.limit and row.unit and row.unit > h.limit then
 			tt:AddLine(L["Yours ran out unsold at %s: at this price it will probably not sell."]:format(Money(h.failed)), 1, 0.82, 0, true)
 		end

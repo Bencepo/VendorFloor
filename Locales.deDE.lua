@@ -1481,6 +1481,8 @@ local de = {
 	["No buy offer: yours ran out unsold at %s."] = "Kein Kaufangebot: deine liefen bei %s unverkauft ab.",
 	["Your auctions of it"] = "Deine Auktionen davon",
 	["Yours ran out unsold at %s: at this price it will probably not sell."] = "Deine liefen bei %s unverkauft ab: Zu diesem Preis verkauft es sich wahrscheinlich nicht.",
+	["Scanning %d items …"] = "%d Items werden gescannt …",
+	["Sold after, on average"] = "Verkauft nach durchschnittlich",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

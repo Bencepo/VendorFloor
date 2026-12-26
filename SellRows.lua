@@ -194,7 +194,7 @@ function ns.SellRestock(row)
 	if p.slow or p.vendor == "slow" then return nil, "slow" end
 	if p.vendor == "substitute" then return nil, "substitute" end
 	local s = ns.sell.lows[row.key]
-	if not (s and s.list) then return nil, "unsearched" end
+	if not (s and s.list) or s.quick then return nil, "unsearched" end
 	if not s.list[1] then return nil, "nobelow" end
 	-- a variant whose key names no suffix: its listings and prices are not its own
 	if row.variant and not (row.itemKey and (row.itemKey.itemSuffix or 0) ~= 0) then return nil, "variant" end

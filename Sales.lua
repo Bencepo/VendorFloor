@@ -61,7 +61,7 @@ end
 ---------------------------------------------------------------------------
 -- One history per item, a random suffix its own (Ben, Dec 26: how often an item is posted decides
 -- whether its price has to come down). db.sellHist[key] = { id, name, pk, posted, sold, expired,
--- cancelled (auctions), lastSold, at, log = { { kind, unit price, when, posted at }, ... } }.
+-- cancelled (auctions), lastSold, took = seconds from posting to the buyer (summed over tookN sales), at, log = { { kind, unit price, when, posted at }, ... } }.
 -- key: ns.HistoryKey, the same as of your own prices (ns.OwnKey). db.sales stays what it was: units
 -- per day, the first buyer and the sell rate per item ID, all suffixes together.
 --
@@ -74,7 +74,7 @@ end
 ---------------------------------------------------------------------------
 
 local STEP, FAILS, FAIL_DAYS, TOGETHER = 0.05, 2, 14, 3600
-local LOG, HIST_KEEP = 20, 60 * 86400
+local LOG, HIST_KEEP = 20, 180 * 86400
 local suffixKeys -- price key of a suffix item -> history key, built when asked for
 
 -- The item ID of a plain item, "ID:full name" of a variant; nil while the item's data is not loaded.
@@ -102,6 +102,7 @@ local function Remember(kind, o, price, at)
 	end
 	h[kind] = (h[kind] or 0) + 1
 	h.at = max(h.at or 0, at)
+	if kind == "sold" and o.at and at >= o.at then h.took, h.tookN = (h.took or 0) + at - o.at, (h.tookN or 0) + 1 end
 	if o.pk and h.pk ~= o.pk then h.pk, suffixKeys = o.pk, nil end
 	if kind == "sold" and at >= (h.lastSold or 0) then h.lastSold, h.price = at, price or h.price end
 	h.log[#h.log + 1] = { kind, price, at, o.at }
@@ -505,7 +506,12 @@ function ns.SoldPerDay(id, now)
 	return units / span
 end
 
-local function Duration(sec)
+local Duration
+function ns.SellSpeed(h)
+	if h and (h.tookN or 0) > 0 then return Duration(h.took / h.tookN) end
+end
+
+Duration = function(sec)
 	if sec < 3600 then return format("%d min", max(floor(sec / 60 + 0.5), 1)) end
 	return format("%.1f h", sec / 3600)
 end

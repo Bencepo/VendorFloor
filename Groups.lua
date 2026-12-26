@@ -810,11 +810,18 @@ local function KindOf(id)
 	return nil
 end
 
+-- Does a low stored at that time still count as on offer? Not once a later group run read the item's
+-- listings without it: that auction is gone, and a sold bargain must not cap today's prices.
+local function OnOffer(id, at)
+	local seen = G.scanSeen and G.scanSeen[id]
+	return time() - at < LOW_FRESH and not (seen and at < seen)
+end
+
 -- The stored lows by suffix ID (the item key's suffix is the suffix's name), and the lows of this
 -- session and a young full scan by the suffix's text, each by the kind of item. Built in slices,
--- rebuilt every 30 s (not while a group run is being priced).
+-- rebuilt every 2 min (tens of thousands of stored lows; not while a group run is being priced).
 local function Index()
-	if simIndex and (G.job or GetTime() - simIndexAt < 30) then return simIndex end
+	if simIndex and (G.job or GetTime() - simIndexAt < 120) then return simIndex end
 	local index = { num = {}, text = {}, all = {} }
 	local function Put(t, key, e)
 		local list = t[key] or {}
@@ -835,7 +842,7 @@ local function Index()
 		local kind = id and KindOf(tonumber(id))
 		if kind then
 			local e = { id = tonumber(id), level = tonumber(level), pk = pk,
-				low = time() - (low[2] or 0) < LOW_FRESH and low[1] or nil, old = low[1] }
+				low = OnOffer(tonumber(id), low[2] or 0) and low[1] or nil, old = low[1] }
 			if suffix ~= "0" then Put(Under(index.num, tonumber(suffix)), kind, e) end
 			Put(index.all, kind, e)
 		end
@@ -2072,6 +2079,26 @@ do
 		return Entry(b, info.itemName, info)
 	end
 
+	-- What a run saw on sale is kept (Ben, Dec 26): the lowest price of every piece of gear of its types, by
+	-- level and suffix, as a full scan keeps it. The Sell side prices the same item and similar ones from
+	-- it, after a reload and on later days too (db.lows, and db.lowDays for the 14-day value).
+	function G.StoreScan(run)
+		if not (ns.StoreLow and ns.DealKey) then return end
+		local n, at = 0, time()
+		G.scanSeen = G.scanSeen or {}
+		for _, b in ipairs(run.rows) do
+			Step()
+			local price = b.minPrice
+			if run.fits[b.itemKey.itemID] then G.scanSeen[b.itemKey.itemID] = at end
+			-- (the lowest price may be your own auction's)
+			if run.fits[b.itemKey.itemID] and type(price) == "number" and price > 0 and not (b.containsOwnerItem or b.containsAccountItem) then
+				ns.StoreLow(ns.DealKey(b.itemKey), price)
+				n = n + 1
+			end
+		end
+		run.stored = n
+	end
+
 	-- A new look: the unknown numbers may be asked for again.
 	function G.NewLook(run)
 		for num in pairs(run.askedFor or {}) do
@@ -2124,6 +2151,7 @@ Read = function(run, tries)
 			return C_Timer.After(0.2, function() Read(run, tries + 1) end)
 		end
 		run.list, run.drill, run.drilled, run.left = list, {}, 0, 0
+		G.StoreScan(run)
 		run.prog.browse = false
 		-- no row carries a suffix, yet a name is asked for: open the gear whose own name lacks it
 		if not variants then PlanDrill(run) end
@@ -3680,12 +3708,12 @@ local function Build(parent)
 
 	page.items = Kit.Table(root, {
 		{ title = L["Item"], sort = "name" },
-		{ title = L["Lv"], width = 28, justify = "RIGHT", sort = "level" },
-		{ title = L["Price"], width = 80, justify = "RIGHT", sort = "price" },
-		{ title = L["Group price"], width = 86, justify = "RIGHT", sort = "group" },
-		{ title = L["Below"], width = 54, justify = "RIGHT", sort = "below" },
-		{ title = L["Profit"], width = 90, justify = "RIGHT", sort = "profit" },
-	}, 28)
+		{ title = L["Lv"], width = 26, justify = "RIGHT", sort = "level" },
+		{ title = L["Price"], width = 70, justify = "RIGHT", sort = "price" },
+		{ title = L["Group"], width = 70, justify = "RIGHT", sort = "group" },
+		{ title = L["Below"], width = 44, justify = "RIGHT", sort = "below" },
+		{ title = L["Profit"], width = 76, justify = "RIGHT", sort = "profit" },
+	}, 34) -- the suffix on a second line under the item's name (Ben, Dec 26, sketch "VF Groups finds" B)
 	page.items.onSort = G.SortBy
 	page.items.zebra = true
 	page.items:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -48)
@@ -4029,7 +4057,12 @@ function G.Refresh()
 		local now = G.Now(c)
 		local new = G.IsNew(c)
 		local name = (new and ("|cff6fdc6f" .. L["NEW"] .. "|r ") or "") .. (c.mat and G.Mat.RowName(c) or G.Coloured(c.name, c.quality))
-		local cells
+		local cells, subs
+		local suffix = not c.mat and SuffixOf(c.id, c.name)
+		if suffix then
+			name = (new and ("|cff6fdc6f" .. L["NEW"] .. "|r ") or "") .. G.Coloured(c.name:sub(1, -#suffix - 1), c.quality)
+			subs = { (suffix:gsub("^ ", "")) }
+		end
 		if c.mat then
 			local value = c.value and Kit.Money(c.value) or "–"
 			local profit = c.profit and ns.Gain(c.profit) or "–"
@@ -4040,10 +4073,10 @@ function G.Refresh()
 			end
 		else
 			cells = { name, tostring(c.level or "–"), now and Kit.Money(now) or "–",
-				Kit.Money(c.price), c.below and L["%s below"]:format(c.below .. (c.more and "+" or "")) or "–",
+				Kit.Money(c.price), c.below and c.below .. (c.more and "+" or "") or "–",
 				now and ns.Gain(G.Profit(c, now)) or L["gone"] }
 		end
-		items[#items + 1] = { cells = cells,
+		items[#items + 1] = { cells = cells, subs = subs, subColors = subs and { { 0.56, 0.77, 0.56, 1 } } or nil,
 			icon = c.icon, link = c.link, itemID = c.id, selected = G.pick == c,
 			tint = new and { 0.3, 0.9, 0.4, 0.1 } or nil, glow = new or nil,
 			onClick = function() G.LoopSeen(c) G.Select(c) ns.RefreshWindow() end,
