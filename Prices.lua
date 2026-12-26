@@ -284,18 +284,21 @@ local function Median(list)
 end
 
 -- The robust value of a price key, the number of days it rests on and its source ("lows" or "usual").
+local dayValues, kept = {}, {} -- reused: called for every similar item
+
 function R.Value(pk, now)
 	local days = pk and db and db.lowDays and db.lowDays[pk]
-	local list = {}
+	wipe(dayValues)
 	if type(days) == "table" then
 		local today = floor((now or time()) / 86400)
 		for d, v in pairs(days) do
-			if type(d) == "number" and d > today - R.DAYS and type(v) == "number" and v > 0 then list[#list + 1] = v end
+			if type(d) == "number" and d > today - R.DAYS and type(v) == "number" and v > 0 then dayValues[#dayValues + 1] = v end
 		end
 	end
-	if list[1] then
-		local med, kept = Median(list), {}
-		for _, v in ipairs(list) do if v >= med * R.OUTLIER then kept[#kept + 1] = v end end
+	if dayValues[1] then
+		local med = Median(dayValues)
+		wipe(kept)
+		for _, v in ipairs(dayValues) do if v >= med * R.OUTLIER then kept[#kept + 1] = v end end
 		return floor(Median(kept) + 0.5), #kept, "lows"
 	end
 	local mv, n = nil, 0
@@ -567,7 +570,7 @@ end
 function ns.FlipStats(pk, market)
 	local st = RawStats(pk)
 	-- suffix gear: never above its cheapest substitute on offer (Groups.lua)
-	if ns.CapStats then st = ns.CapStats(pk, st) end
+	if ns.CapStats then st = ns.CapStats(pk, st, market) end
 	if market or not (st and st.ready and st.marketValue and ns.ResalePrice) then return st end
 	-- yours ran out unsold at that price: a flip is not counted with it (Sales.lua)
 	local value, unsold = ns.ResalePrice(st.marketValue, ns.HistoryKeyOf(pk))
@@ -625,6 +628,7 @@ function ns.SwitchHouse(house)
 	db.house = house
 	wipe(matCache)
 	wipe(ns.noOffer)
+	if ns.Groups and ns.Groups.Forget then ns.Groups.Forget() end
 	ns.craftDirty = true
 	if ns.Market then
 		ns.Market:EnsureDB(db)

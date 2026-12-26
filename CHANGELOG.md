@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Performance: opening the auction house on the Sell tab and searching there stalls the game much less (similar items are looked up faster, and old values are computed anew over several frames).
 - Buy: "Available" is no longer cut, recent chips are as wide as their text and no longer overlap, the price history shows item names instead of numbers, and Shopping lists, Price history and Waylaid keep the same side margin as the other tabs.
 - Tooltips no longer stay on screen after their row is gone (another page, the window or the auction house closed).
 - Shopping lists: Delete removes the list the question names, also when another list was clicked meanwhile.
