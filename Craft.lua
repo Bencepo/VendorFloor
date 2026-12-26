@@ -446,6 +446,33 @@ end
 -- Craft results, best first; results.char marks the character they belong to.
 local results, missing = {}, 0
 
+-- Items the client had not loaded when the results were built (name, link and merchant price are
+-- unknown then): their data is asked for, and the results are built again when it arrives.
+local waiting = {}
+local events = CreateFrame("Frame")
+local ITEM_EVENTS = { "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }
+
+local function Await(id)
+	if not id or waiting[id] or GetItemInfo(id) then return end
+	if not (C_Item and C_Item.RequestLoadItemDataByID) then return end
+	if not next(waiting) then
+		for _, event in ipairs(ITEM_EVENTS) do pcall(events.RegisterEvent, events, event) end
+	end
+	waiting[id] = true
+	C_Item.RequestLoadItemDataByID(id)
+end
+
+local function Arrived(id, success)
+	if not waiting[id] then return end
+	waiting[id] = nil
+	if not next(waiting) then
+		for _, event in ipairs(ITEM_EVENTS) do pcall(events.UnregisterEvent, events, event) end
+	end
+	if success == false then return end
+	ns.craftDirty = true
+	ns.refreshSoon = true -- one redraw per tick, however many items arrive
+end
+
 ---@param a table
 ---@param b table
 local function byProfit(a, b) return a.profit > b.profit end
@@ -476,11 +503,15 @@ function ns.CraftResults()
 				local dup = rec.id and (seen[rec.id] or (hidden and hidden[rec.id]))
 				if rec.id then seen[rec.id] = true end
 				if not dup then
+					Await(rec.out)
+					for _, rg in ipairs(rec.r) do Await(rg[1]) end
 					local r = CP.Recipe(rec.r, rec.out, rec.qty, cache)
 					if not r.profit then
 						missing = missing + 1
 					elseif r.profit >= minProfit then
 						local name, link, _, _, _, _, _, _, _, icon = GetItemInfo(rec.out)
+						-- the icon is known without the item's data
+						if not icon and C_Item and C_Item.GetItemIconByID then icon = C_Item.GetItemIconByID(rec.out) end
 						r.id, r.prof, r.recipe, r.name, r.link, r.icon = rec.id, prof, rec.name, name or rec.name, link, icon
 						results[#results + 1] = r
 					end
@@ -656,7 +687,6 @@ local function AddButton()
 	end)
 end
 
-local events = CreateFrame("Frame")
 for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED", "MERCHANT_SHOW", "MERCHANT_UPDATE" }) do
 	pcall(events.RegisterEvent, events, event)
 end
@@ -687,7 +717,8 @@ local function RunPendingScan()
 	-- only a list that was read counts: a window still loading is read again on its next update
 	if ok and read then force, lastSig, lastAt = false, sig, now end
 end
-local function OnEvent(_, event)
+local function OnEvent(_, event, arg1, arg2)
+	if event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then return Arrived(arg1, arg2) end
 	if not ns.db then return end
 	if event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
 		pcall(ScanMerchant)
