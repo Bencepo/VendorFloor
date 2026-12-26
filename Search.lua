@@ -2378,6 +2378,9 @@ function S.RarityMenu(anchor)
 	end
 	m:ClearAllPoints()
 	m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+	-- as large as the window it drops from (the resize grip, UI.lua ns.WinScale)
+	local own, ui = anchor:GetEffectiveScale(), UIParent:GetEffectiveScale()
+	if type(own) == "number" and type(ui) == "number" and ui > 0 then m:SetScale(own / ui) end
 	m:Show()
 end
 

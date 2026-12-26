@@ -1103,6 +1103,7 @@ local function BuildUI()
 	if ns.BuildShop then ns.BuildShop(f) end   -- the Buy side (Search.lua)
 	f:Hide()
 	ns.ui = f
+	ns.WinScale.Grip(f) -- resize at the bottom right (UI.lua)
 	ns.UpdateSideControls()
 	f:HookScript("OnShow", function() if ns.ShowIntro then ns.ShowIntro() end end)
 end

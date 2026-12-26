@@ -1362,6 +1362,7 @@ local de = {
 	["Groups in this folder: %d"] = "Gruppen in diesem Ordner: %d",
 	["Scanned: %d items."] = "Gescannt: %d Items.",
 	["Scanning %d of %d …"] = "Scanne %d von %d …",
+	["Drag to resize, double-click to reset"] = "Ziehen zum Ändern der Größe, Doppelklick zum Zurücksetzen",
 	["Scan all"] = "Alle scannen",
 	["Searches the current low of every item in the list, one after the other. Click again to stop. Your selection stays."] = "Sucht den aktuellen Tiefstpreis jedes Items der Liste, eins nach dem anderen. Nochmal klicken stoppt. Deine Auswahl bleibt.",
 	["Scan bags when the Sell tab opens"] = "Taschen beim Öffnen des Verkaufen-Tabs scannen",

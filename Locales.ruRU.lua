@@ -1355,6 +1355,7 @@ local ru = {
 	["Groups in this folder: %d"] = "Групп в этой папке: %d",
 	["Scanned: %d items."] = "Просканировано предметов: %d.",
 	["Scanning %d of %d …"] = "Сканирование %d из %d …",
+	["Drag to resize, double-click to reset"] = "Потяните, чтобы изменить размер; двойной щелчок — сброс",
 	["Scan all"] = "Сканировать все",
 	["Searches the current low of every item in the list, one after the other. Click again to stop. Your selection stays."] = "Ищет текущую минимальную цену каждого предмета списка по очереди. Повторный щелчок останавливает. Выбор сохраняется.",
 	["Scan bags when the Sell tab opens"] = "Сканировать сумки при открытии вкладки продажи",
