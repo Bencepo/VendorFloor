@@ -99,6 +99,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		rawset(AH, "IsSellItemValid", function(loc) return not (bags[loc.slot] and bags[loc.slot].noAH) end)
 		rawset(AH, "SendSearchQuery", function(key) sent[#sent + 1] = key end)
 		rawset(AH, "IsThrottledMessageSystemReady", function() return true end)
+		rawset(AH, "GetItemKeyFromItem", function(loc) return { itemID = loc.id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end)
 		rawset(AH, "CalculateCommodityDeposit", function(_, dur, qty) return 10 * dur * qty end)
 		rawset(AH, "CalculateItemDeposit", function(_, dur) return 500 * dur end)
 		rawset(AH, "GetAvailablePostCount", function() return 999 end)
@@ -328,6 +329,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
 		assert.is_nil(S.posting)
 		assert.is_nil(S.lows[r.key]) -- your auction is the new low: search again
+		S.search = nil -- "Post next" searches the next row: as if answered
 		local sword = Row(7002)
 		S.lows[sword.key] = { low = 20000 }
 		db.sellDuration = 3

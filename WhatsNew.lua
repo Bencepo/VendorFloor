@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Sell: when \"Scan all\" (also the scan on opening the tab) is done, the top item of the list is selected and scrolled into view, so the button goes through all of them, one click each. A row you click during the scan stays selected. After a post or a skip the next row is taken, a held one too (its button skips it), from the top again behind the last one; then \"All items done\"." },
 	{ 1, "Sell: no offers never means \"vendor it\". Gear nobody else lists is no longer sent to the vendor because of a cheaper similar item or similar items' prices (\"Sage's Robe of the Eagle\"): a similar item lowers a price at most to the vendor level, one that itself sits under its own break-even does not count, and without a listing of your own item the price is the similar items' middle one or the \"no offers\" price. A current low that pays less than the vendor still says vendor." },
 	{ 1, "Sell: the \"Skip · vendor it\" button's tooltip says why no purchase of cheaper listings is offered." },
 	{ 1, "Sell: the text of the big button and of the one above it is centred, a long one gets a smaller font." },
@@ -122,4 +123,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "c3112945"
+ns.WhatsNewSum = "6693acd9"

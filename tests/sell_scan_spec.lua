@@ -58,6 +58,67 @@ describe("sell list", function()
 		assert.equal("Club", S.sel.name)
 	end)
 
+	local function Finish()
+		while S.all do
+			Answer(S.search.id)
+			ns.SellScanTick()
+		end
+	end
+
+	-- Ben, Dec 26: after the scan the button goes through the list from the top
+	it("after the scan the top row still to do is selected and scrolled into view", function()
+		ns.SellScan()
+		ns.db.sellPrices = { [901] = 1000, [902] = 3000, [903] = 2000 }
+		ns.db.sellSort = { key = "profit", desc = true }
+		ns.SellScan()
+		S.sel = S.rows[3] -- picked before the scan: not during it
+		ns.offset, ns.ROWS = 2, 1
+		ns.SellScanAll()
+		Finish()
+		assert.equal(902, S.sel.id)
+		assert.equal(0, ns.offset)
+		assert.is_nil(S.search) -- selected, not searched again, nothing posted
+		assert.is_nil(S.posting)
+		S.handled[S.sel.key] = true
+		ns.SellScanAll()
+		Finish()
+		assert.equal(903, S.sel.id)
+	end)
+
+	it("a row clicked during the scan stays selected; gone, the top one is taken", function()
+		ns.SellScan()
+		ns.SellScanAll()
+		ns.SellClick({ sell = S.rows[2] })
+		Answer(902)
+		ns.SellScanTick()
+		Finish()
+		assert.equal("Bow", S.sel.name)
+		ns.SellScanAll()
+		ns.SellClick({ sell = S.rows[2] })
+		Answer(902)
+		bags[2] = nil
+		ns.SellScanTick()
+		Finish()
+		assert.equal("Axe", S.sel.name)
+	end)
+
+	it("says so when nothing is left to do, also without anything to search on opening the tab", function()
+		ns.SellScan()
+		for _, r in ipairs(S.rows) do S.handled[r.key] = true end
+		ns.SellScanAll()
+		Finish()
+		assert.is_nil(S.sel)
+		assert.truthy(ns.sideStatus.sell:find("All items done", 1, true))
+		-- every row has a current low already: the tab opens on the top one
+		S.handled = {}
+		ns.db.tab = "sell"
+		ns.ui = { IsVisible = function() return true end }
+		ns.RefreshWindow = function() end
+		ns.SellScanStep()
+		assert.is_nil(S.all)
+		assert.equal("Axe", S.sel.name)
+	end)
+
 	it("Scan all asks one row after the other, keeps the selection and stops", function()
 		ns.SellScan()
 		S.sel = S.rows[3]
@@ -68,7 +129,7 @@ describe("sell list", function()
 		Answer(901)
 		ns.SellScanTick()
 		assert.same({ 901, 902 }, sent)
-		assert.equal("Club", S.sel.name)
+		assert.equal("Club", S.sel.name) -- while the scan runs
 		assert.truthy(ns.sideStatus.sell:find("2 of 3", 1, true))
 		ns.SellStopScan()
 		assert.is_nil(S.all)

@@ -158,7 +158,7 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.is_true(ns.SellPost(r))
 	end)
 
-	it("Post next selects the next item that is not held and searches it, the post takes a click (5a)", function()
+	it("Post next selects the next item of the list, a held one too, the post takes a click", function()
 		Bag(1, 7000, 20) -- Silk Cloth
 		Bag(2, 7004, 20) -- Linen Cloth: held below its floor
 		Bag(3, 7001, 20) -- Iron Ore
@@ -173,19 +173,24 @@ describe("Sell tab: smart posting (#87)", function()
 		ns.SellAction()
 		assert.equal(1, #posts)
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
-		assert.equal(7000, S.sel.id) -- Linen Cloth skipped
+		assert.equal(7004, S.sel.id) -- held Linen Cloth is stopped at, its button skips it
 		assert.equal(1, #sent)
-		assert.equal(7000, sent[1].itemID)
+		assert.equal(7004, sent[1].itemID)
 		assert.equal(1, #posts) -- nothing more posted
-		-- the last item: nothing after it
 		S.search = nil -- as if answered
+		assert.equal("Hold · next", (ns.SellActionState()))
+		ns.SellAction()
+		assert.equal(7000, S.sel.id)
+		-- the last item: the ore is posted and the linen skipped, nothing is left
+		S.search = nil
 		S.lows[S.sel.key] = { low = 4500 }
 		ns.SellPlan(S.sel)
 		ns.SellAction()
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
 		assert.is_nil(S.sel)
 		assert.equal(2, #posts)
-		assert.equal(1, #sent)
+		assert.equal(2, #sent)
+		assert.truthy(ns.sideStatus.sell:find("All items done", 1, true))
 	end)
 
 	it("Post next can be switched off", function()

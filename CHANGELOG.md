@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sell: when "Scan all" (also the scan on opening the tab) is done, the top item of the list is selected and scrolled into view, so the button goes through all of them, one click each. A row you click during the scan stays selected. After a post or a skip the next row is taken, a held one too (its button skips it), from the top again behind the last one; then "All items done".
 - Sell: no offers never means "vendor it". Gear nobody else lists is no longer sent to the vendor because of a cheaper similar item or similar items' prices ("Sage's Robe of the Eagle"): a similar item lowers a price at most to the vendor level, one that itself sits under its own break-even does not count, and without a listing of your own item the price is the similar items' middle one or the "no offers" price. A current low that pays less than the vendor still says vendor.
 - Sell: the "Skip · vendor it" button's tooltip says why no purchase of cheaper listings is offered.
 - Sell: the text of the big button and of the one above it is centred, a long one gets a smaller font.

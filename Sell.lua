@@ -662,6 +662,12 @@ function ns.SellNamesWaiting()
 	return false
 end
 
+-- Nothing left to do with it this session: skipped, or posted and only still listed because the bags
+-- have not caught up.
+local function Done(r)
+	return sell.handled[r.key] or r.posted ~= nil
+end
+
 -- Reads the bags into sell.rows: one row per commodity, one per item (link) otherwise.
 function ns.SellScan()
 	local rows = sell.rows
@@ -763,15 +769,17 @@ function ns.SellScan()
 	else
 		names.tries = 0
 	end
+	-- the bags changed since the post: what is there now is still to do
+	for _, r in ipairs(rows) do if r.posted and r.count ~= r.posted then r.posted = nil end end
 	SortRows(rows)
 	if sell.sel then
 		local found = seen[sell.sel.key]
 		if not found and at then
 			-- gone (posted, sold out): the next one in the order you saw, as "Post next" picks it
-			for i = at + 1, #before do
-				local r = seen[before[i]]
-				local p = r and not sell.handled[r.key] and ns.SellPlan(r)
-				if p and not (p.hold and p.rule ~= "yours") then found = r break end
+			-- (behind the last one: from the top again)
+			for i = 1, #before - 1 do
+				local r = seen[before[(at + i - 1) % #before + 1]]
+				if r and not Done(r) then found = r break end
 			end
 		end
 		sell.sel = found
@@ -988,6 +996,36 @@ local function NextToScan(want)
 	for _, r in ipairs(view) do if want[r.key] then return r end end
 end
 
+-- Scrolls a row of the Sell list into view.
+local function RevealRow(row)
+	if ns.SellPage() ~= "sell" then return end
+	for i, r in ipairs(sell.rows) do
+		if r == row then
+			local offset, shown = ns.offset or 0, ns.ROWS or #sell.rows
+			if i <= offset then ns.offset = i - 1
+			elseif i > offset + shown then ns.offset = i - shown end
+			return
+		end
+	end
+end
+
+-- The list is searched (Ben, Dec 26): its top row still to do is selected, so that the button goes
+-- through all of it, one click each. A row you picked during the scan (picked) stays selected while
+-- it is there. false: nothing left to do.
+local function SelectTop(picked)
+	ns.SellScan()
+	if picked and sell.sel and sell.sel.key == picked then return true end
+	for _, r in ipairs(sell.rows) do
+		if not Done(r) then
+			sell.sel = r
+			RevealRow(r)
+			return true
+		end
+	end
+	sell.sel = nil
+	return false
+end
+
 -- fresh: only rows without a current low of this session (when the Sell tab opens).
 function ns.SellScanAll(fresh)
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
@@ -1019,7 +1057,11 @@ function ns.SellScanTick()
 		local row = NextToScan(all.want)
 		if not row then
 			sell.all = nil
-			ns.SellStatus(L["Scanned: %d items."]:format(#all.keys))
+			if SelectTop(all.picked) then
+				ns.SellStatus(L["Scanned: %d items."]:format(#all.keys))
+			else
+				ns.SellStatus(L["All items done."])
+			end
 			break
 		end
 		all.i, all.want[row.key] = all.i + 1, nil
@@ -1040,7 +1082,8 @@ function ns.SellScanStep()
 	end
 	if not sell.opened and sell.rows[1] and ns.SellPage() == "sell" and ns.ui and ns.ui:IsVisible() then
 		sell.opened = true
-		if db.sellAutoScan ~= false then ns.SellScanAll(true) end
+		-- everything has its current low already: straight to the top of the list
+		if db.sellAutoScan ~= false and not ns.SellScanAll(true) then SelectTop() end
 	end
 	-- back from buying the cheap listings (SellRows.lua): that row is searched again
 	if sell.restock and ns.SellPage() == "sell" and not sell.posting and not Busy() then
@@ -1049,6 +1092,7 @@ function ns.SellScanStep()
 		for _, r in ipairs(ns.SellScan()) do
 			if r.key == key then
 				sell.sel = r
+				if sell.all then sell.all.picked = r.key end
 				ns.SellSearch(r)
 			end
 		end
@@ -1178,27 +1222,34 @@ local function Posted()
 	ns.SellStatus(L["Posted: %s ×%d at %s."]:format(row.link or row.name, post.units, Money(post.price)))
 	-- your own auction is now the low: the next search shows it
 	sell.lows[row.key] = nil
-	if ns.SellPostNext() then ns.SellNext(row) end
+	row.posted = row.count
+	if ns.SellPostNext() and not ns.SellNext(row) then
+		ns.SellStatus(L["Posted: %s ×%d at %s. All items done."]:format(row.link or row.name, post.units, Money(post.price)))
+	end
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
--- "Post next" (#87): after a post, select the next item in the list that is not held and search
--- its current low. Posting it takes the next click on the button: nothing posts on its own.
+-- "Post next" (#87): after a post or a skip, select the next item of the list still to do (behind
+-- the last one, from the top again) and search its current low. A held one is stopped at too, its
+-- button skips it (Ben, Dec 26: the clicks go through every item). Posting takes the next click on
+-- the button: nothing posts on its own.
 function ns.SellNext(after)
 	local rows, start = sell.rows, nil
 	for i, r in ipairs(rows) do if r == after or r.key == after.key then start = i end end
 	if not start then
 		-- the bags were read before this: the selection is on the next one already (SellScan)
-		if sell.sel then ns.SellSearch(sell.sel) end
+		if sell.sel then
+			if sell.all then sell.all.picked = sell.sel.key end
+			ns.SellSearch(sell.sel)
+		end
 		return sell.sel
 	end
-	for i = start + 1, #rows do
-		local r = rows[i]
-		local p = ns.SellPlan(r)
-		if sell.handled[r.key] then p = nil end -- skipped this session (rounds 21, 22)
-		-- a vendor verdict from stored prices only is checked live first (round 18)
-		if p and (not (p.hold and p.rule ~= "yours") or (p.vendor == "market" and not sell.lows[r.key])) then
+	for i = 1, #rows - 1 do
+		local r = rows[(start + i - 1) % #rows + 1]
+		if not Done(r) then
 			sell.sel = r
+			if sell.all then sell.all.picked = r.key end
+			RevealRow(r)
 			ns.SellSearch(r)
 			return r
 		end
@@ -1325,6 +1376,7 @@ function ns.SellClick(frame, button)
 		return
 	end
 	sell.sel = row
+	if sell.all then sell.all.picked = row.key end
 	ns.SellSearch(row)
 end
 
@@ -1357,12 +1409,12 @@ function ns.SellSkip(row)
 		if nextRow then
 			ns.SellStatus(L["%s: vendor it (%s each). Next: %s."]:format(name, Money(p.vendorPrice or 0), nextRow.link or nextRow.name))
 		else
-			ns.SellStatus(L["%s: vendor it (%s each). No more items to post."]:format(name, Money(p.vendorPrice or 0)))
+			ns.SellStatus(L["%s: vendor it (%s each). All items done."]:format(name, Money(p.vendorPrice or 0)))
 		end
 	elseif nextRow then
 		ns.SellStatus(L["%s: held, not posted. Next: %s."]:format(name, nextRow.link or nextRow.name))
 	else
-		ns.SellStatus(L["%s: held, not posted. No more items to post."]:format(name))
+		ns.SellStatus(L["%s: held, not posted. All items done."]:format(name))
 	end
 	if ns.RefreshWindow then ns.RefreshWindow() end
 	return nextRow
