@@ -2,6 +2,16 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Sell: a price warning from the auction house that you cancel no longer counts the auction as posted, and the button stays waiting while the question is open." },
+	{ 1, "Sell: a sale mail that stays in the inbox no longer marks a second, not yet paid auction of the same item as sold." },
+	{ 1, "Your auctions: an item with a random suffix is compared only with auctions of the same suffix." },
+	{ 1, "Sell: the summary line above the buttons is readable in full (\"Clear all\" moved above \"Scan all\"), and the offer to buy cheaper listings follows the selected item." },
+	{ 1, "Sell > Statistics: the list, buttons and texts behind it no longer shine through." },
+	{ 1, "The auction house's own money display no longer shines through at the bottom left." },
+	{ 1, "Watchlist, ignore list and hidden items: items the game has not loaded yet get their name and icon once they arrive, instead of \"item:12363\" and a question mark." },
+	{ 1, "\"How it works\" switches to the Profit side first; the tour no longer lies over the Buy and Sell pages." },
+	{ 1, "Sell: selling times in the tooltip are translated." },
+	{ 1, "Settings export: \"Start on\", \"Open VendorFloor with the auction house\" and the settings for big purchases are included." },
 	{ 1, "Groups: what a group search sees on sale is kept (lowest price per item, level and suffix, also per day), so the Sell side prices the same and similar items from it later, after a reload too. A listing a later search no longer finds stops counting as on offer." },
 	{ 1, "Sell: the tooltip shows how long an item took to sell on average, for each random suffix on its own; the history of an item is kept for 180 days." },
 	{ 1, "Sell: the scan on opening the tab (and \"Scan all\") asks for the prices of all items in one query instead of one by one. Searched one by one are only items where that is not enough, and always the one you are about to post." },
@@ -146,4 +156,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "ac4dede0"
+ns.WhatsNewSum = "54278524"
