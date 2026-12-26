@@ -6,7 +6,7 @@ describe("group folders", function()
 
 	before_each(function()
 		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua",
-			"SellRows.lua", "Search.lua", "BuyKit.lua", "Groups.lua" }, function(e)
+			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua" }, function(e)
 			e.VendorFloorDB = {}
 			e.Enum = e.Enum or {}
 			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
@@ -67,15 +67,151 @@ describe("group folders", function()
 		assert.same({ b }, G.All())
 	end)
 
-	it("deleting asks twice; closing the second question keeps the groups", function()
+	local function Popups()
+		local asked, keep = {}, { over = false }
+		env.LibStub = function() return { Confirm = function(_, _, o)
+			asked[#asked + 1] = o
+			return { cancelButton = { IsMouseOver = function() return keep.over end } }
+		end } end
+		return asked, keep
+	end
+
+	it("deleting a folder asks once: Keep groups or Delete all; closing the question does nothing", function()
 		New("A", "X")
-		local asked = {}
-		env.LibStub = function() return { Confirm = function(_, _, o) asked[#asked + 1] = o end } end
+		New("B")
+		local asked, keep = Popups()
 		G.AskDeleteFolder("X")
-		asked[1].onAccept()
-		asked[2].onCancel()
-		assert.equal(1, #G.All())
+		assert.equal(1, #asked)
+		assert.equal("Delete all", asked[1].accept)
+		assert.equal("Keep groups", asked[1].cancel)
+		asked[1].onCancel() -- the x or Escape
+		assert.equal("X", G.All()[1].folder)
+		keep.over = true
+		asked[1].onCancel()
+		assert.equal(2, #G.All())
 		assert.is_nil(G.All()[1].folder)
+		G.MoveTo(G.All()[1], "X")
+		G.AskDeleteFolder("X")
+		asked[2].onAccept()
+		assert.equal(1, #G.All())
+		assert.equal("B", G.All()[1].name)
+	end)
+
+	-- the list widget with its rows caught
+	local function Built()
+		local list = { rows = {} }
+		local Make = ns.GroupList
+		ns.GroupList = function(parent)
+			local t = Make(parent)
+			local set = t.SetRows
+			t.SetRows = function(self, rows) list.rows = rows set(self, rows) end
+			list.widget = t
+			return t
+		end
+		ns.RefreshWindow = function() G.Refresh() end
+		ns.BuyTabs.Groups.Build(env.CreateFrame("Frame"))
+		return list
+	end
+
+	it("the x on a group asks once; Shift-click deletes at once", function()
+		New("A")
+		New("B")
+		local asked = Popups()
+		local shift = false
+		rawset(env, "IsShiftKeyDown", function() return shift end)
+		local list = Built()
+		list.rows[1].del.onClick()
+		assert.equal(1, #asked)
+		assert.equal(2, #G.All())
+		asked[1].onAccept()
+		assert.equal(1, #G.All())
+		shift = true
+		list.rows[1].del.onClick()
+		assert.equal(1, #asked)
+		assert.equal(0, #G.All())
+	end)
+
+	it("Shift-click on a folder's x deletes it with its groups", function()
+		New("A", "X")
+		New("B", "X")
+		New("C")
+		local asked = Popups()
+		rawset(env, "IsShiftKeyDown", function() return true end)
+		local list = Built()
+		list.rows[1].del.onClick()
+		assert.equal(0, #asked)
+		assert.equal(1, #G.All())
+	end)
+
+	it("the ticked groups are deleted after one question", function()
+		New("A").ticked = true
+		New("B")
+		New("C").ticked = true
+		local asked = Popups()
+		G.AskDeleteTicked()
+		assert.equal(3, #G.All())
+		asked[1].onAccept()
+		assert.equal(1, #G.All())
+		assert.equal("B", G.All()[1].name)
+	end)
+
+	it("Delete all always asks, also with Shift, and offers the export first", function()
+		New("A", "X")
+		New("B")
+		rawset(env, "IsShiftKeyDown", function() return true end)
+		local buttons = {}
+		ns.DialogWindow = function()
+			local w = env.CreateFrame("Frame")
+			w.dy, w.title = 0, w:CreateFontString()
+			w:Hide()
+			return w
+		end
+		ns.DialogButton = function(parent)
+			assert.is_table(parent.title)
+			local b = env.CreateFrame("Button")
+			buttons[#buttons + 1] = b
+			return b
+		end
+		local copied
+		ns.ShowCopy = function(_, text) copied = text end
+		local w = G.AskDeleteAll()
+		assert.is_true(w:IsShown())
+		assert.equal(2, #G.All())
+		buttons[1].scripts.OnClick() -- Export first
+		assert.is_false(w:IsShown())
+		assert.equal(2, #G.ParseSet(copied).groups)
+		assert.equal(2, #G.All())
+		G.AskDeleteAll()
+		buttons[2].scripts.OnClick() -- Cancel
+		assert.equal(2, #G.All())
+		G.AskDeleteAll()
+		buttons[3].scripts.OnClick() -- Delete all
+		assert.equal(0, #G.All())
+	end)
+
+	it("the list look: compact by default with class chips that filter, classic without", function()
+		local a = New("Bear Staves 21-30", "X")
+		a.class, a.text, a.min, a.max = "DRUID", "of the Bear", 21, 30
+		New("Cloaks").class = "MAGE"
+		assert.equal("compact", ns.db.groupLook)
+		local list = Built()
+		local chips = list.widget.chipData
+		assert.equal("All", chips[1].text)
+		assert.equal(3, #chips)
+		assert.equal("compact", list.widget.look)
+		assert.equal("Bear", list.rows[2].suffix)
+		assert.equal("Staves", list.rows[2].short)
+		assert.equal("21–30", list.rows[2].levels)
+		chips[3].onClick() -- Mage
+		assert.equal("MAGE", G.filter)
+		assert.equal(1, #list.rows)
+		assert.equal("Cloaks", list.rows[1].cells[1])
+		ns.db.groupLook = "classic"
+		G.Refresh()
+		assert.equal("classic", list.widget.look)
+		assert.equal(0, #list.widget.chipData)
+		assert.equal(3, #list.rows) -- the filter is the compact look's only
+		list.widget:Scroll(-1)
 	end)
 
 	it("the right-click menu moves a group", function()
@@ -100,13 +236,10 @@ describe("group folders", function()
 		New("B", "X")
 		New("C")
 		local rows
-		local Table = ns.Kit.Table
-		ns.Kit.Table = function(parent, cols, h)
-			local t = Table(parent, cols, h)
-			if not rows then
-				rows = {}
-				t.SetRows = function(_, list) rows = list end
-			end
+		local Make = ns.GroupList
+		ns.GroupList = function(parent)
+			local t = Make(parent)
+			t.SetRows = function(_, list) rows = list end
 			return t
 		end
 		a.ticked = true

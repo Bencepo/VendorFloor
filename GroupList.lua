@@ -1,0 +1,460 @@
+-- VendorFloor
+-- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
+--
+-- The list of search groups on Buy > Groups, in one of two looks (db.groupLook, Ben's designs C and A):
+-- "compact" (default): one line per group with tick box, class icon, short name, suffix chip,
+-- levels and finds, class filter chips on top; "classic": folder bands, class colours, group name in
+-- full. Both: zebra rows, the selected look of the Sell and Profit lists, an x on hover to delete.
+--
+-- A row: { cells = { name, finds }, indent, folder, open, selected, button = { check, onClick, tip },
+-- del = { onClick, tip }, onClick(row, mouseButton), tip(row) }; a group also class, short, suffix,
+-- levels, count (finds, nil before a search) and new (a new continuous find); a folder also label.
+
+local _, ns = ...
+local max, min, ceil = math.max, math.min, math.ceil
+local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
+
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
+local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
+local HEIGHTS = { compact = { folder = 24, group = 24 }, classic = { folder = 30, group = 28 } }
+local CHIP_H = 18
+local RED = { 1, 0.42, 0.37 }
+
+local function Art(name)
+	local ui = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	local path = ui and ui.Art and ui:Art("VendorFloor")
+	return type(path) == "string" and (path .. name) or nil
+end
+
+local function ClassColor(class)
+	local colors = rawget(_G, "RAID_CLASS_COLORS")
+	local c = class and type(colors) == "table" and colors[class]
+	if c then return { c.r, c.g, c.b } end
+end
+
+local function TextWidth(fs)
+	local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs.GetStringWidth and fs:GetStringWidth()
+	return type(w) == "number" and w or 0
+end
+
+local function Gradient(tex, from, to)
+	tex:SetTexture(WHITE)
+	if CreateColor and tex.SetGradient and pcall(tex.SetGradient, tex, "HORIZONTAL",
+		CreateColor(from[1], from[2], from[3], from[4]), CreateColor(to[1], to[2], to[3], to[4])) then return end
+	tex:SetVertexColor(from[1], from[2], from[3], from[4])
+end
+
+local function ShowTip(owner, lines)
+	if not (lines and lines[1]) then return end
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:SetText(lines[1], 1, 1, 1)
+	for k = 2, #lines do GameTooltip:AddLine(lines[k], 0.8, 0.8, 0.8, true) end
+	GameTooltip:Show()
+end
+
+local function Over(frame) return frame.IsMouseOver and frame:IsMouseOver() and true or false end
+
+function ns.GroupList(parent)
+	local Kit, C = ns.Kit, ns.C
+	local t = Kit.Panel(parent, C.panel)
+	t.look, t.offset, t.data, t.lines, t.chips, t.chipData = "compact", 0, {}, {}, {}, {}
+	local lc = C.line or { 0.3, 0.3, 0.3, 1 }
+
+	local headName = Kit.Text(t, { template = "GameFontNormalSmall", color = C.muted })
+	headName:SetPoint("TOPLEFT", 9, -7)
+	local headFinds = Kit.Text(t, { template = "GameFontNormalSmall", color = C.muted, justify = "RIGHT" })
+	headFinds:SetPoint("TOPRIGHT", -9, -7)
+
+	local function Width()
+		local w = t:GetWidth()
+		if type(w) ~= "number" or w <= 0 then w = t.fixedWidth or 270 end
+		return w
+	end
+
+	local function Chip(i)
+		local b = t.chips[i]
+		if b then return b end
+		b = CreateFrame("Button", nil, t, "BackdropTemplate")
+		ns.Flat(b, C.well, C.line)
+		b.fs = Kit.Text(b, { justify = "CENTER" })
+		b.fs:SetPoint("CENTER", 0, 0)
+		b:SetScript("OnClick", function(self) if self.chip and self.chip.onClick then self.chip.onClick() end end)
+		t.chips[i] = b
+		return b
+	end
+
+	-- The head's height: the column titles (classic) or the filter chips, on as many lines as needed.
+	local function Head()
+		local classic = t.look == "classic"
+		headName:SetShown(classic)
+		headFinds:SetShown(classic)
+		if classic then
+			headName:SetText(L["Group"]:upper())
+			headFinds:SetText(L["Finds"]:upper())
+		end
+		local x, y, width, shown = 5, 5, Width(), 0
+		for i, chip in ipairs(classic and {} or t.chipData) do
+			local b = Chip(i)
+			b.chip, shown = chip, i
+			b.fs:SetText(chip.text)
+			local w = ceil(max(TextWidth(b.fs), 4 * #chip.text) + 12)
+			if x + w > width - 5 and x > 5 then x, y = 5, y + CHIP_H + 3 end
+			b:SetSize(w, CHIP_H)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", t, "TOPLEFT", x, -y)
+			local color = chip.color or C.text
+			if chip.on then
+				ns.Flat(b, C.gold, C.gold)
+				b.fs:SetTextColor((C.dark or C.bg)[1], (C.dark or C.bg)[2], (C.dark or C.bg)[3])
+			else
+				ns.Flat(b, C.well, C.line)
+				b.fs:SetTextColor(color[1], color[2], color[3])
+			end
+			b:Show()
+			x = x + w + 3
+		end
+		for i = shown + 1, #t.chips do t.chips[i]:Hide() end
+		if classic then return 24 end
+		return shown > 0 and y + CHIP_H + 4 or 1
+	end
+
+	local function RowHeight(row)
+		local h = HEIGHTS[t.look] or HEIGHTS.compact
+		return row.folder and h.folder or h.group
+	end
+
+	local function Line(i)
+		local r = CreateFrame("Button", nil, t)
+		r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		r.bg = r:CreateTexture(nil, "BACKGROUND")
+		r.bg:SetAllPoints()
+		r.bg:SetTexture(WHITE)
+		r.band = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+		r.band:SetAllPoints()
+		r.mark = r:CreateTexture(nil, "BACKGROUND", nil, 2)
+		r.mark:SetAllPoints()
+		r.sep = r:CreateTexture(nil, "BORDER")
+		r.sep:SetTexture(WHITE)
+		r.sep:SetHeight(1)
+		r.sep:SetPoint("BOTTOMLEFT")
+		r.sep:SetPoint("BOTTOMRIGHT")
+		r.sep:SetVertexColor(lc[1], lc[2], lc[3], 0.6)
+		r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+		r.hl:SetAllPoints()
+		r.hl:SetTexture(WHITE)
+		r.hl:SetVertexColor(1, 0.85, 0.4, 0.06)
+		r.chev = r:CreateTexture(nil, "ARTWORK")
+		r.chev:SetSize(10, 10)
+		r.icon = r:CreateTexture(nil, "ARTWORK")
+		r.name = Kit.Text(r, { template = "GameFontHighlight" })
+		r.sub = Kit.Text(r, { color = C.muted, justify = "RIGHT" })
+		r.chip = CreateFrame("Frame", nil, r, "BackdropTemplate")
+		ns.Flat(r.chip, C.well, C.line)
+		r.chip.fs = Kit.Text(r.chip, { justify = "CENTER" })
+		r.chip.fs:SetPoint("CENTER", 0, 0)
+		-- the finds badge, glowing while it holds a new continuous find
+		r.glow = r:CreateTexture(nil, "BORDER")
+		r.glow:SetTexture(Art("glow") or WHITE)
+		if r.glow.SetBlendMode then r.glow:SetBlendMode("ADD") end
+		r.glow:SetVertexColor(0.35, 0.95, 0.45, 0.7)
+		r.badgeBg = r:CreateTexture(nil, "BORDER", nil, 1)
+		r.badgeBg:SetTexture(WHITE)
+		r.badge = Kit.Text(r, { justify = "CENTER" })
+
+		r.tick = CreateFrame("Button", nil, r, "BackdropTemplate")
+		r.tick:SetSize(14, 14)
+		ns.Flat(r.tick, C.well, C.line)
+		r.tick.mark = r.tick:CreateTexture(nil, "OVERLAY")
+		r.tick.mark:SetTexture(CHECK)
+		r.tick.mark:SetSize(20, 20)
+		r.tick.mark:SetPoint("CENTER")
+		r.tick.part = r.tick:CreateTexture(nil, "OVERLAY")
+		r.tick.part:SetTexture(WHITE)
+		r.tick.part:SetSize(7, 7)
+		r.tick.part:SetPoint("CENTER")
+		r.tick.part:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+
+		r.del = CreateFrame("Button", nil, r, "BackdropTemplate")
+		r.del:SetSize(16, 16)
+		ns.Flat(r.del, C.well, RED)
+		r.del.x = r.del:CreateTexture(nil, "OVERLAY")
+		r.del.x:SetSize(10, 10)
+		r.del.x:SetPoint("CENTER")
+		r.del.x:SetTexture(Art("close") or "Interface\\Buttons\\UI-StopButton")
+		r.del.x:SetVertexColor(RED[1], RED[2], RED[3], 1)
+		r.del:Hide()
+
+		local function Hover()
+			local row = r.row
+			r.del:SetShown(row and row.del and (Over(r) or Over(r.del)) and true or false)
+		end
+		r.tick:SetScript("OnClick", function()
+			local row = r.row
+			if row and row.button and row.button.onClick then row.button.onClick(row) end
+		end)
+		r.tick:SetScript("OnEnter", function(self) ShowTip(self, r.row and r.row.button and r.row.button.tip) end)
+		r.tick:SetScript("OnLeave", function() GameTooltip:Hide() Hover() end)
+		r.del:SetScript("OnClick", function()
+			local row = r.row
+			if row and row.del then row.del.onClick(row) end
+		end)
+		r.del:SetScript("OnEnter", function(self)
+			self:Show()
+			ShowTip(self, r.row and r.row.del and r.row.del.tip)
+		end)
+		r.del:SetScript("OnLeave", function() GameTooltip:Hide() Hover() end)
+		r:SetScript("OnClick", function(self, button)
+			if self.row and self.row.onClick then self.row.onClick(self.row, button) end
+		end)
+		r:SetScript("OnEnter", function(self)
+			self.del:SetShown(self.row and self.row.del and true or false)
+			ShowTip(self, self.row and self.row.tip and self.row.tip(self.row))
+		end)
+		r:SetScript("OnLeave", function() GameTooltip:Hide() Hover() end)
+		r:SetScript("OnMouseWheel", function(_, delta) t:Scroll(delta) end)
+		t.lines[i] = r
+		return r
+	end
+
+	local function Left(region, r, x)
+		region:ClearAllPoints()
+		region:SetPoint("LEFT", r, "LEFT", x, 0)
+	end
+
+	-- The finds badge: its right edge at right, returns the room it takes.
+	local function Badge(r, row, right)
+		local text = row.count and tostring(row.count) or "–"
+		r.badge:SetWidth(0)
+		r.badge:SetText(text)
+		local w = ceil(max(TextWidth(r.badge) + 8, 7 * #text + 6, 22))
+		r.badge:SetWidth(w)
+		Left(r.badge, r, right - w)
+		Left(r.badgeBg, r, right - w)
+		r.badgeBg:SetSize(w, 14)
+		local some = (tonumber(row.count) or 0) > 0
+		r.badgeBg:SetShown(some)
+		r.badgeBg:SetVertexColor(C.goldDim and C.goldDim[1] or 0.17, C.goldDim and C.goldDim[2] or 0.13,
+			C.goldDim and C.goldDim[3] or 0.08, 1)
+		Kit.Color(r.badge, row.new and { 0.45, 1, 0.55 } or some and C.gold or C.muted)
+		r.glow:SetShown(row.new and true or false)
+		if row.new then
+			r.glow:ClearAllPoints()
+			r.glow:SetPoint("CENTER", r.badge, "CENTER", 0, 0)
+			r.glow:SetSize(w + 22, 30)
+		end
+		r.badge:Show()
+		return w
+	end
+
+	local function Name(fs, text, room, height, color)
+		fs:SetWordWrap(false)
+		fs:SetHeight(0)
+		fs:SetWidth(max(room, 20))
+		Kit.Fit(fs, text, 9)
+		if TextWidth(fs) > room + 0.5 then
+			fs:SetWordWrap(true)
+			if fs.SetMaxLines then fs:SetMaxLines(2) end
+			fs:SetHeight(height - 2)
+		end
+		Kit.Color(fs, color)
+	end
+
+	local function Paint(r, row, width, even)
+		local classic, height = t.look == "classic", RowHeight(row)
+		r:SetHeight(height)
+		r.bg:SetVertexColor(1, 1, 1, even and 0.035 or 0)
+		r.band:SetShown(row.folder ~= nil)
+		if row.folder then
+			if classic then
+				Gradient(r.band, { 0.227, 0.173, 0.086, 1 }, { 0.149, 0.118, 0.071, 1 })
+			else
+				r.band:SetTexture(WHITE)
+				r.band:SetVertexColor(0.165, 0.129, 0.075, 1)
+			end
+		end
+		if row.selected then ns.PaintMark(r.mark) end
+		r.mark:SetShown(row.selected and true or false)
+		r.del:Hide()
+		if Over(r) then r.del:SetShown(row.del ~= nil) end
+
+		-- the right side, from the edge: x, then (classic) tick and finds, (compact) finds and levels
+		local right = width - 2
+		Left(r.del, r, right - 16)
+		right = right - 20
+		local x = 6 + (row.indent or 0)
+		r.tick:SetShown(row.button ~= nil)
+		if row.button then
+			r.tick.mark:SetShown(row.button.check == true)
+			r.tick.part:SetShown(row.button.check == "partial")
+			if classic then
+				Left(r.tick, r, right - 14)
+				right = right - 20
+			else
+				Left(r.tick, r, x)
+				x = x + 19
+			end
+		end
+		r.chev:SetShown(row.folder ~= nil)
+		if row.folder then
+			r.chev:SetTexture(Art(row.open and "chevron_down" or "chevron_right"))
+			r.chev:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+			Left(r.chev, r, x)
+			x = x + 15
+		end
+		local color = ClassColor(row.class)
+		local iconSize = classic and (row.folder and 16 or 18) or 14
+		local icon = false
+		if row.folder then
+			if classic then
+				r.icon:SetTexture(Art("layers"))
+				r.icon:SetTexCoord(0, 1, 0, 1)
+				r.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+				icon = true
+			end
+		else
+			local coords = rawget(_G, "CLASS_ICON_TCOORDS")
+			local at = row.class and type(coords) == "table" and coords[row.class]
+			if at then
+				r.icon:SetTexture(CLASS_ICONS)
+				r.icon:SetTexCoord(at[1], at[2], at[3], at[4])
+				r.icon:SetVertexColor(1, 1, 1, 1)
+			else
+				-- any class
+				r.icon:SetTexture(Art("users"))
+				r.icon:SetTexCoord(0, 1, 0, 1)
+				r.icon:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
+			end
+			icon = true
+		end
+		r.icon:SetShown(icon)
+		if icon then
+			r.icon:SetSize(iconSize, iconSize)
+			Left(r.icon, r, x)
+			x = x + iconSize + 5
+		end
+
+		r.chip:Hide()
+		r.sub:Hide()
+		r.badge:Hide()
+		r.badgeBg:Hide()
+		r.glow:Hide()
+		if row.folder then
+			if classic then
+				right = right - Badge(r, { count = row.cells[2] }, right) - 6
+			else
+				local n = tonumber(row.cells[2])
+				if n then
+					r.sub:SetWidth(0)
+					r.sub:SetText(L["Finds: %d"]:format(n))
+					local w = ceil(max(TextWidth(r.sub), 40))
+					r.sub:SetWidth(w)
+					Left(r.sub, r, right - w)
+					r.sub:Show()
+					right = right - w - 6
+				end
+			end
+			Left(r.name, r, x)
+			Name(r.name, classic and row.cells[1] or row.label or row.cells[1], right - x, height, C.gold)
+			return
+		end
+
+		right = right - Badge(r, row, right) - 4
+		if not classic and row.levels and row.levels ~= "" then
+			r.sub:SetWidth(36)
+			Kit.Fit(r.sub, row.levels, 8)
+			Left(r.sub, r, right - 36)
+			r.sub:Show()
+			right = right - 39
+		end
+		local chipW = 0
+		if not classic and row.suffix then
+			r.chip.fs:SetText(row.suffix)
+			chipW = ceil(max(TextWidth(r.chip.fs), 5 * #row.suffix) + 8)
+			Kit.Color(r.chip.fs, color or C.gold)
+			r.chip:SetSize(chipW, 15)
+		end
+		local text = classic and row.cells[1] or row.short or row.cells[1]
+		local room = right - x - (chipW > 0 and chipW + 4 or 0)
+		Left(r.name, r, x)
+		Name(r.name, text, room, height, classic and color or C.text)
+		if chipW > 0 then
+			Left(r.chip, r, x + min(ceil(TextWidth(r.name)) + 5, room + 4))
+			r.chip:Show()
+		end
+	end
+
+	-- the last offset that still fills the list
+	local function MaxOffset(avail)
+		local used = 0
+		for i = #t.data, 1, -1 do
+			used = used + RowHeight(t.data[i])
+			if used > avail then return i end
+		end
+		return 0
+	end
+
+	local function Room(top)
+		local h = t:GetHeight()
+		if type(h) ~= "number" or h <= 0 then h = t.fixedHeight or 400 end
+		return h - top - 1
+	end
+
+	function t:Render()
+		local top, width = Head(), Width() - 2
+		local avail = Room(top)
+		self.offset = min(max(self.offset, 0), MaxOffset(avail))
+		local y, n = 0, 0
+		for i = self.offset + 1, #self.data do
+			local row = self.data[i]
+			local h = RowHeight(row)
+			if y + h > avail then break end
+			n = n + 1
+			local r = self.lines[n] or Line(n)
+			r.row = row
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -top - y)
+			r:SetWidth(width)
+			Paint(r, row, width, i % 2 == 0)
+			r:Show()
+			y = y + h
+		end
+		for i = n + 1, #self.lines do
+			self.lines[i].row = nil
+			self.lines[i]:Hide()
+		end
+		if self.empty then self.empty:SetShown(#self.data == 0) end
+		if ns.Rehover then ns.Rehover(self.lines) end
+	end
+
+	function t:Scroll(delta)
+		self.offset = self.offset - delta * 2
+		self:Render()
+	end
+
+	function t:SetRows(rows)
+		self.data = rows or {}
+		self:Render()
+	end
+
+	-- look: "compact" or "classic"; chips: { { text, on, color, onClick } } (compact only)
+	function t:SetLook(look, chips)
+		self.look = look == "classic" and "classic" or "compact"
+		self.chipData = chips or {}
+	end
+
+	function t:SetEmpty(text)
+		if not self.empty then
+			self.empty = Kit.Text(self, { template = "GameFontHighlight", justify = "CENTER", color = C.muted, wrap = true })
+			self.empty:SetPoint("LEFT", 20, 0)
+			self.empty:SetPoint("RIGHT", -20, 0)
+		end
+		self.empty:SetText(text)
+		self.empty:SetShown(#self.data == 0)
+	end
+
+	t:EnableMouseWheel(true)
+	t:SetScript("OnMouseWheel", function(self, delta) self:Scroll(delta) end)
+	t:SetScript("OnSizeChanged", function(self) self:Render() end)
+	return t
+end

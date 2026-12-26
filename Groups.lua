@@ -2192,7 +2192,7 @@ end
 -- without the tag. One wrong group and the whole text is refused.
 ---------------------------------------------------------------------------
 
-local SET_TAG, SET_MAX_LEN, SET_MAX = "VFGS1", 60000, 100
+local SET_TAG, SET_MAX_LEN, SET_MAX = "VFGS1", 200000, 500
 
 function G.ExportSet(groups, name)
 	local parts = { "name=" .. Escape(name or "") }
@@ -2436,8 +2436,10 @@ end
 
 -- withGroups: its groups are deleted; else they move to the top level.
 function G.DeleteFolder(name, withGroups)
-	for _, g in ipairs(G.InFolder(name)) do
-		if withGroups then G.Delete(g) else g.folder = nil end
+	if withGroups then
+		G.DeleteMany(G.InFolder(name))
+	else
+		for _, g in ipairs(G.InFolder(name)) do g.folder = nil end
 	end
 	G.PruneFolders()
 	if ns.RefreshWindow then ns.RefreshWindow() end
@@ -2480,24 +2482,24 @@ function G.AskNewFolder(group)
 		end)
 end
 
--- Two questions: delete the folder at all, then what happens to its groups. Closing the second one
--- keeps the groups.
-function G.AskDeleteFolder(name)
+-- One question: the folder's groups go too, or move to the top level. Only the "Keep groups" button
+-- keeps them: the x and Escape leave everything as it is. quick (Shift-click on the x): no question,
+-- the folder goes with its groups.
+function G.AskDeleteFolder(name, quick)
+	local members = G.InFolder(name)
+	if #members == 0 then return end
+	if quick then return G.DeleteFolder(name, true) end
 	local UI = Library()
-	local n = #G.InFolder(name)
-	if not (UI and UI.Confirm) or n == 0 then return end
-	UI:Confirm(ns.ui and ns.ui.T, {
+	if not (UI and UI.Confirm) then return end
+	local popup
+	popup = UI:Confirm(ns.ui and ns.ui.T, {
 		title = "VendorFloor", key = "groupFolderDelete", width = 400,
-		text = L["Delete the folder %s? Groups in it: %d."], args = { name, n },
-		accept = L["Delete folder"],
-		onAccept = function()
-			UI:Confirm(ns.ui and ns.ui.T, {
-				title = "VendorFloor", key = "groupFolderGroups", width = 400,
-				text = L["Delete the groups in %s too, or move them to the top level?"], args = { name },
-				accept = L["Delete groups"], cancel = L["Move to top"],
-				onAccept = function() G.DeleteFolder(name, true) end,
-				onCancel = function() G.DeleteFolder(name, false) end,
-			})
+		text = L["Delete the folder %s? Groups in it: %d."], args = { name, #members },
+		accept = L["Delete all"], cancel = L["Keep groups"],
+		onAccept = function() G.DeleteFolder(name, true) end,
+		onCancel = function()
+			local keep = popup and popup.cancelButton
+			if keep and keep.IsMouseOver and keep:IsMouseOver() then G.DeleteFolder(name, false) end
 		end,
 	})
 end
@@ -2562,19 +2564,29 @@ function G.Save(group, values)
 	return group
 end
 
-function G.Delete(group)
-	for i, g in ipairs(G.All()) do
-		if g == group then tremove(G.All(), i) break end
+function G.DeleteMany(list)
+	local gone = {}
+	for _, g in ipairs(list) do gone[g] = true end
+	local groups, any = G.All(), false
+	for i = #groups, 1, -1 do
+		local g = groups[i]
+		if gone[g] then
+			tremove(groups, i)
+			G.found[g], any = nil, true
+		end
 	end
-	if G.sel == group then G.sel = nil end
+	if not any then return end
+	if gone[G.sel] then G.sel = nil end
 	G.PruneFolders()
-	G.found[group], G.pick, G.result = nil, nil, nil
+	G.pick, G.result = nil, nil
 	if G.run then
 		G.run = nil
 		ns.BuyAnswered()
 	end
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
+
+function G.Delete(group) G.DeleteMany({ group }) end
 
 local editor
 
@@ -2744,6 +2756,69 @@ function G.AskDelete(group)
 	})
 end
 
+-- The ticked groups ("n ticked" above the footer): one question.
+function G.AskDeleteTicked()
+	local UI = Library()
+	local list = G.Ticked()
+	if not (list[1] and UI and UI.Confirm) then return end
+	local names = {}
+	for i, g in ipairs(list) do
+		if i > 10 then names[#names + 1] = "…" break end
+		names[#names + 1] = g.name
+	end
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = "VendorFloor", key = "groupDeleteTicked", width = 400,
+		text = L["Delete the ticked search groups (%d)? %s"], args = { #list, table.concat(names, ", ") },
+		accept = L["Delete"],
+		onAccept = function() G.DeleteMany(list) end,
+	})
+end
+
+-- "Delete all": always asks (Shift does not skip), and offers the export of everything first.
+local wipeWin
+function G.AskDeleteAll()
+	local n = #G.All()
+	if n == 0 or not ns.DialogWindow then return end
+	if not wipeWin then
+		wipeWin = ns.DialogWindow("VendorFloorGroupWipe", 440, 150)
+		wipeWin:SetPoint("CENTER", UIParent, "CENTER", 0, 100)
+		wipeWin:SetToplevel(true)
+		wipeWin.text = wipeWin:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		wipeWin.text:SetPoint("TOPLEFT", 20, -44 - wipeWin.dy)
+		wipeWin.text:SetWidth(400)
+		wipeWin.text:SetJustifyH("CENTER")
+		wipeWin.text:SetWordWrap(true)
+		local function B(label, x, onClick)
+			local b = ns.DialogButton(wipeWin, 130, 24)
+			b:SetPoint("BOTTOMLEFT", x, 16)
+			b:SetText(label)
+			b:SetScript("OnClick", onClick)
+			local fs = b.GetFontString and b:GetFontString()
+			if fs then
+				fs:SetWidth(122)
+				ns.Kit.Fit(fs, label)
+			end
+			return b
+		end
+		wipeWin.export = B(L["Export first"], 17, function()
+			wipeWin:Hide()
+			if ns.ShowCopy then
+				ns.ShowCopy(L["Export set"], G.ExportSet(G.All(), ""),
+					L["Ctrl+C copies the text. Others paste it under Buy > Groups > Import."])
+			end
+		end)
+		wipeWin.cancel = B(CANCEL or "Cancel", 155, function() wipeWin:Hide() end)
+		wipeWin.ok = B("|cffff6b5e" .. L["Delete all"] .. "|r", 293, function()
+			wipeWin:Hide()
+			G.DeleteMany({ unpack(G.All()) })
+		end)
+	end
+	wipeWin.title:SetText(L["Delete all"])
+	wipeWin.text:SetText(L["Delete all search groups (%d, folders: %d)? This cannot be undone."]:format(n, #G.Folders()))
+	wipeWin:Show()
+	return wipeWin
+end
+
 function G.AskImport()
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if not (UI and UI.Confirm) then return end
@@ -2770,6 +2845,26 @@ local function Button(parent, w, text, onClick, style)
 	return b
 end
 
+-- A button under the group list: it keeps its width, a long text gets a smaller font.
+local function Label(b, text)
+	b:SetText(text)
+	local fs = b.GetFontString and b:GetFontString()
+	if fs then
+		fs:SetWidth(b.width - 8)
+		ns.Kit.Fit(fs, text, 7)
+	end
+end
+
+local function Fixed(parent, w, text, onClick)
+	local b = ns.FlatButton(parent, w, 24)
+	b.width = w
+	Label(b, text)
+	b:SetScript("OnClick", onClick)
+	return b
+end
+
+local LIST_W = 270
+
 local function Build(parent)
 	local Kit, C = ns.Kit, ns.C
 	local root = CreateFrame("Frame", nil, parent)
@@ -2777,20 +2872,32 @@ local function Build(parent)
 	root:SetPoint("BOTTOMRIGHT", -16, 8)
 	page = { root = root }
 
-	local list = Kit.Table(root, { { title = L["Group"] }, { title = L["Finds"], width = 42, justify = "RIGHT" },
-		{ title = "", width = 48 } }, 26)
+	local list = ns.GroupList(root)
 	list:SetPoint("TOPLEFT", 0, 0)
-	list:SetPoint("BOTTOMLEFT", 0, 68)
-	list:SetWidth(240)
+	list:SetPoint("BOTTOMLEFT", 0, 66)
+	list:SetWidth(LIST_W)
+	list.fixedWidth = LIST_W
 	list:SetEmpty(L["No search group yet."])
 	page.list = list
-	page.new = Button(root, 240, L["+ New group"], function() G.Edit(nil) end)
-	page.new:SetPoint("BOTTOMLEFT", 0, 36)
-	page.import = Button(root, 117, L["Import"], G.AskImport)
-	page.import:SetPoint("BOTTOMLEFT", 0, 6)
-	page.exportSet = Button(root, 117, L["Export set"], G.AskExportSet)
-	page.exportSet:SetPoint("BOTTOMLEFT", 123, 6)
-	Kit.Tip(page.exportSet, L["Export set"], { L["The ticked groups as one text, all of them when none is ticked."] })
+	-- the footer: new, import, delete all; above it the export of everything, or what is ticked
+	page.new = Fixed(root, 98, L["+ New group"], function() G.Edit(nil) end)
+	page.new:SetPoint("BOTTOMLEFT", 0, 6)
+	page.import = Fixed(root, 76, L["Import"], G.AskImport)
+	page.import:SetPoint("BOTTOMLEFT", 104, 6)
+	page.delAll = Fixed(root, 84, L["Delete all (%d)"]:format(0), G.AskDeleteAll)
+	page.delAll:SetPoint("BOTTOMLEFT", 186, 6)
+	page.ticked = Kit.Text(root, { color = C.gold })
+	page.ticked:SetPoint("BOTTOMLEFT", 2, 42)
+	page.ticked:SetWidth(70)
+	page.exportAll = Fixed(root, LIST_W, L["Export set"], G.AskExportSet)
+	page.exportAll:SetPoint("BOTTOMLEFT", 0, 36)
+	page.exportSet = Fixed(root, 94, L["Export set"], G.AskExportSet)
+	page.exportSet:SetPoint("BOTTOMLEFT", 76, 36)
+	page.delTicked = Fixed(root, 94, L["Delete (%d)"]:format(0), G.AskDeleteTicked)
+	page.delTicked:SetPoint("BOTTOMLEFT", 176, 36)
+	for _, b in ipairs({ page.exportAll, page.exportSet }) do
+		Kit.Tip(b, L["Export set"], { L["The ticked groups as one text, all of them when none is ticked."] })
+	end
 
 	page.del = Button(root, 80, L["Delete"], function()
 		if G.folderSel then G.AskDeleteFolder(G.folderSel) else G.AskDelete(G.sel) end
@@ -2815,13 +2922,14 @@ local function Build(parent)
 
 	page.items = Kit.Table(root, {
 		{ title = L["Item"], sort = "name" },
-		{ title = L["Lv"], width = 34, justify = "RIGHT", sort = "level" },
-		{ title = L["Price"], width = 84, justify = "RIGHT", sort = "price" },
-		{ title = L["Group price"], width = 92, justify = "RIGHT", sort = "group" },
-		{ title = L["Below"], width = 58, justify = "RIGHT", sort = "below" },
-		{ title = L["Profit"], width = 92, justify = "RIGHT", sort = "profit" },
+		{ title = L["Lv"], width = 28, justify = "RIGHT", sort = "level" },
+		{ title = L["Price"], width = 80, justify = "RIGHT", sort = "price" },
+		{ title = L["Group price"], width = 86, justify = "RIGHT", sort = "group" },
+		{ title = L["Below"], width = 54, justify = "RIGHT", sort = "below" },
+		{ title = L["Profit"], width = 90, justify = "RIGHT", sort = "profit" },
 	}, 28)
 	page.items.onSort = G.SortBy
+	page.items.zebra = true
 	page.items:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -48)
 	page.items:SetPoint("BOTTOMRIGHT", 0, 84)
 
@@ -2842,7 +2950,7 @@ local function Build(parent)
 		G.SetContinuous(v)
 		ns.RefreshWindow()
 	end, { L["Searches the ticked groups again and again. New finds play the find sound and stay on top until clicked. Nothing is bought without your click."] }, 130)
-	page.loop:SetPoint("RIGHT", page.search, "LEFT", -10, 0)
+	page.loop:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 12, -58)
 	-- percent below the group price a row needs (a group's own pct wins), a row of its own
 	page.belowPct = Kit.Text(root, { color = C.muted })
 	page.belowPct:SetPoint("BOTTOMRIGHT", 0, 12)
@@ -2884,6 +2992,65 @@ function G.Coloured(name, quality)
 	return ("|cff%02x%02x%02x%s|r"):format(floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5), name)
 end
 
+-- A group as the compact list shows it: its one suffix as a chip ("Tiger"), the name without that
+-- word and without its own level range (the level column has it).
+function G.ShortName(group)
+	local name, suffix = group.name or "", nil
+	local function Cut(word)
+		local at, to = name:lower():find(word:lower(), 1, true)
+		if at then name = name:sub(1, at - 1) .. name:sub(to + 1) end
+		return at ~= nil
+	end
+	local texts = G.Texts(group.text)
+	if #texts == 1 then
+		local word = texts[1]:match("^of the (.+)$") or texts[1]:match("^of (.+)$")
+		if word then
+			suffix = word:gsub("(%a)([%w']*)", function(x, y) return x:upper() .. y end)
+			if not Cut(texts[1]) then Cut(word) end
+		end
+	end
+	local lo, hi = tonumber(group.min) or 0, tonumber(group.max) or 0
+	if hi > 0 then
+		local from = max(lo, 1)
+		if not Cut(from .. "-" .. hi) then Cut(from .. "–" .. hi) end
+	end
+	name = name:gsub("%s+", " "):gsub("^[%s%-:]+", ""):gsub("[%s%-:]+$", "")
+	if name == "" then name = group.name or "" end
+	return name, suffix
+end
+
+local function LevelText(group)
+	local lo, hi = tonumber(group.min) or 0, tonumber(group.max) or 0
+	if hi > 0 then return max(lo, 1) .. "–" .. hi end
+	return lo > 0 and (lo .. "+") or ""
+end
+
+-- The class filter chips of the compact list (G.filter: nil all, "finds", or a class).
+local function Chips(groups, hasFinds)
+	local have = {}
+	for _, g in ipairs(groups) do if g.class then have[g.class] = true end end
+	if G.filter and G.filter ~= "finds" and not have[G.filter] then G.filter = nil end
+	local chips = {}
+	local function Chip(text, key, color)
+		chips[#chips + 1] = { text = text, on = G.filter == key, color = color, onClick = function()
+			G.filter = key
+			page.list.offset = 0
+			ns.RefreshWindow()
+		end }
+	end
+	if not groups[1] then return chips end
+	Chip(L["All"], nil)
+	if hasFinds or G.filter == "finds" then Chip(L["With finds"], "finds") end
+	local colors = rawget(_G, "RAID_CLASS_COLORS")
+	for _, class in ipairs(G.CLASSES) do
+		if have[class] then
+			local c = type(colors) == "table" and colors[class]
+			Chip(G.ClassName(class), class, c and { c.r, c.g, c.b })
+		end
+	end
+	return chips
+end
+
 function G.Refresh()
 	if not page then return end
 	local Kit = ns.Kit
@@ -2895,22 +3062,55 @@ function G.Refresh()
 	local inResult = false
 	if G.folderSel then G.sel, inResult = FolderView(G.folderSel) end
 	local rows, placed = {}, {}
-	local function Finds(list)
+	-- each group's finds are counted once per redraw
+	local counted = {}
+	local function Count(list)
 		local n
 		for _, g in ipairs(list) do
-			if G.found[g] then
-				n = n or 0
-				for _, c in ipairs(G.found[g]) do if G.Passes(c) then n = n + 1 end end
+			local own = counted[g]
+			if own == nil then
+				own = false
+				if G.found[g] then
+					own = 0
+					for _, c in ipairs(G.found[g]) do if G.Passes(c) then own = own + 1 end end
+				end
+				counted[g] = own
 			end
+			if own then n = (n or 0) + own end
 		end
+		return n
+	end
+	local function Finds(list)
+		local n = Count(list)
 		return n and tostring(n) or "–"
 	end
+	local function IsNew(g)
+		if not G.loop.on then return false end
+		for _, c in ipairs(G.found[g] or {}) do if G.IsNew(c) and G.Passes(c) then return true end end
+		return false
+	end
+	local hasFinds = (Count(groups) or 0) > 0
+	local compact = db.groupLook ~= "classic"
+	local chips = compact and Chips(groups, hasFinds) or {}
+	local filter = compact and G.filter or nil
+	local function Shown(g)
+		if not filter then return true end
+		if filter == "finds" then return (Count({ g }) or 0) > 0 end
+		return g.class == filter
+	end
 	local function GroupRow(g, indent)
+		if not Shown(g) then return end
+		local short, suffix = G.ShortName(g)
 		rows[#rows + 1] = { cells = { g.name, Finds({ g }), "" }, indent = indent,
-			button = { text = "", check = g.ticked and true or false,
+			class = g.class, short = short, suffix = suffix, levels = LevelText(g), count = Count({ g }), new = IsNew(g),
+			button = { check = g.ticked and true or false,
 				tip = { L["Search together"], L["Tick several groups to search them in one run."] },
 				onClick = function() g.ticked = not g.ticked or nil ns.RefreshWindow() end },
-			tint = g == G.sel and not G.folderSel and { 1, 0.85, 0.4, 0.14 } or nil,
+			del = { tip = { L["Delete"], L["Shift-click: without asking."] },
+				onClick = function()
+					if IsShiftKeyDown and IsShiftKeyDown() then G.Delete(g) else G.AskDelete(g) end
+				end },
+			selected = g == G.sel and not G.folderSel,
 			onClick = function(_, button)
 				G.sel, G.pick, G.folderSel = g, nil, nil
 				ns.RefreshWindow()
@@ -2924,29 +3124,48 @@ function G.Refresh()
 			GroupRow(g)
 		elseif not placed[name] then
 			placed[name] = true
-			local members, ticked = G.InFolder(name), 0
-			for _, m in ipairs(members) do if m.ticked then ticked = ticked + 1 end end
+			local members, ticked, shown = G.InFolder(name), 0, false
+			for _, m in ipairs(members) do
+				if m.ticked then ticked = ticked + 1 end
+				shown = shown or Shown(m)
+			end
 			local check = ticked == #members ---@type boolean|string
 			if not check and ticked > 0 then check = "partial" end
-			rows[#rows + 1] = { cells = { ("%s (%d)"):format(name, #members), Finds(members), "" },
-				folder = name, open = not G.Folded(name),
-				button = { text = "", check = check,
-					tip = { L["Search together"], L["Ticks or unticks all groups in this folder."] },
-					onClick = function() G.TickFolder(name) end },
-				tint = G.folderSel == name and { 1, 0.85, 0.4, 0.14 } or nil,
-				onClick = function(_, button)
-					if button ~= "RightButton" then G.ToggleFolder(name) end
-					G.SelectFolder(name)
-					ns.RefreshWindow()
-					if button == "RightButton" then G.FolderMenu(page.list, name) end
-				end,
-				tip = function()
-					return { name, L["Click: open or close the folder."], L["Right-click: rename, export or delete."] }
-				end }
-			if not G.Folded(name) then
-				for _, m in ipairs(members) do GroupRow(m, 10) end
+			if shown then
+				rows[#rows + 1] = { cells = { ("%s (%d)"):format(name, #members), Finds(members), "" },
+					folder = name, label = name, open = not G.Folded(name),
+					button = { check = check,
+						tip = { L["Search together"], L["Ticks or unticks all groups in this folder."] },
+						onClick = function() G.TickFolder(name) end },
+					del = { tip = { L["Delete folder"], L["Shift-click: the folder and its groups, without asking."] },
+						onClick = function() G.AskDeleteFolder(name, IsShiftKeyDown and IsShiftKeyDown()) end },
+					selected = G.folderSel == name,
+					onClick = function(_, button)
+						if button ~= "RightButton" then G.ToggleFolder(name) end
+						G.SelectFolder(name)
+						ns.RefreshWindow()
+						if button == "RightButton" then G.FolderMenu(page.list, name) end
+					end,
+					tip = function()
+						return { name, L["Click: open or close the folder."], L["Right-click: rename, export or delete."] }
+					end }
+				if not G.Folded(name) then
+					for _, m in ipairs(members) do GroupRow(m, 10) end
+				end
 			end
 		end
+	end
+	page.list:SetLook(db.groupLook, chips)
+	local nTicked = #G.Ticked()
+	Label(page.delAll, "|cffff6b5e" .. L["Delete all (%d)"]:format(#groups) .. "|r")
+	page.delAll:SetShown(#groups > 0)
+	page.exportAll:SetShown(#groups > 0 and nTicked == 0)
+	page.exportSet:SetShown(nTicked > 0)
+	page.delTicked:SetShown(nTicked > 0)
+	page.ticked:SetShown(nTicked > 0)
+	if nTicked > 0 then
+		Kit.Fit(page.ticked, L["Ticked: %d"]:format(nTicked), 7)
+		Label(page.delTicked, L["Delete (%d)"]:format(nTicked))
 	end
 	page.list:SetRows(rows)
 	local group = G.sel
@@ -2995,11 +3214,13 @@ function G.Refresh()
 	local view, hidden = G.View(group)
 	for _, c in ipairs(view) do
 		local now = G.Now(c)
-		items[#items + 1] = { cells = { G.Coloured(c.name, c.quality), tostring(c.level or "–"), now and Kit.Money(now) or "–",
+		local new = G.IsNew(c)
+		local name = (new and ("|cff6fdc6f" .. L["NEW"] .. "|r ") or "") .. G.Coloured(c.name, c.quality)
+		items[#items + 1] = { cells = { name, tostring(c.level or "–"), now and Kit.Money(now) or "–",
 				Kit.Money(c.price), c.below and L["%s below"]:format(c.below .. (c.more and "+" or "")) or "–",
 				now and ns.Gain(G.Profit(c, now)) or L["gone"] },
 			icon = c.icon, link = c.link, itemID = c.id, selected = G.pick == c,
-			tint = G.IsNew(c) and { 0.3, 0.9, 0.4, 0.14 } or nil,
+			tint = new and { 0.3, 0.9, 0.4, 0.1 } or nil, glow = new or nil,
 			onClick = function() G.LoopSeen(c) G.Select(c) ns.RefreshWindow() end,
 			tip = function() return G.Tip(c) end }
 		if G.pick == c then pickAt = #items end

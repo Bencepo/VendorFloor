@@ -6,7 +6,7 @@ describe("group search, 25 groups over 2000 results", function()
 	it("never does more than the budget of work in one frame, and finishes", function()
 		local timers, H = {}, { queries = 0 }
 		local ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua",
-			"Sell.lua", "SellRows.lua", "Search.lua", "BuyKit.lua", "Groups.lua" }, function(e)
+			"Sell.lua", "SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua" }, function(e)
 			e.VendorFloorDB = {}
 			rawset(e, "Enum", { AuctionHouseFilter = {}, BagIndex = { ReagentBag = 5 },
 				ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 } })

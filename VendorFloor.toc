@@ -63,6 +63,7 @@ Cheapest.lua
 Intro.lua
 BuyKit.lua
 SearchHistory.lua
+GroupList.lua
 Groups.lua
 Shopping.lua
 History.lua

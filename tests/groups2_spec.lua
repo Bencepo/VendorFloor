@@ -15,7 +15,7 @@ describe("groups, round 2", function()
 	before_each(function()
 		bags, results = {}, {}
 		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua",
-			"SellRows.lua", "Search.lua", "BuyKit.lua", "Groups.lua", "Sales.lua" }, function(e)
+			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua", "Sales.lua" }, function(e)
 			e.VendorFloorDB = {}
 			e.Enum = e.Enum or {}
 			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })

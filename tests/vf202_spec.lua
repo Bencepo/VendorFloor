@@ -12,7 +12,7 @@ describe("2.0.2", function()
 	before_each(function()
 		bags, results, sent, browse, terms = {}, {}, {}, {}, {}
 		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua",
-			"SellRows.lua", "Search.lua", "BuyKit.lua", "Groups.lua" }, function(e)
+			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua" }, function(e)
 			e.VendorFloorDB = {}
 			e.Enum = e.Enum or {}
 			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })

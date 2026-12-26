@@ -20,6 +20,7 @@ local Kit = {}
 ns.Kit = Kit
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+local ZEBRA = { 1, 1, 1, 0.035 }
 local function C() return ns.C or {} end
 local function UI() return _G.LibStub and _G.LibStub("BencepoUI-1.0", true) end
 
@@ -435,7 +436,18 @@ function Kit.Table(parent, cols, rowH)
 					r:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -25 - (i - 1) * rowH)
 					r:SetWidth(lineW)
 					local tint = row.tint
+					-- t.zebra: every second data row a shade lighter
+					if not tint and self.zebra and (self.offset + i) % 2 == 0 then tint = ZEBRA end
 					r.bg:SetVertexColor(tint and tint[1] or 0, tint and tint[2] or 0, tint and tint[3] or 0, tint and (tint[4] or 1) or 0)
+					-- row.glow: a soft green light from the left (a new find)
+					if row.glow and not r.glow then
+						r.glow = r:CreateTexture(nil, "BORDER")
+						r.glow:SetPoint("TOPLEFT")
+						r.glow:SetPoint("BOTTOMRIGHT", r, "BOTTOM")
+						Fade(r.glow, false, { 0.3, 0.95, 0.4 })
+						r.glow:SetAlpha(0.45)
+					end
+					if r.glow then r.glow:SetShown(row.glow and true or false) end
 					if row.selected then ns.PaintMark(r.mark) end
 					r.mark:SetShown(row.selected and true or false)
 					local indent = row.indent or 0
