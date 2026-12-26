@@ -145,6 +145,36 @@ end
 ---------------------------------------------------------------------------
 
 -- amounts in coin colours (Ben, Dec 24); a profit or loss gets a small arrow, never a coloured number
+-- Item names the client does not have yet: asked for once, the page redrawn once when they come.
+local asked, waiting, redraw, events = {}, {}, false, nil
+
+local function Arrived(_, _, id)
+	if not (id and waiting[id]) then return end
+	waiting[id] = nil
+	if redraw then return end
+	redraw = true
+	C_Timer.After(0.2, function()
+		redraw = false
+		ns.RefreshStats(true)
+	end)
+end
+
+local function ItemName(id)
+	local name = (ns.GetItemInfo and ns.GetItemInfo(id)) or (db.items and db.items[id] and db.items[id].name)
+	if name then return name end
+	if not asked[id] and C_Item and C_Item.RequestLoadItemDataByID and C_Timer and C_Timer.After then
+		asked[id], waiting[id] = true, true
+		if not events then
+			events = CreateFrame("Frame")
+			pcall(events.RegisterEvent, events, "GET_ITEM_INFO_RECEIVED")
+			pcall(events.RegisterEvent, events, "ITEM_DATA_LOAD_RESULT")
+			events:SetScript("OnEvent", Arrived)
+		end
+		C_Item.RequestLoadItemDataByID(id)
+	end
+	return L["Loading…"]
+end
+
 local function Gold(copper) return ns.ShortMoney and ns.ShortMoney(copper) or tostring(floor(copper / 10000)) .. "g" end
 local function Signed(copper)
 	if not ns.MARK or copper == 0 then return Gold(copper) end
@@ -442,7 +472,7 @@ function ns.RefreshStats(force)
 		local e = r.best[i]
 		row.id = e and e.id
 		if e then
-			local name = (ns.GetItemInfo and ns.GetItemInfo(e.id)) or (db.items and db.items[e.id] and db.items[e.id].name) or ("item:" .. e.id)
+			local name = ItemName(e.id)
 			row.icon:SetTexture((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(e.id)) or 134400)
 			row.name:SetText(name)
 			row.sub:SetText(e.f and (e.n == 1 and L["1 flip"] or L["%d flips"]:format(e.n)) or (e.n == 1 and L["1 stack"] or L["%d stacks"]:format(e.n)))

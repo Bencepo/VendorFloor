@@ -58,7 +58,8 @@ function Kit.Fit(fs, text, minSize)
 	if font and fs.vfSize and size ~= fs.vfSize then fs:SetFont(font, fs.vfSize, flags) size = fs.vfSize end
 	local w = fs:GetWidth()
 	if not (font and size and w and w > 0) then return end
-	while fs:GetStringWidth() > w + 0.5 and size > (minSize or 8) do
+	-- the unbounded width: GetStringWidth of a cut line can stop at the room's edge
+	while ((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()) > w + 0.5 and size > (minSize or 8) do
 		size = size - 1
 		fs:SetFont(font, size, flags)
 	end

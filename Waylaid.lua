@@ -278,7 +278,7 @@ local function RefreshList()
 	else
 		ui.hint:Hide()
 	end
-	ui.list:SetPoint("TOPLEFT", ui.lists, "TOPLEFT", 0, fresh[1] and -74 or -42)
+	ui.list:SetPoint("TOPLEFT", ui.lists, "TOPLEFT", 0, fresh[1] and -98 or -66)
 	ui.fast:SetText(W.fast and L["Stop"] or L["Fast scan"])
 	Kit.Fit(ui.foot, W.status and W.status ~= "" and W.status
 		or L["Prices from VendorFloor's history · updated %s"]:format(Ago(W.PricesAt())))
@@ -325,8 +325,9 @@ local function BuildList(f)
 	Kit.Tip(fast, L["Fast scan"], L["A fresh price round: one auction house search finds every crate (or writ) on sale with its lowest price at once; the ones not listed count as not on sale. Afterwards it offers to scan their materials too; the Goal planner scans the materials of its plan. A running Profit scan pauses for it and goes on afterwards."])
 	ui.fast = fast
 	local favor = Kit.Text(lists, { template = "GameFontHighlightSmall" })
-	favor:SetPoint("LEFT", sw, "RIGHT", 18, 5)
-	favor:SetPoint("RIGHT", fast, "LEFT", -12, 0)
+	-- a line of its own: next to the switch there is no room for it
+	favor:SetPoint("TOPLEFT", 2, -40)
+	favor:SetPoint("TOPRIGHT", -2, -40)
 	ui.favor = favor
 	local bar = CreateFrame("StatusBar", nil, lists, "BackdropTemplate")
 	bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
@@ -334,13 +335,13 @@ local function BuildList(f)
 	bar:SetMinMaxValues(0, 1)
 	bar:SetHeight(4)
 	bar:SetPoint("TOPLEFT", favor, "BOTTOMLEFT", 0, -4)
-	bar:SetPoint("RIGHT", fast, "LEFT", -12, 0)
+	bar:SetPoint("TOPRIGHT", favor, "BOTTOMRIGHT", 0, -4)
 	ns.Flat(bar, C().well, C().well)
 	ui.bar = bar
 	local hint = Kit.Panel(lists, C().goldDim)
 	hint:SetHeight(26)
-	hint:SetPoint("TOPLEFT", 0, -40)
-	hint:SetPoint("TOPRIGHT", 0, -40)
+	hint:SetPoint("TOPLEFT", 0, -64)
+	hint:SetPoint("TOPRIGHT", 0, -64)
 	hint.text = Kit.Text(hint, { justify = "CENTER", color = C().gold })
 	hint.text:SetPoint("LEFT", 12, 0)
 	hint.text:SetPoint("RIGHT", -12, 0)
@@ -354,7 +355,7 @@ local function BuildList(f)
 		{ title = L["Per favor"], width = 90, justify = "RIGHT", sort = "per" },
 		{ title = L["Net cost"], width = 110, justify = "RIGHT", sort = "net" },
 	}, 40)
-	list:SetPoint("TOPLEFT", 0, -42)
+	list:SetPoint("TOPLEFT", 0, -66)
 	list:SetPoint("BOTTOMRIGHT", 0, 40)
 	list.onSort = function(key)
 		if view.sort == key then view.desc = not view.desc else view.sort, view.desc = key, false end
