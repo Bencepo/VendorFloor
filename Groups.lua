@@ -123,6 +123,35 @@ local ONE_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE
 local TWO_HAND = { INVTYPE_2HWEAPON = true }
 local RANGED = { INVTYPE_RANGED = true, INVTYPE_RANGEDRIGHT = true, INVTYPE_THROWN = true }
 
+-- What the game tells of an item never changes: asked once and kept (the similar-item search goes
+-- through thousands of them per row). Items not loaded yet are asked again.
+G.facts = { inst = {}, info = {}, lower = {}, parsed = {}, has = {}, hasCount = 0, kind = {}, NONE = {}, usable = {}, families = {} }
+
+function G.facts.Instant(id)
+	local e = G.facts.inst[id]
+	if not e then
+		local get = C_Item and C_Item.GetItemInfoInstant
+		if not get then return nil end
+		local itemID, _, _, loc, _, classID, sub = get(id)
+		if not itemID then return nil end
+		e = { loc, classID, sub }
+		G.facts.inst[id] = e
+	end
+	return e[1], e[2], e[3]
+end
+
+-- name, quality, item level, required level, vendor price; nil while not loaded
+function G.facts.Info(id)
+	local e = G.facts.info[id]
+	if not e then
+		local name, _, quality, ilvl, req, _, _, _, _, _, vendor = GetItemInfo(id)
+		if not name then return nil end
+		e = { name, quality, ilvl, req, vendor }
+		G.facts.info[id] = e
+	end
+	return e[1], e[2], e[3], e[4], e[5]
+end
+
 local function ClassName(classID)
 	local f = C_Item and C_Item.GetItemClassInfo
 	return f and f(classID) or nil
@@ -164,14 +193,13 @@ end
 
 -- gear: "any item" means weapons and armour only (a group with a quality)
 local function TypeFits(key, id, gear)
-	local get = C_Item and C_Item.GetItemInfoInstant
 	if not key or key == "any" then
 		if not gear then return true end
-		local class = get and select(6, get(id))
+		local _, class = G.facts.Instant(id)
 		return class == WEAPON or class == ARMOR
 	end
-	if not get then return false end
-	local _, _, _, equipLoc, _, classID, sub = get(id)
+	local equipLoc, classID, sub = G.facts.Instant(id)
+	if not classID then return false end
 	if key == "weapon" then return classID == WEAPON end
 	if key == "1h" then return classID == WEAPON and ONE_HAND[equipLoc] == true end
 	if key == "2h" then return classID == WEAPON and TWO_HAND[equipLoc] == true end
@@ -401,9 +429,9 @@ end
 -- Can this class equip the item? level: the level the class is at least (a group's "from"), for
 -- the mail and plate step at 40. Items that are no gear: yes.
 function G.CanUse(class, id, level)
-	local rule, get = CLASSES[class or ""], C_Item and C_Item.GetItemInfoInstant
-	if not (rule and get) then return true end
-	local _, _, _, equipLoc, _, classID, sub = get(id)
+	local rule = CLASSES[class or ""]
+	if not rule then return true end
+	local equipLoc, classID, sub = G.facts.Instant(id)
 	if classID == WEAPON then
 		local users = WEAPON_USERS[sub]
 		return not users or users:find(class:lower(), 1, true) ~= nil
@@ -411,7 +439,8 @@ function G.CanUse(class, id, level)
 	if classID ~= ARMOR or equipLoc == "INVTYPE_CLOAK" or equipLoc == "INVTYPE_HOLDABLE" then return true end
 	if sub == 6 then return rule.shield == true end
 	if sub < 1 or sub > 4 then return true end
-	local req = select(5, GetItemInfo(id)) or 0
+	local _, _, _, req = G.facts.Info(id)
+	req = req or 0
 	return sub <= (max(req, level or 0) >= 40 and rule.high or rule.low)
 end
 
@@ -629,11 +658,32 @@ end
 
 local function HasText(texts, name)
 	if not texts[1] then return true end
-	name = name:lower()
-	for _, text in ipairs(texts) do
-		if name:find(text, 1, true) then return true end
+	-- the same answer for as long as the session: asked for every group, row and redraw
+	local by = G.facts.has[texts]
+	if not by then
+		by = {}
+		G.facts.has[texts] = by
 	end
-	return false
+	local hit = by[name]
+	if hit == nil then
+		local lower = G.facts.lower[name]
+		if not lower then
+			lower = name:lower()
+			G.facts.lower[name] = lower
+		end
+		hit = false
+		for _, text in ipairs(texts) do
+			if lower:find(text, 1, true) then hit = true break end
+		end
+		-- group searches see thousands of names: start again rather than grow without end
+		G.facts.hasCount = G.facts.hasCount + 1
+		if G.facts.hasCount > 20000 then
+			G.facts.has, G.facts.lower, G.facts.hasCount = {}, {}, 0
+		else
+			by[name] = hit
+		end
+	end
+	return hit
 end
 
 -- Does an item (ID, full name with suffix, its link where known) belong to a group? nil while its
@@ -777,7 +827,10 @@ end
 
 local simIndex, simIndexAt, capCache, likeCache = nil, 0, {}, {}
 
-function G.Forget() simIndex, capCache, likeCache = nil, {}, {} end
+function G.Forget()
+	G.stale.jobs, G.stale.keys, G.stale.at, G.stale.building = {}, {}, 1, nil -- (a queued Pump finds nothing to do)
+	simIndex, capCache, likeCache = nil, {}, {}
+end
 
 local function Fresh()
 	local c = ns.API and ns.API.Here and ns.API.Here() -- the scan of the auction house you are at
@@ -802,26 +855,151 @@ local function SlotOf(loc) return loc == "INVTYPE_ROBE" and "INVTYPE_CHEST" or l
 
 -- What can replace what: armour of the same type and slot, weapons of the same hand. nil: no gear.
 local function KindOf(id)
-	local get = C_Item and C_Item.GetItemInfoInstant
-	if not (get and id) then return nil end
-	local _, _, _, loc, _, classID, sub = get(id)
-	if classID == ARMOR then return "a:" .. tostring(sub) .. ":" .. tostring(SlotOf(loc)) end
-	if classID == WEAPON and HAND[loc] then return "w:" .. HAND[loc] end
-	return nil
+	if not id then return nil end
+	local kind = G.facts.kind[id]
+	if kind ~= nil then return kind or nil end
+	local loc, classID, sub = G.facts.Instant(id)
+	if not classID then return nil end
+	if classID == ARMOR then kind = "a:" .. tostring(sub) .. ":" .. tostring(SlotOf(loc))
+	elseif classID == WEAPON and HAND[loc] then kind = "w:" .. HAND[loc] end
+	G.facts.kind[id] = kind or false
+	return kind
 end
 
 -- Does a low stored at that time still count as on offer? Not once a later group run read the item's
 -- listings without it: that auction is gone, and a sold bargain must not cap today's prices.
-local function OnOffer(id, at)
+local function OnOffer(id, at, now)
 	local seen = G.scanSeen and G.scanSeen[id]
-	return time() - at < LOW_FRESH and not (seen and at < seen)
+	return now - at < LOW_FRESH and not (seen and at < seen)
+end
+
+-- A stored price key taken apart, once per key (no garbage on a rebuild of the index); false: not
+-- the key of an item.
+function G.facts.Entry(pk)
+	local e = G.facts.parsed[pk]
+	if e == nil then
+		local id, level, suffix = pk:match("^(%d+):(%d+):(%-?%d+):0$")
+		e = id and { id = tonumber(id), level = tonumber(level), pk = pk, num = suffix ~= "0" and tonumber(suffix) or nil } or false
+		G.facts.parsed[pk] = e
+	end
+	return e
+end
+
+-- A while after login the stored keys are taken apart in small slices, so the first list of the
+-- Sell side does not do all of them in one frame.
+G.WARM_DELAY, G.WARM_BATCH = 15, 100
+function G.facts.Warm()
+	if not (Clock() and C_Timer and type(C_Timer.After) == "function") then return end
+	local keys, at = {}, 1
+	for pk in pairs(db and db.lows or {}) do keys[#keys + 1] = pk end
+	local function Go()
+		local from = Clock()
+		while keys[at] do
+			for i = at, at + G.WARM_BATCH - 1 do
+				local e = keys[i] and G.facts.Entry(keys[i])
+				if e then KindOf(e.id) end
+			end
+			at = at + G.WARM_BATCH
+			if Clock() - from >= BUDGET / 2 then break end
+		end
+		if keys[at] then C_Timer.After(0.02, Go) end
+	end
+	Go()
+end
+
+-- The Sell side's caches run out while its list stays open (similar items 30 s, the index 2 min),
+-- and computing them again in one frame stalls the game. An entry that is only a little old is
+-- therefore used once more and computed anew in slices of BUDGET ms over the next frames; the list
+-- is redrawn once when a value changed. Anything older, or never computed, is computed at once.
+G.stale = { jobs = {}, keys = {}, at = 1 }
+
+function G.stale.Sliced()
+	return Clock() ~= nil and C_Timer ~= nil and type(C_Timer.After) == "function"
+end
+
+-- fn returns true when what the list shows changed.
+function G.stale.Later(key, fn)
+	local q = G.stale
+	if not q.Sliced() then return false end
+	if not q.jobs[key] then
+		q.jobs[key] = fn
+		q.keys[#q.keys + 1] = key
+	end
+	if not q.running then
+		q.running = true
+		C_Timer.After(0, q.Pump)
+	end
+	return true
+end
+
+function G.stale.Pump()
+	local q = G.stale
+	if not ns.ahOpen then -- closed: nothing is shown any more, the rest is computed when asked for
+		q.jobs, q.keys, q.at, q.running, q.changed, q.building = {}, {}, 1, false, false, nil
+		return
+	end
+	-- an old index is built anew first, so the answers are computed from the new one
+	if not G.job then q.Index() end
+	if q.building then return C_Timer.After(0, q.Pump) end
+	local from = Clock()
+	while q.keys[q.at] and not G.job do
+		local key = q.keys[q.at]
+		local fn = q.jobs[key]
+		q.keys[q.at], q.jobs[key], q.at = false, nil, q.at + 1
+		local ok, changed = pcall(fn)
+		if not ok then
+			if geterrorhandler then geterrorhandler()(changed) end
+		elseif changed then
+			q.changed = true
+		end
+		if Clock() - from >= BUDGET then break end
+	end
+	if q.keys[q.at] then return C_Timer.After(G.job and 0.2 or 0, q.Pump) end
+	q.keys, q.at, q.running = {}, 1, false
+	if q.changed then
+		q.changed = false
+		if db and db.tab == "sell" and ns.RefreshWindow then ns.RefreshWindow() end
+	end
 end
 
 -- The stored lows by suffix ID (the item key's suffix is the suffix's name), and the lows of this
 -- session and a young full scan by the suffix's text, each by the kind of item. Built in slices,
 -- rebuilt every 2 min (tens of thousands of stored lows; not while a group run is being priced).
 local function Index()
-	if simIndex and (G.job or GetTime() - simIndexAt < 120) then return simIndex end
+	if simIndex then
+		local age = GetTime() - simIndexAt
+		if G.job or age < 120 then return simIndex end
+		if age < 900 and G.stale.Sliced() then
+			if not G.stale.building then
+				G.stale.building = coroutine.create(G.stale.Build)
+				C_Timer.After(0, G.stale.BuildStep)
+			end
+			return simIndex
+		end
+	end
+	return G.stale.Build()
+end
+
+G.stale.Index = Index
+
+function G.stale.BuildStep()
+	local co = G.stale.building
+	if not co then return end
+	local outer = sliceAt
+	sliceAt = Clock()
+	local ok, err = coroutine.resume(co)
+	sliceAt = outer
+	if not ok then
+		G.stale.building = nil
+		if geterrorhandler then geterrorhandler()(err) end
+	elseif coroutine.status(co) == "dead" then
+		G.stale.building = nil
+	else
+		C_Timer.After(0, G.stale.BuildStep)
+	end
+end
+
+function G.stale.Build()
 	local index = { num = {}, text = {}, all = {} }
 	local function Put(t, key, e)
 		local list = t[key] or {}
@@ -833,17 +1011,19 @@ local function Index()
 		return t[key]
 	end
 	-- the keys first: the saved tables may change while the work pauses
-	local stored = {}
-	for pk, low in pairs(db and db.lows or {}) do stored[#stored + 1] = { pk, low } end
-	for _, s in ipairs(stored) do
+	local keys, lows, n, now = {}, {}, 0, time()
+	for pk, low in pairs(db and db.lows or {}) do
+		n = n + 1
+		keys[n], lows[n] = pk, low
+	end
+	for i = 1, n do
 		Step()
-		local pk, low = s[1], s[2]
-		local id, level, suffix = pk:match("^(%d+):(%d+):(%-?%d+):0$")
-		local kind = id and KindOf(tonumber(id))
+		local pk, low = keys[i], lows[i]
+		local e = G.facts.Entry(pk)
+		local kind = e and KindOf(e.id)
 		if kind then
-			local e = { id = tonumber(id), level = tonumber(level), pk = pk,
-				low = OnOffer(tonumber(id), low[2] or 0) and low[1] or nil, old = low[1] }
-			if suffix ~= "0" then Put(Under(index.num, tonumber(suffix)), kind, e) end
+			e.low, e.old = OnOffer(e.id, low[2] or 0, now) and low[1] or nil, low[1]
+			if e.num then Put(Under(index.num, e.num), kind, e) end
 			Put(index.all, kind, e)
 		end
 	end
@@ -872,12 +1052,33 @@ local function Index()
 	return index
 end
 
+-- The entries of an index list within reach of a level (and those without one), in the list's order:
+-- most of a list is out of reach, and the rows of the Sell side ask for the same levels again and again.
+function G.facts.Near(list, level, reach)
+	if not list then return G.facts.NONE end
+	local views = list.views
+	if not views then
+		views = {}
+		list.views = views
+	end
+	local key = level * 1000 + reach
+	local view = views[key]
+	if not view then
+		view = {}
+		for i = 1, #list do
+			local e = list[i]
+			local at = e.level or 0
+			if at <= 0 or abs(at - level) <= reach then view[#view + 1] = e end
+		end
+		views[key] = view
+	end
+	return view
+end
+
 local function Replaces(id, other)
-	local get = C_Item and C_Item.GetItemInfoInstant
-	if not get then return false end
-	local _, _, _, loc, _, classID, sub = get(id)
-	local _, _, _, loc2, _, classID2, sub2 = get(other)
-	if classID ~= classID2 then return false end
+	local loc, classID, sub = G.facts.Instant(id)
+	local loc2, classID2, sub2 = G.facts.Instant(other)
+	if not (classID and classID2) or classID ~= classID2 then return false end
 	if classID == ARMOR then return sub == sub2 and SlotOf(loc) == SlotOf(loc2) end
 	if classID ~= WEAPON then return false end
 	local hand = HAND[loc]
@@ -905,12 +1106,15 @@ end
 
 -- The main stats of a suffix as one text ("int,spi"); nil when the name does not tell.
 local function Family(suffix)
-	local stats = suffix and G.Stats(nil, "item" .. suffix)
-	if not stats then return nil end
-	local list = {}
-	for stat in pairs(stats) do list[#list + 1] = stat end
+	if not suffix then return nil end
+	local out = G.facts.families[suffix]
+	if out ~= nil then return out or nil end
+	local stats, list = G.Stats(nil, "item" .. suffix), {}
+	for stat in pairs(stats or {}) do list[#list + 1] = stat end
 	tsort(list)
-	return list[1] and table.concat(list, ",") or nil
+	out = list[1] and table.concat(list, ",") or false
+	G.facts.families[suffix] = out
+	return out or nil
 end
 
 local asked = {} -- item data requested once per session
@@ -964,18 +1168,30 @@ function G.Substitutes(what, step)
 	local index, wearers = Index(), Wearers(what)
 	local kind, mine = KindOf(what.id), G.Quality(what.id)
 	if not kind then return out end
+	-- an index list holds one kind of item already; only one-hand weapons differ within theirs
+	local oneHand = kind == "w:1"
+	local by = table.concat(wearers, " ")
+	local usable = G.facts.usable[by]
+	if not usable then
+		usable = {}
+		G.facts.usable[by] = usable
+	end
 	local function Add(e)
 		Step()
-		-- the level first: it rules out most without asking the game
-		if (e.level or 0) > 0 and abs(e.level - what.level) > reach then return end
-		if not Replaces(what.id, e.id) then return end
+		if oneHand and not Replaces(what.id, e.id) then return end
 		-- before CanUse and GetItemInfo: both make the game load an item it does not have
 		local cached = C_Item.IsItemDataCachedByID
 		if cached and not cached(e.id) then return WantRef(e.id) end
-		for _, class in ipairs(wearers) do
-			if not G.CanUse(class, e.id) then return end
+		local name, quality, ilvl, _, vendor = G.facts.Info(e.id)
+		local ok = usable[e.id]
+		if ok == nil then
+			ok = true
+			for _, class in ipairs(wearers) do
+				if not G.CanUse(class, e.id) then ok = false break end
+			end
+			if name then usable[e.id] = ok end
 		end
-		local name, _, quality, ilvl, _, _, _, _, _, _, vendor = GetItemInfo(e.id)
+		if not ok then return end
 		if not name then
 			if C_Item.RequestLoadItemDataByID and not asked[e.id] then
 				asked[e.id] = true
@@ -989,7 +1205,7 @@ function G.Substitutes(what, step)
 		if e.id == what.id and level == what.level then return end
 		local value = e.pk and ns.Robust.Value(e.pk) or e.low or e.old
 		if not value or value <= 0 then return end
-		local uid = e.id .. ":" .. level
+		local uid = e.id * 1000 + level
 		local at = taken[uid]
 		if at then
 			if e.low and (not at.listed or e.low < at.listed) then at.listed = e.low end
@@ -1006,19 +1222,19 @@ function G.Substitutes(what, step)
 		tsort(suffixes)
 		for _, suffix in ipairs(suffixes) do
 			if Family(suffix) == family then
-				for _, e in ipairs(index.text[suffix][kind] or {}) do
+				for _, e in ipairs(G.facts.Near(index.text[suffix][kind], what.level, reach)) do
 					e.suffix = suffix
 					Add(e)
 				end
 			end
 		end
 	elseif step == 4 then
-		for _, e in ipairs(index.all[kind] or {}) do Add(e) end
+		for _, e in ipairs(G.facts.Near(index.all[kind], what.level, reach)) do Add(e) end
 	else
 		local text = what.suffix and index.text[what.suffix]
-		for _, e in ipairs(text and text[kind] or {}) do Add(e) end
+		for _, e in ipairs(G.facts.Near(text and text[kind], what.level, reach)) do Add(e) end
 		local num = (what.num or 0) ~= 0 and index.num[what.num]
-		for _, e in ipairs(num and num[kind] or {}) do Add(e) end
+		for _, e in ipairs(G.facts.Near(num and num[kind], what.level, reach)) do Add(e) end
 	end
 	return out
 end
@@ -1027,13 +1243,24 @@ end
 -- it caps this item at, and the substitute. Below half the median of the offers: left out.
 -- paying (the Sell side): a substitute that itself sits at its vendor level or under its own
 -- break-even is no reference, its seller would do better at a merchant.
-function G.Cap(what, paying)
+function G.Cap(what, paying, soft)
 	local vendor = select(11, GetItemInfo(what.id)) or 0
 	if vendor <= 0 then return nil end
 	local uid = what.id .. ":" .. what.level .. ":" .. (what.num or 0) .. ":" .. (what.suffix or "") .. ":" .. (what.class or "")
 		.. (paying and ":pay" or "")
 	local cached = capCache[uid]
-	if cached and (G.job or GetTime() - cached.at < 30) then return cached.price, cached.ref, cached.count end
+	if cached then
+		local age = GetTime() - cached.at
+		if G.job or age < 30 then return cached.price, cached.ref, cached.count end
+		-- the Sell side (paying, soft): the value of a moment ago while it is computed anew
+		if (paying or soft) and age < 600 and G.stale.Later("cap:" .. uid, function()
+			capCache[uid] = nil
+			local price, ref = G.Cap(what, paying)
+			return price ~= cached.price or (ref and ref.name) ~= (cached.ref and cached.ref.name)
+		end) then
+			return cached.price, cached.ref, cached.count
+		end
+	end
 	local offers, ratios = {}, {}
 	for _, s in ipairs(G.Substitutes(what)) do
 		local pays = s.listed
@@ -1091,19 +1318,28 @@ function G.Similar(row)
 	end
 	local uid = what.id .. ":" .. what.level .. ":" .. (what.num or 0) .. ":" .. (what.suffix or "") .. ":" .. (what.class or "")
 	local hit = likeCache[uid]
-	if not (hit and GetTime() - hit.at < 30) then
-		hit = { at = GetTime() }
-		likeCache[uid] = hit
+	if hit and GetTime() - hit.at < 30 then return hit.ratio, hit.refs, hit.step end
+	local function Compute()
+		local new = { at = GetTime() }
 		for step = 1, 4 do
 			local refs = G.Substitutes(what, step)
 			if #refs >= SIMILAR_MIN then
 				local ratios = {}
 				for i, r in ipairs(refs) do ratios[i] = r.value / r.vendor end
 				tsort(refs, function(x, y) return x.value < y.value end)
-				hit.ratio, hit.refs, hit.step = G.Quarter(ratios), refs, step
+				new.ratio, new.refs, new.step = G.Quarter(ratios), refs, step
 				break
 			end
 		end
+		likeCache[uid] = new
+		return new
+	end
+	-- only the Sell side asks: the references of a moment ago while they are computed anew
+	if not (hit and GetTime() - hit.at < 600 and G.stale.Later("like:" .. uid, function()
+		local new = Compute()
+		return new.ratio ~= hit.ratio or new.step ~= hit.step or (new.refs and #new.refs) ~= (hit.refs and #hit.refs)
+	end)) then
+		hit = Compute()
 	end
 	return hit.ratio, hit.refs, hit.step
 end
@@ -1137,13 +1373,14 @@ end
 
 -- Market Flips (Prices.lua ns.FlipStats): a suffix item's market value is no higher than its
 -- cheapest substitute on offer.
-function ns.CapStats(pk, stats)
+function ns.CapStats(pk, stats, soft)
 	if not (stats and stats.ready and stats.marketValue) or type(pk) ~= "string" then return stats end
 	local id, level, num = pk:match("^(%d+):(%d+):(%-?%d+):0$")
 	if not id or num == "0" then return stats end
 	id = tonumber(id)
 	if not GetItemInfo(id) then return stats end
-	local cap, ref = G.Cap({ id = id, num = tonumber(num), level = Level({ itemLevel = tonumber(level) }, id) })
+	local cap, ref = G.Cap({ id = id, num = tonumber(num), level = Level({ itemLevel = tonumber(level) }, id) },
+		nil, soft)
 	if not cap or cap >= stats.marketValue then return stats end
 	local out = {}
 	for k, v in pairs(stats) do out[k] = v end
@@ -2282,6 +2519,11 @@ function G.OnEvent(_, event, arg)
 end
 
 if CreateFrame then
+	local login = CreateFrame("Frame")
+	login:RegisterEvent("PLAYER_LOGIN")
+	login:SetScript("OnEvent", function()
+		if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(G.WARM_DELAY, G.facts.Warm) end
+	end)
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
 		"ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED",
