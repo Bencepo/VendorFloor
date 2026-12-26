@@ -529,6 +529,7 @@ local function ListWindow(name, title, topHeight)
 		row:SetScript("OnLeave", function(self)
 			if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 		end)
+		ns.TipGone(row)
 		w.rows[i] = row
 	end
 	w.empty = w:CreateFontString(nil, "OVERLAY", "GameFontDisable")
@@ -802,6 +803,7 @@ function ns.ToggleWishlist()
 		add:SetScript("OnLeave", function(self)
 			if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 		end)
+		ns.TipGone(add)
 		local function Add()
 			local db = ns.db
 			if not db then return end

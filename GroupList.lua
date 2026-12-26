@@ -222,6 +222,9 @@ function ns.GroupList(parent)
 		end)
 		r:SetScript("OnLeave", function() GameTooltip:Hide() Hover() end)
 		r:SetScript("OnMouseWheel", function(_, delta) t:Scroll(delta) end)
+		ns.TipGone(r)
+		ns.TipGone(r.tick)
+		ns.TipGone(r.del)
 		t.lines[i] = r
 		return r
 	end

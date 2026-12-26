@@ -495,6 +495,16 @@ ns.queued = queued
 ns.scan = scan
 ns.triedBids = triedBids
 
+-- A frame that is hidden while its tooltip is up gets no OnLeave: the tooltip goes with it (a page
+-- change, a reused row, a closed window).
+function ns.TipGone(frame)
+	if not frame.HookScript then return end
+	frame:HookScript("OnHide", function(self)
+		local tip = GameTooltip
+		if tip and tip.GetOwner and tip:GetOwner() == self then tip:Hide() end
+	end)
+end
+
 -- After a list scrolled or redrew (Ben, Dec 24): the tooltip follows the row now under the cursor,
 -- and goes when no row is under it any more. rows: the list's row frames (array or table).
 function ns.Rehover(rows)
@@ -505,7 +515,11 @@ function ns.Rehover(rows)
 	for _, r in pairs(rows) do
 		if type(r) == "table" and r.IsShown then
 			if r == owner then ours = true end
-			if not over and r:IsShown() and r.IsMouseOver and r:IsMouseOver() then over = r end
+			-- IsVisible: a row of a page that is not on screen is "shown" too and would get a tooltip
+			-- that nothing takes away
+			local seen
+			if r.IsVisible then seen = r:IsVisible() else seen = r:IsShown() end
+			if not over and seen and r.IsMouseOver and r:IsMouseOver() then over = r end
 		end
 	end
 	if not (ours or (over and not tip:IsShown())) then return end

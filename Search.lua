@@ -1672,6 +1672,7 @@ function S.BuildSearch(page)
 		GameTooltip:Show()
 	end)
 	chip:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.TipGone(chip)
 	chip:Hide()
 	S.catChip = chip
 
@@ -1739,6 +1740,7 @@ function S.BuildSearch(page)
 	end)
 	S.rarityButton = rarity
 	rarity:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.TipGone(rarity)
 	PaintFilters()
 	S.PaintFilters = function()
 		minBox:SetText(S.minLevel or "")
@@ -1812,6 +1814,7 @@ function S.BuildSearch(page)
 			GameTooltip:Show()
 		end)
 		c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		ns.TipGone(c)
 		hdr.cells[i] = c
 	end
 	local back = ns.FlatButton(hdr, 90, 22)
@@ -1853,6 +1856,7 @@ function S.BuildSearch(page)
 		GameTooltip:Show()
 	end)
 	qty:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.TipGone(qty)
 	S.qtyBox = qty
 	-- your gold left of the amount box and the Buy button, on their line (it sat on the button's top
 	-- edge, Ben, Dec 24); the texts on the left get what is left
@@ -1963,6 +1967,7 @@ local function TreeRow(i)
 		S.PaintTreeRow(self)
 		GameTooltip:Hide()
 	end)
+	ns.TipGone(r)
 	r.C = C
 	tree.rows[i] = r
 	return r
@@ -2084,6 +2089,7 @@ local function ListRow(i)
 		S.PaintListRow(self)
 		GameTooltip:Hide()
 	end)
+	ns.TipGone(r)
 	r.C = C
 	list.rows[i] = r
 	return r

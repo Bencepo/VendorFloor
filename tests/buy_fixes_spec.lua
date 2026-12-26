@@ -45,4 +45,24 @@ describe("Buy side: purchases and tooltips", function()
 		assert.same({ 1, 2 }, bought)
 		assert.equal(0, opened)
 	end)
+
+	it("a hidden frame takes its tooltip along, and a row off screen gets none", function()
+		local owner, hidden = nil, 0
+		env.GameTooltip = { GetOwner = function() return owner end, Hide = function() hidden = hidden + 1 end,
+			IsShown = function() return false end }
+		local hooks = {}
+		local f = { HookScript = function(_, k, fn) hooks[k] = fn end }
+		ns.TipGone(f)
+		hooks.OnHide(f)
+		assert.equal(0, hidden)
+		owner = f
+		hooks.OnHide(f)
+		assert.equal(1, hidden)
+		local entered = 0
+		local row = { IsShown = function() return true end, IsVisible = function() return false end,
+			IsMouseOver = function() return true end, GetScript = function() return function() entered = entered + 1 end end }
+		owner = nil
+		ns.Rehover({ row })
+		assert.equal(0, entered)
+	end)
 end)

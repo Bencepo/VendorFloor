@@ -183,6 +183,7 @@ function Kit.Tip(frame, title, lines)
 		GameTooltip:Show()
 	end)
 	frame:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.TipGone(frame)
 end
 
 -- A flat edit box.
@@ -385,6 +386,7 @@ function Kit.Table(parent, cols, rowH)
 			GameTooltip:Show()
 		end)
 		r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		ns.TipGone(r)
 		r:SetScript("OnMouseWheel", function(_, delta) t:Scroll(delta) end)
 		t.lines[i] = r
 		return r
@@ -536,6 +538,7 @@ function Kit.Table(parent, cols, rowH)
 							GameTooltip:Show()
 						end)
 						r.btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+						ns.TipGone(r.btn)
 					end
 					if r.btn then
 						r.btn:SetShown(bt ~= nil)

@@ -112,6 +112,7 @@ local function Chart(parent)
 					GameTooltip:Show()
 				end)
 				bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+				ns.TipGone(bar)
 				self.bars[i] = bar
 			end
 			bar:ClearAllPoints()

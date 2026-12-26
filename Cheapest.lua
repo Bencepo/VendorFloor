@@ -406,6 +406,7 @@ local function Tip(frame, title, text)
 		GameTooltip:Show()
 	end)
 	frame:HookScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	ns.TipGone(frame)
 end
 
 -- A small button with an outline and an art icon (Delete red, Ignore muted).
@@ -517,6 +518,7 @@ local function MakeRow(list, i)
 		GameTooltip:Show()
 	end)
 	row.badge:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	ns.TipGone(row.badge)
 	-- Ignore, Delete, Sell from the right
 	row.ignore = IconButton(row, "ban", C.muted, C.line)
 	row.ignore:SetPoint("RIGHT", -10, 0)
@@ -548,6 +550,7 @@ local function MakeRow(list, i)
 	end)
 	row:SetScript("OnEnter", RowTooltip)
 	row:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	ns.TipGone(row)
 	return row
 end
 
