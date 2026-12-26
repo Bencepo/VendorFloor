@@ -1386,6 +1386,8 @@ local ru = {
 	["The list of search groups on Buy > Groups. Compact: one line per group with class filter chips. Classic: folder bands and class colours."] = "Список групп поиска в разделе «Покупка > Группы». Компактный: одна строка на группу и фильтры по классам. Классический: полосы папок и цвета классов.",
 	["Ticked: %d"] = "Отмечено: %d",
 	["With finds"] = "С находками",
+	["Keep: not worth cancelling (gap, cheaper units, deposits). Shift-click to cancel anyway."] = "Оставить: снимать не стоит (разница, дешевле выставленное, залоги). Shift-клик всё равно снимет лот.",
+	["Nothing left worth cancelling. Shift-click to cancel the selected auction anyway."] = "Лотов, которые стоит снять, больше нет. Shift-клик всё равно снимет выбранный лот.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

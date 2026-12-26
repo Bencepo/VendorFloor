@@ -331,6 +331,17 @@ local function RefreshCraft()
 end
 
 -- Sell tab: the items in the bags to post (Sell.lua), the button posts the selected one.
+-- The big button greyed but still clickable (a disabled button takes no Shift-click). Blizzard's
+-- button has no Restyle of its own: its alpha is set here.
+function ns.DimAction(on)
+	local b = ns.ui and ns.ui.action
+	if not b or (b.dim or false) == on then return end
+	b.dim = on
+	b:Restyle()
+	if ns.blizzardSkin then b:SetAlpha(on and 0.45 or 1) end
+	if not on and GameTooltip and GameTooltip:GetOwner() == b then GameTooltip:Hide() end
+end
+
 -- The Sell tab with the "Your auctions" switch on (Auctions.lua, #97).
 local function RefreshOwnAuctions()
 	local rows, cancel, keep = ns.OwnRefresh()
@@ -343,6 +354,7 @@ local function RefreshOwnAuctions()
 	local text, enabled = ns.OwnActionState()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
+	ns.DimAction(ns.OwnHeld() ~= nil)
 	ns.ui.loop:SetChecked(db.loop)
 end
 
@@ -365,6 +377,7 @@ end
 
 ns.Refresh = function()
 	if not ns.ui then return end
+	ns.DimAction(false) -- only Your auctions greys it (RefreshOwnAuctions)
 	local curTab = db.tab or "vendor"
 	ns.ListHeader(curTab)
 	-- Build current tab's view and count all 4 deal tabs in a single pass.
@@ -1287,8 +1300,8 @@ local function FlatButton(parent, width, height, kind, name, template)
 		end
 		Flat(self, bg, border)
 		fs:SetTextColor(unpack(text))
-		self:SetAlpha(enabled and 1 or 0.45)
-		if self.kind == "primary" and self.hover and enabled then self:SetBackdropColor(0.95, 0.75, 0.32, 1) end
+		self:SetAlpha(enabled and not self.dim and 1 or 0.45)
+		if self.kind == "primary" and self.hover and enabled and not self.dim then self:SetBackdropColor(0.95, 0.75, 0.32, 1) end
 	end
 	function b:SetOn(on) self.on = on and true or false self:Restyle() end
 	b:HookScript("OnEnter", function(self) self.hover = true self:Restyle() end)

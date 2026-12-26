@@ -15,6 +15,7 @@ describe("Sell tab: your auctions (#97)", function()
 				rawset(e.Enum, "AuctionStatus", { Active = 0, Sold = 1 })
 				e.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
 			end)
+		env.IsShiftKeyDown = function() return false end
 		ns.test.Init()
 		db = ns.db
 		S, O = ns.sell, ns.own
@@ -217,7 +218,11 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.same({ 11 }, cancels) -- the undercut one, not the matched or lowest ones
 		ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
 		assert.equal(Row(12), O.sel) -- the next one of the list, though not undercut
-		assert.same({ 11 }, cancels) -- nothing by itself
+		assert.equal("held", ns.OwnHeld())
+		assert.is_false(ns.SellAction())
+		assert.same({ 11 }, cancels)
+		ns.SellClick({ sell = O.sel }, "LeftButton") -- deselect
+		assert.equal("Check for undercuts", (ns.OwnActionState()))
 	end)
 
 	it("the same price is matched, not undercut; single auctions tell how many others are newer (#119)", function()
@@ -343,6 +348,7 @@ describe("Sell tab: your auctions (#97)", function()
 
 		it("scrolls the next row into view", function()
 			Four()
+			env.IsShiftKeyDown = function() return true end -- unchecked rows: greyed after a cancel
 			ns.ROWS, ns.offset = 2, 0
 			ns.SellClick({ sell = Row(14) }, "LeftButton")
 			Cancel(14)
@@ -432,7 +438,52 @@ describe("Sell tab: your auctions (#97)", function()
 			assert.same({ 14, 11 }, cancels)
 			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
 			assert.equal(Row(15), O.sel) -- the last row went: the one before it
+			assert.equal("held", ns.OwnHeld())
+			assert.is_false(ns.SellAction())
 			assert.same({ 14, 11 }, cancels)
+			env.IsShiftKeyDown = function() return true end
+			ns.SellAction()
+			assert.equal(3, #cancels)
+		end)
+
+		-- one auction worth cancelling (11, Silk Cloth) and one kept (14, Iron Bar, a copper)
+		local function KeepAndCancel()
+			Owned(11, 7000, 20, 1500)
+			Owned(14, 7004, 5, 300)
+			Show()
+			ns.OwnCheck()
+			Answer(7004, { { 299, 3, 0, "Rival" } })
+			Answer(7000, { { 1400, 30, 0, "Rival" } })
+			assert.equal("keep", ns.OwnVerdict(Row(14)))
+			assert.equal("cancel", ns.OwnVerdict(Row(11)))
+		end
+
+		it("a kept row greys the button: a click does nothing, Shift-click cancels", function()
+			KeepAndCancel()
+			local shift = false
+			env.IsShiftKeyDown = function() return shift end
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			assert.equal("keep", ns.OwnHeld())
+			assert.is_false(ns.SellAction())
+			assert.same({}, cancels)
+			assert.equal(Row(14), O.sel)
+			shift = true
+			ns.SellAction()
+			assert.same({ 14 }, cancels)
+		end)
+
+		it("a row worth cancelling is cancelled by a plain click; the kept one after it is greyed", function()
+			KeepAndCancel()
+			env.IsShiftKeyDown = function() return false end
+			ns.SellClick({ sell = Row(11) }, "LeftButton")
+			assert.is_nil(ns.OwnHeld())
+			ns.SellAction()
+			assert.same({ 11 }, cancels)
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
+			assert.equal(Row(14), O.sel)
+			assert.equal("keep", ns.OwnHeld())
+			assert.is_false(ns.SellAction())
+			assert.same({ 11 }, cancels)
 		end)
 
 		it("an owned list that still has the cancelled auction does not bring it back", function()

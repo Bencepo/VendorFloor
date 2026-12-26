@@ -1393,6 +1393,8 @@ local de = {
 	["The list of search groups on Buy > Groups. Compact: one line per group with class filter chips. Classic: folder bands and class colours."] = "Die Liste der Suchgruppen unter Kaufen > Gruppen. Kompakt: eine Zeile je Gruppe mit Klassenfiltern. Klassisch: Ordnerbalken und Klassenfarben.",
 	["Ticked: %d"] = "Angehakt: %d",
 	["With finds"] = "Mit Funden",
+	["Keep: not worth cancelling (gap, cheaper units, deposits). Shift-click to cancel anyway."] = "Halten: Abbrechen lohnt sich nicht (Abstand, günstigere Menge, Gebühren). Umschalt-Klick bricht trotzdem ab.",
+	["Nothing left worth cancelling. Shift-click to cancel the selected auction anyway."] = "Nichts mehr, das sich abzubrechen lohnt. Umschalt-Klick bricht die gewählte Auktion trotzdem ab.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

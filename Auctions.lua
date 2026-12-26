@@ -12,6 +12,8 @@
 -- Cancelling is one click on the button per auction, never automatic: the selected one, else the
 -- next undercut one. After a cancel the next auction of the list is selected (PassSelection).
 -- The button and the tooltip show the deposit you lose. A cancelled Market Flips post's deposit comes off the flip profit.
+-- With a kept auction selected the button is greyed (Ben, Dec 26): only Shift-click cancels it. So is
+-- it on a row the selection moved to after the last auction worth cancelling (own.held).
 -- Speed (Dec 25, "cancelling hangs"): C_AuctionHouse.CancelAuction needs a hardware event (#hwevent), so
 -- it is sent only from the click, never later from an event. A cancel confirmed by AUCTION_CANCELED
 -- removes its row at once and selects the next auction; nothing is read or checked again
@@ -258,8 +260,9 @@ local function Reveal(row)
 	end
 end
 
--- The selected auction is gone after its cancel: the next one in the list is selected, one worth
--- cancelling first; behind the last one, the one before it. "order" is the list as it was.
+-- The selected auction is gone after its cancel: the next one worth cancelling is selected (from the
+-- top again behind the last one). None left: the next one in the list, behind the last one the one
+-- before it, with the button greyed (own.held). "order" is the list as it was.
 local function PassSelection(order, gone)
 	local listed, at = {}, nil
 	for _, r in ipairs(own.rows) do listed[r.auctionID] = r end
@@ -276,6 +279,11 @@ local function PassSelection(order, gone)
 			if ns.OwnVerdict(r) == "cancel" then worth = r break end
 		end
 	end
+	for i = 1, (at or 1) - 1 do
+		if worth then break end
+		local r = Free(i)
+		if r and ns.OwnVerdict(r) == "cancel" then worth = r end
+	end
 	nextRow = worth or nextRow
 	if not nextRow then
 		for i = (at or 1) - 1, 1, -1 do
@@ -283,7 +291,7 @@ local function PassSelection(order, gone)
 			if nextRow then break end
 		end
 	end
-	own.sel = nextRow
+	own.sel, own.held = nextRow, nextRow
 	if nextRow then
 		SortOwn()
 		Reveal(nextRow)
@@ -693,6 +701,20 @@ end
 
 local function InFlight(row) return row and own.inflight[row.auctionID] ~= nil end
 
+-- Why a plain click of the button leaves this row alone, else nil: "keep" (the verdict), or "held"
+-- (the selection moved here by itself after the last auction worth cancelling: a click too many
+-- must not cancel it).
+local function Held(row)
+	local verdict = ns.OwnVerdict(row)
+	if verdict == "keep" then return "keep" end
+	if own.held == row and verdict ~= "cancel" then return "held" end
+end
+
+-- The same for the selected auction, for the greyed button and its tooltip.
+function ns.OwnHeld()
+	if own.sel and not InFlight(own.sel) then return Held(own.sel) end
+end
+
 -- The next auction worth cancelling, in the order of the list (behind the selected one first), and
 -- how many there are; cancels on their way are left out.
 local function NextUnder()
@@ -929,6 +951,7 @@ function ns.OwnClick(frame)
 	local row = frame and frame.sell
 	if not row then return end
 	own.sel = own.sel ~= row and row or nil
+	own.held = nil
 	Refresh()
 end
 
@@ -944,7 +967,7 @@ function ns.OwnActionState()
 		-- (still clickable: a second click sends anyway)
 		return L["Auction house busy …"], row ~= nil
 	end
-	if own.cancelling then
+	if own.cancelling and not ns.OwnHeld() then
 		-- one on its way: the button stays usable for the next one (never the same one twice)
 		local _, n = NextUnder()
 		if row then n = n + ((ns.OwnVerdict(row) == "cancel") and 0 or 1) end
@@ -964,7 +987,10 @@ function ns.OwnActionState()
 end
 
 function ns.OwnAction()
-	if own.sel and not InFlight(own.sel) then return ns.OwnCancel(own.sel) end
+	if own.sel and not InFlight(own.sel) then
+		if Held(own.sel) and not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
+		return ns.OwnCancel(own.sel)
+	end
 	if own.check and not own.cancelling then return ns.OwnCheck() end
 	local row = NextUnder()
 	if row then return ns.OwnCancel(row) end

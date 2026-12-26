@@ -1012,6 +1012,18 @@ local function BuildUI()
 		end
 		VendorFloor_BuyNext()
 	end)
+	-- greyed on Your auctions (ns.DimAction): why, and that Shift-click still cancels
+	f.action:HookScript("OnEnter", function(self)
+		local why = self.dim and ns.OwnHeld()
+		if not why then return end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(why == "keep" and L["Keep: not worth cancelling (gap, cheaper units, deposits). Shift-click to cancel anyway."]
+			or L["Nothing left worth cancelling. Shift-click to cancel the selected auction anyway."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.action:HookScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
 
 	-- the Sell list only (Sides.lua places it and moves Share left of it)
 	f.scanAll = FlatButton(body, 100, 24)
