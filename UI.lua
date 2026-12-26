@@ -37,7 +37,7 @@ end
 function ns.RowColumns(row, price, value, unit, profit, qty)
 	row.price:SetText(price)
 	row.value:SetText(value)
-	row.unit:SetText(unit)
+	ns.FitLine(row.unit, unit) -- the verdict word too: smaller rather than cut
 	row.profit:SetText(profit)
 	row.qty:SetText(qty)
 end
@@ -100,12 +100,19 @@ function ns.SortList(list)
 	if ns.PinBig then ns.PinBig(list) end -- a big find shown at once stays on top (BigFind.lua)
 end
 
+-- The bag list of the Sell tab keeps a sort of its own.
+local function SortSlot()
+	if db.tab ~= "sell" then return "sort" end
+	return ns.SellPage() == "auctions" and "ownSort" or "sellSort"
+end
+
 function ns.SortBy(key)
-	local s = db.sort
+	local slot = SortSlot()
+	local s = db[slot]
 	if s and s.key == key then
 		s.desc = not s.desc
 	else
-		db.sort = { key = key, desc = key ~= "name" and key ~= "price" }
+		db[slot] = { key = key, desc = key ~= "name" and key ~= "price" }
 	end
 	ns.offset = 0
 	ns.Refresh()
@@ -115,10 +122,11 @@ function ns.ListHeader(tab)
 	local auctions = tab == "sell" and ns.SellPage() == "auctions"
 	local h, t = ns.ui and ns.ui.hdr, ns.HEADERS[auctions and "auctions" or tab] or ns.HEADERS.vendor
 	if not h then return end
+	local s = db[auctions and "ownSort" or tab == "sell" and "sellSort" or "sort"]
 	for key, cell in pairs(ns.ui.hdrCells) do
-		local on = db.sort and db.sort.key == key
+		local on = s and s.key == key
 		cell.arrow:SetShown(on and true or false)
-		if on then cell.arrow:SetTexCoord(0, 0.5625, db.sort.desc and 0 or 1, db.sort.desc and 1 or 0) end
+		if on then cell.arrow:SetTexCoord(0, 0.5625, s.desc and 0 or 1, s.desc and 1 or 0) end
 	end
 	h.price:SetText(t[1])
 	h.value:SetText(t[2])
@@ -232,18 +240,23 @@ local function RenderRowsNow()
 				local name, price, low, breakEven, net, qty = ns.SellColumns(s)
 				row.icon:SetTexture(s.icon)
 				row.name:SetText(name)
+				-- the row Scan all is asking about right now
+				local search = ns.sell.search
+				if search and search.auto and search.row == s then price = "|cffffd100…|r" end
 				ns.RowColumns(row, price, low, breakEven, net, qty)
 				row.mark:SetShown(s == ns.sell.sel or (ns.own ~= nil and s == ns.own.sel))
-				row.alert:SetShown(s.auctionID ~= nil and ns.OwnState(s) == "under")
+				row.alert:SetShown(s.auctionID ~= nil and ns.OwnVerdict(s) == "cancel")
 				row:Show()
 			else
 				row:Hide()
 			end
+			if ns.DecorateRow then ns.DecorateRow(row, s) end
 		end
 	elseif ns.cachedCraft then
 		for i = 1, ns.ROWS do
 			local row, c = ns.ui.rows[i], list[i + ns.offset]
 			row.deal, row.craft, row.sell = nil, c, nil
+			if ns.DecorateRow then ns.DecorateRow(row, nil) end
 			if c then
 				row.icon:SetTexture(c.icon)
 				row.name:SetText((c.link or c.name) .. (c.qty ~= 1 and (" ×" .. c.qty) or ""))
@@ -260,6 +273,7 @@ local function RenderRowsNow()
 		for i = 1, ns.ROWS do
 			local row, d = ns.ui.rows[i], list[i + ns.offset]
 			row.deal, row.craft, row.sell = d, nil, nil
+			if ns.DecorateRow then ns.DecorateRow(row, nil) end
 			if d then
 				row.icon:SetTexture(d.icon)
 				row.name:SetText(d.link or d.name or ("item:" .. d.id))
@@ -317,17 +331,30 @@ local function RefreshCraft()
 end
 
 -- Sell tab: the items in the bags to post (Sell.lua), the button posts the selected one.
+-- The big button greyed but still clickable (a disabled button takes no Shift-click). Blizzard's
+-- button has no Restyle of its own: its alpha is set here.
+function ns.DimAction(on)
+	local b = ns.ui and ns.ui.action
+	if not b or (b.dim or false) == on then return end
+	b.dim = on
+	b:Restyle()
+	if ns.blizzardSkin then b:SetAlpha(on and 0.45 or 1) end
+	if not on and GameTooltip and GameTooltip:GetOwner() == b then GameTooltip:Hide() end
+end
+
 -- The Sell tab with the "Your auctions" switch on (Auctions.lua, #97).
 local function RefreshOwnAuctions()
-	local rows, under = ns.OwnRefresh()
+	local rows, cancel, keep = ns.OwnRefresh()
+	if ns.OwnFind then ns.OwnFind.Update() end
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(ns.own.read and L["You have no auctions on the auction house."] or L["Reading your auctions …"])
 	ns.RenderRows()
-	ns.FitLine(ns.ui.summary, #rows == 0 and "" or L["%d auctions, %d of them undercut (someone is cheaper)."]:format(#rows, under))
+	ns.FitLine(ns.ui.summary, #rows == 0 and "" or L["%d auctions: %d worth cancelling, %d undercut but kept."]:format(#rows, cancel, keep))
 	local text, enabled = ns.OwnActionState()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
+	ns.DimAction(ns.OwnHeld() ~= nil)
 	ns.ui.loop:SetChecked(db.loop)
 end
 
@@ -345,10 +372,12 @@ function ns.RefreshSellTab()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
 	ns.ui.loop:SetChecked(db.loop)
+	ns.UpdateSellButton() -- "Scan all" goes by the rows just read
 end
 
 ns.Refresh = function()
 	if not ns.ui then return end
+	ns.DimAction(false) -- only Your auctions greys it (RefreshOwnAuctions)
 	local curTab = db.tab or "vendor"
 	ns.ListHeader(curTab)
 	-- Build current tab's view and count all 4 deal tabs in a single pass.
@@ -373,14 +402,19 @@ ns.Refresh = function()
 	local page = ns.SellPage()
 	for _, key in ipairs(ns.SIDE_TABS.sell) do
 		local tab = ns.ui.tabs[key]
-		tab:SetText(tab.label)
-		tab:SetOn(curTab == "sell" and page == key)
+		if tab then
+			tab:SetText(tab.label)
+			tab:SetOn(curTab == "sell" and page == key)
+		end
 	end
 	ns.UpdateProgress()
 	if curTab ~= "craft" and ns.CraftPlan then ns.CraftPlan.UpdateIgnored(false) end
 	ns.cachedSell, ns.cachedStats = nil, nil
 	ns.ShowStats(curTab == "sell" and page == "stats")
 	if ns.ShowOwnSummary then ns.ShowOwnSummary(curTab == "sell" and page == "auctions") end
+	if ns.OwnFind then ns.OwnFind.Show(curTab == "sell" and page == "auctions") end
+	if ns.UpdateClearAll then ns.UpdateClearAll(curTab == "sell" and page == "sell") end
+	if ns.UpdateRestock then ns.UpdateRestock(curTab == "sell" and page == "sell") end
 	if curTab == "shop" then
 		-- the Buy side draws its own panel over the list (Search.lua)
 		ns.cachedView, ns.cachedCraft = ns.viewList, false
@@ -807,11 +841,13 @@ local function PlaceWindow()
 			ns.ui.body:SetPoint("TOPLEFT", 12, -30)
 			ns.ui.body:SetPoint("BOTTOMRIGHT", -12, 12)
 		end
+		ns.ui:SetScale(ns.WinScale.Saved()) -- before it is placed: offsets are in its own units
 		ns.PlaceSolo(ns.ui)
 		if db.style == "blizzard" then ns.ui:SetBackdrop(AHT.dialog) else ns.Flat(ns.ui, ns.C.bg, ns.ui.modern and ns.C.line or ns.C.gold) end
 		for _, r in ipairs(standalone) do r:SetShown(not ns.ui.modern) end
 	end
 	AHT.Layout()
+	ns.WinScale.Apply()
 end
 
 -- The window on its own (the crafting button of a profession window; round 11, Ben: it jumped to the
@@ -827,7 +863,10 @@ function ns.PlaceSolo(f)
 	local prof = rawget(_G, "ProfessionsFrame") or rawget(_G, "TradeSkillFrame")
 	if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
 		and (not (type(sw) == "number" and type(sh) == "number") or (p[1] > 0 and p[2] > 0 and p[1] < sw and p[2] < sh)) then
-		f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", p[1], p[2])
+		local ui = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+		local own = f.GetEffectiveScale and f:GetEffectiveScale()
+		local k = type(ui) == "number" and type(own) == "number" and own > 0 and ui / own or 1
+		f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", p[1] * k, p[2] * k)
 	elseif prof and prof.IsShown and prof:IsShown() then
 		f:SetPoint("TOPLEFT", prof, "TOPRIGHT", 8, 0)
 	else
@@ -923,6 +962,210 @@ function AHT.SizeTab()
 end
 
 ---------------------------------------------------------------------------
+-- Window size (Ben, Dec 26): the grip at the bottom right scales the whole window, so every
+-- proportion, centre and alignment stays; nothing is laid out again. db.winScale, 0.7 to 1.6,
+-- double-click: 1. On its own VendorFloor's frame is scaled. In the auction house the window is
+-- the auction house (header, close button, tabs below it), so the auction house frame is scaled
+-- while our tab shows and gets its own scale back when it hides. A frame method only, no
+-- Blizzard value is written.
+---------------------------------------------------------------------------
+
+local Scale = { MIN = 0.7, MAX = 1.6, TABS = 32 } -- TABS: the auction house's tabs below its frame
+ns.WinScale = Scale
+
+function Scale.Clamp(s)
+	return max(Scale.MIN, min(Scale.MAX, tonumber(s) or 1))
+end
+
+function Scale.Saved()
+	return Scale.Clamp(db and db.winScale)
+end
+
+local function Number(v)
+	return type(v) == "number" and v or nil
+end
+
+-- The top left corner and the screen's size, in screen pixels (nil while unknown).
+local function Corner(frame)
+	local l, t, e = Number(frame:GetLeft()), Number(frame:GetTop()), Number(frame:GetEffectiveScale())
+	if l and t and e then return l * e, t * e end
+end
+
+local function Screen()
+	local w, h, e = Number(UIParent:GetWidth()), Number(UIParent:GetHeight()), Number(UIParent:GetEffectiveScale())
+	if w and h and e then return w * e, h * e end
+end
+
+local function Pin(frame, x, y)
+	local e = frame:GetEffectiveScale()
+	frame:ClearAllPoints()
+	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / e, y / e)
+end
+
+-- The frame's size in screen pixels (below: room the auction house's tabs take under it).
+local function Size(frame, below)
+	local w, h, e = Number(frame:GetWidth()), Number(frame:GetHeight()), Number(frame:GetEffectiveScale())
+	if w and h and e and w > 0 and h > 0 then return w * e, (h + (below or 0)) * e end
+end
+
+-- frame at base * s, never larger than the screen; its top left corner stays, moved only as far
+-- as it takes to keep it on the screen. base: the frame's scale before ours.
+function Scale.Resize(frame, s, base, below)
+	if not (frame.GetScale and frame.GetEffectiveScale) then return end
+	local now = Number(frame:GetScale()) or 1
+	local w, h = Size(frame, below)
+	local sw, sh = Screen()
+	if w and sw then s = min(s, max(Scale.MIN, min(sw * now / (w * base), sh * now / (h * base)))) end
+	if math.abs(now - base * s) < 0.0005 then return end
+	local x, y = Corner(frame)
+	frame:SetScale(base * s)
+	if not x then return end
+	if w and sw then
+		local k = base * s / now
+		x = max(0, min(x, sw - w * k))
+		y = min(sh, max(y, h * k))
+	end
+	Pin(frame, x, y)
+end
+
+-- the auction house back at the scale it had before ours
+function Scale.RestoreAH()
+	local a, base = AuctionHouseFrame, Scale.base
+	Scale.base = nil
+	if not (a and base) then return end
+	local x, y = Corner(a)
+	a:SetScale(base)
+	if x then Pin(a, x, y) end
+end
+
+local function ScaleAH(s)
+	local a = AuctionHouseFrame
+	if not a then return end
+	if s == 1 then return Scale.RestoreAH() end
+	Scale.base = Scale.base or Number(a:GetScale()) or 1
+	Scale.Resize(a, s, Scale.base, Scale.TABS)
+end
+
+-- The saved size for the window as it stands now (PlaceWindow, and when it shows or hides).
+function Scale.Apply()
+	local f = ns.ui
+	if not f then return end
+	Scale.Raise(f)
+	if f.embedded then
+		f:SetScale(1)
+		if f:IsVisible() then ScaleAH(Scale.Saved()) else Scale.RestoreAH() end
+	else
+		Scale.RestoreAH()
+		Scale.Resize(f, Scale.Saved(), 1)
+	end
+end
+
+-- The grip's drag: the top left corner stays, the window grows to the bottom right, aspect locked.
+function Scale.StartDrag()
+	local f = ns.ui
+	local target = f and (f.embedded and AuctionHouseFrame or f)
+	if not target then return end
+	if f.embedded then Scale.base = Scale.base or Number(target:GetScale()) or 1 end
+	local base = f.embedded and Scale.base or 1
+	local x, y = Corner(target)
+	local w, h = Size(target)
+	local cx, cy = GetCursorPosition()
+	if not (x and w and Number(cx)) then return end
+	Scale.drag = { target = target, base = base, x = x, y = y, w = w, h = h, cx = cx, cy = cy,
+		s = (Number(target:GetScale()) or 1) / base, below = f.embedded and Scale.TABS * h / target:GetHeight() or 0 }
+	Scale.drag.now = Scale.drag.s
+end
+
+function Scale.Drag()
+	local d = Scale.drag
+	if not d then return end
+	local cx, cy = GetCursorPosition()
+	local dx, dy = cx - d.cx, d.cy - cy
+	local s = Scale.Clamp(d.s * (1 + (dx * d.w + dy * d.h) / (d.w * d.w + d.h * d.h)))
+	local sw = Screen()
+	-- no further than the screen's right and bottom edges
+	if sw then s = min(s, max(Scale.MIN, d.s * min((sw - d.x) / d.w, d.y / (d.h + d.below)))) end
+	if math.abs(s - 1) < 0.015 then s = 1 end
+	if s == d.now then return end
+	d.now = s
+	d.target:SetScale(d.base * s)
+	Pin(d.target, d.x, d.y)
+end
+
+local function Keep(s)
+	db.winScale = s ~= 1 and s or nil
+	local f = ns.ui
+	if not f.embedded then ns.SaveSolo(f) elseif s == 1 then Scale.base = nil end
+end
+
+function Scale.StopDrag()
+	local d = Scale.drag
+	Scale.drag = nil
+	if d and d.now ~= d.s then
+		Keep(d.now)
+	elseif d and not db.winScale then
+		Scale.base = nil -- a click only: nothing of the auction house was changed
+	end
+end
+
+function Scale.Reset()
+	Scale.drag = nil
+	db.winScale = nil
+	Scale.Apply()
+	Keep(1)
+end
+
+-- The grip over everything in the window: the Buy side's panel and the statistics page lie dozens
+-- of levels above the window, and the window's level changes with where it is placed.
+function Scale.Raise(f)
+	if f.grip then f.grip:SetFrameLevel(f:GetFrameLevel() + 200) end
+end
+
+-- The grip, in the game's resize look and the style's accent colour.
+function Scale.Grip(f)
+	local g = CreateFrame("Button", nil, f)
+	-- the very corner, and small: the footers keep clear of it
+	g:SetSize(12, 12)
+	local inset = db.style == "blizzard" and 1 or 0
+	g:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+	local path = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
+	g:SetNormalTexture(path .. "Up")
+	g:SetPushedTexture(path .. "Down")
+	g:SetHighlightTexture(path .. "Highlight")
+	for _, t in ipairs({ g:GetNormalTexture(), g:GetPushedTexture(), g:GetHighlightTexture() }) do
+		t:SetVertexColor(ns.C.gold[1], ns.C.gold[2], ns.C.gold[3], 1)
+	end
+	g:SetScript("OnMouseDown", function(self, button)
+		if button ~= "LeftButton" then return end
+		GameTooltip:Hide()
+		Scale.StartDrag()
+		self:SetScript("OnUpdate", Scale.Drag)
+	end)
+	local function Stop(self)
+		self:SetScript("OnUpdate", nil)
+		Scale.StopDrag()
+	end
+	g:SetScript("OnMouseUp", Stop)
+	g:SetScript("OnHide", Stop)
+	g:SetScript("OnDoubleClick", function(self)
+		self:SetScript("OnUpdate", nil)
+		Scale.Reset()
+	end)
+	g:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+		GameTooltip:AddLine(L["Drag to resize, double-click to reset"])
+		GameTooltip:Show()
+	end)
+	g:SetScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
+	f:HookScript("OnShow", Scale.Apply)
+	f:HookScript("OnHide", function() if f.embedded then Scale.RestoreAH() end end)
+	f.grip = g
+	Scale.Raise(f)
+end
+
+---------------------------------------------------------------------------
 -- Look: flat dark panels in the colours of bencepo.github.io
 ---------------------------------------------------------------------------
 
@@ -939,6 +1182,17 @@ local C = { -- taken from the logo (media/logo.png): warm black, gold rim, light
 	dark = { 0.102, 0.071, 0.020, 1 },    -- #1a1205
 }
 ns.C = C
+
+-- The selected row of a list (Profit, Sell, Buy > Groups): one look for all.
+function ns.PaintMark(mark)
+	if ns.blizzardSkin then
+		mark:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+		mark:SetBlendMode("ADD")
+		mark:SetVertexColor(1, 0.82, 0.3, 0.6)
+	else
+		mark:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.22)
+	end
+end
 
 -- Styles the player can pick (Settings > Appearance). "logo" is the default: the colours above.
 -- A style overwrites C's colours in place, at login, so every frame built later uses it.
@@ -1020,6 +1274,9 @@ local function FlatButton(parent, width, height, kind, name, template)
 	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	fs:SetPoint("CENTER", 0, 0)
 	b:SetFontString(fs)
+	-- the game moves a pressed button's text by itself and takes that off again on release: on top of our
+	-- own move below the text stayed too high after every click (Ben, Dec 26)
+	b:SetPushedTextOffset(0, 0)
 	b.kind, b.on, b.hover = kind, false, false
 	if kind == "primary" then
 		fs:SetShadowOffset(0, 0)
@@ -1047,20 +1304,54 @@ local function FlatButton(parent, width, height, kind, name, template)
 		end
 		Flat(self, bg, border)
 		fs:SetTextColor(unpack(text))
-		self:SetAlpha(enabled and 1 or 0.45)
-		if self.kind == "primary" and self.hover and enabled then self:SetBackdropColor(0.95, 0.75, 0.32, 1) end
+		self:SetAlpha(enabled and not self.dim and 1 or 0.45)
+		if self.kind == "primary" and self.hover and enabled and not self.dim then self:SetBackdropColor(0.95, 0.75, 0.32, 1) end
 	end
 	function b:SetOn(on) self.on = on and true or false self:Restyle() end
 	b:HookScript("OnEnter", function(self) self.hover = true self:Restyle() end)
 	b:HookScript("OnLeave", function(self) self.hover = false self:Restyle() end)
 	b:HookScript("OnEnable", function(self) self:Restyle() end)
-	b:HookScript("OnDisable", function(self) self:Restyle() end)
+	-- greyed or hidden while pressed: no OnMouseUp comes
+	b:HookScript("OnDisable", function(self) self:Restyle() fs:SetPoint("CENTER", self.textX or 0, 0) end)
+	b:HookScript("OnHide", function(self) fs:SetPoint("CENTER", self.textX or 0, 0) end)
 	b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", 0, -1) end end)
 	b:SetScript("OnMouseUp", function() fs:SetPoint("CENTER", 0, 0) end)
 	b:Restyle()
 	return b
 end
 ns.FlatButton = FlatButton
+
+-- The big button and the one above it (Ben, Dec 26): the text (an arrow inside it counts as text)
+-- centred in the button both ways, and never cut: a long one gets a smaller font. most: the button
+-- grows with its text up to this width.
+function ns.CentreText(b, most)
+	local fs = b:GetFontString()
+	if not fs then return end
+	local setText, shown = b.SetText, ""
+	local function Fit()
+		fs:ClearAllPoints()
+		fs:SetPoint("CENTER", 0, 0)
+		fs:SetJustifyH("CENTER")
+		fs:SetJustifyV("MIDDLE")
+		fs:SetWordWrap(false)
+		local text = fs:GetText() or shown -- as the button wrote it (the primary one drops the colours)
+		if most then
+			fs:SetWidth(0)
+			ns.FitLine(fs, text) -- full size, so the text can be measured
+			local w = fs:GetStringWidth()
+			if type(w) == "number" then b:SetWidth(math.min(most, math.ceil(w) + 24)) end
+		end
+		local w = b:GetWidth()
+		if type(w) == "number" and w > 16 then fs:SetWidth(w - 16) end
+		ns.FitLine(fs, text)
+	end
+	function b:SetText(text)
+		setText(self, text)
+		shown = text or ""
+		Fit()
+	end
+	if not most then b:HookScript("OnSizeChanged", Fit) end
+end
 
 -- A switch with a label (checked = on), with SetChecked/GetChecked like a check button.
 local function FlatToggle(parent, label, width)

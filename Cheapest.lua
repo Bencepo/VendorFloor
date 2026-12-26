@@ -542,6 +542,10 @@ local function MakeRow(list, i)
 	row.sell:SetScript("OnClick", function()
 		if row.entry then Cheap.Sell(row.entry) end
 	end)
+	row:SetScript("OnClick", function()
+		local it = row.entry
+		if it and ns.ShiftSearch then ns.ShiftSearch(it.link or it.id) end
+	end)
 	row:SetScript("OnEnter", RowTooltip)
 	row:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 	return row

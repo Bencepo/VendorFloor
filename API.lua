@@ -206,6 +206,16 @@ function Core.Price(item)
 	return nil
 end
 
+-- The expected value of one disenchant of an item (ID or link) in copper, as the item tooltip
+-- shows it (Disenchant.lua: table, own results, material prices); nil when it cannot be
+-- disenchanted, its data is not loaded yet or no material price is known.
+function Core.DisenchantValue(item)
+	if not (db and ns.DisenchantValue) then return nil end
+	if type(item) ~= "number" and type(item) ~= "string" then return nil end
+	local value = ns.DisenchantValue(item)
+	return value and floor(value + 0.5) or nil
+end
+
 -- Classes to visit: nil (all) or a set from { classID = n or { n, ... } }.
 local function ClassSet(filter)
 	local want = type(filter) == "table" and filter.classID
@@ -245,6 +255,10 @@ VendorFloorAPI = {
 
 	GetPrice = function(itemOrLink)
 		return Core.Price(itemOrLink)
+	end,
+
+	GetDisenchantValue = function(itemLinkOrID)
+		return Core.DisenchantValue(itemLinkOrID)
 	end,
 
 	RegisterCallback = function(owner, event, fn)

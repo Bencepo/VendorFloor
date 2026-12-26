@@ -7,7 +7,7 @@ describe("Sell tab: your auctions (#97)", function()
 	before_each(function()
 		owned, sent, cancels, timers, queried = {}, {}, {}, {}, 0
 		ns, env = wow.Load("VendorFloor",
-			{ "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua", "Auctions.lua" },
+			{ "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua", "Auctions.lua", "AuctionsSum.lua" },
 			function(e)
 				e.VendorFloorDB = {}
 				e.Enum = e.Enum or {}
@@ -15,6 +15,7 @@ describe("Sell tab: your auctions (#97)", function()
 				rawset(e.Enum, "AuctionStatus", { Active = 0, Sold = 1 })
 				e.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
 			end)
+		env.IsShiftKeyDown = function() return false end
 		ns.test.Init()
 		db = ns.db
 		S, O = ns.sell, ns.own
@@ -35,7 +36,9 @@ describe("Sell tab: your auctions (#97)", function()
 		env.items[7004] = { name = "Iron Bar", quality = 1, sell = 50, stack = 200 }
 	end)
 
+	-- unit: the price per unit; the game gives a commodity auction's whole amount
 	local function Owned(auctionID, id, qty, buyout, status)
+		if id == 7000 or id == 7004 then buyout = buyout * qty end
 		owned[#owned + 1] = { auctionID = auctionID, itemKey = { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
 			quantity = qty, buyoutAmount = buyout, status = status or 0, timeLeftSeconds = 5 * 3600 }
 	end
@@ -44,6 +47,28 @@ describe("Sell tab: your auctions (#97)", function()
 		ns.SetSellPage("auctions")
 		ns.ownTest.ReadNow() -- OWNED_AUCTIONS_UPDATED, read at once (the event is coalesced)
 	end
+
+	it("colours a name by its quality when the link has no colour, once its data is there", function()
+		env.ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 }, [2] = { r = 0.12, g = 1, b = 0 } }
+		Owned(1, 7002, 1, 5000)
+		Owned(2, 7099, 1, 5000)
+		owned[1].itemLink = "|Hitem:7002|h[Bronze Sword]|h"
+		Show()
+		local r
+		for _, row in ipairs(O.rows) do if row.auctionID == 1 then r = row end end
+		assert.equal("|cff1fff00|Hitem:7002|h[Bronze Sword]|h|r", (ns.OwnColumns(r)))
+		-- a link with its own colour is left alone
+		r.link = "|cnIQ2:|Hitem:7002|h[Bronze Sword]|h|r"
+		assert.equal(r.link, (ns.OwnColumns(r)))
+		-- data not there yet: read again when it arrives
+		for _, row in ipairs(O.rows) do if row.auctionID == 2 then r = row end end
+		assert.equal("item:7099", (ns.OwnColumns(r)))
+		env.items[7099] = { name = "Green Ring", quality = 2, sell = 10, classID = 4 }
+		ns.ownTest.OnEvent(nil, "GET_ITEM_INFO_RECEIVED", 7099)
+		ns.ownTest.ReadNow()
+		for _, row in ipairs(O.rows) do if row.auctionID == 2 then r = row end end
+		assert.truthy(ns.OwnColumns(r):find("^|c.-%[?Green Ring"))
+	end)
 
 	local function Row(auctionID)
 		for _, r in ipairs(O.rows) do if r.auctionID == auctionID then return r end end
@@ -66,6 +91,33 @@ describe("Sell tab: your auctions (#97)", function()
 		timers = {}
 		for _, fn in ipairs(now) do fn() end
 	end
+
+	it("sorts by the clicked column, both ways, and remembers it", function()
+		Owned(11, 7000, 20, 1500)
+		Owned(12, 7002, 1, 90000)
+		Owned(13, 7004, 5, 300)
+		Show()
+		db.tab = "sell"
+		local function Names()
+			ns.OwnRefresh()
+			local out = {}
+			for i, r in ipairs(O.rows) do out[i] = r.id end
+			return out
+		end
+		assert.same({ 7002, 7004, 7000 }, Names())
+		ns.SortBy("price")
+		assert.same({ 7004, 7000, 7002 }, Names())
+		ns.SortBy("price")
+		assert.same({ 7002, 7000, 7004 }, Names())
+		ns.SortBy("qty")
+		assert.same({ 7000, 7004, 7002 }, Names())
+		assert.same({ key = "qty", desc = true }, db.ownSort)
+		ns.SortBy("profit") -- time left is equal: by name
+		assert.same({ 7002, 7004, 7000 }, Names())
+		ns.SortBy("value") -- nothing checked yet: by name
+		assert.same({ 7002, 7004, 7000 }, Names())
+		assert.is_nil(db.sellSort)
+	end)
 
 	it("lists your active auctions with their price per unit and the deposit of the post", function()
 		ns.salesTest.OnPost({ id = 7000 }, 20, 1500, 2, true) -- deposit 400
@@ -141,6 +193,7 @@ describe("Sell tab: your auctions (#97)", function()
 	end)
 
 	it("cancels only the selected auction on a click of the button and shows the deposit lost", function()
+		env.IsShiftKeyDown = function() return true end -- not checked: greyed
 		ns.RecordBuy(7000, 20, 20000, 30000, "flips")
 		ns.salesTest.OnPost({ id = 7000 }, 20, 1500, 2, true) -- deposit 400
 		Owned(11, 7000, 20, 1500)
@@ -187,6 +240,11 @@ describe("Sell tab: your auctions (#97)", function()
 		ns.SellAction()
 		assert.same({ 11 }, cancels) -- the undercut one, not the matched or lowest ones
 		ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
+		assert.equal(Row(12), O.sel) -- the next one of the list, though not undercut
+		assert.equal("lowest", ns.OwnHeld())
+		assert.is_false(ns.SellAction())
+		assert.same({ 11 }, cancels)
+		ns.SellClick({ sell = O.sel }, "LeftButton") -- deselect
 		assert.equal("Check for undercuts", (ns.OwnActionState()))
 	end)
 
@@ -201,6 +259,8 @@ describe("Sell tab: your auctions (#97)", function()
 			{ buyoutAmount = 90000, quantity = 1, timeLeftSeconds = 2 * 3600 },
 			{ buyoutAmount = 90000, quantity = 1, timeLeftSeconds = 5 * 3600 },
 			{ buyoutAmount = 95000, quantity = 1, timeLeftSeconds = 23 * 3600 },
+			-- your own auction, as the game lists it among them
+			{ buyoutAmount = 90000, quantity = 1, timeLeftSeconds = 5 * 3600, containsOwnerItem = true },
 		}
 		rawset(AH, "GetNumItemSearchResults", function() return #results end)
 		rawset(AH, "GetItemSearchResultInfo", function(_, i) return results[i] end)
@@ -223,6 +283,7 @@ describe("Sell tab: your auctions (#97)", function()
 	end)
 
 	it("a cancelled post of something not bought as a flip leaves the Market Flips totals alone", function()
+		env.IsShiftKeyDown = function() return true end -- not checked: greyed
 		ns.salesTest.OnPost({ id = 7004 }, 5, 300, 1, true)
 		Owned(14, 7004, 5, 300)
 		Show()
@@ -248,6 +309,104 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.equal("sell", ns.SellPage())
 		ns.SellAction() -- nothing selected in the bags: no cancel
 		assert.equal(0, #cancels)
+	end)
+
+	-- Dec 26 (Ben): a selected auction, and after its cancel the next one in the list's order
+	describe("selection", function()
+		-- the rows are not checked: a plain click of the greyed button cancels nothing
+		before_each(function() env.IsShiftKeyDown = function() return true end end)
+		-- by name: Bronze Sword 15, Iron Bar 14, Silk Cloth 11 and 12
+		local function Four()
+			Owned(11, 7000, 20, 1500)
+			Owned(12, 7000, 10, 1400)
+			Owned(14, 7004, 5, 300)
+			Owned(15, 7002, 1, 90000)
+			Show()
+			db.tab = "sell"
+			ns.OwnRefresh()
+		end
+
+		local function Cancel(id)
+			ns.SellAction()
+			assert.equal(id, cancels[#cancels])
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", id)
+		end
+
+		it("stays on its auction across a re-sort and a new read of the list", function()
+			Four()
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			ns.SortBy("price")
+			ns.OwnRefresh()
+			assert.equal(14, O.sel.auctionID)
+			ns.SortBy("qty")
+			ns.ownTest.ReadNow()
+			ns.OwnRefresh()
+			assert.equal(Row(14), O.sel)
+		end)
+
+		it("goes to the next row in the current order after a cancel", function()
+			Four()
+			db.ownSort = { key = "qty", desc = false } -- 1 (15), 5 (14), 10 (12), 20 (11)
+			ns.OwnRefresh()
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			Cancel(14)
+			assert.equal(Row(12), O.sel)
+			assert.same({ 14 }, cancels)
+		end)
+
+		it("prefers the next row worth cancelling over the one right behind", function()
+			Four()
+			O.results[Row(11).skey] = { low = 1450, at = 0, commodity = true, levels = { { 1450, 500 } } }
+			assert.equal("cancel", ns.OwnVerdict(Row(11)))
+			ns.SellClick({ sell = Row(15) }, "LeftButton")
+			Cancel(15)
+			assert.equal(Row(11), O.sel) -- past Iron Bar and the other Silk Cloth
+		end)
+
+		it("goes to the row before after the last one was cancelled", function()
+			Four()
+			db.ownSort = { key = "qty", desc = false }
+			ns.OwnRefresh()
+			ns.SellClick({ sell = Row(11) }, "LeftButton")
+			Cancel(11)
+			assert.equal(Row(12), O.sel)
+		end)
+
+		it("scrolls the next row into view", function()
+			Four()
+			ns.ROWS, ns.offset = 2, 0
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			Cancel(14)
+			assert.equal(Row(11), O.sel) -- second of 15, 11, 12
+			assert.equal(0, ns.offset)
+			Cancel(11)
+			assert.equal(Row(12), O.sel) -- second of 15, 12
+			ns.ROWS = 1
+			Cancel(12)
+			assert.equal(Row(15), O.sel)
+			assert.equal(0, ns.offset)
+		end)
+
+		it("moves on when a cancel without an event is seen in the list, not when an auction sold", function()
+			Four()
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			ns.SellAction()
+			for i = #owned, 1, -1 do if owned[i].auctionID == 14 then table.remove(owned, i) end end
+			ns.ownTest.ReadNow()
+			assert.equal(11, O.sel.auctionID)
+			for i = #owned, 1, -1 do if owned[i].auctionID == 11 then table.remove(owned, i) end end
+			ns.ownTest.ReadNow()
+			assert.is_nil(O.sel)
+		end)
+
+		it("leaves another row you selected while the cancel was on its way", function()
+			Four()
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			ns.SellAction()
+			ns.SellClick({ sell = Row(12) }, "LeftButton")
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 14)
+			assert.equal(Row(12), O.sel)
+		end)
 	end)
 
 	-- Dec 25 (Ben: "cancelling on undercut is very slow or hangs")
@@ -303,8 +462,53 @@ describe("Sell tab: your auctions (#97)", function()
 			ns.SellAction()
 			assert.same({ 14, 11 }, cancels)
 			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
-			assert.is_nil(O.sel) -- the sword is the lowest: nothing more to cancel
-			assert.equal("Check for undercuts", (ns.OwnActionState()))
+			assert.equal(Row(15), O.sel) -- the last row went: the one before it
+			assert.equal("lowest", ns.OwnHeld())
+			assert.is_false(ns.SellAction())
+			assert.same({ 14, 11 }, cancels)
+			env.IsShiftKeyDown = function() return true end
+			ns.SellAction()
+			assert.equal(3, #cancels)
+		end)
+
+		-- one auction worth cancelling (11, Silk Cloth) and one kept (14, Iron Bar, a copper)
+		local function KeepAndCancel()
+			Owned(11, 7000, 20, 1500)
+			Owned(14, 7004, 5, 300)
+			Show()
+			ns.OwnCheck()
+			Answer(7004, { { 299, 3, 0, "Rival" } })
+			Answer(7000, { { 1400, 30, 0, "Rival" } })
+			assert.equal("keep", ns.OwnVerdict(Row(14)))
+			assert.equal("cancel", ns.OwnVerdict(Row(11)))
+		end
+
+		it("a kept row greys the button: a click does nothing, Shift-click cancels", function()
+			KeepAndCancel()
+			local shift = false
+			env.IsShiftKeyDown = function() return shift end
+			ns.SellClick({ sell = Row(14) }, "LeftButton")
+			assert.equal("keep", ns.OwnHeld())
+			assert.is_false(ns.SellAction())
+			assert.same({}, cancels)
+			assert.equal(Row(14), O.sel)
+			shift = true
+			ns.SellAction()
+			assert.same({ 14 }, cancels)
+		end)
+
+		it("a row worth cancelling is cancelled by a plain click; the kept one after it is greyed", function()
+			KeepAndCancel()
+			env.IsShiftKeyDown = function() return false end
+			ns.SellClick({ sell = Row(11) }, "LeftButton")
+			assert.is_nil(ns.OwnHeld())
+			ns.SellAction()
+			assert.same({ 11 }, cancels)
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 11)
+			assert.equal(Row(14), O.sel)
+			assert.equal("keep", ns.OwnHeld())
+			assert.is_false(ns.SellAction())
+			assert.same({ 11 }, cancels)
 		end)
 
 		it("an owned list that still has the cancelled auction does not bring it back", function()
@@ -438,5 +642,332 @@ describe("Sell tab: your auctions (#97)", function()
 			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_CLOSED")
 			assert.is_nil(next(O.results))
 		end)
+	end)
+
+	-- 2.0.2 (Ben): identical items posted, some not recognised as his own
+	describe("identical items", function()
+		local function Results(list)
+			rawset(AH, "GetNumItemSearchResults", function() return #list end)
+			rawset(AH, "GetItemSearchResultInfo", function(_, i) return list[i] end)
+			ns.ownTest.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7002 })
+		end
+
+		it("a row holding your auctions and others under one ID counts only the others", function()
+			Owned(15, 7002, 1, 90000)
+			Owned(16, 7002, 1, 80000)
+			Owned(17, 7002, 1, 80000)
+			Show()
+			ns.OwnCheck()
+			-- the game flags neither row: two of the three at 80000 are yours, one is another's
+			Results({ { auctionID = 30, buyoutAmount = 80000, quantity = 3, totalNumberOfOwners = 2 },
+				{ auctionID = 15, buyoutAmount = 90000, quantity = 1 } })
+			local state, low, _, _, n = ns.OwnState(Row(15))
+			assert.equal("under", state)
+			assert.equal(80000, low)
+			state, _, _, _, n = ns.OwnState(Row(16))
+			assert.equal("matched", state)
+			assert.equal(1, n)
+		end)
+
+		it("all of them yours: no undercut", function()
+			Owned(15, 7002, 1, 90000)
+			Owned(16, 7002, 2, 80000) -- two equal auctions in one row of your list
+			Show()
+			ns.OwnCheck()
+			Results({ { auctionID = 30, buyoutAmount = 80000, quantity = 2 }, { auctionID = 15, buyoutAmount = 90000, quantity = 1 } })
+			assert.equal("lowest", ns.OwnState(Row(16)))
+			assert.equal("lowest", ns.OwnState(Row(15)))
+		end)
+
+		it("cancelling one of a grouped row keeps the others in the list", function()
+			env.IsShiftKeyDown = function() return true end -- not checked: greyed
+			Owned(16, 7002, 3, 80000)
+			Show()
+			ns.SellClick({ sell = Row(16) }, "LeftButton")
+			ns.SellAction()
+			ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 16)
+			assert.equal(2, Row(16).qty)
+			owned[1].quantity = 2
+			ns.ownTest.ReadNow()
+			assert.equal(2, Row(16).qty)
+		end)
+
+		it("on sale counts each price once: commodity stack, stacked item, single auctions", function()
+			env.items[7005] = { name = "Scroll", quality = 1, sell = 5, stack = 5, classID = 9 }
+			rawset(AH, "GetItemKeyInfo", function(key) return { isCommodity = key.itemID == 7000 } end)
+			Owned(11, 7000, 200, 30) -- commodity: the game gives 6000 for all
+			Owned(12, 7005, 5, 500) -- an item stack: one auction of 500
+			Owned(13, 7002, 1, 90000)
+			Owned(14, 7002, 1, 90000)
+			Owned(15, 7002, 3, 1000) -- three equal auctions of 1000 in one row
+			Show()
+			assert.equal(30, Row(11).unit)
+			assert.equal(100, Row(12).unit)
+			assert.equal(6000 + 500 + 90000 * 2 + 3000, ns.OwnSums().sale)
+		end)
+
+		it("the Profit scan stops for the check and goes on only in continuous mode", function()
+			Owned(11, 7000, 20, 1500)
+			Show()
+			ns.scan.active, db.loop = true, false
+			assert.is_true(ns.OwnCheck())
+			assert.is_false(ns.scan.active)
+			Answer(7000, { { 1500, 20, 20 } })
+			assert.is_nil(ns.scan.nextAt)
+			ns.own.results, ns.scan.active, db.loop = {}, true, true
+			assert.is_true(ns.OwnCheck())
+			assert.is_nil(ns.scan.nextAt)
+			Answer(7000, { { 1500, 20, 20 } })
+			assert.is_not_nil(ns.scan.nextAt)
+		end)
+	end)
+
+	-- Ben, Dec 26: an item listed several times was never offered for cancelling
+	describe("several auctions of one item", function()
+		local function Results(list)
+			rawset(AH, "GetNumItemSearchResults", function() return #list end)
+			rawset(AH, "GetItemSearchResultInfo", function(_, i) return list[i] end)
+			ns.ownTest.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7002 })
+		end
+
+		it("three equal auctions in one row: one other far cheaper offers each of the three", function()
+			Owned(16, 7002, 3, 80000) -- deposit 1000 each: cancelling one costs 2000
+			Show()
+			ns.OwnCheck()
+			-- 4000 cheaper: more than 1.5 x 2000, less than 1.5 x the deposits of all three
+			Results({ { auctionID = 40, buyoutAmount = 76000, quantity = 1 },
+				{ auctionID = 16, buyoutAmount = 80000, quantity = 3, containsOwnerItem = true, totalNumberOfOwners = 1 } })
+			for left = 3, 1, -1 do
+				assert.equal("cancel", ns.OwnVerdict(Row(16)))
+				if not O.sel then ns.SellClick({ sell = Row(16) }, "LeftButton") end
+				assert.is_nil(ns.OwnHeld())
+				ns.SellAction()
+				assert.equal(4 - left, #cancels) -- one per click
+				ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", 16)
+				if left > 1 then
+					owned[1].quantity = left - 1
+					ns.ownTest.ReadNow()
+					assert.equal(left - 1, Row(16).qty)
+				end
+			end
+			assert.is_nil(Row(16))
+		end)
+
+		it("three auctions in three rows are each cancelled in turn", function()
+			for id = 21, 23 do Owned(id, 7002, 1, 80000) end
+			Show()
+			ns.OwnCheck()
+			Results({ { auctionID = 40, buyoutAmount = 60000, quantity = 1 } })
+			for _, id in ipairs({ 21, 22, 23 }) do assert.equal("cancel", ns.OwnVerdict(Row(id))) end
+			for n = 1, 3 do
+				ns.SellAction()
+				assert.equal(n, #cancels)
+				ns.ownTest.OnEvent(nil, "AUCTION_CANCELED", cancels[n])
+			end
+			assert.equal(0, #O.rows)
+		end)
+
+		it("your own cheaper auction does not undercut your others", function()
+			Owned(21, 7002, 1, 80000)
+			Owned(22, 7002, 1, 60000)
+			Owned(11, 7000, 20, 1500)
+			Owned(12, 7000, 20, 1000)
+			Show()
+			ns.OwnCheck()
+			Results({ { auctionID = 22, buyoutAmount = 60000, quantity = 1 }, { auctionID = 21, buyoutAmount = 80000, quantity = 1 } })
+			Answer(7000, { { 1000, 20, 20 }, { 1500, 20, 20 } })
+			for _, id in ipairs({ 21, 22, 11, 12 }) do
+				assert.equal("lowest", (ns.OwnState(Row(id))))
+				assert.is_nil(ns.OwnVerdict(Row(id)))
+			end
+		end)
+
+		it("a copper is kept, however many you have listed", function()
+			Owned(16, 7002, 3, 80000)
+			Show()
+			ns.OwnCheck()
+			Results({ { auctionID = 40, buyoutAmount = 79999, quantity = 1 } })
+			assert.equal("keep", ns.OwnVerdict(Row(16)))
+		end)
+
+		it("each stack of a commodity gets the deposit of its own post", function()
+			ns.salesTest.OnPost({ id = 7000 }, 200, 1500, 2, true) -- deposit 4000
+			ns.salesTest.OnPost({ id = 7000 }, 5, 1500, 2, true)   -- deposit 100
+			Owned(11, 7000, 5, 1500)
+			Owned(12, 7000, 200, 1500)
+			Show()
+			assert.equal(100, Row(11).deposit)
+			assert.equal(4000, Row(12).deposit)
+		end)
+	end)
+
+	-- Ben, Dec 26: an undercut is cancelled only when staying loses clearly more than the deposits
+	it("judges an undercut: a copper is kept, much cheaper supply far below is cancelled, little time left is kept", function()
+		Owned(11, 7000, 20, 1500) -- deposits: 200 lost + 200 again
+		Show()
+		local row = Row(11)
+		local function Judge(unit, n)
+			O.results[row.skey] = { low = unit, at = 0, commodity = true, levels = { { unit, n } } }
+			return ns.OwnVerdict(row)
+		end
+		assert.equal("keep", Judge(1499, 5000))
+		assert.equal("keep", Judge(1400, 5)) -- 100 x 5: not clearly more than 400
+		local verdict, v = Judge(1400, 50)
+		assert.equal("cancel", verdict)
+		assert.same({ 100, 50, 20, 2000, 400 }, { v.gap, v.units, v.before, v.loss, v.cost })
+		row.timeLeftSeconds = 3600
+		assert.equal("keep", (Judge(1400, 50)))
+		assert.equal("cancel", (Judge(1400, 60)))
+		row.timeLeftSeconds = 5 * 3600
+		Judge(1499, 5000)
+		assert.truthy(select(4, ns.SellColumns(row)):find("keep", 1, true))
+		assert.equal("Check for undercuts", (ns.OwnActionState()))
+		local _, cancel, keep = ns.OwnRefresh()
+		assert.same({ 0, 1 }, { cancel, keep })
+		Judge(1400, 50)
+		assert.truthy(select(4, ns.SellColumns(row)):find("cancel", 1, true))
+		assert.equal("Cancel next undercut (1)", (ns.OwnActionState()))
+	end)
+
+	it("sorts the auctions worth cancelling before the kept ones", function()
+		Owned(11, 7000, 20, 1500)
+		Owned(13, 7004, 20, 9000)
+		Show()
+		db.tab = "sell"
+		O.results[Row(11).skey] = { low = 1400, at = 0, commodity = true, levels = { { 1400, 50 } } }
+		O.results[Row(13).skey] = { low = 8999, at = 0, commodity = true, levels = { { 8999, 500 } } }
+		ns.SortBy("unit")
+		ns.OwnRefresh()
+		if not db.ownSort.desc then ns.SortBy("unit") ns.OwnRefresh() end
+		assert.equal(11, O.rows[1].auctionID)
+	end)
+end)
+
+
+-- Ben, Dec 26 (round after the in-game test): names and colours from the auction's own link, the
+-- greyed button, sold is not cancelled
+describe("your auctions: real owned-auction data", function()
+	local ns, env, AH, owned, O, timers, cancels, tips
+
+	-- the shape of C_AuctionHouse.GetOwnedAuctionInfo for random-suffix gear: the link's bracket is
+	-- empty, the suffix is in its bonus data and in the item key
+	local LINK = "|cnIQ1:|Hitem:14168::::::::15:1488::::1:12920|h[]|h|r"
+	local function Gloves(auctionID, status)
+		return { auctionID = auctionID, quantity = 1, buyoutAmount = 16000, status = status or 0, timeLeftSeconds = 5 * 3600,
+			itemKey = { itemID = 14168, itemLevel = 20, itemSuffix = 1234, battlePetSpeciesID = 0 }, itemLink = LINK }
+	end
+
+	before_each(function()
+		owned, timers, cancels, tips = {}, {}, {}, {}
+		ns, env = wow.Load("VendorFloor",
+			{ "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua", "Auctions.lua", "AuctionsSum.lua" },
+			function(e)
+				e.VendorFloorDB = {}
+				e.Enum = e.Enum or {}
+				rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+				rawset(e.Enum, "AuctionStatus", { Active = 0, Sold = 1 })
+				e.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+				e.ERR_AUCTION_SOLD_S = "A buyer has been found for your auction of %s."
+				e.ERR_AUCTION_EXPIRED_S = "Your auction of %s has expired."
+				e.ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 }, [2] = { r = 0.12, g = 1, b = 0 } }
+				e.C_TooltipInfo = { GetHyperlink = function(l) return tips[l] end }
+			end)
+		env.IsShiftKeyDown = function() return false end
+		ns.test.Init()
+		O = ns.own
+		AH = env.C_AuctionHouse
+		rawset(AH, "IsThrottledMessageSystemReady", function() return true end)
+		rawset(AH, "QueryOwnedAuctions", function() end)
+		rawset(AH, "GetNumOwnedAuctions", function() return #owned end)
+		rawset(AH, "GetOwnedAuctionInfo", function(i) return owned[i] end)
+		rawset(AH, "GetItemKeyInfo", function(key)
+			if key.itemID == 14168 then return { itemName = "Buccaneer's Gloves of the Owl", quality = 2, isCommodity = false } end
+		end)
+		rawset(AH, "CanCancelAuction", function() return true end)
+		rawset(AH, "GetCancelCost", function() return 0 end)
+		rawset(AH, "CancelAuction", function(id) cancels[#cancels + 1] = id end)
+		ns.ahOpen = true
+		-- the base item is white and has no suffix
+		env.items[14168] = { name = "Buccaneer's Gloves", quality = 1, sell = 500, stack = 1, classID = 4 }
+	end)
+
+	local function Show()
+		ns.SetSellPage("auctions")
+		ns.ownTest.ReadNow()
+	end
+	local function Event(...) ns.ownTest.OnEvent(nil, ...) end
+	local function Status() return ns.sideStatus.sell or "" end
+
+	it("shows the suffix name in the variant's colour", function()
+		owned[1] = Gloves(1)
+		Show()
+		local name = ns.OwnColumns(O.rows[1])
+		assert.truthy(name:find("[Buccaneer's Gloves of the Owl]", 1, true))
+		assert.truthy(name:find("^|cff1fff00|Hitem:14168"))
+		assert.equal("Buccaneer's Gloves of the Owl", O.rows[1].name)
+	end)
+
+	it("takes the name from the tooltip of the link when the key is not loaded", function()
+		rawset(AH, "GetItemKeyInfo", function() return nil end)
+		tips[LINK] = { lines = { { leftText = "Buccaneer's Gloves of the Owl" } } }
+		owned[1] = Gloves(1)
+		Show()
+		assert.equal("Buccaneer's Gloves of the Owl", O.rows[1].name)
+	end)
+
+	it("greys the button on every verdict but cancel", function()
+		owned[1] = Gloves(1)
+		Show()
+		local r = O.rows[1]
+		ns.OwnClick({ sell = r })
+		assert.equal("unchecked", ns.OwnHeld())
+		assert.is_false(ns.OwnAction())
+		O.results[r.skey] = { levels = {} }
+		assert.equal("lowest", ns.OwnHeld())
+		O.results[r.skey] = { low = 16000, levels = { { 16000, 1 } } }
+		assert.equal("matched", ns.OwnHeld())
+		assert.is_false(ns.OwnAction())
+		assert.same({}, cancels)
+		env.IsShiftKeyDown = function() return true end
+		ns.OwnAction()
+		assert.same({ 1 }, cancels)
+	end)
+
+	it("says sold, not cancelled, when it sold while our cancel was on the way", function()
+		owned[1] = Gloves(1)
+		Show()
+		ns.OwnCancel(O.rows[1])
+		Event("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Buccaneer's Gloves of the Owl.")
+		owned = {}
+		ns.ownTest.ReadNow()
+		assert.truthy(Status():find("Sold:", 1, true))
+		assert.equal(1, #O.sold)
+		assert.equal(0, #O.rows)
+	end)
+
+	it("says sold or expired for one that leaves without a cancel of ours, never cancelled", function()
+		owned[1], owned[2] = Gloves(1), Gloves(2)
+		owned[2].timeLeftSeconds = 60
+		Show()
+		Event("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4, "Buccaneer's Gloves of the Owl", 1)
+		Event("AUCTION_CANCELED", 1) -- not sent by us
+		owned = { Gloves(2) }
+		owned[1].timeLeftSeconds = 60
+		ns.ownTest.ReadNow()
+		assert.truthy(Status():find("Sold:", 1, true))
+		env.now = env.now + 61
+		owned = {}
+		ns.ownTest.ReadNow()
+		assert.truthy(Status():find("Expired:", 1, true))
+		assert.is_nil(Status():find("Cancelled", 1, true))
+	end)
+
+	it("scrolls to the next undercut auction from anywhere in the list", function()
+		owned[1], owned[2], owned[3] = Gloves(1), Gloves(2), Gloves(3)
+		Show()
+		ns.db.tab = "sell"
+		ns.ROWS, ns.offset = 1, 2
+		ns.OwnCancel(O.rows[1])
+		assert.equal(0, ns.offset)
 	end)
 end)

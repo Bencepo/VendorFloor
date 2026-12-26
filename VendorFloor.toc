@@ -53,6 +53,7 @@ Sales.lua
 Sell.lua
 Auctions.lua
 AuctionsSum.lua
+SellRows.lua
 Export.lua
 Community.lua
 Comm.lua
@@ -62,6 +63,9 @@ Cheapest.lua
 Intro.lua
 BuyKit.lua
 SearchHistory.lua
+GroupList.lua
+Groups.lua
+GroupsMat.lua
 Shopping.lua
 History.lua
 WaylaidStatic.lua

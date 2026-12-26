@@ -99,6 +99,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		rawset(AH, "IsSellItemValid", function(loc) return not (bags[loc.slot] and bags[loc.slot].noAH) end)
 		rawset(AH, "SendSearchQuery", function(key) sent[#sent + 1] = key end)
 		rawset(AH, "IsThrottledMessageSystemReady", function() return true end)
+		rawset(AH, "GetItemKeyFromItem", function(loc) return { itemID = loc.id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end)
 		rawset(AH, "CalculateCommodityDeposit", function(_, dur, qty) return 10 * dur * qty end)
 		rawset(AH, "CalculateItemDeposit", function(_, dur) return 500 * dur end)
 		rawset(AH, "GetAvailablePostCount", function() return 999 end)
@@ -158,7 +159,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.equal(10, ns.SellUndercut()) -- at most 10%
 	end)
 
-	it("a flip: market value, at most 10% above the current low, at a low above it (2a + d, #119)", function()
+	it("a flip: the current low when it pays, else the market value capped above the low", function()
 		Bag(1, 7000, 4)
 		ns.RecordBuy(7000, 4, 14000, 38000, "flips") -- market value 10000, paid 3500
 		db.targets = nil -- the target expired (Targets.lua): the older flip rules
@@ -168,10 +169,13 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.equal("market", p.rule)
 		S.lows[r.key] = { low = 8000 }
 		p = ns.SellPlan(r)
-		assert.equal(8800, p.price) -- capped 10% above the low
+		assert.equal(8000, p.price) -- a live low above the break-even is matched (Ben, Dec 26)
+		assert.equal("low", p.rule)
+		S.lows[r.key] = { low = 3000 }
+		p = ns.SellPlan(r)
+		assert.equal(3300, p.price) -- under the break-even: capped 10% above the low, and held
 		assert.equal("cap", p.rule)
-		S.lows[r.key] = { low = 9500 }
-		assert.equal(10000, ns.SellPlan(r).price) -- within the cap: the market value
+		assert.is_true(p.hold)
 		S.lows[r.key] = { low = 12000 }
 		p = ns.SellPlan(r)
 		assert.equal(12000, p.price) -- the low above the market value: at the low (matched)
@@ -325,6 +329,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
 		assert.is_nil(S.posting)
 		assert.is_nil(S.lows[r.key]) -- your auction is the new low: search again
+		S.search = nil -- "Post next" searches the next row: as if answered
 		local sword = Row(7002)
 		S.lows[sword.key] = { low = 20000 }
 		db.sellDuration = 3

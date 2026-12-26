@@ -175,6 +175,7 @@ function ns.LayoutModern(f)
 		ic:SetTexture(f.art .. icon)
 		ic:SetSize(14, 14)
 		fs:ClearAllPoints()
+		b.textX = 9
 		fs:SetPoint("CENTER", 9, 0)
 		ic:SetPoint("RIGHT", fs, "LEFT", -6, 0)
 		b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", 9, -1) end end)
@@ -338,6 +339,7 @@ function ns.LayoutModern(f)
 	f.action:SetSize(300, 32)
 	f.action:ClearAllPoints()
 	f.action:SetPoint("BOTTOMRIGHT", -12, 12)
+	addIcon(f.scanAll, "scan")
 	f.share:SetHeight(32)
 	addIcon(f.share, "export")
 	f.share:SetWidth(math.ceil(f.share:GetFontString():GetStringWidth() + 44))
@@ -770,7 +772,7 @@ local function BuildUI()
 	f.flipSearch:Hide()
 	-- Sell tab: the duration of the posts, a click for the next one (#96)
 	f.sellDur = FlatButton(body, LEFT_W - 12, 22)
-	f.sellDur:SetPoint("TOPLEFT", 6, -134) -- under the Sell side's three tabs
+	f.sellDur:SetPoint("TOPLEFT", 6, -158) -- under the Sell side's four tabs
 	function f.sellDur:Update() self:SetText(L["Post for %d h"]:format(ns.SellHours())) end
 	f.sellDur:SetScript("OnClick", function(self)
 		db.sellDuration = ns.SellDuration() % 3 + 1
@@ -871,13 +873,10 @@ local function BuildUI()
 			hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
 			hl:SetBlendMode("ADD")
 			hl:SetAlpha(0.5)
-			row.mark:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-			row.mark:SetBlendMode("ADD")
-			row.mark:SetVertexColor(1, 0.82, 0.3, 0.6)
 		else
 			hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.10)
-			row.mark:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.22)
 		end
+		ns.PaintMark(row.mark)
 		row.icon = row:CreateTexture(nil, "ARTWORK")
 		row.icon:SetSize(ROW_HEIGHT - 2, ROW_HEIGHT - 2)
 		row.icon:SetPoint("LEFT", 2, 0)
@@ -898,6 +897,10 @@ local function BuildUI()
 		row.name:SetJustifyH("LEFT")
 		row.name:SetWordWrap(false)
 		row:SetScript("OnClick", function(self, button)
+			local item = self.sell and (self.sell.link or self.sell.id) or self.craft and self.craft.out
+				or self.deal and (self.deal.link or self.deal.id)
+			local key = self.sell and self.sell.itemKey or self.deal and self.deal.key
+			if button == "LeftButton" and ns.ShiftSearch and ns.ShiftSearch(item, key) then return end
 			if self.sell then
 				ns.SellClick(self, button)
 				return
@@ -996,7 +999,8 @@ local function BuildUI()
 	f.empty:SetSpacing(3)
 
 	f.action = FlatButton(body, 260, 24, "primary")
-	f.action:SetPoint("BOTTOMRIGHT", -4, 6)
+	f.action:SetPoint("BOTTOMRIGHT", blizz and -16 or -4, 6) -- clear of the resize grip
+	ns.CentreText(f.action)
 	f.action:SetScript("OnClick", function(self)
 		-- crafting tab: choose the professions to show; else the next buying step
 		if db.tab == "craft" then
@@ -1010,6 +1014,32 @@ local function BuildUI()
 		end
 		VendorFloor_BuyNext()
 	end)
+	-- greyed on Your auctions (ns.DimAction): why, and that Shift-click still cancels
+	f.action:HookScript("OnEnter", function(self)
+		local why = self.dim and ns.OwnHeld()
+		if not why then return end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(why == "keep" and L["Keep: not worth cancelling (gap, cheaper units, deposits). Shift-click to cancel anyway."]
+			or L["Nothing left worth cancelling. Shift-click to cancel the selected auction anyway."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.action:HookScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
+
+	-- the Sell list only (Sides.lua places it and moves Share left of it)
+	f.scanAll = FlatButton(body, 100, 24)
+	f.scanAll:SetPoint("RIGHT", f.action, "LEFT", -8, 0)
+	f.scanAll:SetText(L["Scan all"])
+	f.scanAll:SetScript("OnClick", function() ns.ScanAllClick() end)
+	f.scanAll:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Scan all"])
+		GameTooltip:AddLine(L["Searches the current low of every item in the list, one after the other. Click again to stop. Your selection stays."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.scanAll:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	f.scanAll:Hide()
 
 	f.share = FlatButton(body, 70, 24)
 	f.share:SetPoint("RIGHT", f.action, "LEFT", -8, 0)
@@ -1087,6 +1117,7 @@ local function BuildUI()
 	if ns.BuildShop then ns.BuildShop(f) end   -- the Buy side (Search.lua)
 	f:Hide()
 	ns.ui = f
+	ns.WinScale.Grip(f) -- resize at the bottom right (UI.lua)
 	ns.UpdateSideControls()
 	f:HookScript("OnShow", function() if ns.ShowIntro then ns.ShowIntro() end end)
 end

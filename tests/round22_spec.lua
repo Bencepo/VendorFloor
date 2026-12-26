@@ -65,6 +65,12 @@ describe("Round 22: Hold · next on the Sell tab", function()
 		local ore, mith = by[7001], by[7002]
 		-- floor 80 % of 5000 = 4000, the low 3000: held (the case of smart_post_spec)
 		db.prices = { [ns.PlainKey(7001)] = { 5000, 5000, 5000 }, [ns.PlainKey(7002)] = { 800, 800, 800 } }
+		-- a floor needs daily lows of 3 days
+		db.lowDays = {}
+		for pk, v in pairs(db.prices) do
+			local day = math.floor(env.time() / 86400)
+			db.lowDays[pk] = { [day] = v[1], [day - 1] = v[1], [day - 2] = v[1] }
+		end
 		S.lows[ore.key] = { low = 3000 }
 		local p = ns.SellPlan(ore)
 		assert.is_true(p.hold)

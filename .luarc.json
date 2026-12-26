@@ -11,6 +11,7 @@
   "diagnostics.globals": [
     "ATTACHMENTS_MAX_RECEIVE",
     "AUCTION_EXPIRED_MAIL_SUBJECT",
+    "AUCTION_SOLD_MAIL_SUBJECT",
     "AuctionHouseFrame",
     "AuctionHouseFrameBuyTab",
     "AuctionHouseFrameCloseButton",
@@ -30,6 +31,7 @@
     "GetInboxInvoiceInfo",
     "GetInboxNumItems",
     "GetSpellInfo",
+    "HandleModifiedItemClick",
     "issecretvalue",
     "ITEM_LIMIT_CATEGORY",
     "ITEM_STARTS_QUEST",

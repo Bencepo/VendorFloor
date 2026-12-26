@@ -69,7 +69,9 @@ local function MatParts(itemID, live)
 	low = low or (usual and usual * 0.9) or sold -- without any listing: your own sold price
 	if not low then return nil end
 	local capped = usual and usual < low and usual or low
-	return low, capped, sold and sold < capped and sold or capped
+	local value = sold and sold < capped and sold or capped
+	if ns.ResalePrice then value = ns.ResalePrice(value, itemID) end -- yours ran out unsold at more
+	return low, capped, value
 end
 
 local function MatValue(itemID, live)

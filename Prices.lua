@@ -546,7 +546,7 @@ end
 -- Scratch tables: use the result before the next call.
 local atrStats = { ready = true, days = 0, scans = 0, source = "Auctionator" }
 local atrHistStats = { ready = true, days = 0, scans = 0, source = "AuctionatorHistory" }
-function ns.FlipStats(pk)
+local function RawStats(pk)
 	local st = ns.Market and ns.Market:GetStats(db, pk)
 	local hv, hdays, hwindow = AuctionatorHistory(pk)
 	if hv and not (st and st.ready and (st.days or 0) >= hdays) then
@@ -561,6 +561,21 @@ function ns.FlipStats(pk)
 	if not v then return st end
 	atrStats.marketValue = v
 	return atrStats
+end
+
+-- market: the market value itself (the Sell side), not what you can count on getting for one.
+function ns.FlipStats(pk, market)
+	local st = RawStats(pk)
+	-- suffix gear: never above its cheapest substitute on offer (Groups.lua)
+	if ns.CapStats then st = ns.CapStats(pk, st) end
+	if market or not (st and st.ready and st.marketValue and ns.ResalePrice) then return st end
+	-- yours ran out unsold at that price: a flip is not counted with it (Sales.lua)
+	local value, unsold = ns.ResalePrice(st.marketValue, ns.HistoryKeyOf(pk))
+	if not unsold then return st end
+	local out = {}
+	for k, v in pairs(st) do out[k] = v end
+	out.marketValue = value
+	return out
 end
 
 ---------------------------------------------------------------------------

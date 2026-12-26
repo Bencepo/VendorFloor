@@ -125,7 +125,7 @@ describe("round 9 (Dec 24)", function()
 			rawset(env, "C_AuctionHouse", AH)
 			env.items[2589] = { name = "Linen Cloth", quality = 1, sell = 13, stack = 20 }
 			local list = {
-				{ auctionID = 7, itemKey = { itemID = 2589 }, status = 0, quantity = 20, buyoutAmount = 100 },
+				{ auctionID = 7, itemKey = { itemID = 2589 }, status = 0, quantity = 20, buyoutAmount = 2000 },
 			}
 			rawset(AH, "GetNumOwnedAuctions", function() return #list end)
 			rawset(AH, "GetOwnedAuctionInfo", function(i) return list[i] end)
@@ -140,8 +140,8 @@ describe("round 9 (Dec 24)", function()
 			assert.equal(1, #ns.own.sold)
 			assert.equal(2000, ns.own.sold[1].amount) -- was 2000 × 20
 			assert.equal(1900, ns.OwnSums().mail)
-			-- the price per unit (no reference): per unit times the quantity
-			assert.equal(2000, ns.SoldAmount(100, 20, true, nil))
+			-- no reference: the amount is the whole sale
+			assert.equal(2000, ns.SoldAmount(2000, 20, true, nil))
 			assert.equal(2000, ns.SoldAmount(2000, 20, true, 100))
 			assert.equal(2000, ns.SoldAmount(100, 20, true, 100))
 			assert.equal(5000, ns.SoldAmount(5000, 1, false, nil))

@@ -304,6 +304,12 @@ function CP.Product(itemID)
 			src = (vsrc == "lows" and "robust") or vsrc
 		end
 	end
+	-- yours ran out unsold at that price (Sales.lua)
+	if ah and ns.ResalePrice then
+		local unsold
+		ah, unsold = ns.ResalePrice(ah, itemID)
+		info.unsold = unsold and unsold.failed or nil
+	end
 	local vendor = MerchantPays(itemID)
 	if vendor > 0 then
 		local deposit = ns.UnitDeposit and ns.UnitDeposit(itemID) or 0
@@ -346,6 +352,7 @@ function CP.Recipe(reagents, out, qty, cache)
 		end
 		r.gross, r.net, r.route, r.src, r.at = p[1], p[2], p[3], p[4], p[5]
 		local info = p[6] or {}
+		r.unsold = info.unsold
 		r.ignored, r.ahValue, r.vendorLimit, r.robust = info.ignored, info.ahValue, info.limit, info.robust
 	end
 	if r.gross then
@@ -408,6 +415,7 @@ function CP.AddBreakdown(tip, r)
 		if r.ignored then
 			tip:AddLine("   " .. L["Ignored: a listing at %s, below half the market value %s"]:format(M(r.ignored), M(r.robust)), 0.6, 0.6, 0.6)
 		end
+		if r.unsold then tip:AddLine("   " .. L["Lowered: yours ran out unsold at %s."]:format(M(r.unsold)), 0.6, 0.6, 0.6) end
 		if r.route == "vendor" and r.ahValue then
 			tip:AddLine("   " .. L["Auction house %s: no more than a merchant pays after the cut and deposit"]:format(M(r.ahValue)), 0.6, 0.6, 0.6)
 		end

@@ -71,7 +71,11 @@ local defaults = {
 	confirmOver = 50,
 	bigOn = true,         -- big finds shown at once, the round waits (BigFind.lua, round 23)
 	bigProfit = 2500,     -- big find: profit from 25 silver (copper)
-	bigPercent = 50,      -- or a price at least this many percent below its value (0: off)     -- Buy side (#119 5a): ask first when the unit price is this many percent over the usual price (0: never)
+	bigPercent = 50,      -- or a price at least this many percent below its value (0: off)
+	groupLoopPause = 30,  -- Buy > Groups, continuous mode: seconds between two rounds
+	groupBelow = 20,      -- Buy > Groups: a row shows from this many percent below the group price     -- Buy side (#119 5a): ask first when the unit price is this many percent over the usual price (0: never)
+	groupLook = "compact", -- Buy > Groups, the list: "compact" or "classic"
+	groupClassChips = false, -- Buy > Groups: the class filter chips of the compact list
 }
 local db
 -- Every file keeps db as an upvalue of its own; ns.SetDB updates them all at once.
@@ -306,6 +310,46 @@ end
 
 -- The status line. Each side of the window keeps its own (#113): a message of the side not shown
 -- waits there until you switch. Without a side it belongs to the side shown.
+-- An item quality's colour (0 poor ... 5 legendary) from the game, or nil. Never a colour of our
+-- own (Ben, Dec 24: the game's quality colours of WoW Forever).
+function ns.QualityRGB(q)
+	if type(q) ~= "number" then return nil end
+	local get = C_Item and C_Item.GetItemQualityColor
+	if get then
+		local ok, r, g, b = pcall(get, q)
+		if ok and type(r) == "number" then return r, g, b end
+	end
+	local t = rawget(_G, "ITEM_QUALITY_COLORS")
+	t = type(t) == "table" and t[q]
+	if type(t) == "table" and type(t.r) == "number" then return t.r, t.g, t.b end
+	return nil
+end
+
+-- A name in its item quality's colour (group finds, Sell, Your auctions).
+function ns.Coloured(name, quality)
+	local r, g, b = ns.QualityRGB(quality)
+	if not r then return name end
+	return ("|cff%02x%02x%02x%s|r"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5), name)
+end
+
+-- An item's quality, from its link or ID; nil while its data is not loaded.
+function ns.ItemQuality(link, id)
+	local get = C_Item and C_Item.GetItemQualityByID
+	if get then
+		local ok, q = pcall(get, link or id)
+		if ok and type(q) == "number" then return q end
+	end
+	local q = select(3, ns.GetItemInfo(link or id))
+	return type(q) == "number" and q or nil
+end
+
+-- The name of a row: the link when it brings its own colour (and a name), else in the quality's.
+function ns.ColouredName(link, name, id)
+	local shown = link and not link:find("%[%]") and link or name
+	if not shown or shown:find("^|c") then return shown end
+	return ns.Coloured(shown, ns.ItemQuality(link, id))
+end
+
 -- A one-line text that never runs out of its room (Ben: texts are never cut): the whole text, the
 -- font made smaller (down to 8) only when it does not fit at its size.
 function ns.FitLine(fs, text)

@@ -35,8 +35,8 @@ local function Records()
 	return db.ownSold
 end
 
--- The gold of one sold auction before the cut. An owned commodity auction carries its price per unit
--- while on sale; a sold one may carry the whole sale. ref: the price per unit it had on sale, if known.
+-- The gold of one sold auction before the cut. buyout of a commodity is the whole sale on WoW
+-- Forever; ref, the price per unit it had on sale, tells a client that gives the unit price apart.
 function ns.SoldAmount(buyout, qty, commodity, ref)
 	if not buyout or buyout <= 0 then return 0 end
 	qty = max(qty or 1, 1)
@@ -46,7 +46,8 @@ function ns.SoldAmount(buyout, qty, commodity, ref)
 		local asTotal = math.abs(buyout / qty - ref) / ref
 		if asTotal < asUnit then return buyout end
 	end
-	return buyout * qty
+	if ref and ref > 0 then return buyout * qty end
+	return buyout
 end
 
 -- Records a sold auction of the owned list: when it sold (from its mail countdown, else when it was

@@ -285,7 +285,7 @@ local function BuildSettings()
 		end)
 
 	w:Tab("buy")
-	sec = w:Section("scanning", L["Scanning"], 46, "search")
+	sec = w:Section("scanning", L["Scanning"], 92, "search")
 	Check(sec, 16, -14, L["Continuous mode"], L["Scan again automatically after each round."],
 		function() return db.loop end, function(v)
 			db.loop = v
@@ -295,6 +295,23 @@ local function BuildSettings()
 	Slider(sec, 270, -8, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
+	Slider(sec, 270, -54, L["Group search: pause (seconds)"], 5, 300, 5, function() return ns.Groups.LoopPause() end,
+		function(v) db.groupLoopPause = v end, L["How long Buy > Groups waits between two rounds of its continuous mode."], 190,
+		function(v) return v .. " s" end)
+
+	sec = w:Section("groups", L["Groups"], 96, "grid")
+	sec:Dropdown(16, -10, L["Groups list look"], 200, { { "compact", L["Compact"] }, { "classic", L["Classic"] } },
+		function() return db.groupLook or "compact" end,
+		function(v)
+			db.groupLook = v
+			ns.RefreshWindow()
+		end, L["The list of search groups on Buy > Groups. Compact: one line per group. Classic: folder bands and class colours."])
+	Check(sec, 16, -58, L["Show class filter"], L["Chips on top of the compact group list that show one class, or only groups with finds."],
+		function() return db.groupClassChips end,
+		function(v)
+			db.groupClassChips = v
+			ns.RefreshWindow()
+		end)
 
 	w:Tab("profit")
 	sec = w:Section("profit", L["Profit"], 160, "coin")
@@ -444,7 +461,7 @@ local function BuildSettings()
 	end
 
 	-- the Sell tab (#96): duration, undercut (off by default, #119), how far above the current low a flip may go
-	sec = sellPages.sell:Section("sell", L["Sell tab"], 86, "bag")
+	sec = sellPages.sell:Section("sell", L["Sell tab"], 112, "bag")
 	Slider(sec, 16, -8, L["Post for (hours)"], 1, 3, 1, function() return ns.SellDuration() end,
 		function(v)
 			db.sellDuration = v
@@ -468,6 +485,8 @@ local function BuildSettings()
 		end, L["A Market Flips purchase is suggested at its market value, but at most this far above the current low. With the low above the market value: at the low."], 190, percent)
 	Check(sec, 270, -54, L["Post next"], L["After a post, select the next item in the list that is not held and search its current low. Posting it still takes your click on the button."],
 		function() return ns.SellPostNext() end, function(v) db.sellPostNext = v and true or false end)
+	Check(sec, 16, -78, L["Scan bags when the Sell tab opens"], L["Searches the current low of every item not searched yet since the game started, one after the other. The button next to the big one stops it."],
+		function() return db.sellAutoScan ~= false end, function(v) db.sellAutoScan = v and true or false end)
 
 	-- purchases still to sell: the merchant's sell button and forgetting them (were under Auction house)
 	sec = sellPages.sell:Section("purchases", L["Purchases"], 40, "coin")
@@ -547,9 +566,9 @@ end
 -- Report a bug, What's new and settings strings (BencepoUI 33): the options and the lists the player
 -- made (watchlist, ignore lists, hidden items); no histories, ledgers, totals or positions.
 local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "wishSoundPick", "readySoundPick",
-	"loop", "interval", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin",
+	"loop", "interval", "groupBelow", "groupLoopPause", "groupLook", "groupClassChips", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin",
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
-	"marketSettings", "sellDuration", "sellUnder", "sellFlipCap", "sellPostNext", "peerShare", "useAuctionator",
+	"marketSettings", "sellDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden" }
 local function RegisterShared()
 	local UI = _G.LibStub("BencepoUI-1.0")

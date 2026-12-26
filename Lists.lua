@@ -931,13 +931,13 @@ end
 ---------------------------------------------------------------------------
 
 local copyWin
-function ns.ShowCopy(title, text)
+function ns.ShowCopy(title, text, hintText)
 	if not copyWin then
 		local w = DialogWindow("VendorFloorCopyFrame", 560, 400)
 		w:SetPoint("CENTER")
 		local hint = w:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 		hint:SetPoint("BOTTOMLEFT", 16, 12)
-		hint:SetText(L["Ctrl+C copies the text. Paste it into your bug report."])
+		w.hint = hint
 		local sf = CreateFrame("ScrollFrame", nil, w, "UIPanelScrollFrameTemplate")
 		sf:SetPoint("TOPLEFT", 16, -32 - w.dy)
 		sf:SetPoint("BOTTOMRIGHT", -34, 30)
@@ -954,6 +954,7 @@ function ns.ShowCopy(title, text)
 		copyWin = w
 	end
 	copyWin.title:SetText(title)
+	copyWin.hint:SetText(hintText or L["Ctrl+C copies the text. Paste it into your bug report."])
 	copyWin.text = text ~= "" and text or L["Nothing logged yet. Buy something first."]
 	copyWin.box:SetText(copyWin.text)
 	copyWin:Show()
@@ -969,6 +970,7 @@ ns.FitButton = FitButton
 
 -- For the Buy side's search box (SearchHistory.lua): the item name matches and the index behind them.
 ns.ItemMatches, ns.ItemIndexBuild = Matches, BuildIndex
+ns.SuggestBox = Suggest -- an item field of another file (GroupsMat.lua)
 -- For the Buy side's tabs: item from a typed text, the suggestion list, Enter in an item field.
 ns.ItemFromText = ItemID
 ns.ItemSuggest = Suggest

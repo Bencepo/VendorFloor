@@ -20,6 +20,7 @@ local Kit = {}
 ns.Kit = Kit
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+local ZEBRA = { 1, 1, 1, 0.035 }
 local function C() return ns.C or {} end
 local function UI() return _G.LibStub and _G.LibStub("BencepoUI-1.0", true) end
 
@@ -239,7 +240,7 @@ Kit.Plain = Kit.Money
 ---------------------------------------------------------------------------
 -- A table: Kit.Table(parent, cols, rowH). cols: { title, width (nil: the rest), justify, sort }.
 -- t:SetRows(rows): each row { cells = { text, ... }, subs = { small text, ... }, icon, indent,
--- colors = { [i] = color }, subColors, tint (background), onClick(row, button), tip(row) }.
+-- colors = { [i] = color }, subColors, tint (background), selected, onClick(row, button), tip(row) }.
 -- t.onSort(key) is called by a click on a column with a sort key; t:SetSort(key, desc).
 ---------------------------------------------------------------------------
 
@@ -332,6 +333,10 @@ function Kit.Table(parent, cols, rowH)
 		r.bg = r:CreateTexture(nil, "BACKGROUND")
 		r.bg:SetAllPoints()
 		r.bg:SetTexture(WHITE)
+		-- row.selected: the same look as the selected row of the Sell and Profit lists
+		r.mark = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+		r.mark:SetAllPoints()
+		r.mark:Hide()
 		r.sep = r:CreateTexture(nil, "BORDER")
 		r.sep:SetTexture(WHITE)
 		r.sep:SetHeight(1)
@@ -360,6 +365,7 @@ function Kit.Table(parent, cols, rowH)
 			r.cells[j], r.subs[j] = fs, sub
 		end
 		r:SetScript("OnClick", function(self, button)
+			if self.row and button == "LeftButton" and ns.ShiftSearch and ns.ShiftSearch(self.row.link or self.row.itemID) then return end
 			if self.row and self.row.onClick then self.row.onClick(self.row, button) end
 		end)
 		r:SetScript("OnEnter", function(self)
@@ -394,6 +400,16 @@ function Kit.Table(parent, cols, rowH)
 	t:EnableMouseWheel(true)
 	t:SetScript("OnMouseWheel", function(self, delta) self:Scroll(delta) end)
 
+	-- Scrolls just so far that data row i is visible.
+	function t:ShowRow(i)
+		local n = self:Visible()
+		local off = min(max(self.offset, i - n), i - 1)
+		if off ~= self.offset then
+			self.offset = off
+			self:Render()
+		end
+	end
+
 	function t:SetRows(rows)
 		self.data = rows or {}
 		self.offset = min(self.offset, max(#self.data - self:Visible(), 0))
@@ -420,7 +436,20 @@ function Kit.Table(parent, cols, rowH)
 					r:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -25 - (i - 1) * rowH)
 					r:SetWidth(lineW)
 					local tint = row.tint
+					-- t.zebra: every second data row a shade lighter
+					if not tint and self.zebra and (self.offset + i) % 2 == 0 then tint = ZEBRA end
 					r.bg:SetVertexColor(tint and tint[1] or 0, tint and tint[2] or 0, tint and tint[3] or 0, tint and (tint[4] or 1) or 0)
+					-- row.glow: a soft green light from the left (a new find)
+					if row.glow and not r.glow then
+						r.glow = r:CreateTexture(nil, "BORDER")
+						r.glow:SetPoint("TOPLEFT")
+						r.glow:SetPoint("BOTTOMRIGHT", r, "BOTTOM")
+						Fade(r.glow, false, { 0.3, 0.95, 0.4 })
+						r.glow:SetAlpha(0.45)
+					end
+					if r.glow then r.glow:SetShown(row.glow and true or false) end
+					if row.selected then ns.PaintMark(r.mark) end
+					r.mark:SetShown(row.selected and true or false)
 					local indent = row.indent or 0
 					r.chev:SetShown(row.open ~= nil)
 					if row.open ~= nil then
@@ -517,6 +546,24 @@ function Kit.Table(parent, cols, rowH)
 							r.btn:SetText(bt.text or "")
 							Kit.Fit(r.btn:GetFontString(), bt.text or "")
 							r.btn:SetEnabled(bt.enabled ~= false)
+							-- bt.check (true/false): the button is a tick box
+							if bt.check ~= nil and not r.btn.mark then
+								r.btn.mark = r.btn:CreateTexture(nil, "OVERLAY")
+								r.btn.mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+								r.btn.mark:SetSize(22, 22)
+								r.btn.mark:SetPoint("CENTER")
+							end
+							if r.btn.mark then r.btn.mark:SetShown(bt.check == true) end
+							-- "partial": a small square, some but not all are ticked
+							if bt.check == "partial" and not r.btn.part then
+								r.btn.part = r.btn:CreateTexture(nil, "OVERLAY")
+								r.btn.part:SetTexture(WHITE)
+								r.btn.part:SetSize(10, 10)
+								r.btn.part:SetPoint("CENTER")
+								local g = C().gold or { 1, 0.82, 0 }
+								r.btn.part:SetVertexColor(g[1], g[2], g[3], 1)
+							end
+							if r.btn.part then r.btn.part:SetShown(bt.check == "partial") end
 						end
 					end
 					r:Show()

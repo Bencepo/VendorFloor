@@ -209,7 +209,7 @@ local function BuildRows(kind)
 			subs = { favorText, "", CostSource(best), "", netSub },
 			-- amounts in coin colours (Ben, Dec 24): no colour over them
 			colors = { nil, nil, nil, nil, nil },
-			icon = Icon(c.id) or CRATE_ICON, open = open, tint = open and { 1, 0.85, 0.4, 0.05 } or nil,
+			icon = Icon(c.id) or CRATE_ICON, itemID = c.id, open = open, tint = open and { 1, 0.85, 0.4, 0.05 } or nil,
 			onClick = function()
 				view.open[c.key] = not view.open[c.key] or nil
 				ns.WaylaidRefresh()
@@ -232,7 +232,7 @@ local function BuildRows(kind)
 						per and Kit.Money(per) or "–", isBest and L["Best option"] or (diff and ("+ " .. Kit.Money(diff) .. " " .. ns.MARK.dearer) or "–") },
 					subs = { #o.opt.mats == 1 and needText or "", "", "", "", "" },
 					colors = { isBest and green or nil, C().muted, nil, nil, isBest and green or nil },
-					icon = first and Icon(first.id) or nil,
+					icon = first and Icon(first.id) or nil, itemID = first and first.id,
 					tint = { 0, 0, 0, 0.18 },
 					onClick = function() if first then Kit.OpenListings(first.id, first.name) end end,
 					tip = function() return OptionTip(o) end,
@@ -423,7 +423,7 @@ local function PlanItemRow(plan, it, kind)
 		cells = { it.short or it.name or "?", tostring(it.count), it.unit and Est(Kit.Money(floor(it.unit + 0.5)), it.est) or "–",
 			it.total and Est(Kit.Money(floor(it.total + 0.5)), it.est) or "–", src, "" },
 		subs = { sub, "", "", "", "", "" },
-		icon = Icon(it.id) or CRATE_ICON,
+		icon = Icon(it.id) or CRATE_ICON, itemID = it.id,
 		tip = function()
 			local lines = { it.name or "?", { L["Amount"], tostring(it.count) } }
 			if src ~= "" then lines[#lines + 1] = { L["Price from"], src } end
@@ -446,7 +446,7 @@ local function PlanMatRow(it, m)
 		indent = MAT_INDENT, small = true, guide = true,
 		cells = { m.name, tostring(m.count), m.unit and Est(Kit.Money(floor(m.unit + 0.5)), m.est) or "–",
 			m.total and Est(Kit.Money(floor(m.total + 0.5)), m.est) or "–", src, "" },
-		icon = Icon(m.id),
+		icon = Icon(m.id), itemID = m.id,
 		tip = function()
 			local lines = { m.name, { L["Amount"], tostring(m.count) }, L["For %d× %s."]:format(it.count, it.short or it.name or "?") }
 			if src ~= "" then lines[#lines + 1] = { L["Price from"], src } end
@@ -494,7 +494,7 @@ local function PlanRows(plan, kind)
 			cells = { name, tostring(e.count), L["no price — search"], "–", "", "" },
 			subs = { e.crate and (kind == "rep" and L["Craftsman's Writ"] or L["Waylaid Crate"]) or L["Material"], "", "", "", "", "" },
 			colors = { C().muted, C().muted, Kit.RED, nil, nil, nil },
-			icon = Icon(e.id) or (e.crate and CRATE_ICON or nil),
+			icon = Icon(e.id) or (e.crate and CRATE_ICON or nil), itemID = e.id,
 			tip = function() return { name, L["No price known yet: the plan goes on without it. Search: opens its listings."] } end,
 			button = { text = L["Search"], onClick = function() Kit.OpenListings(e.id, name, e.count) end },
 		}

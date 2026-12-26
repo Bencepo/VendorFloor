@@ -1,0 +1,161 @@
+local wow = require("tests.helpers.wow")
+
+-- Ben, Dec 26: how often an item is posted without a sale decides whether its price comes down.
+describe("sale history", function()
+	local ns, env, now
+	local KEY = "3185:Acrobatic Staff of the Beast"
+	local NAME = "Acrobatic Staff of the Beast"
+
+	before_each(function()
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua",
+			"Sell.lua", "Auctions.lua", "AuctionsSum.lua", "SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua",
+			"GroupsMat.lua", "Craft.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.Enum = e.Enum or {}
+			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+		end)
+		ns.test.Init()
+		now = os.time()
+		env.time = function() return now end
+		env.items[3185] = { name = "Acrobatic Staff", quality = 2, sell = 8088, classID = 2, subclassID = 10,
+			equipLoc = "INVTYPE_2HWEAPON", minLevel = 34, ilvl = 34 }
+		env.items[2589] = { name = "Linen Cloth", quality = 1, sell = 13, classID = 7, stack = 200 }
+		ns.Groups.Similar = function() end
+		ns.Groups.Cap = function() end
+		env.C_AuctionHouse.CalculateItemDeposit = function() return 404 end
+		env.C_AuctionHouse.CalculateCommodityDeposit = function() return 1 end
+	end)
+
+	local function Post(price, name)
+		env.C_Item.GetItemName = function() return name or NAME end
+		env.C_AuctionHouse.GetItemKeyFromItem = function() return { itemID = 3185, itemLevel = 34, itemSuffix = 14331, battlePetSpeciesID = 0 } end
+		ns.salesTest.OnPost({ id = 3185 }, 1, price, 1, false)
+	end
+	-- the mail of an auction that ends now
+	local function Mail(m)
+		m.days = 30
+		env.mails = { m }
+		ns.salesTest.ScanMail()
+	end
+	local function RanOut(name) Mail({ subject = "Auction expired: " .. (name or NAME), money = 0 }) end
+	local function Fail(price, name)
+		Post(price, name)
+		now = now + 7200
+		RanOut(name)
+	end
+	local function Sale(price)
+		Post(price)
+		now = now + 7200
+		env.mails = { { subject = "Auction successful: " .. NAME, money = price, days = 30 + 1 / 24, invoice = { "seller", NAME, "x", price, price, 0, 0, 0, 0, 0, 1 } } }
+		ns.salesTest.ScanMail()
+	end
+	local function Plan(low, extra)
+		local row = { key = "staff", id = 3185, count = 1, deposit = 404, name = NAME, variant = true,
+			itemKey = { itemID = 3185, itemLevel = 34, itemSuffix = 14331, battlePetSpeciesID = 0 } }
+		for k, v in pairs(extra or {}) do row[k] = v end
+		ns.sell.lows[row.key] = { low = low, list = { { low, 1 } }, units = 1, auctions = 1, at = 0 }
+		return ns.SellPlan(row), row
+	end
+
+	it("goes down a step after two tries that ran out, again after two more, and a sale clears it", function()
+		Fail(15000)
+		assert.equal(15000, Plan(15000).price)
+		Fail(15000)
+		local p = Plan(15000)
+		assert.equal(14250, p.price)
+		assert.equal(15000, p.lowered)
+		assert.is_false(p.hold)
+		Fail(14250)
+		assert.equal(14250, Plan(15000).price)
+		Fail(14250)
+		assert.equal(13537, Plan(15000).price)
+		assert.equal(12000, Plan(12000).price) -- a market already below it is matched
+		Sale(13537)
+		local h = ns.SellHistory(KEY)
+		assert.same({ 5, 1, 4, 0 }, { h.posted, h.sold, h.expired, h.cancelled })
+		assert.equal(13537, h.price)
+		assert.equal(15000, Plan(15000).price)
+	end)
+
+	it("never goes below the break-even, the vendor level or your floor, and leaves your own price", function()
+		Fail(9100)
+		Fail(9100)
+		local p = Plan(9100)
+		assert.equal(8939, p.breakEven)
+		assert.equal(8939, p.price)
+		assert.is_false(p.hold)
+		ns.db.sellFloors = { [3185] = 9050 }
+		assert.equal(9050, Plan(9100).price)
+		ns.db.sellFloors, ns.db.sellPrices = nil, { [KEY] = 20000 }
+		p = Plan(9100)
+		assert.equal(20000, p.price)
+		assert.is_nil(p.lowered)
+	end)
+
+	it("counts copies posted together once, no cancel, nothing older than 14 days, each suffix alone", function()
+		Post(15000) Post(15000)
+		now = now + 7200
+		RanOut()
+		now = now + 700
+		RanOut()
+		assert.equal(1, ns.SellHistory(KEY).fails)
+		for _ = 1, 3 do
+			Post(15000)
+			now = now + 7200
+			ns.CancelledPost(3185, 15000, NAME)
+		end
+		assert.equal(3, ns.SellHistory(KEY).cancelled)
+		assert.equal(15000, Plan(15000).price)
+		Fail(15000, "Acrobatic Staff of the Owl")
+		assert.equal(15000, Plan(15000).price)
+		Fail(15000)
+		assert.equal(14250, Plan(15000).price)
+		now = now + 15 * 86400
+		assert.equal(15000, Plan(15000).price)
+	end)
+
+	it("lowers the price of gear nobody offers as well", function()
+		local function New()
+			local p, row = Plan(nil)
+			ns.sell.lows[row.key] = { low = nil, list = {}, units = 0, auctions = 0, at = 0 }
+			return ns.SellPlan(row), p
+		end
+		local first = New().price
+		Fail(first) Fail(first)
+		assert.equal(math.floor(first * 0.95), New().price)
+	end)
+
+	it("cancels an undercut sooner where yours ran out before", function()
+		local row = { auctionID = 1, id = 3185, name = NAME, qty = 1, unit = 15000, skey = "s", deposit = 404, timeLeftSeconds = 5 * 3600 }
+		ns.UnitDeposit = function() return 404 end
+		env.C_AuctionHouse.GetCancelCost = function() return 0 end
+		ns.own.results.s = { low = 14000, levels = { { 14000, 1 } } }
+		assert.equal("keep", (ns.OwnVerdict(row)))
+		Fail(15000) Fail(15000)
+		assert.equal("cancel", (ns.OwnVerdict(row)))
+	end)
+
+	it("counts for flips, materials and crafts, but not for the market value itself", function()
+		local function Cloth()
+			env.C_Item.GetItemName = function() return "Linen Cloth" end
+			ns.salesTest.OnPost({ id = 2589 }, 20, 100, 1, true)
+			now = now + 7200
+			RanOut("Linen Cloth")
+		end
+		Cloth() Cloth()
+		local pk, today = ns.PlainKey(2589), math.floor(os.time() / 86400)
+		assert.equal(2589, ns.HistoryKeyOf(pk))
+		assert.equal(95, (ns.ResalePrice(100, 2589)))
+		ns.db.lowDays = { [pk] = { [today] = 100, [today - 1] = 100, [today - 2] = 100 } }
+		assert.equal(95, (ns.Groups.Mat.Value(2589)))
+		ns.db.lows = { [pk] = { 100, os.time() } }
+		assert.equal(95, (ns.CraftPrice.Product(2589)))
+		ns.Market.GetStats = function() return { ready = true, marketValue = 100, days = 9, scans = 9 } end
+		assert.equal(95, ns.FlipStats(pk).marketValue)
+		assert.equal(100, ns.FlipStats(pk, true).marketValue)
+		-- a suffix item by the key it was posted with
+		Post(15000)
+		assert.equal(KEY, ns.HistoryKeyOf("3185:34:14331:0"))
+		assert.is_nil(ns.HistoryKeyOf("3185:34:99:0"))
+	end)
+end)

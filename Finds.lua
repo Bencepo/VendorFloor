@@ -494,6 +494,18 @@ local function Units(item, quantity)
 	return quantity
 end
 
+-- Your own auctions never count as an offer of others (Ben, Dec 26). A search result listed only by
+-- another character of your account:
+function ns.AccountOnly(info)
+	return info.containsAccountItem == true and info.containsOwnerItem ~= true and (tonumber(info.totalNumberOfOwners) or 1) <= 1
+end
+
+-- How many units of a commodity search result are yours, your other characters' included.
+function ns.OwnUnits(info)
+	if ns.AccountOnly(info) then return info.quantity or 0 end
+	return info.numOwnerItems or (info.containsOwnerItem and info.quantity) or 0
+end
+
 -- One item (not commodity) search result in units (round 18, Ben: Green Silk Pack showed "24,
 -- 66s 98c, 2s 79c each"): Forever groups equal auctions of an item that does not stack into one row,
 -- quantity = the number of auctions, buyoutAmount = the price of one of them. Only a real stack
