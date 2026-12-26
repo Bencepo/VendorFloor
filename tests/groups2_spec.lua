@@ -295,7 +295,9 @@ describe("groups, round 2", function()
 		G.cache = {}
 		G.Search(a)
 		Answer()
-		assert.is_nil(G.pick)
+		-- not the same find any more: the list's first one is selected instead
+		assert.are_not.equal(picked, G.pick)
+		assert.equal(G.View(a)[1], G.pick)
 	end)
 
 	it("a stale row is dropped when the item's own search no longer has it below the price", function()

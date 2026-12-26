@@ -2,6 +2,9 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Groups: a material search no longer hangs on the first item and gives up. A query the auction house drops is sent again, item data is loaded before the search, and an item that stays unanswered is asked once more, then skipped (the status says how many)." },
+	{ 1, "Groups: the status line shows the progress of a search, \"Groups 42 % · 3/14 · about 20 s left\", for gear and material groups." },
+	{ 1, "Groups: when a search has finished, the first find of the list is selected and the buy button is ready; each purchase moves on to the next one (one click each). A find you click while the search runs stays selected; continuous mode only selects when nothing is." },
 	{ 1, "Groups: blue and epic gear. A group can name the qualities it takes (new \"Quality\" button in the editor, q=3 or q=2-4 in the group text; without it any quality, as before; older versions do not read a text with q=). \"Only useful combinations\" judges blue and epic items by their own stats. Prices are compared within one quality only, on both sides: a blue is never priced from greens or the other way round, and similar items are of the same quality. Gear nobody offers and nothing compares with is proposed at 5 × (blue) or 10 × (epic) the vendor price at least, green 3 × as before." },
 	{ 1, "Sell: when \"Scan all\" (also the scan on opening the tab) is done, the top item of the list is selected and scrolled into view, so the button goes through all of them, one click each. A row you click during the scan stays selected. After a post or a skip the next row is taken, a held one too (its button skips it), from the top again behind the last one; then \"All items done\"." },
 	{ 1, "Groups: material groups. A list of items and/or a trade category, bought by the unit: a find is what others list at or below the value (median of the daily lows) less a percentage, or at most a fixed price, up to a number of units per item, optionally only in markets with enough on offer. Profit is counted after the 5 % cut. One click buys the cheapest units up to the limit (with the game's usual confirmation); a quote above the limit is refused. New editor (New group > Materials), own columns, texts to share as VFG2: / VFGS2: (older versions ask for an update)." },
@@ -125,4 +128,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "1db84791"
+ns.WhatsNewSum = "b16a2d89"

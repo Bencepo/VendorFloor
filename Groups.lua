@@ -47,7 +47,8 @@ local BELOW_OK = 3     -- listings below a group price that are still fine; with
 local SIMILAR_LEVELS, SIMILAR_MIN = 3, 3
 local WIDE_LEVELS = 5    -- the wider steps of the reference search (G.Similar)
 local LOW_FRESH = 2 * 86400 -- a stored low this young counts as on offer
-local ANSWER_WAIT = 30
+local ANSWER_WAIT = 20   -- seconds a browse query may take before it is sent once more
+G.ITEM_WAIT = 8          -- the same for one item's search; after the second time the item is skipped
 local CACHE_KEEP = 300   -- browse and item results answer another group search this long
 local NAME_TRIES = 25
 local CUT = ns.AH_CUT or 0.95
@@ -1339,16 +1340,34 @@ local function Stop(run, msg)
 	Status(msg)
 end
 
-local function Ask(run, fn)
+-- Sends the run's query (run.q) through the Buy side's queue: it goes out when the throttle system is
+-- ready (ns.Send). Unanswered, it is sent once more; then an item is skipped, a browse query ends
+-- the run.
+local function Post(run)
+	local q = run.q
 	run.sent = false
 	run.at = (run.at or 0) + 1
 	local at = run.at
 	local function Send()
 		run.sent = true
-		fn()
+		q.sends = q.sends + 1
+		local n = q.sends
+		q.fn()
 		-- the wait for the answer counts from when the query goes out
-		After(ANSWER_WAIT, function()
-			if G.run == run and run.at == at then Stop(run, L["No answer from the auction house. Search again."]) end
+		After(q.wait, function()
+			if G.run ~= run or run.q ~= q or run.at ~= at or q.sends ~= n then return end
+			-- the client can hold an answer that came without an event
+			if q.held and q.held(run) then return end
+			ns.BuyAnswered()
+			if not q.retried then
+				q.retried = true
+				return Post(run)
+			end
+			if not q.skip then return Stop(run, L["No answer from the auction house. Search again."]) end
+			run.at = run.at + 1
+			run.skipped = (run.skipped or 0) + 1
+			G.Progress.Answered(run)
+			q.skip(run)
 		end)
 	end
 	if not Outside(ns.BuyAsk, Send) then
@@ -1362,6 +1381,129 @@ local function Ask(run, fn)
 		After(2, Watch)
 	end
 	After(2, Watch)
+end
+
+-- skip (an item search): goes on with the next item. held: takes an answer the client already has.
+local function Ask(run, fn, skip, held)
+	run.q = { fn = fn, skip = skip, held = held, wait = skip and G.ITEM_WAIT or ANSWER_WAIT, sends = 0, drops = 0 }
+	return Post(run)
+end
+
+-- The throttle dropped a message, maybe ours: ask again (a second answer is not read twice).
+local function Dropped(run)
+	local q = run.q
+	if not q or q.drops >= 3 then return end
+	q.drops = q.drops + 1
+	ns.BuyAnswered()
+	Post(run)
+end
+
+---------------------------------------------------------------------------
+-- Progress: one line for gear and materials, "Groups 42 % · 3/14 · about 20 s left"
+--
+-- The work is counted in queries. Each answer moves the share by an equal part of what is left, so
+-- it never goes back when the total turns out larger; the total comes from the pages and items of
+-- the last run (db.groupEst) until this one knows them.
+---------------------------------------------------------------------------
+
+local P = {}
+G.Progress = P
+
+do -- (a block: the file is at Lua's limit of locals)
+local DEFAULT_PAGES, DEFAULT_ITEMS = 4, 20 -- guesses before a first run told
+
+local function Estimates()
+	if not db then return { pages = {}, items = {} } end
+	db.groupEst = db.groupEst or {}
+	db.groupEst.pages, db.groupEst.items = db.groupEst.pages or {}, db.groupEst.items or {}
+	return db.groupEst
+end
+
+local function QueryID(q)
+	local parts = { q.minLevel or 0, q.maxLevel or 0 }
+	for _, f in ipairs(q.itemClassFilters or {}) do parts[#parts + 1] = f.classID .. "." .. tostring(f.subClassID) end
+	return table.concat(parts, ":")
+end
+
+local function GroupsID(groups)
+	local names = {}
+	for i, g in ipairs(groups) do names[i] = g.name or "" end
+	tsort(names)
+	return table.concat(names, "\n")
+end
+
+function P.Start(run)
+	run.prog = { share = 0, done = 0, at = GetTime(), pages = 0, finished = 0, items = 0, browse = true }
+end
+
+-- The queries still to come, the one under way included.
+function P.Left(run)
+	local prog, est = run.prog, Estimates()
+	local left = 0
+	if prog.browse then
+		local usual = prog.finished > 0 and ceil(prog.pages / prog.finished) or DEFAULT_PAGES
+		for i = run.qi, #run.queries do
+			local q = run.queries[i]
+			if i == run.qi then
+				left = left + max(1, (est.pages[QueryID(q)] or usual) - run.pages)
+			elseif not G.Cached(q, run.keep) then
+				left = left + (est.pages[QueryID(q)] or usual)
+			end
+		end
+		local items = est.items[GroupsID(run.groups)]
+		if not items then
+			items = 0
+			for _, g in ipairs(run.groups) do
+				if G.IsMat(g) then items = items + #(g.ids or {}) + (g.trade and DEFAULT_ITEMS or 0) end
+			end
+		end
+		return left + items
+	end
+	left = #(run.drill or {}) + (run.drilling and 1 or 0)
+	local q = run.matq
+	if q then left = left + max(0, #q.all - q.at) + (run.matID and 1 or 0) end
+	return left
+end
+
+-- One query answered or given up; called while it still counts as under way.
+function P.Answered(run)
+	local prog = run.prog
+	if not prog then return end
+	local left = max(1, P.Left(run))
+	prog.share = prog.share + (1 - prog.share) / left
+	local now = GetTime()
+	local took = max(0, now - prog.at)
+	prog.avg = prog.avg and prog.avg * 0.7 + took * 0.3 or took
+	prog.at, prog.done, prog.left = now, prog.done + 1, left - 1
+	if not prog.browse then prog.items = prog.items + 1 end
+end
+
+-- A browse query is complete after this many pages.
+function P.Pages(run)
+	local prog = run.prog
+	if not prog then return end
+	prog.pages, prog.finished = prog.pages + run.pages, prog.finished + 1
+	Estimates().pages[QueryID(run.queries[run.qi])] = run.pages
+end
+
+function P.Done(run)
+	if run.prog and not run.prog.browse then Estimates().items[GroupsID(run.groups)] = run.prog.items end
+end
+
+function P.Text(run, at, total)
+	local prog = run.prog
+	local text = L["Groups %d %% · %d/%d"]:format(min(99, floor(prog.share * 100)), at, max(at, total))
+	if prog.done >= 2 and prog.avg and (prog.left or 0) > 0 then
+		local secs = prog.avg * prog.left
+		if secs >= 90 then
+			text = text .. " · " .. L["about %d min left"]:format(ceil(secs / 60))
+		else
+			secs = secs > 20 and ceil(secs / 5) * 5 or max(1, ceil(secs))
+			text = text .. " · " .. L["about %d s left"]:format(secs)
+		end
+	end
+	return text
+end
 end
 
 local function Uid(c) return c.id .. ":" .. c.name .. ":" .. (c.key.itemLevel or 0) end
@@ -1521,6 +1663,7 @@ local function Finish(run)
 	end
 	tsort(merged, ByProfit)
 	G.run = nil
+	G.Progress.Done(run)
 	G.result = { groups = run.groups, list = merged }
 	local picked = run.loop and G.pick
 	G.pick = nil
@@ -1562,6 +1705,8 @@ local function Finish(run)
 			("%.1f×"):format(counts[group].ratio))
 	end
 	if (run.left or 0) > 0 then msg = msg .. " " .. L["%d items not opened yet: search again."]:format(run.left) end
+	if (run.skipped or 0) > 0 then msg = msg .. " " .. L["%d items skipped (no answer)."]:format(run.skipped) end
+	Outside(G.SelectFirst)
 	if run.reused > 0 then msg = msg .. " " .. L["Queries: %d, reused: %d."]:format(run.asked, run.reused) end
 	Status(msg)
 end
@@ -1572,7 +1717,7 @@ local function Done(run)
 	Start(function() Finish(run) end)
 end
 
-local Drill, Read, ReadVariants
+local Drill, Read, ReadVariants, DrillQuery
 
 local function MissKey(run, key) return ns.DealKey(key) .. "|" .. run.texts end
 
@@ -1595,8 +1740,8 @@ Drill = function(run)
 	end
 	run.drilling = key
 	run.drilled, run.asked = run.drilled + 1, run.asked + 1
-	Running(L["Opening item %d of %d …"]:format(run.drilled, run.drilled + #run.drill))
-	Ask(run, function() AH.SendSearchQuery(key, ns.SORTS, true) end)
+	Running(G.Progress.Text(run, run.drilled, run.drilled + #run.drill))
+	DrillQuery(run, key)
 end
 
 -- What the game answered for one item, kept for CACHE_KEEP.
@@ -1710,6 +1855,35 @@ local function PlanDrill(run)
 	end
 end
 
+do -- one item's query: its answer, and going on without one (a block: locals)
+	local function Skip(run)
+		run.drilling = nil
+		Drill(run)
+	end
+
+	local function Take(run)
+		local key = run.drilling
+		G.Progress.Answered(run)
+		run.sent, run.drilling = false, nil
+		run.at = run.at + 1
+		ns.BuyAnswered()
+		ReadVariants(run, key, Auctions(key))
+		return Drill(run)
+	end
+	G.TakeDrill = Take
+
+	local function Held(run)
+		local n = run.drilling and AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(run.drilling)
+		if type(n) ~= "number" or n < 1 then return false end
+		Take(run)
+		return true
+	end
+
+	DrillQuery = function(run, key)
+		Ask(run, function() AH.SendSearchQuery(key, ns.SORTS, true) end, Skip, Held)
+	end
+end
+
 -- The browse rows with their names; waits a moment for names the client has not loaded yet. Rows
 -- of no group's type are left out before anything is loaded for them.
 Read = function(run, tries)
@@ -1741,6 +1915,7 @@ Read = function(run, tries)
 			return C_Timer.After(0.2, function() Read(run, tries + 1) end)
 		end
 		run.list, run.drill, run.drilled, run.left = list, {}, 0, 0
+		run.prog.browse = false
 		-- no row carries a suffix, yet a name is asked for: open the gear whose own name lacks it
 		if not variants then PlanDrill(run) end
 		for _, group in ipairs(run.groups) do
@@ -1754,11 +1929,7 @@ Read = function(run, tries)
 end
 
 local function Progress(run)
-	if #run.groups > 1 then
-		Running(L["Group search %d of %d · page %d …"]:format(run.qi, #run.queries, run.pages + 1))
-	else
-		Running(L["Searching the group %s · page %d …"]:format(run.groups[1].name, run.pages + 1))
-	end
+	Running(G.Progress.Text(run, run.qi, #run.queries))
 end
 
 local function AddRows(run, rows)
@@ -1797,6 +1968,7 @@ function G.Search(what, loop)
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return false end
 	local groups = what[1] and what or { what }
 	local run = { groups = groups, queries = G.Queries(groups), qi = 1, pages = 0, rows = {}, taken = {}, asked = 0, reused = 0 }
+	G.Progress.Start(run)
 	local old = G.run
 	G.run, G.job = run, nil
 	if loop then
@@ -1828,23 +2000,22 @@ function G.OnEvent(_, event, arg)
 		return
 	end
 	if not (run and run.sent) then return end
+	if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then return Dropped(run) end
 	if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_ADDED" then
 		return G.Mat and G.Mat.OnResults(run, arg)
 	end
+	local item = event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED"
 	if run.matID then
-		if event == "ITEM_SEARCH_RESULTS_UPDATED" then G.Mat.OnResults(run, arg) end
+		if item then G.Mat.OnResults(run, arg) end
 		return
 	end
-	if event == "ITEM_SEARCH_RESULTS_UPDATED" then
+	if item then
 		local key = run.drilling
 		if not (key and type(arg) == "table" and arg.itemID == key.itemID) then return end
-		run.sent, run.drilling = false, nil
-		run.at = run.at + 1
-		ns.BuyAnswered()
-		ReadVariants(run, key, Auctions(key))
-		return Drill(run)
+		return G.TakeDrill(run)
 	end
 	if run.drilling or run.list then return end
+	G.Progress.Answered(run)
 	run.sent = false
 	run.pages = run.pages + 1
 	run.at = run.at + 1 -- the timeout of this query is off
@@ -1863,6 +2034,7 @@ function G.OnEvent(_, event, arg)
 		G.cache[#G.cache + 1] = { at = GetTime(), lo = q.minLevel, hi = q.maxLevel, classes = q.itemClassFilters, rows = rows }
 	end
 	AddRows(run, rows)
+	G.Progress.Pages(run)
 	run.qi = run.qi + 1
 	Query(run)
 end
@@ -1870,8 +2042,8 @@ end
 if CreateFrame then
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
-		"ITEM_SEARCH_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_ADDED",
-		"AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_CLOSED" }) do
+		"ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED",
+		"COMMODITY_SEARCH_RESULTS_ADDED", "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_CLOSED" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", G.OnEvent)
@@ -2000,10 +2172,43 @@ end
 function G.Select(c)
 	if not (c and ns.ahOpen and ns.shop) then return end
 	G.LoopYield()
-	if G.run then return Status(L["Still searching: wait for the search to end."]) end
-	G.pick = c
+	if G.run then
+		-- kept: the run ends with this find selected
+		G.pick, G.run.picked = c, PickKey(c)
+		return Status(L["Still searching: wait for the search to end."])
+	end
+	G.pick, G.pickDue = c, nil
 	if G.page then G.page.reveal = true end -- scrolled into view with the next redraw
 	ns.shop.Open(c)
+end
+
+-- The walk-through: after a run the table's first find is selected, so that the button is ready and
+-- every purchase goes on to the next one. With the tab not on screen its auctions are read when it
+-- shows.
+function G.SelectFirst()
+	if G.pick then return end
+	if G.folderSel then
+		-- the folder shows the finds of one of its groups that ran (as G.Refresh does)
+		local ran
+		for _, group in ipairs(G.InFolder(G.folderSel)) do
+			for _, g in ipairs(G.result and G.result.groups or {}) do ran = ran or (g == group and group or nil) end
+		end
+		if not ran then return end
+		G.sel = ran
+	end
+	local first = (G.View(G.sel))[1]
+	if not first then return end
+	local page = G.page
+	if page and page.root:IsShown() then
+		G.Select(first)
+	else
+		G.pick, G.pickDue = first, first
+	end
+end
+
+function G.ShowPage()
+	if G.pickDue and G.pickDue == G.pick and not G.run and ns.ahOpen then G.Select(G.pick) end
+	G.Refresh()
 end
 
 -- Is this auction the row's item: the same variant and, where a group tells, still a fitting one.
@@ -3660,7 +3865,7 @@ end
 ns.Kit.Register("Groups", {
 	label = L["Groups"], icon = "grid",
 	Build = Build,
-	Show = function() G.Refresh() end,
+	Show = function() G.ShowPage() end,
 	Refresh = function() G.Refresh() end,
 	Hide = function() end,
 })

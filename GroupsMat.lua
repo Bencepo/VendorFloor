@@ -26,6 +26,7 @@ M.LITTLE_DAYS = 3  -- under this many days of daily lows the usual price counts,
 M.MAX_OPEN = 60    -- items of a category opened per run
 M.TRADE = 7        -- Trade Goods
 M.bought = {}      -- itemID -> units bought through a material group this session
+M.INFO_TRIES = 8   -- times 0.2 s a search waits for the item's data
 local VOLUME_DAYS = 14
 
 local function Money(v) return ns.Money(v) end
@@ -207,6 +208,13 @@ end
 -- The run: after the gear part, one item search per material (Groups.lua's run and query queue)
 ---------------------------------------------------------------------------
 
+-- The item's data and its key's: asking for them loads them (the first run of a session).
+local function Known(id, key)
+	local info = GetItemInfo(id)
+	local keyInfo = not AH.GetItemKeyInfo or AH.GetItemKeyInfo(key)
+	return info and keyInfo and true or false
+end
+
 -- The item IDs a run has to read: every group's own list, then what the browse results hold of the
 -- groups' categories and may be cheap enough (at most MAX_OPEN).
 function M.Prepare(run)
@@ -216,7 +224,10 @@ function M.Prepare(run)
 		if taken[id] then return false end
 		taken[id] = true
 		q.all[#q.all + 1] = id
-		if not GetItemInfo(id) and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+		if not Known(id, AH.MakeItemKey and AH.MakeItemKey(id) or { itemID = id }) and C_Item
+			and C_Item.RequestLoadItemDataByID then
+			C_Item.RequestLoadItemDataByID(id)
+		end
 		return true
 	end
 	local mats = {}
@@ -304,20 +315,15 @@ function M.Next(run)
 			run.ladders[id] = hit.ladder
 			run.reused = run.reused + 1
 		else
-			run.matID, run.matKey = id, key
-			run.asked = run.asked + 1
-			G.kit.Running(L["Reading material %d of %d …"]:format(q.at, #q.all))
-			return G.kit.Ask(run, function() AH.SendSearchQuery(key, ns.SORTS, true) end)
+			run.matID = nil
+			return M.Open(run, id, key, 0)
 		end
 	end
 end
 
--- A search answer (commodity: the item ID; else the item key). true when it was ours.
-function M.OnResults(run, arg)
-	local id = run.matID
-	if not id then return false end
-	if (type(arg) == "table" and arg.itemID or arg) ~= id then return false end
-	local key = run.matKey
+local function Take(run)
+	local id, key = run.matID, run.matKey
+	G.Progress.Answered(run)
 	run.sent, run.matID = false, nil
 	run.at = run.at + 1
 	ns.BuyAnswered()
@@ -325,6 +331,43 @@ function M.OnResults(run, arg)
 	run.ladders[id] = ladder
 	Store(key, ladder)
 	M.Next(run)
+end
+
+local function Skip(run)
+	run.matID = nil
+	M.Next(run)
+end
+
+-- An answer the client has without an event having come.
+local function Held(run)
+	local id = run.matID
+	if not id then return false end
+	local c = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(id)
+	local i = AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(run.matKey)
+	if not ((type(c) == "number" and c > 0) or (type(i) == "number" and i > 0)) then return false end
+	Take(run)
+	return true
+end
+
+-- Searches one material, once its data is there (or after a short wait for it).
+function M.Open(run, id, key, waited)
+	if G.run ~= run then return end
+	if not Known(id, key) and waited < M.INFO_TRIES and C_Timer and type(C_Timer.After) == "function" then
+		if waited == 0 and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+		return C_Timer.After(0.2, function() M.Open(run, id, key, waited + 1) end)
+	end
+	run.matID, run.matKey = id, key
+	run.asked = run.asked + 1
+	G.kit.Running(G.Progress.Text(run, run.matq.at, #run.matq.all))
+	return G.kit.Ask(run, function() AH.SendSearchQuery(key, ns.SORTS, true) end, Skip, Held)
+end
+
+-- A search answer (commodity: the item ID; else the item key). true when it was ours.
+function M.OnResults(run, arg)
+	local id = run.matID
+	if not id then return false end
+	if (type(arg) == "table" and arg.itemID or arg) ~= id then return false end
+	Take(run)
 	return true
 end
 

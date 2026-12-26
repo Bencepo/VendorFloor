@@ -341,6 +341,7 @@ describe("material groups", function()
 		books[11175] = { { 800, 4 } }
 		for _, look in ipairs({ "compact", "classic" }) do
 			ns.db.groups, G.found, G.result, G.items = {}, {}, nil, {}
+			ns.shop.inflight = nil -- the first find's auctions, opened by the run before
 			ns.db.groupLook = look
 			local g = Mat()
 			ns.BuyTabs.Groups.Build(env.CreateFrame("Frame"))
