@@ -245,10 +245,12 @@ function ns.OwnUnit(id, buyout, qty)
 	return perUnit and buyout or floor(each + 0.5)
 end
 
--- The item a search looks for: the item ID of a commodity, the item key otherwise.
+-- The item a search looks for: the item ID of a commodity, the item key otherwise, and the name of
+-- a variant its key does not tell apart.
 local function SearchKey(row)
 	if row.commodity then return "c" .. row.id end
-	return ns.DealKey and ns.DealKey(row.itemKey) or ("i" .. row.id)
+	local key = ns.DealKey and ns.DealKey(row.itemKey) or ("i" .. row.id)
+	return row.variantName and key .. "|" .. row.variantName or key
 end
 
 local function ByName(a, b)
@@ -562,6 +564,8 @@ local function ReadOwned()
 			r.readAt = GetTime()
 			r.timeLeft, r.timeLeftSeconds = Num(info.timeLeft), Num(info.timeLeftSeconds)
 			r.key = "a" .. auctionID
+			local base = GetItemInfo(id)
+			r.variantName = (not r.commodity and (Num(key.itemSuffix) or 0) == 0 and base and name and name ~= base) and name or nil
 			r.skey = SearchKey(r)
 			r.flip = ns.FlipHolding and ns.FlipHolding(id) or nil
 			-- the deposit, from the record of the post (Sales.lua), when VendorFloor saw it
@@ -738,12 +742,14 @@ local function ReadAnswer(q)
 		end
 	else
 		local best
-		local mine = ns.OwnInResults(q.key)
+		local mine = ns.OwnInResults(q.key, q.name)
 		for i = 1, (AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(q.key) or 0) do
 			local info = AH.GetItemSearchResultInfo(q.key, i) or {}
 			local buyout, n = Num(info.buyoutAmount), Num(info.quantity) or 1
 			n = n - (mine[i] or 0)
-			if buyout and n > 0 then
+			-- one item key can hold several variants: only this one's name (as on the Sell list)
+			local have = q.name and (Str(info.itemLink) or ""):match("|h%[(.-)%]|h")
+			if buyout and n > 0 and not (have and have ~= "" and have ~= q.name) then
 				local unit
 				unit, n = ns.ItemResultUnit(Str(info.itemLink) or q.id, buyout, n)
 				unit = floor(unit)
@@ -764,7 +770,8 @@ local function Answered(q)
 	check.q = nil
 	local a, seller = ReadAnswer(q)
 	own.results[q.skey] = { low = a[1] and a[1][1] or nil, seller = seller, at = GetTime(), levels = a, commodity = q.commodity }
-	if a[1] and ns.RecordListing then ns.RecordListing(q.commodity and q.id or q.key, a) end
+	-- a variant's listing is not the price of the key it shares with the others
+	if a[1] and ns.RecordListing and not q.name then ns.RecordListing(q.commodity and q.id or q.key, a) end
 	check.done = check.done + 1
 	-- the next search right away: ns.Send waits for the throttle, no fixed gap (Dec 25)
 	NextSearch(check)
@@ -855,7 +862,7 @@ function ns.OwnCheck()
 			seen[r.skey] = true
 			local key = r.commodity and (AH.MakeItemKey and AH.MakeItemKey(r.id)) or r.itemKey
 			if key then
-				local q = { skey = r.skey, key = key, id = r.id, commodity = r.commodity }
+				local q = { skey = r.skey, key = key, id = r.id, commodity = r.commodity, name = r.variantName }
 				all[#all + 1] = q
 				local res = own.results[r.skey]
 				if not (res and res.at and now - res.at < RECHECK_AGE) then list[#list + 1] = q end
@@ -1254,7 +1261,9 @@ local function OnEvent(_, event, arg, second, third)
 		if q and q.commodity and q.id == arg then Answered(q) end
 	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
 		local q = own.check and own.check.q
-		if q and not q.commodity and type(arg) == "table" and arg.itemID == q.id then Answered(q) end
+		-- not a late answer for another suffix of the same item (as on the Sell list)
+		if q and not q.commodity and type(arg) == "table" and arg.itemID == q.id
+			and (not arg.itemSuffix or not q.key.itemSuffix or arg.itemSuffix == q.key.itemSuffix) then Answered(q) end
 	elseif event == "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION" then
 		local kinds = Enum and Enum.AuctionHouseNotification or {}
 		local kind = Num(arg) and (arg == (kinds.AuctionSold or 4) and "sold" or arg == (kinds.AuctionExpired or 5) and "expired")
