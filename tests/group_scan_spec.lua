@@ -321,6 +321,31 @@ describe("groups from the full scan", function()
 		assert.equal("Ranger Cloak of the Owl", G.result.list[1].name)
 	end)
 
+	it("two full scans tell what left the market, by kind of item", function()
+		local timers = {}
+		env.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+		local function Take(rows, mats)
+			X.Begin()
+			for _, r in ipairs(rows) do X.Record(501, { itemLevel = 15 }, nil, "Ranger Cloak of the Bear", r[1], 1, nil, r[2]) end
+			for id, a in pairs(mats) do X.Item(id, a) end
+			X.Done()
+			for _ = 1, 20 do local t = timers timers = {} for _, f in ipairs(t) do f() end end
+		end
+		local t0 = env.time()
+		local at = t0
+		env.time = function() return at end
+		Take({ { 100 }, { 200 }, { 300, true }, { 400 } }, { [701] = { { 60, 20 }, { 70, 5 } } })
+		assert.is_nil(ns.db.flow)
+		at = t0 + 1800
+		Take({ { 400 }, { 390 } }, { [701] = { { 70, 5 } } })
+		-- 100, 200, 300 gone, one of them may have run out, one was posted anew
+		assert.same({ 2, 2, 1, 1 }, ns.db.flow["CLOAK;1;bear;1;2"])
+		assert.same({ 12.5, 20, 20, 1 }, ns.db.flow[701])
+		at = t0 + 4 * 3600
+		Take({}, {})
+		assert.equal(1, ns.db.flow[701][4]) -- too far apart
+	end)
+
 	it("keeps the cheapest prices of a ladder in order", function()
 		X.Begin()
 		for _, price in ipairs({ 500, 300, 900, 300, 100, 700, 800, 600, 200 }) do

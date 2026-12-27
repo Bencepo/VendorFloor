@@ -117,6 +117,22 @@ describe("learning what sells", function()
 		assert.truthy(text:find("All your gear=3 sold in 23 h", 1, true))
 	end)
 
+	it("keeps a journal of ended auctions and what the items are", function()
+		ns.Journal("posted", { id = 501 }, 100, 5)
+		ns.Journal("sold", { id = 501, at = 100, low = 900, rule = "low", dur = 1, name = "Ranger Cloak of the Bear" }, 890, 4000)
+		assert.same({ "sold;501;890;4000;100;900;low;1;100;Ranger Cloak of the Bear" }, ns.db.sellLog)
+		for i = 1, 5300 do ns.Journal("expired", { id = 501, name = "x" }, i, i) end
+		assert.is_true(#ns.db.sellLog <= 5200)
+		assert.truthy(ns.db.sellLog[#ns.db.sellLog]:find("^expired;501;5300;"))
+		ns.db.sellHist = { ["501:x"] = { id = 501 } }
+		ns.db.sales = { [701] = {}, [999] = {} }
+		env.C_Timer = { After = function() end }
+		ns.FillFacts()
+		assert.equal("4;1;INVTYPE_CLOAK;30;2;100;35;Ranger Cloak", ns.db.itemFacts[501])
+		assert.truthy(ns.db.itemFacts[701])
+		assert.is_nil(ns.db.itemFacts[999])
+	end)
+
 	it("materials: the field counts for every group, the finds follow it at once", function()
 		local days, today = {}, math.floor(os.time() / 86400)
 		for d = 0, 3 do days[today - d] = 100 end

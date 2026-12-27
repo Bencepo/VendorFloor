@@ -211,7 +211,9 @@ local function FullRecord(index, lenient)
 	if ns.API then ns.API.Record(pk, key, itemID, link or itemLink, unit, count, owner and owner == full.player) end
 	-- gear by its name, for the search groups (GroupScan.lua)
 	if gear and ns.Groups and ns.Groups.Scan then
-		ns.Groups.Scan.Record(itemID, key, link, name, unit, count, owner and owner == full.player)
+		-- band 0 and 1: under 2 hours left, it may just run out before the next scan
+		local band = AH.GetReplicateItemTimeLeft and AH.GetReplicateItemTimeLeft(index)
+		ns.Groups.Scan.Record(itemID, key, link, name, unit, count, owner and owner == full.player, type(band) == "number" and band <= 1)
 	end
 	return true
 end

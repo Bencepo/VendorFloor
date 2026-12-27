@@ -11,7 +11,7 @@ local _, ns = ...
 local ipairs, next, pairs, pcall, select, setmetatable, type, wipe =
 	ipairs, next, pairs, pcall, select, setmetatable, type, wipe
 local abs, floor, max, min = math.abs, math.floor, math.max, math.min
-local tremove, tsort = table.remove, table.sort
+local tremove, tsort, tconcat = table.remove, table.sort, table.concat
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 
@@ -122,6 +122,56 @@ function ns.CountAirTime()
 	end
 end
 
+-- The journal (Ben, Dec 27: which items sell well, fast or badly): one line for each auction that
+-- ended, for looking at what sells (slot, price, competition, time of day). h.log keeps 20 entries per
+-- item only. db.sellLog[i] = "kind;id;price;at;posted at;low when posted;rule;duration;vendor price;name"
+local JOURNAL = 5000
+function ns.Journal(kind, o, price, at)
+	if kind == "posted" or not o.id then return end
+	db.sellLog = type(db.sellLog) == "table" and db.sellLog or {}
+	local log = db.sellLog
+	log[#log + 1] = tconcat({ kind, o.id, price or 0, at or 0, o.at or 0, o.low or 0, o.rule or "", o.dur or 0,
+		select(11, GetItemInfo(o.id)) or 0, o.name or "" }, ";")
+	if #log > JOURNAL + 200 then
+		local keep = {}
+		for i = #log - JOURNAL + 1, #log do keep[#keep + 1] = log[i] end
+		db.sellLog = keep
+	end
+end
+
+-- What the items of your sales are, by item ID: "class;subclass;slot;level;quality;vendor price;item
+-- level;name". The saved file alone then tells belts from robes. A few items at a time; those the
+-- client does not know yet are asked for and come in a later pass.
+function ns.FillFacts(pass)
+	if not (db and C_Timer and C_Timer.After) then return end
+	db.itemFacts = type(db.itemFacts) == "table" and db.itemFacts or {}
+	local facts, ids, seen = db.itemFacts, {}, {}
+	local function Want(id)
+		if type(id) == "number" and not facts[id] and not seen[id] then seen[id], ids[#ids + 1] = true, id end
+	end
+	for _, h in pairs(type(db.sellHist) == "table" and db.sellHist or {}) do Want(h.id) end
+	for id in pairs(type(db.sales) == "table" and db.sales or {}) do Want(id) end
+	local i = 0
+	local function Some()
+		for _ = 1, 40 do
+			i = i + 1
+			local id = ids[i]
+			if not id then
+				if (pass or 1) < 5 and ids[1] then C_Timer.After(20, function() ns.FillFacts((pass or 1) + 1) end) end
+				return
+			end
+			local name, _, quality, ilvl, level, _, _, _, loc, _, sell, classID, sub = GetItemInfo(id)
+			if name then
+				facts[id] = tconcat({ classID or "", sub or "", loc or "", level or 0, quality or 0, sell or 0, ilvl or 0, name }, ";")
+			elseif C_Item and C_Item.RequestLoadItemDataByID then
+				pcall(C_Item.RequestLoadItemDataByID, id)
+			end
+		end
+		C_Timer.After(0.2, Some)
+	end
+	Some()
+end
+
 -- kind: "posted", "sold", "expired", "cancelled"; o: the open post (key, id, name, unit, at).
 local function Remember(kind, o, price, at)
 	local key = o.key or ns.HistoryKey(o.id, o.name)
@@ -143,6 +193,7 @@ local function Remember(kind, o, price, at)
 	if o.pk and h.pk ~= o.pk then h.pk, suffixKeys = o.pk, nil end
 	if kind == "sold" and at >= (h.lastSold or 0) then h.lastSold, h.price = at, price or h.price end
 	h.log[#h.log + 1] = { kind, price, at, o.at }
+	ns.Journal(kind, o, price, at)
 	Listed(h, kind, price, at, o.at)
 	while #h.log > LOG do tremove(h.log, 1) end
 	if ns.matCache then wipe(ns.matCache) end -- disenchant materials are valued by it too
@@ -244,6 +295,8 @@ local function OnPost(loc, qty, unit, duration, commodity)
 	db.open = db.open or {}
 	local o = { id = id, name = name, unit = unitVal, at = time(), deposit = PostDeposit(loc, qty, duration, commodity, id), qty = commodity and qty or nil }
 	o.key = ns.HistoryKey(id, name)
+	local info = ns.postInfo
+	if info then o.low, o.rule, o.dur, ns.postInfo = info.low, info.rule, info.dur, nil end
 	if not commodity and ns.DealKey and C_AuctionHouse.GetItemKeyFromItem then
 		local ok, k = pcall(C_AuctionHouse.GetItemKeyFromItem, loc)
 		if ok and type(k) == "table" and CleanNum(k.itemID) and (CleanNum(k.itemSuffix) or 0) ~= 0 then o.pk = ns.DealKey(k) end
@@ -621,6 +674,7 @@ events:SetScript("OnEvent", function(_, event)
 		if db then
 			ns.FixDoubleSales()
 			ns.CountAirTime()
+			if C_Timer and C_Timer.After then C_Timer.After(15, function() ns.FillFacts() end) end
 			Purge()
 		end
 	else

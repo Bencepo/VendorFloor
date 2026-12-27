@@ -1424,8 +1424,10 @@ function ns.SellPost(row, all)
 	local post = { row = row, loc = loc, dur = dur, units = units, price = p.price, at = GetTime() }
 	sell.posting = post
 	if row.commodity then
+		ns.postInfo = { low = p.low, rule = p.rule, dur = dur } -- for the journal (Sales.lua)
 		AH.PostCommodity(loc, dur, units, p.price)
 	else
+		ns.postInfo = { low = p.low, rule = p.rule, dur = dur }
 		AH.PostItem(loc, dur, 1, nil, p.price)
 	end
 	ns.SellStatus(L["Posting %s ×%d at %s …"]:format(row.link or row.name, units, Money(p.price)))

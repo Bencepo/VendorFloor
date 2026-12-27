@@ -16,7 +16,7 @@
 
 local _, ns = ...
 local GetItemInfo = ns.GetItemInfo
-local floor, min = math.floor, math.min
+local floor, min, max = math.floor, math.min, math.max
 local ipairs, pairs, tonumber, type = ipairs, pairs, tonumber, type
 local tsort = table.sort
 local L = ns.L
@@ -61,7 +61,7 @@ local function Put(ladder, unit, units, most)
 end
 
 -- One auction of a piece of gear (every one of the scan: kept short).
-function X.Record(itemID, key, link, name, unit, count, own)
+function X.Record(itemID, key, link, name, unit, count, own, short)
 	local b = X.building
 	if not b or own then return end
 	local shown = link and link:match("|h%[(.-)%]|h")
@@ -77,10 +77,11 @@ function X.Record(itemID, key, link, name, unit, count, own)
 	local uid = level .. ":" .. name
 	local e = item[uid]
 	if not e then
-		item[uid] = { level = level, name = name, link = link, low = unit, qty = count, ladder = { unit, count } }
+		item[uid] = { level = level, name = name, link = link, low = unit, qty = count, ladder = { unit, count }, short = short and count or nil }
 		return
 	end
 	e.qty = e.qty + count
+	if short then e.short = (e.short or 0) + count end
 	if unit < e.low then e.low, e.link = unit, link end
 	Put(e.ladder, unit, count, OFFERS)
 end
@@ -107,12 +108,91 @@ function X.Item(itemID, a)
 end
 
 -- The scan is complete.
+---------------------------------------------------------------------------
+-- What sells on the whole market (Ben, Dec 27): two full scans of one session, 10 minutes to 2 hours
+-- apart. A cheap offer of the first that is gone in the second was bought or cancelled. Offers that
+-- could have run out are left out, and a new offer of the same item counts against one gone (posted
+-- again). Only for comparing kinds of items, not a sales figure.
+-- db.flow["slot;subclass;suffix;level/10;quality"] or [item ID] = { offer hours, gone, gone less new, pairs }
+---------------------------------------------------------------------------
+
+X.FLOW_MIN, X.FLOW_MAX = 600, 7200
+
+-- Offers of a that b has no more, and of b that a did not have; prices past the end of a full ladder
+-- are not known. Also the units looked at.
+local function Gone(a, b, most)
+	local gone, new, units = 0, 0, 0
+	local function End(l) return l and #l >= 2 * most and l[#l - 1] or math.huge end
+	local last = min(End(a), End(b))
+	local at = {}
+	for i = 1, b and #b or 0, 2 do if b[i] <= last then at[b[i]] = b[i + 1] end end
+	for i = 1, #a, 2 do
+		if a[i] <= last then
+			units = units + a[i + 1]
+			gone = gone + max(a[i + 1] - (at[a[i]] or 0), 0)
+			at[a[i]] = max((at[a[i]] or 0) - a[i + 1], 0)
+		end
+	end
+	for _, n in pairs(at) do new = new + n end
+	return gone, new, units
+end
+X.Gone = Gone
+
+function X.FlowKey(id, name)
+	local _, _, quality, _, level, _, _, _, loc, _, _, _, sub = ns.GetItemInfo(id)
+	if not loc then return nil end
+	local entry = G.kit.SuffixEntry(name)
+	return ("%s;%d;%s;%d;%d"):format(loc:gsub("^INVTYPE_", ""), sub or 0, entry and entry.name or "", floor((level or 0) / 10), quality or 0)
+end
+
+function X.Compare(a, b)
+	local dt = a and a.time and b.time - a.time
+	if not (db and dt and dt >= X.FLOW_MIN and dt <= X.FLOW_MAX and a.house == b.house) then return end
+	if not (C_Timer and type(C_Timer.After) == "function") then return end
+	db.flow = type(db.flow) == "table" and db.flow or {}
+	local flow, hours = db.flow, dt / 3600
+	local function Count(key, x, y, most, short)
+		local gone, new, units = Gone(x, y, most)
+		gone = max(gone - (short or 0), 0)
+		local f = flow[key]
+		if not f then
+			f = { 0, 0, 0, 0 }
+			flow[key] = f
+		end
+		f[1], f[2], f[3], f[4] = f[1] + units * hours, f[2] + gone, f[3] + max(gone - new, 0), f[4] + 1
+	end
+	local id, item = next(a.gear)
+	local mat, ladder = next(a.mats)
+	local function Some()
+		if db.house and db.house ~= a.house then return end
+		for _ = 1, 150 do
+			if id then
+				local now = b.gear[id]
+				for uid, e in pairs(item) do
+					local key = X.FlowKey(id, e.name)
+					if key then Count(key, e.ladder, now and now[uid] and now[uid].ladder, OFFERS, e.short) end
+				end
+				id, item = next(a.gear, id)
+			elseif mat then
+				Count(mat, ladder, b.mats[mat], STEPS)
+				mat, ladder = next(a.mats, mat)
+			else
+				return
+			end
+		end
+		C_Timer.After(0, Some)
+	end
+	C_Timer.After(1, Some)
+end
+
 function X.Done()
 	local b = X.building
 	X.building = nil
 	if not b then return end
 	b.time, b.house, b.ids = time(), db.house or "faction", nil
+	local before = X.current
 	X.current = b
+	X.Compare(before, b)
 	-- one frame later: the scan's own end comes first
 	if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(0, X.Check) else X.Check() end
 end
