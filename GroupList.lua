@@ -13,7 +13,7 @@
 -- (nothing in it ticked: shown muted).
 
 local _, ns = ...
-local max, min, ceil = math.max, math.min, math.ceil
+local max, min, ceil, floor = math.max, math.min, math.ceil, math.floor
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -297,7 +297,7 @@ function ns.GroupList(parent)
 		local right = width - 24
 		right = right - Badge(r, row, right) - 6
 		Left(r.name, r, 53)
-		local muted = ("|cff%02x%02x%02x"):format(C.muted[1] * 255, C.muted[2] * 255, C.muted[3] * 255)
+		local muted = ("|cff%02x%02x%02x"):format(floor(C.muted[1] * 255), floor(C.muted[2] * 255), floor(C.muted[3] * 255))
 		Name(r.name, row.label .. "  " .. muted .. row.size .. "|r", right - 53, RowHeight(row), row.off and C.muted or C.text)
 	end
 
