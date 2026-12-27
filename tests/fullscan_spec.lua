@@ -65,6 +65,15 @@ describe("full scan", function()
 		assert.equal(1, sent)
 	end)
 
+	it("notes when each step was reached", function()
+		T.StartFull()
+		replicated, env.now = 500, 4
+		T.handlers.REPLICATE_ITEM_LIST_UPDATE()
+		env.now = 6.5
+		T.FullTick(env.now)
+		assert.equal("sent 0.0, answer 4.0, list complete 6.5", table.concat(ns.fullTimes, ", "))
+	end)
+
 	it("a request sent without a click asks for another click soon, one from a click later", function()
 		ready = false
 		T.StartFull()

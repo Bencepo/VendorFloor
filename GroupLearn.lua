@@ -76,7 +76,7 @@ function N.Of(id, name)
 		item = idx["i:" .. tostring(key)] }
 	local rate = 1 / N.START[pool] -- sales an hour
 	for _, step in ipairs({ "all", "suffix", "kind", "item" }) do
-		local e = why[step] ---@type { sold: number, hours: number }?
+		local e = why[step] ---@type any
 		local w = N.WEIGHT[step]
 		if e then rate = (e.sold + w) / (e.hours + w / rate) end
 	end

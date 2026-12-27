@@ -62,11 +62,21 @@ local function BeginFull(phase)
 end
 
 -- Ask the auction house for every auction (counts the tries: a dropped one is sent again).
+-- The seconds since the click at which each step was reached, for /vf debug: "sent 0.0, answer 4.1, ..."
+-- (kept after the scan, until the next one).
+local function Mark(step)
+	if step == "sent" then ns.fullTimes = {} end
+	local t = ns.fullTimes
+	if t then t[#t + 1] = ("%s %.1f"):format(step, GetTime() - (full.began or GetTime())) end
+end
+ns.FullMark = Mark
+
 -- clicked: sent straight from a click. The auction house answers those; one sent later, once a search
 -- was out of the way, may stay unanswered (Ben's test, Nov 2026).
 local function SendFull(now, clicked)
 	full.clicked = clicked or false
 	full.phase, full.t0, full.sends = "waiting", now, (full.sends or 0) + 1
+	if full.sends == 1 or not ns.fullTimes then Mark("sent") else Mark("sent again") end
 	ns.Log("full scan: request %d sent after %.1f s", full.sends, now - (full.began or now))
 	AH.ReplicateItems()
 end
@@ -365,6 +375,7 @@ end
 
 -- 3. into the lists
 local function FinishLists()
+	Mark("done")
 	full.active, full.phase = false, nil
 	local found, counts = full.fin.found, full.fin.counts
 	full.fin = nil
@@ -602,6 +613,7 @@ local function FullTick(now)
 		elseif now - full.stableAt > 2 then
 			full.phase, full.index, full.uiAt = "reading", 0, 0
 			ns.fullListRead = full.count
+			Mark("list complete")
 			ns.Log("full scan: %d auctions there after %.1f s", full.count or 0, now - (full.began or now))
 		end
 	elseif full.phase == "reading" then
@@ -629,6 +641,7 @@ local function FullTick(now)
 		full.index = i
 		if full.index >= full.count then
 			full.phase, full.loadT, full.progressT, full.cursor, full.sweepAt = "loading", now, now, 1, 0
+			Mark("read")
 			full.pendStart = full.pendN -- the share of item data loaded counts from here
 			SetStatus(L["Full scan: reading %d of %d auctions …"]:format(full.index, full.count))
 			full.uiAt = now

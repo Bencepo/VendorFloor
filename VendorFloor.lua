@@ -411,6 +411,7 @@ end
 function handlers.REPLICATE_ITEM_LIST_UPDATE()
 	if full.active and full.phase == "waiting" then
 		full.phase, full.count, full.stableAt = "arriving", AH.GetNumReplicateItems(), GetTime()
+		ns.FullMark("answer")
 	elseif not full.active and not craft.active then
 		ns.ReadForeignFull()
 	end
@@ -736,6 +737,10 @@ local function DebugState()
 	ns.Print(("full: sends=%s waiting=%s replicate=%s lastFull=%ss ago"):format(tostring(full.sends),
 		full.active and full.t0 and (floor(GetTime() - full.t0) .. "s") or "-", tostring(AH.GetNumReplicateItems and AH.GetNumReplicateItems()),
 		tostring(db.lastFull and time() - db.lastFull)))
+	local t = ns.fullTimes
+	if t and t[1] then
+		ns.Print("full, seconds after the click: " .. table.concat(t, ", ") .. (full.active and (", now %.1f"):format(GetTime() - (full.began or GetTime())) or ""))
+	end
 end
 
 SLASH_VENDORFLOOR1 = "/vf"
