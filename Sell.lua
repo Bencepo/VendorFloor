@@ -471,7 +471,7 @@ function ns.SellPlan(row)
 			least = max(least, Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true))
 		end
 		local price, unsold = ns.ResalePrice(p.price, histKey, least)
-		if unsold then p.lowered, p.unlowered, p.price = unsold.failed, p.price, price end
+		if unsold then p.lowered, p.unlowered, p.staleHours, p.price = unsold.failed, p.price, unsold.stale, price end
 	end
 	Lower()
 	if own then p.suggested, p.price, p.rule, p.vendor, p.lowered = p.price, own, "yours", nil, nil end
@@ -1773,7 +1773,9 @@ function ns.SellTip(tt, row)
 		tt:AddLine(L["Set by: %s"]:format(ns.SellRuleText(p) or "?"), 0.7, 0.7, 0.7, true)
 		local from = ns.SellSourceText(p)
 		if from then tt:AddLine(from, 1, 0.82, 0, true) end
-		if p.lowered then
+		if p.lowered and p.staleHours then
+			tt:AddLine(L["Lowered hard from %s: %d hours in the auction house without a sale."]:format(Money(p.unlowered), p.staleHours), 1, 0.82, 0, true)
+		elseif p.lowered then
 			tt:AddLine(L["Lowered from %s: yours ran out unsold at %s."]:format(Money(p.unlowered), Money(p.lowered)), 1, 0.82, 0, true)
 		end
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end

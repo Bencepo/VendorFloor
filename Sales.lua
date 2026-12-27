@@ -85,6 +85,43 @@ function ns.HistoryKey(id, name)
 	return id
 end
 
+-- The time in the auction house (Ben, Dec 27): h.air = seconds listed in all, h.airSold = sales in them
+-- (GroupLearn.lua: how long a sale takes). Copies listed at the same time count once (h.airTo = counted
+-- up to). Since the last sale: h.airNew = seconds, h.airLow = the lowest price asked. Every AIR_TIME of
+-- them without a sale brings the price down hard, to AIR_CUT of the lowest one asked: h.airLimit, with
+-- h.airFailed that price and h.airAt the last time it ran out.
+local AIR_TIME, AIR_CUT, SOLD_LEAST = 24 * 3600, 0.7, 900
+local function Listed(h, kind, price, at, from)
+	if kind == "posted" or not (at and from) then return end
+	local more = max(at - max(from, h.airTo or 0), 0)
+	h.airTo = max(h.airTo or 0, at)
+	if kind == "sold" then
+		h.air, h.airSold = (h.air or 0) + max(more, SOLD_LEAST), (h.airSold or 0) + 1
+		h.airNew, h.airLow, h.airLimit, h.airFailed, h.airSteps, h.airAt = nil, nil, nil, nil, nil, nil
+		return
+	end
+	h.air, h.airNew = (h.air or 0) + more, (h.airNew or 0) + more
+	if price then h.airLow = min(h.airLow or price, price) end
+	if kind == "expired" then h.airAt = at end
+	local steps = floor(h.airNew / AIR_TIME)
+	if steps > (h.airSteps or 0) and h.airLow then
+		h.airSteps, h.airFailed = steps, h.airLow
+		h.airLimit = max(floor(min(h.airLow, h.airLimit or h.airLow) * AIR_CUT), 1)
+	end
+end
+
+-- Once: the hours from the history kept so far.
+function ns.CountAirTime()
+	if not db or db.airTime then return end
+	db.airTime = 1
+	for _, h in pairs(type(db.sellHist) == "table" and db.sellHist or {}) do
+		local log = {}
+		for i, x in ipairs(h.log or {}) do log[i] = x end
+		tsort(log, function(a, b) return (a[3] or 0) < (b[3] or 0) end)
+		for _, x in ipairs(log) do Listed(h, x[1], x[2], x[3], x[4]) end
+	end
+end
+
 -- kind: "posted", "sold", "expired", "cancelled"; o: the open post (key, id, name, unit, at).
 local function Remember(kind, o, price, at)
 	local key = o.key or ns.HistoryKey(o.id, o.name)
@@ -106,6 +143,7 @@ local function Remember(kind, o, price, at)
 	if o.pk and h.pk ~= o.pk then h.pk, suffixKeys = o.pk, nil end
 	if kind == "sold" and at >= (h.lastSold or 0) then h.lastSold, h.price = at, price or h.price end
 	h.log[#h.log + 1] = { kind, price, at, o.at }
+	Listed(h, kind, price, at, o.at)
 	while #h.log > LOG do tremove(h.log, 1) end
 	if ns.matCache then wipe(ns.matCache) end -- disenchant materials are valued by it too
 end
@@ -119,8 +157,15 @@ function ns.SellHistory(key, now)
 	now = now or time()
 	local ended = (h.sold or 0) + (h.expired or 0)
 	h.rate = ended >= MIN_ENDED and h.sold / ended or nil
-	h.fails, h.failed, h.limit = 0, nil, nil
-	if (h.expired or 0) == 0 then return h end
+	h.fails, h.failed, h.limit, h.stale = 0, nil, nil, nil
+	-- a day in the auction house without a sale: the price comes down hard
+	local function Stale()
+		if h.airLimit and h.airLimit < (h.limit or math.huge) and now - (h.airAt or h.airTo or 0) < FAIL_DAYS * 86400 then
+			h.limit, h.failed, h.stale = h.airLimit, h.airFailed, floor(h.airNew / 3600)
+		end
+		return h
+	end
+	if (h.expired or 0) == 0 then return Stale() end
 	local tries = {}
 	for _, x in ipairs(h.log or {}) do
 		if x[1] == "expired" and x[2] and x[3] > (h.lastSold or 0) and now - x[3] < FAIL_DAYS * 86400 then
@@ -137,7 +182,7 @@ function ns.SellHistory(key, now)
 		h.failed = tries[FAILS][1]
 		h.limit = max(floor(h.failed * (1 - STEP) + 1e-6), 1)
 	end
-	return h
+	return Stale()
 end
 
 -- What an item can be counted to sell for, given price: no more than its history allows, never
@@ -575,6 +620,7 @@ events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		if db then
 			ns.FixDoubleSales()
+			ns.CountAirTime()
 			Purge()
 		end
 	else

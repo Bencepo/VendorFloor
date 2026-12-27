@@ -29,7 +29,11 @@ local wipe = wipe
 local L = ns.L
 local AH = C_AuctionHouse
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
-ns.ShareDB(function(value) db = value end)
+ns.ShareDB(function(value)
+	db = value
+	-- the finds start with what sells soonest (2.0.2): a column clicked before that is forgotten once
+	if db and not db.groupSortNew then db.groupSort, db.groupSortNew = nil, true end
+end)
 
 -- found: group -> its candidates of the last search; result: the last run, merged; listed: units on
 -- offer per item name; session: lows read this session; miss: items opened without a fitting variant;
@@ -1893,15 +1897,38 @@ end
 -- How many percent below the group price a row of this group has to be.
 local function Percent(v) return v and min(max(floor(v), 0), 90) end
 
+-- The fields under the buttons count for every group; a group's own value when it is higher (Ben, Dec 27).
 function G.Below(group)
-	return Percent(group and tonumber(group.pct) or db and tonumber(db.groupBelow) or 20)
+	return Percent(max(group and tonumber(group.pct) or 0, db and tonumber(db.groupBelow) or 20))
+end
+
+function G.MinProfit(group)
+	return max(group and tonumber(group.minProfit) or 0, db and tonumber(db.groupMinProfit) or 0)
+end
+
+-- silver: what the field holds; empty is none.
+function G.SetMinProfit(silver)
+	if not db then return end
+	db.groupMinProfit = max(floor(tonumber(silver) or 0), 0) * 100
+	if G.pick and not G.Passes(G.pick, G.Now(G.pick)) then G.pick = nil end
+	G.MarginStatus()
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- How far a find is below its group price, in percent.
+function G.BelowPct(c, now)
+	if not (c.price and c.price > 0 and now) then return nil end
+	return floor((c.price - now) * 100 / c.price + 0.5)
 end
 
 -- Does a candidate keep both margins at this price (nil: the price of the search)?
 function G.Passes(c, now)
-	if c.mat then return c.units > 0 end -- the margins of a material find are in its limit
+	if c.mat then -- its percentage and the group's profit a unit are in its limit; the field: the whole find
+		local least = db and tonumber(db.groupMinProfit) or 0
+		return c.units > 0 and (least <= 0 or not c.profit or c.profit >= least)
+	end
 	now = now or c.unit
-	local least = c.group and tonumber(c.group.minProfit) or 0
+	local least = G.MinProfit(c.group)
 	if least > 0 and G.Profit(c, now) < least then return false end
 	return (c.price - now) * 100 >= G.Below(c.group) * c.price
 end
@@ -2869,7 +2896,7 @@ end
 
 -- What GroupsMat.lua takes from the run above.
 G.kit = { Stop = Stop, Outside = Outside, Done = Done, Running = Running, KeyID = KeyID, Reading = Reading,
-	Start = Start, Finish = Finish, Uid = Uid, ByProfit = ByProfit } -- and GroupScan.lua
+	Start = Start, Finish = Finish, Uid = Uid, ByProfit = ByProfit, SuffixEntry = SuffixEntry, DemandKind = DemandKind } -- and GroupScan.lua
 
 -- The rows the table shows for the group picked: the whole run it was part of, else its own.
 function G.Rows(group)
@@ -2919,11 +2946,12 @@ function G.Narrow(groups)
 	return true
 end
 
--- The column the rows are sorted by (db.groupSort); profit, highest first, when none was clicked.
+-- The column the rows are sorted by (db.groupSort); what sells soonest when none was clicked (Ben,
+-- Dec 27; a column clicked before there was that one is forgotten once).
 function G.SortState()
 	local s = db and db.groupSort
 	if s then return s.key, s.desc and true or false end
-	return "profit", true
+	return "sells", false
 end
 
 local SORT = {
@@ -2931,13 +2959,18 @@ local SORT = {
 	level = function(c) return c.level end,
 	price = function(_, now) return now end,
 	group = function(c) return c.price end,
-	below = function(c) return c.below or 0 end,
+	below = function(c, now) return c.mat and G.Mat and c.units or G.BelowPct(c, now) or 0 end,
+	-- by the whole hours shown: finds that sell equally soon go by profit
+	sells = function(c)
+		if not G.Learn then return 0 end
+		return max(floor(G.Learn.Hours(c) + 0.5), 1)
+	end,
 	profit = function(c, now) return now and G.Profit(c, now) or nil end,
 }
 
 -- The rows the table shows: those that keep the margins, sorted; second: how many it hides.
 function G.View(group)
-	local shown, value, hidden = {}, {}, 0
+	local shown, value, profit, hidden = {}, {}, {}, 0
 	local key, desc = G.SortState()
 	local get = SORT[key] or SORT.profit
 	-- by each row's own price (G.Check updates it): a purchase under way does not move the
@@ -2946,6 +2979,7 @@ function G.View(group)
 		if G.Passes(c) then
 			shown[#shown + 1] = c
 			value[c] = get(c, c.unit)
+			profit[c] = G.Profit(c, c.unit) or 0
 		else
 			hidden = hidden + 1
 		end
@@ -2959,6 +2993,10 @@ function G.View(group)
 			if desc then return a > b end
 			return a < b
 		end
+		if key == "sells" then
+			local p, q = profit[x], profit[y]
+			if p ~= q then return p > q end
+		end
 		return x.name < y.name
 	end)
 	return shown, hidden
@@ -2967,7 +3005,7 @@ end
 -- A click on a column: the same one turns around, another starts as the other lists do.
 function G.SortBy(key)
 	local at, desc = G.SortState()
-	if at == key then desc = not desc else desc = key ~= "name" and key ~= "price" end
+	if at == key then desc = not desc else desc = key ~= "name" and key ~= "price" and key ~= "sells" end
 	db.groupSort = { key = key, desc = desc }
 	db.groupSortAsc = nil
 	if ns.RefreshWindow then ns.RefreshWindow() end
@@ -3005,6 +3043,7 @@ function G.Tip(c)
 	Pair(L["Floor"], Money(c.floor or G.Floor(c.id, c.vendor)))
 	Pair(L["Deposit"], Money(c.deposit or 0))
 	if now then Pair(L["Profit after 5% cut and deposit"], ns.Gain(G.Profit(c, now))) end
+	if G.Learn then G.Learn.Lines(c, Pair) end
 	lines[#lines + 1] = L["Click: open its auctions; the button buys one."]
 	return lines
 end
@@ -3015,7 +3054,9 @@ local function MarginStatus()
 	Status(L["%d shown, %d below the margin"]:format(#shown, hidden))
 end
 
--- The field on the tab: percent below the group price for every group without its own.
+G.MarginStatus = MarginStatus
+
+-- The field on the tab: percent below the group price, for every group.
 function G.SetBelow(value)
 	value = tonumber(value)
 	if not value then return end
@@ -4178,11 +4219,10 @@ local function Build(parent)
 
 	page.items = Kit.Table(root, {
 		{ title = L["Item"], sort = "name" },
-		{ title = L["Lv"], width = 26, justify = "RIGHT", sort = "level" },
-		{ title = L["Price"], width = 70, justify = "RIGHT", sort = "price" },
-		{ title = L["Group"], width = 70, justify = "RIGHT", sort = "group" },
-		{ title = L["Below"], width = 44, justify = "RIGHT", sort = "below" },
-		{ title = L["Profit"], width = 76, justify = "RIGHT", sort = "profit" },
+		{ title = L["Price"], width = 74, justify = "RIGHT", sort = "price" },
+		{ title = L["Below"], width = 52, justify = "RIGHT", sort = "below" },
+		{ title = L["Profit"], width = 82, justify = "RIGHT", sort = "profit" },
+		{ title = L["Sells in"], width = 78, sort = "sells" },
 	}, 34) -- the suffix on a second line under the item's name (Ben, Dec 26, sketch "VF Groups finds" B)
 	page.items.onSort = G.SortBy
 	page.items.zebra = true
@@ -4191,10 +4231,11 @@ local function Build(parent)
 	-- material finds have their own columns, with two lines about the picked one below
 	page.mats = Kit.Table(root, {
 		{ title = L["Item"], sort = "name" },
-		{ title = L["Units"], width = 56, justify = "RIGHT", sort = "below" },
-		{ title = L["Price / unit"], width = 90, justify = "RIGHT", sort = "price" },
-		{ title = L["Value / unit"], width = 90, justify = "RIGHT", sort = "group" },
-		{ title = L["Profit"], width = 90, justify = "RIGHT", sort = "profit" },
+		{ title = L["Units"], width = 48, justify = "RIGHT", sort = "below" },
+		{ title = L["Price / unit"], width = 72, justify = "RIGHT", sort = "price" },
+		{ title = L["Value / unit"], width = 72, justify = "RIGHT", sort = "group" },
+		{ title = L["Profit"], width = 82, justify = "RIGHT", sort = "profit" },
+		{ title = L["Sells in"], width = 78, sort = "sells" },
 	}, 28)
 	page.mats.onSort = G.SortBy
 	page.mats.zebra = true
@@ -4220,24 +4261,70 @@ local function Build(parent)
 		G.SetContinuous(v)
 		ns.RefreshWindow()
 	end, { L["Searches the ticked groups again and again. New finds play the find sound and stay on top until clicked. Nothing is bought without your click."] }, 130)
-	page.loop:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 12, -58)
-	-- percent below the group price a row needs (a group's own pct wins), a row of its own
-	page.belowPct = Kit.Text(root, { color = C.muted })
-	page.belowPct:SetPoint("BOTTOMRIGHT", 0, 12)
-	page.belowPct:SetText("%")
-	page.below = Kit.Edit(root, 46, true)
-	PercentBox(page.below)
-	page.below:SetPoint("RIGHT", page.belowPct, "LEFT", -3, 0)
-	page.belowLabel = Kit.Text(root, { justify = "RIGHT" })
-	page.belowLabel:SetPoint("RIGHT", page.below, "LEFT", -5, 0)
-	page.below:SetScript("OnTextChanged", function(self, user)
-		if not user then return end
-		G.SetBelow(self:GetText())
-		if (tonumber(self:GetText()) or 0) > 90 then self:SetText("90") end
-	end)
-	page.below:SetScript("OnEnterPressed", page.below.ClearFocus)
-	page.below:HookScript("OnEditFocusLost", function(self) ShowNumber(self, G.Below()) end)
-	Kit.Tip(page.below, L["Min. below group price"], { L["Rows less than this far below the group price are hidden. A group can have its own value."] })
+	page.loop:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 12, -29)
+	-- the margins (Ben, Dec 27): one row under the buttons. They count for every group; a group's own
+	-- value when it is higher.
+	page.margins = {}
+	local function Margin(icon, label, unit, letters, get, set, tip)
+		local m = { icon = root:CreateTexture(nil, "ARTWORK"), label = Kit.Text(root, {}), unit = Kit.Text(root, { color = C.muted }),
+			box = Kit.Edit(root, 38, true), get = get, text = label }
+		m.icon:SetTexture("Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\" .. icon)
+		m.icon:SetSize(13, 13)
+		m.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+		m.unit:SetText(unit)
+		PercentBox(m.box)
+		m.box:SetMaxLetters(letters)
+		m.box:SetScript("OnTextChanged", function(self, user) if user then set(self:GetText()) end end)
+		m.box:SetScript("OnEnterPressed", m.box.ClearFocus)
+		m.box:HookScript("OnEditFocusLost", function(self) ShowNumber(self, get()) end)
+		Kit.Tip(m.box, label, { tip, L["A group's own value counts when it is higher."] })
+		page.margins[#page.margins + 1] = m
+		return m.box
+	end
+	page.profit = Margin("coin", L["Min. profit"], ns.SILVER or "s", 4, function() return floor((db.groupMinProfit or 0) / 100) end,
+		G.SetMinProfit, L["In silver, after the cut and the deposit. Finds with less are left out; for materials the whole find counts."])
+	page.below = Margin("shirt", L["Gear below"], "%", 2, G.Below, G.SetBelow,
+		L["Weapons, armour and jewelry less than this far below the group price are left out."])
+	page.matBelow = Margin("layers", L["Materials below"], "%", 2, function() return G.Mat and G.Mat.Below() or 0 end,
+		function(v) G.Mat.SetBelow(v) end,
+		L["Units less than this far below the market value are not bought."])
+	-- spread over the room right of the list; too narrow: without the icons, then smaller (never cut)
+	function page:PlaceMargins()
+		local room = self.items:GetWidth() or 0
+		if room <= 0 then return end
+		local font = GameFontHighlightSmall and GameFontHighlightSmall:GetFont()
+		local size, icons, used = 12, true, 0
+		local function Measure()
+			used = 0
+			for _, m in ipairs(self.margins) do
+				if font then
+					m.label:SetFont(font, size, "")
+					m.unit:SetFont(font, size, "")
+				end
+				m.label:SetText(m.text)
+				m.w = (icons and 17 or 0) + (m.label:GetStringWidth() or 0) + 5 + 38 + 3 + (m.unit:GetStringWidth() or 0)
+				used = used + m.w
+			end
+			return used + 16 <= room
+		end
+		if not Measure() then
+			icons = false
+			while not Measure() and size > 8 do size = size - 1 end
+		end
+		local gap, x = max((room - used) / (#self.margins - 1), 8), 0
+		for _, m in ipairs(self.margins) do
+			m.icon:SetShown(icons)
+			m.icon:ClearAllPoints()
+			m.icon:SetPoint("LEFT", list, "BOTTOMRIGHT", 12 + x, -48)
+			m.label:ClearAllPoints()
+			m.label:SetPoint("LEFT", list, "BOTTOMRIGHT", 12 + x + (icons and 17 or 0), -48)
+			m.box:ClearAllPoints()
+			m.box:SetPoint("LEFT", m.label, "RIGHT", 5, 0)
+			m.unit:ClearAllPoints()
+			m.unit:SetPoint("LEFT", m.box, "RIGHT", 3, 0)
+			x = x + m.w + gap
+		end
+	end
 	page.status = Kit.Text(root, {})
 	page.status:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 12, -2)
 	page.status:SetPoint("RIGHT", root, "RIGHT", 0, 0)
@@ -4528,18 +4615,17 @@ function G.Refresh()
 	page.edit:SetText(G.folderSel and L["Rename"] or L["Edit"])
 	if ns.FitButton then ns.FitButton(page.edit, 80) end
 	ns.FitLine(page.status, ns.sideStatus.shop or "")
-	page.belowLabel:SetText(L["Min. below group price"])
 	page.loop:SetShown(group ~= nil or G.loop.on)
 	page.loop:Update()
-	if not (page.below.HasFocus and page.below:HasFocus()) then ShowNumber(page.below, G.Below()) end
+	for _, m in ipairs(page.margins) do
+		if not (m.box.HasFocus and m.box:HasFocus()) then ShowNumber(m.box, m.get()) end
+	end
+	page:PlaceMargins()
 	page.items:SetSort(G.SortState())
 	local function Materials(on)
 		page.items:SetShown(not on)
 		page.mats:SetShown(on)
 		for _, fs in ipairs(page.detail) do fs:SetShown(on) end
-		page.below:SetShown(not on)
-		page.belowLabel:SetShown(not on)
-		page.belowPct:SetShown(not on)
 	end
 	if not group then
 		Materials(false)
@@ -4598,20 +4684,25 @@ function G.Refresh()
 		local suffix = not c.mat and SuffixOf(c.id, c.name)
 		if suffix then
 			name = (new and ("|cff6fdc6f" .. L["NEW"] .. "|r ") or "") .. G.Coloured(c.name:sub(1, -#suffix - 1), c.quality)
-			subs = { (suffix:gsub("^ ", "")) }
+			subs = { (suffix:gsub("^ ", "")) .. (c.level and "  |cff9d9180" .. L["Lv"] .. " " .. c.level .. "|r" or "") }
+		elseif not c.mat and c.level then
+			subs = { "|cff9d9180" .. L["Lv"] .. " " .. c.level .. "|r" }
 		end
+		local sells = G.Learn and G.Learn.Text(c) or "–"
 		if c.mat then
 			local value = c.value and Kit.Money(c.value) or "–"
 			local profit = c.profit and ns.Gain(c.profit) or "–"
 			if mats then
-				cells = { name, tostring(c.units), Kit.Money(c.unit), value, profit }
+				cells = { name, tostring(c.units), Kit.Money(c.unit), value, profit, sells }
 			else
-				cells = { name, "–", Kit.Money(c.unit), value, L["%d units"]:format(c.units), profit }
+				local pct = G.BelowPct(c, c.unit)
+				subs = { L["%d units"]:format(c.units) }
+				cells = { name, Kit.Money(c.unit), pct and "−" .. pct .. " %" or "–", profit, sells }
 			end
 		else
-			cells = { name, tostring(c.level or "–"), now and Kit.Money(now) or "–",
-				Kit.Money(c.price), c.below and c.below .. (c.more and "+" or "") or "–",
-				now and ns.Gain(G.Profit(c, now)) or L["gone"] }
+			local pct = G.BelowPct(c, now)
+			cells = { name, now and Kit.Money(now) or "–", pct and "−" .. pct .. " %" or "–",
+				now and ns.Gain(G.Profit(c, now)) or L["gone"], sells }
 		end
 		items[#items + 1] = { cells = cells, subs = subs, subColors = subs and { { 0.56, 0.77, 0.56, 1 } } or nil,
 			icon = c.icon, link = c.link, itemID = c.id, selected = G.pick == c,

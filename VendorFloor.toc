@@ -67,6 +67,7 @@ GroupList.lua
 Groups.lua
 GroupsMat.lua
 GroupScan.lua
+GroupLearn.lua
 Shopping.lua
 History.lua
 WaylaidStatic.lua

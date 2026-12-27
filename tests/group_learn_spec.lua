@@ -1,0 +1,139 @@
+local wow = require("tests.helpers.wow")
+
+-- 2.0.2 (Ben, Dec 27): what sells and what does not, and a hard price cut after a day in the auction house.
+describe("learning what sells", function()
+	local ns, env, G, N, H
+
+	local function Item(id, name, classID, sub, loc)
+		env.items[id] = { name = name, sell = 100, classID = classID, subclassID = sub, equipLoc = loc, minLevel = 30, ilvl = 35, quality = 2 }
+	end
+	before_each(function()
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua",
+			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua", "GroupsMat.lua", "GroupScan.lua", "GroupLearn.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.Enum = e.Enum or {}
+			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+		end)
+		ns.test.Init()
+		G, N = ns.Groups, ns.Groups.Learn
+		Item(501, "Ranger Cloak", 4, 1, "INVTYPE_CLOAK")
+		Item(502, "Bandit Cloak", 4, 1, "INVTYPE_CLOAK")
+		Item(701, "Silk Cloth", 7, 5, "")
+		ns.db.sellHist = {}
+	end)
+
+	-- log: { kind, price, end hour, start hour }
+	local T0
+	local function Hist(id, name, log)
+		T0 = env.time() - 100 * 3600
+		local h = { id = id, name = name, posted = 0, sold = 0, expired = 0, cancelled = 0, log = {} }
+		for i, x in ipairs(log) do
+			h[x[1]] = h[x[1]] + 1
+			h.log[i] = { x[1], x[2], T0 + x[3] * 3600, T0 + x[4] * 3600 }
+			if x[1] == "sold" then h.lastSold = T0 + x[3] * 3600 end
+		end
+		ns.db.sellHist[ns.HistoryKey(id, name)] = h
+		for _, x in pairs(ns.db.sellHist) do x.air, x.airSold, x.airTo, x.airNew, x.airLow, x.airSteps, x.airLimit = nil, nil, nil, nil, nil, nil, nil end
+		ns.db.airTime = nil
+		ns.CountAirTime()
+		N.Forget()
+		return h
+	end
+
+	it("counts the hours listed, copies posted together once", function()
+		H = Hist(501, "Ranger Cloak of the Bear", { { "expired", 1000, 2, 0 }, { "expired", 1000, 2, 0 }, { "expired", 900, 5, 3 }, { "sold", 800, 7, 6 } })
+		assert.equal(5 * 3600, H.air)
+		assert.equal(1, H.airSold)
+		assert.is_nil(H.airNew) -- a sale starts it anew
+	end)
+
+	it("a day in all without a sale brings the price down 30 %, each further day again", function()
+		local log = {}
+		for i = 1, 11 do log[i] = { "expired", i == 5 and 900 or 1000, i * 3, i * 3 - 2 } end
+		Hist(501, "Ranger Cloak of the Bear", log) -- 22 h
+		local key = "501:Ranger Cloak of the Bear"
+		assert.is_nil(ns.SellHistory(key).stale)
+		log[12] = { "expired", 1000, 36, 34 }
+		Hist(501, "Ranger Cloak of the Bear", log)
+		H = ns.SellHistory(key)
+		assert.equal(24, H.stale)
+		assert.equal(630, H.limit)
+		local price, h = ns.ResalePrice(5000, key, 100)
+		assert.equal(630, price)
+		assert.equal(900, h.failed)
+		assert.equal(700, (ns.ResalePrice(5000, key, 700))) -- never below the break-even
+		-- two hours more at the lower price: not lowered again
+		log[13] = { "expired", 630, 39, 37 }
+		Hist(501, "Ranger Cloak of the Bear", log)
+		assert.equal(630, ns.SellHistory(key).airLimit)
+		log[14] = { "expired", 630, 63, 40 }
+		Hist(501, "Ranger Cloak of the Bear", log)
+		assert.equal(441, ns.SellHistory(key).limit)
+		log[15] = { "sold", 441, 66, 65 }
+		Hist(501, "Ranger Cloak of the Bear", log)
+		assert.is_nil(ns.SellHistory(key).limit)
+	end)
+
+	it("the hours are counted once from the history, then with each auction", function()
+		H = Hist(501, "Ranger Cloak of the Bear", { { "expired", 1000, 2, 0 } })
+		ns.CountAirTime()
+		assert.equal(2 * 3600, H.air)
+	end)
+
+	it("an estimate leans on the suffix, and the more on the item the more is known of it", function()
+		Hist(501, "Ranger Cloak of the Beast", { { "sold", 1000, 2, 0 }, { "sold", 1000, 4, 2 }, { "sold", 1000, 6, 4 } })
+		local log = {}
+		for i = 1, 10 do log[i] = { "expired", 1000, i * 2, i * 2 - 2 } end
+		Hist(501, "Ranger Cloak of the Bear", log)
+		local beast, why = N.Of(502, "Bandit Cloak of the Beast") -- never had one
+		assert.is_true(why.known)
+		assert.is_nil(why.item)
+		local bear = N.Of(502, "Bandit Cloak of the Bear")
+		local own = N.Of(501, "Ranger Cloak of the Bear")
+		assert.is_true(beast < bear)
+		assert.is_true(own > bear)
+		local _, new = N.Of(502, "Bandit Cloak of the Owl")
+		assert.is_false(new.known)
+		assert.equal(0, N.Dots(5, false))
+		assert.equal(3, N.Dots(5, true))
+		assert.equal(1, N.Dots(17, true))
+	end)
+
+	it("the finds that sell soonest come first; the tooltip says why", function()
+		Hist(501, "Ranger Cloak of the Beast", { { "sold", 1000, 1, 0 }, { "sold", 1000, 2, 1 }, { "sold", 1000, 3, 2 } })
+		local log = {}
+		for i = 1, 10 do log[i] = { "expired", 1000, i * 2, i * 2 - 2 } end
+		Hist(501, "Ranger Cloak of the Bear", log)
+		local group = G.Save(nil, { name = "A", text = "", type = "cloak", min = 0, max = 0 })
+		local function Find(name, unit)
+			return { id = 502, name = name, unit = unit, price = 1000, full = 1000, vendor = 100, ratio = 10, group = group, deposit = 0, qty = 1 }
+		end
+		local slow, fast = Find("Bandit Cloak of the Bear", 100), Find("Bandit Cloak of the Beast", 500)
+		G.found[group], G.sel = { slow, fast }, group
+		assert.same({ fast, slow }, (G.View(group)))
+		local text = ""
+		for _, l in ipairs(G.Tip(slow)) do if type(l) == "table" then text = text .. l[1] .. "=" .. l[2] .. ";" end end
+		assert.truthy(text:find("0 sold in 20 h", 1, true))
+		assert.truthy(text:find("All your gear=3 sold in 23 h", 1, true))
+	end)
+
+	it("materials: the field counts for every group, the finds follow it at once", function()
+		local days, today = {}, math.floor(os.time() / 86400)
+		for d = 0, 3 do days[today - d] = 100 end
+		ns.db.lowDays = { [ns.PlainKey(701)] = days }
+		local g = G.Save(nil, { kind = "mat", name = "Cloth", ids = { 701 }, pct = 10 })
+		assert.equal(10, G.Mat.Below()) -- nothing changes until you set it
+		local c = G.Mat.Candidate(g, 701, { { 70, 5 }, { 85, 10 } })
+		G.found[g], G.sel = { c }, g
+		assert.equal(15, c.units)
+		G.Mat.SetBelow("20")
+		assert.equal(5, c.units)
+		G.Mat.SetBelow("40")
+		assert.equal(0, #(G.View(g)))
+		G.Mat.SetBelow("5") -- the group's own 10 is higher
+		assert.equal(10, G.Mat.Pct(g))
+		assert.equal(15, c.units)
+		G.SetMinProfit("50") -- the whole find earns less
+		assert.equal(0, #(G.View(g)))
+	end)
+end)

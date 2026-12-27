@@ -53,9 +53,49 @@ function M.Value(id)
 end
 
 -- The percent under value of a group; nil: only the fixed price counts.
+-- The field under the buttons counts for every group; a group's own percentage when it is higher.
 function M.Pct(group)
-	if group.pct then return group.pct end
-	if not group.cap then return M.DEFAULT_PCT end
+	if not group.pct and group.cap then return nil end
+	return max(group.pct or 0, M.Below())
+end
+
+-- The field's value. Until it is set: 15, or what the least strict group has, so that nothing changes.
+function M.Below()
+	if not db then return M.DEFAULT_PCT end
+	if not tonumber(db.groupMatPct) then
+		local least = M.DEFAULT_PCT
+		for _, g in ipairs(db.groups or {}) do if g.kind == "mat" and g.pct then least = min(least, g.pct) end end
+		db.groupMatPct = least
+	end
+	return db.groupMatPct
+end
+
+-- Every material find on hand is worked out again; from the full scan also those it left out so far.
+function M.SetBelow(value)
+	value = tonumber(value)
+	if not (value and db) then return end
+	db.groupMatPct = min(max(floor(value), 0), 90)
+	local done = {}
+	local function Again(list)
+		for _, c in ipairs(list or {}) do
+			if c.mat and c.ladder and not done[c] then
+				done[c] = true
+				local plan = M.Plan(c.group, c.id, c.ladder)
+				if plan then M.Fill(c, plan) else c.units = 0 end
+			end
+		end
+	end
+	Again(G.result and G.result.list)
+	for _, list in pairs(G.found) do Again(list) end
+	local at = {}
+	M.setAt = at
+	local function Scan()
+		if M.setAt ~= at or not (G.Scan and G.result and G.result.scan) or G.run then return end
+		for group in pairs(G.Scan.done) do if G.IsMat(group) then G.Scan.done[group] = nil end end
+		G.Scan.Check()
+	end
+	if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(0.8, Scan) end
+	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
 -- The most a unit may cost: value less the percentage and/or the fixed price (the lower), and with
@@ -161,6 +201,7 @@ local function Fill(c, plan)
 	c.value, c.price, c.little, c.days, c.limit = plan.value, plan.value, plan.little, plan.days, plan.limit
 	c.profit = plan.profit
 end
+M.Fill = Fill
 
 local function Names(c)
 	local name, link, quality, _, _, _, _, _, _, icon = GetItemInfo(c.id)
@@ -171,7 +212,7 @@ function M.Candidate(group, id, ladder)
 	local plan = M.Plan(group, id, ladder)
 	if not plan then return nil end
 	local c = { mat = true, group = group, id = id, key = AH.MakeItemKey and AH.MakeItemKey(id) or { itemID = id },
-		name = "item:" .. id, own = "mat:" .. id, commodity = true }
+		name = "item:" .. id, own = "mat:" .. id, commodity = true, ladder = ladder }
 	Names(c)
 	Fill(c, plan)
 	return c
@@ -600,6 +641,7 @@ function M.Tip(c)
 	end
 	lines[#lines + 1] = ValueText(c)
 	lines[#lines + 1] = Steps(c)
+	if G.Learn then G.Learn.Lines(c, Pair) end
 	lines[#lines + 1] = L["Click: open its auctions; the button buys them, the cheapest first."]
 	return lines
 end

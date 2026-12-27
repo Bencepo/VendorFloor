@@ -582,6 +582,8 @@ describe("groups, round 2", function()
 		c[1].price, c[3].price = 1100, 900
 		local function By(key) if key then G.SortBy(key) end return (G.View(group)) end
 		assert.same({ c[2], c[3], c[1] }, By())
+		assert.same({ "sells", false }, { G.SortState() }) -- equally soon: by profit
+		assert.same({ c[2], c[3], c[1] }, By("profit"))
 		assert.same({ c[1], c[3], c[2] }, By("profit"))
 		assert.same({ key = "profit", desc = false }, ns.db.groupSort)
 		assert.same({ c[1], c[2], c[3] }, By("name"))
@@ -608,8 +610,22 @@ describe("groups, round 2", function()
 		G.SetBelow("50")
 		assert.equal(50, ns.db.groupBelow)
 		assert.equal("1 shown, 2 below the margin", ns.sideStatus.shop)
-		group.pct = 0 -- the group's own value wins
+		group.pct = 0 -- the higher one counts, here the field's
+		assert.equal(1, #(G.View(group)))
+		G.SetBelow("10")
 		assert.equal(3, #(G.View(group)))
+		group.pct = 85
+		assert.equal(1, #(G.View(group)))
+		group.pct = nil
+		-- the least profit: the same, in silver
+		G.SetBelow("0")
+		G.SetMinProfit("2") -- 800 earns 1s 50c, 801 less
+		assert.equal(200, ns.db.groupMinProfit)
+		assert.same({ c[3] }, (G.View(group)))
+		G.SetMinProfit("")
+		assert.equal(0, ns.db.groupMinProfit)
+		assert.equal(3, #(G.View(group)))
+		G.SetBelow("50")
 		G.SetBelow("")
 		assert.equal(50, ns.db.groupBelow)
 		G.SetBelow(500)

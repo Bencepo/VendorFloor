@@ -646,7 +646,12 @@ function ns.BuildFullPill(f, UI)
 	-- what the pill reads; plain text for the tooltip and the tests
 	function b:Label(state, v)
 		if state == "run" then
-			return v and L["Full scan %s"]:format(("%d %%"):format(floor(v * 100))) or L["Full scan …"]
+			if v then return L["Full scan %s"]:format(("%d %%"):format(floor(v * 100))) end
+			-- the button is on every page: it says itself what the scan waits for (Ben, Dec 27)
+			if full.phase == "sending" or full.phase == "waiting" then
+				return L["Waiting %d s"]:format(floor(GetTime() - (full.began or GetTime())))
+			end
+			return L["Full scan …"]
 		elseif state == "wait" then
 			return L["Full scan %s"]:format(("%d:%02d"):format(floor((v or 0) / 60), (v or 0) % 60))
 		elseif state == "done" then
@@ -669,7 +674,7 @@ function ns.BuildFullPill(f, UI)
 	function b:Measure()
 		SetFontSize(PILL_FONT[self.compact and 2 or 1])
 		local widest = 0
-		for _, s in ipairs({ self:Label("ready"), self:Label("wait", 3599), self:Label("run", 1), self:Label("done"), self:Label("run"), self:Label("again") }) do
+		for _, s in ipairs({ self:Label("ready"), self:Label("wait", 3599), self:Label("run", 1), self:Label("done"), L["Full scan …"], L["Waiting %d s"]:format(88), self:Label("again") }) do
 			text:SetText(s)
 			widest = max(widest, text:GetStringWidth() or 0)
 		end

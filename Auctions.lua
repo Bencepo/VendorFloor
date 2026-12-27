@@ -1186,7 +1186,9 @@ function ns.OwnTip(tt, row)
 		tt:AddDoubleLine(L["Your auctions of it"], ns.HistoryText(h), 0.7, 0.7, 0.7, 1, 1, 1)
 		local speed = ns.SellSpeed(h)
 		if speed then tt:AddDoubleLine(L["Sold after, on average"], speed, 0.7, 0.7, 0.7, 1, 1, 1) end
-		if h.limit and row.unit and row.unit > h.limit then
+		if h.stale and row.unit and row.unit > h.limit then
+			tt:AddLine(L["%d hours in the auction house without a sale: time for a much lower price, %s."]:format(h.stale, Money(h.limit)), 1, 0.82, 0, true)
+		elseif h.limit and row.unit and row.unit > h.limit then
 			tt:AddLine(L["Yours ran out unsold at %s: at this price it will probably not sell."]:format(Money(h.failed)), 1, 0.82, 0, true)
 		end
 	end

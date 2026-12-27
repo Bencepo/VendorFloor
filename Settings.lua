@@ -601,7 +601,7 @@ end
 -- Report a bug, What's new and settings strings (BencepoUI 33): the options and the lists the player
 -- made (watchlist, ignore lists, hidden items); no histories, ledgers, totals or positions.
 local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "wishSoundPick", "readySoundPick",
-	"loop", "interval", "groupBelow", "groupLoopPause", "groupLook", "groupClassChips", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin", "deMinProfit", "deMinNet",
+	"loop", "interval", "groupBelow", "groupMinProfit", "groupMatPct", "groupLoopPause", "groupLook", "groupClassChips", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin", "deMinProfit", "deMinNet",
 	"flipMinNet", "craftMinProfit", "craftMinPercent", "craftMinNet",
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
 	"marketSettings", "sellDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",

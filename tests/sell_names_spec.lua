@@ -115,6 +115,8 @@ describe("sell names and ready rows", function()
 		ns.Groups.SetBelow("99")
 		assert.equal(90, ns.Groups.Below())
 		assert.equal(90, ns.Groups.Below({ pct = 95 }))
+		ns.Groups.SetBelow("5")
 		assert.equal(12, ns.Groups.Below({ pct = "12.7" }))
+		assert.equal(5, ns.Groups.Below({ pct = 3 })) -- the higher one counts
 	end)
 end)
