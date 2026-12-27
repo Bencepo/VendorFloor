@@ -52,6 +52,49 @@ describe("full scan", function()
 		assert.equal("waiting", T.Full().phase)
 	end)
 
+	it("nothing else goes out before the request is answered", function()
+		local sent = 0
+		T.StartFull()
+		ns.Send(function() sent = sent + 1 end)
+		env.now = 1
+		ns.Tick()
+		assert.equal(0, sent)
+		replicated = 500
+		T.handlers.REPLICATE_ITEM_LIST_UPDATE()
+		ns.Tick()
+		assert.equal(1, sent)
+	end)
+
+	it("a request sent without a click asks for another click soon, one from a click later", function()
+		ready = false
+		T.StartFull()
+		assert.is_false(ns.FullAgain())
+		ready, env.now = true, 1
+		T.FullTick(1)
+		assert.equal(1, requests)
+		env.now = 2
+		T.StartFull()
+		assert.equal(1, requests)
+		assert.equal("run", (ns.FullRoundState()))
+		env.now = 3.5
+		assert.equal("again", (ns.FullRoundState()))
+		T.StartFull()
+		assert.equal(2, requests)
+		assert.equal("run", (ns.FullRoundState()))
+		env.now = 10
+		assert.equal("run", (ns.FullRoundState()))
+		env.now = 12
+		assert.equal("again", (ns.FullRoundState()))
+	end)
+
+	it("never takes the list of its own last scan for an answer", function()
+		ns.fullListRead, replicated = 500, 500
+		T.StartFull()
+		env.now = 20
+		T.FullTick(env.now)
+		assert.equal("waiting", T.Full().phase)
+	end)
+
 	it("sends a dropped request again", function()
 		T.StartFull()
 		T.handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()

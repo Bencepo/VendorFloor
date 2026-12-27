@@ -983,6 +983,22 @@ local function DropAuto()
 	end
 end
 
+-- The full scan starts: what the Sell side was searching is asked again after it.
+function ns.SellMakeWay()
+	local s, all = sell.search, sell.all
+	if s and s.auto then
+		DropAuto()
+	elseif s then
+		sell.search = nil
+		ns.SellWait(ns.SellSearch, s.row, L["Waiting for the full scan …"])
+	end
+	local q = all and all.quick
+	if q and q.keys then
+		for i, row in ipairs(q.rows) do table.insert(q.todo, i, row) end
+		q.keys, q.rows, q.ids, q.sent = nil, nil, nil, nil
+	end
+end
+
 -- auto: a search of Scan all (quiet, and it never stands in your way).
 function ns.SellSearch(row, auto)
 	if not row then return false end

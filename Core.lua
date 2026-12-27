@@ -444,8 +444,14 @@ end
 ns.pendingAt = 0
 local SEND_FORCE = 10 -- seconds a query waits for the throttle before it is sent anyway
 
+-- The full scan's request goes first and alone (Ben, Dec 27): nothing else goes out until it was
+-- answered, or the auction house drops it without a word.
+function ns.FullFirst()
+	return full and full.active and (full.phase == "sending" or full.phase == "waiting") or false
+end
+
 function ns.FlushSend()
-	if not ns.pendingSend then return false end
+	if not ns.pendingSend or ns.FullFirst() then return false end
 	local now = GetTime()
 	if AH.IsThrottledMessageSystemReady() or now - ns.pendingAt > SEND_FORCE then
 		local fn = ns.pendingSend

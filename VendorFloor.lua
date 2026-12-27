@@ -47,6 +47,7 @@ function ns.Tick()
 	if ns.big then ns.BigTick() end -- a big find shown at once: done? (BigFind.lua)
 	if full.active then
 		FullTick(now)
+		ns.FlushSend() -- what waited for the scan's request (ns.FullFirst)
 		return
 	end
 	-- Watchdog: checks waiting and nothing happened for 30 s. The state goes to the purchase

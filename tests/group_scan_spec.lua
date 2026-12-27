@@ -269,6 +269,26 @@ describe("groups from the full scan", function()
 		assert.equal(1, #G.result.list)
 	end)
 
+	it("the full scan makes way for itself: a group search ends, the Sell side asks again", function()
+		local AH = env.C_AuctionHouse
+		AH.ReplicateItems = function() end
+		AH.IsThrottledMessageSystemReady = function() return true end
+		AH.GetNumReplicateItems = function() return 0 end
+		local a = Group("Cloaks", "cloak")
+		G.Search(a)
+		assert.is_not_nil(G.run)
+		local row, other = { key = "x" }, { key = "y" }
+		ns.sell.search = { row = row }
+		ns.sell.all = { i = 1, keys = {}, want = {}, quick = { keys = { 1 }, rows = { row }, ids = {}, todo = { other }, sent = true } }
+		ns.StartFull()
+		assert.equal("waiting", ns.full.phase)
+		assert.is_nil(G.run)
+		assert.is_nil(ns.sell.search)
+		assert.equal(row, ns.sell.pending.arg)
+		assert.same({ row, other }, ns.sell.all.quick.todo)
+		assert.is_nil(ns.sell.all.quick.keys)
+	end)
+
 	it("takes its data from the real full scan", function()
 		local a = Group("Cloaks", "cloak")
 		a.ticked = true

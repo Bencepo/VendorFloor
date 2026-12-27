@@ -819,6 +819,14 @@ end
 NextSearch = function(check)
 	if own.check ~= check then return end
 	if not ns.ahOpen then return Finish(check, L["The auction house must be open."]) end
+	-- the full scan goes first: on with it afterwards
+	if ns.full and ns.full.active then
+		if check.waits or not (C_Timer and C_Timer.After) then return end
+		check.waits = true
+		ns.SellStatus(L["Waiting for the full scan …"])
+		C_Timer.After(1, function() check.waits = nil NextSearch(check) end)
+		return
+	end
 	check.i = check.i + 1
 	local q = check.list[check.i]
 	if not q then return Finish(check) end
@@ -834,6 +842,14 @@ NextSearch = function(check)
 		end)
 	end
 	Refresh()
+end
+
+-- The full scan starts: the item asked for now is asked again after it.
+function ns.OwnMakeWay()
+	local check = own.check
+	if not (check and check.q) then return end
+	check.q, check.i = nil, check.i - 1
+	if C_Timer and C_Timer.After then C_Timer.After(1, function() NextSearch(check) end) end
 end
 
 -- Starts the check of all your auctions; a click while it runs stops it.

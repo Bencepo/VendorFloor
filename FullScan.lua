@@ -52,6 +52,7 @@ local function BeginFull(phase)
 	ns.pendingSend, ns.sentAt = nil, nil
 	wipe(full)
 	full.active, full.phase, full.t0 = true, phase, GetTime()
+	full.began = full.t0
 	full.items, full.player, full.keys = {}, UnitName("player"), {}
 	full.pend, full.pendIds, full.pendN, full.ready = {}, {}, 0, {}
 	full.prevLast = db.lastFull
@@ -61,9 +62,39 @@ local function BeginFull(phase)
 end
 
 -- Ask the auction house for every auction (counts the tries: a dropped one is sent again).
-local function SendFull(now)
+-- clicked: sent straight from a click. The auction house answers those; one sent later, once a search
+-- was out of the way, may stay unanswered (Ben's test, Nov 2026).
+local function SendFull(now, clicked)
+	full.clicked = clicked or false
 	full.phase, full.t0, full.sends = "waiting", now, (full.sends or 0) + 1
+	ns.Log("full scan: request %d sent after %.1f s", full.sends, now - (full.began or now))
 	AH.ReplicateItems()
+end
+
+-- No answer to the request yet, and the line is free: another click sends it anew. Soon when it went out
+-- without a click, else after a while (a big auction house takes some seconds).
+local AGAIN_LATE, AGAIN_CLICKED = 2, 8
+function ns.FullAgain()
+	return full.active and full.phase == "waiting" and GetTime() - full.t0 > (full.clicked and AGAIN_CLICKED or AGAIN_LATE)
+		and AH.IsThrottledMessageSystemReady() and true or false
+end
+
+-- The click on Full scan wins over every search under way (Ben, Dec 27: it took long to start). Those it
+-- answers itself end (search groups, Waylaid's fast scan); the Sell side's scan, the check of your
+-- auctions and a search of yours go on once it is done.
+local function MakeWay()
+	local G, W, S = ns.Groups, ns.Waylaid, ns.shop
+	if G and G.StopRun then G.StopRun(L["Stopped: the full scan goes first."]) end
+	if W and W.fast then
+		W.fast.onDone = nil
+		W.Finish(L["Stopped: the full scan goes first."])
+	end
+	-- a query of the Buy side that has not gone out yet waits again
+	if S and S.inflight and S.inflight ~= "ext" and ns.pendingSend and ns.pendingSend == S.sentFn and not S.pending then
+		S.pending, S.pendingAt, S.inflight = { kind = S.inflight, fn = S.sentFn }, GetTime(), nil
+	end
+	if ns.SellMakeWay then ns.SellMakeWay() end
+	if ns.OwnMakeWay then ns.OwnMakeWay() end
 end
 
 ns.StartFull = function()
@@ -71,7 +102,15 @@ ns.StartFull = function()
 		Print(L["The auction house must be open."])
 		return
 	end
-	if full.active then return end
+	if full.active then
+		if ns.FullAgain() then
+			full.sends = 0
+			SendFull(GetTime(), true)
+			SetStatus(L["Full scan: waiting for the auction house …"])
+			ns.UpdateFullButton()
+		end
+		return
+	end
 	if not ns.FullReady() then
 		SetStatus(L["The full scan is available every 15 minutes."])
 		return
@@ -91,11 +130,12 @@ ns.StartFull = function()
 	if scan.active then ns.StopScan() end
 	wipe(queue)
 	wipe(queued)
+	MakeWay()
 	-- The request is one of the auction house's throttled messages: sent while a search is
 	-- still under way it is dropped without an answer. Send it now if the line is free,
 	-- otherwise as soon as it is (FullTick).
 	BeginFull("sending")
-	if AH.IsThrottledMessageSystemReady() then SendFull(GetTime()) end
+	if AH.IsThrottledMessageSystemReady() then SendFull(GetTime(), true) end
 	SetStatus(L["Full scan: waiting for the auction house …"])
 	ns.Refresh()
 end
@@ -547,7 +587,8 @@ local function FullTick(now)
 		-- no answer: the auction house may have ignored the request because another addon ran a
 		-- full scan within the last 15 minutes. Its list is still there: read that one.
 		local n = AH.GetNumReplicateItems()
-		if now - full.t0 > FULL_REUSE and n and n > 0 then
+		-- (never the list our own scan before this one read: its prices are old)
+		if now - full.t0 > FULL_REUSE and n and n > 0 and n ~= ns.fullListRead then
 			full.phase, full.count, full.stableAt = "arriving", n, now
 		elseif now - full.t0 > FULL_WAIT then
 			FinishFull(true)
@@ -560,6 +601,8 @@ local function FullTick(now)
 			full.count, full.stableAt = n, now
 		elseif now - full.stableAt > 2 then
 			full.phase, full.index, full.uiAt = "reading", 0, 0
+			ns.fullListRead = full.count
+			ns.Log("full scan: %d auctions there after %.1f s", full.count or 0, now - (full.began or now))
 		end
 	elseif full.phase == "reading" then
 		local stop = debugprofilestop and (debugprofilestop() + 10)

@@ -2688,6 +2688,16 @@ function G.LoopYield()
 	if G.loop.on then G.loop.nextAt = GetTime() + G.LoopPause() end
 end
 
+-- The full scan starts: a search ends here (its groups are filled from the scan), a round of
+-- continuous mode comes again after it.
+function G.StopRun(msg)
+	local run = G.run
+	if not run then return end
+	if run.loop then return G.LoopYield() end
+	G.job = nil
+	Stop(run, msg)
+end
+
 -- Something else needs the auction house: a round waits.
 local function LoopBlocked()
 	local S, sell = ns.shop, ns.sell
