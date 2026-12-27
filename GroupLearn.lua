@@ -13,7 +13,7 @@
 
 local _, ns = ...
 local floor, max = math.floor, math.max
-local ipairs, pairs, type, wipe = ipairs, pairs, type, wipe
+local ipairs, pairs, type = ipairs, pairs, type
 local L = ns.L
 local db
 ns.ShareDB(function(value) db = value end)
@@ -27,7 +27,7 @@ N.WEIGHT = { all = 1, suffix = 4, kind = 3, item = 2 } -- sales the wider estima
 N.FAST, N.FAIR = 6, 12 -- hours: three dots below the first, two below the second
 local KEEP = 20 -- seconds the counts are kept
 
-local index, indexAt = nil, 0
+local index, indexAt = {}, -KEEP -- key -> { sold, hours }
 
 local function Pool(id) return G.IsGear(id) and "gear" or "mat" end
 
@@ -49,7 +49,7 @@ local function Keys(id, name)
 end
 
 local function Index()
-	if index and GetTime() - indexAt < KEEP then return index end
+	if GetTime() - indexAt < KEEP then return index end
 	index, indexAt = {}, GetTime()
 	for key, h in pairs(db and type(db.sellHist) == "table" and db.sellHist or {}) do
 		local hours, sold = (h.air or 0) / 3600, h.airSold or 0
@@ -64,7 +64,7 @@ local function Index()
 	return index
 end
 
-function N.Forget() if index then wipe(index) index = nil end end
+function N.Forget() indexAt = -KEEP end
 
 -- Hours until a sale of this item, and what it rests on: { item, kind, suffix, all = { sold, hours } or nil,
 -- known = your own auctions of it or of its suffix tell something }.
@@ -76,7 +76,8 @@ function N.Of(id, name)
 		item = idx["i:" .. tostring(key)] }
 	local rate = 1 / N.START[pool] -- sales an hour
 	for _, step in ipairs({ "all", "suffix", "kind", "item" }) do
-		local e, w = why[step], N.WEIGHT[step]
+		local e = why[step] ---@type { sold: number, hours: number }?
+		local w = N.WEIGHT[step]
 		if e then rate = (e.sold + w) / (e.hours + w / rate) end
 	end
 	why.known = (why.item or why.kind or why.suffix) and true or false
