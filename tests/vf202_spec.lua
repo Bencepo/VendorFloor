@@ -221,8 +221,8 @@ describe("2.0.2", function()
 		for i, b in ipairs(browse) do list[i] = { key = b.itemKey, name = i == 5 and "Gladius of the Owl" or "Gladius of the Monkey", low = b.minPrice } end
 		local all = G.Candidates(group, list, 5)
 		assert.equal(2, #all)
-		assert.equal(1000, all[1].price)
-		assert.equal(645, all[1].profit) -- after the cut and the deposit
+		assert.equal(950, all[1].price) -- one cheaper than the group value: 5 % less
+		assert.equal(597, all[1].profit) -- after the cut and the deposit
 		group.minProfit = 200
 		local kept = 0
 		for _, c in ipairs(G.Candidates(group, list, 5)) do if G.Passes(c) then kept = kept + 1 end end

@@ -835,26 +835,43 @@ function G.Under(comps, vendor, price, id)
 	return n, more
 end
 
+-- The other listings below the group value: all of them less the find's own auction.
+function G.Cheaper(comps, vendor, full, id)
+	local n, more = G.Under(comps, vendor, full, id)
+	return max(n - 1, 0), more
+end
+
 -- The lowest a group price goes: vendor price and deposit after the cut.
 function G.Floor(id, vendor)
 	local deposit = ns.UnitDeposit and ns.UnitDeposit(id) or 0
 	return ceil((vendor + deposit) / CUT)
 end
 
--- The group price of one item: vendor price x ratio. With more than 3 comparable listings below it,
--- the 4th cheapest of them (never below the floor). Returns the price and the price without that rule.
-function G.Price(id, vendor, ratio, comps)
+-- The group price of one item: vendor price x ratio, lowered for what is on offer below it. With more
+-- than 3 comparable listings below: the 4th cheapest of them. Then UNDER_STEP less for each of them,
+-- UNDER_MOST at most (Ben, Dec 27), but never under the cheapest one (that sells first anyway) and
+-- never below the floor. own: the find itself, its own auction does not count, you buy it.
+-- Returns the price and the price without that rule.
+G.UNDER_STEP, G.UNDER_MOST = 0.05, 6
+function G.Price(id, vendor, ratio, comps, own)
 	local full = floor(vendor * ratio)
 	local n, quality = 0, G.Quality(id)
+	local first, fourth, bought
 	for _, x in ipairs(comps or {}) do -- cheapest first (G.Comparables)
-		if Comparable(x, quality) then n = n + x.n end
-		if n > BELOW_OK then
-			local fourth = Scaled(vendor, x.r)
-			if fourth >= full then break end
-			return max(fourth, min(G.Floor(id, vendor), full)), full
+		if Comparable(x, quality) then
+			local price, units = Scaled(vendor, x.r), x.n
+			if price >= full then break end
+			if own and not bought and x.of == own then bought, units = true, units - 1 end
+			if units > 0 then
+				first, n = first or price, n + units
+			end
+			if n + (bought and 1 or 0) > BELOW_OK then fourth = fourth or price end
+			if fourth and n >= G.UNDER_MOST then break end
 		end
 	end
-	return full, full
+	local price = fourth or full
+	if n > 0 then price = min(price, max(floor(price * (1 - G.UNDER_STEP * min(n, G.UNDER_MOST)) + 1e-6), first)) end
+	return max(price, min(G.Floor(id, vendor), full)), full
 end
 
 -- What a flip at the group price earns: after the cut, the deposit and the price paid.
@@ -1915,12 +1932,6 @@ function G.SetMinProfit(silver)
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
--- How far a find is below its group price, in percent.
-function G.BelowPct(c, now)
-	if not (c.price and c.price > 0 and now) then return nil end
-	return floor((c.price - now) * 100 / c.price + 0.5)
-end
-
 -- Does a candidate keep both margins at this price (nil: the price of the search)?
 function G.Passes(c, now)
 	if c.mat then -- its percentage and the group's profit a unit are in its limit; the field: the whole find
@@ -1960,7 +1971,8 @@ function G.Candidates(group, list, ratio, samples, comps)
 		if each and vendor > 0 then ratio, samples = each(G.Quality(id)) end
 		if ratio and vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link)) then
 			local full = floor(vendor * ratio)
-			local price = G.Price(id, vendor, ratio, comps)
+			local own = OwnId(id, e.name, e.key.itemLevel)
+			local price = G.Price(id, vendor, ratio, comps, own)
 			local lowered = price < full and G.Under(comps, vendor, full, id) or nil
 			local suffix, cap, ref = SuffixOf(id, e.name), nil, nil
 			if suffix and e.low < price then
@@ -1977,13 +1989,13 @@ function G.Candidates(group, list, ratio, samples, comps)
 				local _, _, quality, _, level = GetItemInfo(id)
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
 					price = price, full = full, vendor = vendor, ratio = ratio, group = group, samples = samples,
-					comps = comps, own = OwnId(id, e.name, e.key.itemLevel), lowered = lowered,
+					comps = comps, own = own, lowered = lowered,
 					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
 					unsold = unsold and unsold.failed or nil,
 					keys = e.keys, cap = cap, substitute = ref, market = market, marketDays = market and days, quality = e.quality or quality, link = e.link, drilled = e.drilled,
 					icon = e.icon, commodity = e.commodity, level = level,
 					usual = ns.shop and ns.shop.Usual and ns.shop.Usual(e.key, id) or nil }
-				c.below, c.more = G.Under(comps, vendor, price, id)
+				c.below, c.more = G.Cheaper(comps, vendor, full, id)
 				c.profit = G.Profit(c, e.low)
 				out[#out + 1] = c
 			end
@@ -2959,7 +2971,7 @@ local SORT = {
 	level = function(c) return c.level end,
 	price = function(_, now) return now end,
 	group = function(c) return c.price end,
-	below = function(c, now) return c.mat and G.Mat and c.units or G.BelowPct(c, now) or 0 end,
+	below = function(c) return c.below or 0 end,
 	-- by the whole hours shown: finds that sell equally soon go by profit
 	sells = function(c)
 		if not G.Learn then return 0 end
@@ -3005,7 +3017,7 @@ end
 -- A click on a column: the same one turns around, another starts as the other lists do.
 function G.SortBy(key)
 	local at, desc = G.SortState()
-	if at == key then desc = not desc else desc = key ~= "name" and key ~= "price" and key ~= "sells" end
+	if at == key then desc = not desc else desc = key ~= "name" and key ~= "price" and key ~= "sells" and (key ~= "below" or G.sel ~= nil and G.IsMat(G.sel)) end
 	db.groupSort = { key = key, desc = desc }
 	db.groupSortAsc = nil
 	if ns.RefreshWindow then ns.RefreshWindow() end
@@ -3029,7 +3041,7 @@ function G.Tip(c)
 	Pair(L["Vendor price × ratio"], ("%s × %.1f = %s"):format(Money(c.vendor), c.ratio, Money(c.full)))
 	if c.samples then Pair(L["Items the ratio rests on"], tostring(c.samples)) end
 	if c.lowered then
-		lines[#lines + 1] = L["Lowered for supply (%d listings)"]:format(c.lowered)
+		lines[#lines + 1] = L["Lowered from %s for the cheaper ones"]:format(Money(c.full))
 	end
 	if c.substitute then
 		Pair(L["Similar item cap"], Money(c.cap))
@@ -3039,7 +3051,7 @@ function G.Tip(c)
 	end
 	if c.market then Pair(L["Its own market value (daily lows, %d days)"]:format(c.marketDays), Money(c.market)) end
 	if c.unsold then lines[#lines + 1] = L["Lowered: yours ran out unsold at %s."]:format(Money(c.unsold)) end
-	if c.below then Pair(L["Listings below the group price"], c.below .. (c.more and "+" or "")) end
+	if c.below then Pair(L["Cheaper ones than the group value"], c.below .. (c.more and "+" or "")) end
 	Pair(L["Floor"], Money(c.floor or G.Floor(c.id, c.vendor)))
 	Pair(L["Deposit"], Money(c.deposit or 0))
 	if now then Pair(L["Profit after 5% cut and deposit"], ns.Gain(G.Profit(c, now))) end
@@ -3118,7 +3130,7 @@ function G.Check(c)
 		end
 	end
 	tsort(comps, function(x, y) return x.r < y.r end)
-	local price = G.Price(c.id, c.vendor, c.ratio, comps)
+	local price = G.Price(c.id, c.vendor, c.ratio, comps, c.own)
 	local lowered = price < c.full and G.Under(comps, c.vendor, c.full, c.id) or nil
 	if c.cap then price = min(price, c.cap) end
 	if c.market then price = min(price, c.market) end
@@ -3132,7 +3144,7 @@ function G.Check(c)
 	if not first or first.unit >= price then return G.Drop(c) end
 	local at = PlaceIn((G.View(G.sel)), c)
 	c.unit, c.price, c.lowered, c.comps = first.unit, price, lowered, comps
-	c.below, c.more = G.Under(comps, c.vendor, price, c.id)
+	c.below, c.more = G.Cheaper(comps, c.vendor, c.full, c.id)
 	c.profit = G.Profit(c, first.unit)
 	if G.Passes(c) then return end
 	-- still below the group price, but no longer by enough: hidden, the next one is selected
@@ -4220,7 +4232,7 @@ local function Build(parent)
 	page.items = Kit.Table(root, {
 		{ title = L["Item"], sort = "name" },
 		{ title = L["Price"], width = 74, justify = "RIGHT", sort = "price" },
-		{ title = L["Below"], width = 52, justify = "RIGHT", sort = "below" },
+		{ title = L["Cheaper"], width = 58, justify = "RIGHT", sort = "below" },
 		{ title = L["Profit"], width = 82, justify = "RIGHT", sort = "profit" },
 		{ title = L["Sells in"], width = 78, sort = "sells" },
 	}, 34) -- the suffix on a second line under the item's name (Ben, Dec 26, sketch "VF Groups finds" B)
@@ -4695,13 +4707,11 @@ function G.Refresh()
 			if mats then
 				cells = { name, tostring(c.units), Kit.Money(c.unit), value, profit, sells }
 			else
-				local pct = G.BelowPct(c, c.unit)
 				subs = { L["%d units"]:format(c.units) }
-				cells = { name, Kit.Money(c.unit), pct and "−" .. pct .. " %" or "–", profit, sells }
+				cells = { name, Kit.Money(c.unit), "–", profit, sells }
 			end
 		else
-			local pct = G.BelowPct(c, now)
-			cells = { name, now and Kit.Money(now) or "–", pct and "−" .. pct .. " %" or "–",
+			cells = { name, now and Kit.Money(now) or "–", c.below and c.below .. (c.more and "+" or "") or "–",
 				now and ns.Gain(G.Profit(c, now)) or L["gone"], sells }
 		end
 		items[#items + 1] = { cells = cells, subs = subs, subColors = subs and { { 0.56, 0.77, 0.56, 1 } } or nil,

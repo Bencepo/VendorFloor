@@ -350,18 +350,24 @@ describe("groups, round 2", function()
 	end
 	local function Group() return G.Save(nil, { name = "", text = "of the Monkey", type = "1h", min = 0, max = 0 }) end
 
-	it("at most 3 listings below the group price: else the 4th cheapest, never below the floor", function()
+	it("cheaper ones lower the price: from 4 on the 4th cheapest, and 5 % for each, never below the floor", function()
 		local group = Group()
 		local function Price(prices, ratio) return (G.Price(901, 200, ratio or 6, G.Comparables(group, Monkeys(prices)))) end
-		assert.equal(1200, Price({ 100, 200, 300, 1200, 1300 }))
-		assert.equal(400, Price({ 500, 100, 300, 200, 400 }))
+		assert.equal(1200, Price({ 1200, 1300 }))
+		assert.equal(1020, Price({ 100, 200, 300, 1200, 1300 })) -- three: 15 % less
+		assert.equal(300, Price({ 500, 100, 300, 200, 400 })) -- the 4th cheapest, 25 % less
+		assert.equal(1150, Price({ 1150, 1160, 1170 })) -- not under the cheapest
+		-- the find itself does not count: you buy it
+		local comps = G.Comparables(group, Monkeys({ 100, 1000 }))
+		assert.equal(1080, (G.Price(901, 200, 6, comps)))
+		assert.equal(1140, (G.Price(901, 200, 6, comps, comps[1].of)))
 		local floorPrice = G.Floor(901, 200)
 		assert.equal(floorPrice, Price({ 10, 20, 30, 40, 50 }))
 		assert.equal(210, Price({ 10, 20, 30, 40, 50 }, 1.05)) -- never above vendor x ratio
 		-- the units of an item's auctions count one by one
 		local list = Monkeys({ 100 })
 		list[1].ladder = { { 100, 2 }, { 500, 2 }, { 900, 7 } }
-		assert.equal(500, (G.Price(901, 200, 6, G.Comparables(group, list))))
+		assert.equal(350, (G.Price(901, 200, 6, G.Comparables(group, list)))) -- 6 or more: 30 %
 	end)
 
 	it("a find tells how many are below, and that the price was lowered for supply", function()
@@ -369,18 +375,18 @@ describe("groups, round 2", function()
 		local found = G.Candidates(group, Monkeys({ 100, 200, 300, 600, 900 }), 6, 5)
 		assert.equal(3, #found)
 		for _, c in ipairs(found) do
-			assert.equal(600, c.price)
+			assert.equal(480, c.price) -- 600, less 5 % for each of the 4 others
 			assert.equal(1200, c.full)
 			assert.equal(5, c.lowered) -- below the price before the rule
-			assert.equal(3, c.below)
+			assert.equal(4, c.below) -- the others under the group value
 			assert.is_false(c.more)
-			assert.equal(math.floor(600 * 0.95) - c.deposit - c.unit, c.profit)
+			assert.equal(math.floor(480 * 0.95) - c.deposit - c.unit, c.profit)
 		end
 		local text = {}
 		for _, line in ipairs(G.Tip(found[1])) do text[#text + 1] = type(line) == "table" and table.concat(line, ": ") or line end
 		text = table.concat(text, "\n")
-		for _, part in ipairs({ "Gladius of the Monkey", "Suffix: of the Monkey", "Lowered for supply (5 listings)",
-			"Listings below the group price: 3", "Items the ratio rests on: 5", "Floor: ", "Deposit: ",
+		for _, part in ipairs({ "Gladius of the Monkey", "Suffix: of the Monkey", "for the cheaper ones",
+			"Cheaper ones than the group value: 4", "Items the ratio rests on: 5", "Floor: ", "Deposit: ",
 			"Profit after 5% cut and deposit: ", "× 6.0 = " }) do
 			assert.truthy(text:find(part, 1, true), part)
 		end
@@ -388,7 +394,7 @@ describe("groups, round 2", function()
 		local list = Monkeys({ 100 })
 		list[1].qty = 9
 		local c = G.Candidates(group, list, 6, 5)[1]
-		assert.equal(1, c.below)
+		assert.equal(0, c.below)
 		assert.is_true(c.more)
 	end)
 
@@ -591,8 +597,8 @@ describe("groups, round 2", function()
 		assert.same({ c[2], c[1], c[3] }, By("level"))
 		assert.same({ c[2], c[3], c[1] }, By("price"))
 		assert.same({ c[1], c[2], c[3] }, By("group"))
-		assert.same({ c[2], c[3], c[1] }, By("below"))
-		assert.same({ "below", true }, { G.SortState() })
+		assert.same({ c[1], c[3], c[2] }, By("below")) -- the fewest first
+		assert.same({ "below", false }, { G.SortState() })
 	end)
 
 	it("hides rows short of the minimum profit or percent and counts them", function()
@@ -638,7 +644,7 @@ describe("groups, round 2", function()
 		c.group = group
 		G.found[group], G.sel = { c }, group
 		G.Select(c)
-		results = { { auctionID = 9, buyoutAmount = c.price - 1, quantity = 1, itemLink = Link(901, c.name) } }
+		results = { { auctionID = 9, buyoutAmount = math.floor(c.price * 0.85), quantity = 1, itemLink = Link(901, c.name) } }
 		ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED(c.key)
 		assert.is_nil(G.pick)
 		local shown, hidden = G.View(group)
