@@ -168,7 +168,7 @@ function X.Compare(a, b)
 		for _ = 1, 150 do
 			if id then
 				local now = b.gear[id]
-				for uid, e in pairs(item) do
+				for uid, e in pairs(item or {}) do
 					local key = X.FlowKey(id, e.name)
 					if key then Count(key, e.ladder, now and now[uid] and now[uid].ladder, OFFERS, e.short) end
 				end
