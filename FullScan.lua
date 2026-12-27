@@ -57,6 +57,7 @@ local function BeginFull(phase)
 	full.prevLast = db.lastFull
 	db.lastFull = time()
 	if ns.API then ns.API.Begin() end
+	if ns.Groups and ns.Groups.Scan then ns.Groups.Scan.Begin() end
 end
 
 -- Ask the auction house for every auction (counts the tries: a dropped one is sent again).
@@ -158,6 +159,10 @@ local function FullRecord(index, lenient)
 	end
 	it.a[#it.a + 1] = { unit, count, owner and owner == full.player or nil }
 	if ns.API then ns.API.Record(pk, key, itemID, link or itemLink, unit, count, owner and owner == full.player) end
+	-- gear by its name, for the search groups (GroupScan.lua)
+	if gear and ns.Groups and ns.Groups.Scan then
+		ns.Groups.Scan.Record(itemID, key, link, name, unit, count, owner and owner == full.player)
+	end
 	return true
 end
 
@@ -209,6 +214,7 @@ local function PriceItem(pk, it)
 	-- Waylaid crates, writs and their materials get the whole ladder (WaylaidData.lua), as after a fast
 	-- scan; gear (a writ's crafted armour) with every item key of the item merged
 	if ns.WaylaidFullItem then ns.WaylaidFullItem(it.id, it.a) end
+	if not it.plainKey and ns.Groups and ns.Groups.Scan then ns.Groups.Scan.Item(it.id, it.a) end
 end
 
 -- 2. the finds of one item, per tab
@@ -363,6 +369,7 @@ local function FinishLists()
 	if db.loop then scan.nextAt = GetTime() + 5 end
 	ns.Refresh()
 	if ns.API then ns.API.Done(full.count) end
+	if ns.Groups and ns.Groups.Scan then ns.Groups.Scan.Done() end
 end
 
 local function FinishFull(failed)

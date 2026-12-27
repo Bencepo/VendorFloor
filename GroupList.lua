@@ -9,6 +9,8 @@
 -- A row: { cells = { name, finds }, indent, folder, open, selected, button = { check, onClick, tip },
 -- del = { onClick, tip }, onClick(row, mouseButton), tip(row) }; a group also class, short, suffix,
 -- levels, count (finds, nil before a search) and new (a new continuous find); a folder also label.
+-- A category (cat, both looks): label, icon (the library's art), size (its groups), count, open, off
+-- (nothing in it ticked: shown muted).
 
 local _, ns = ...
 local max, min, ceil = math.max, math.min, math.ceil
@@ -17,7 +19,7 @@ local L = ns.L or setmetatable({}, { __index = function(_, key) return key end }
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
 local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
-local HEIGHTS = { compact = { folder = 24, group = 24 }, classic = { folder = 30, group = 28 } }
+local HEIGHTS = { compact = { folder = 24, group = 24, cat = 34 }, classic = { folder = 30, group = 28, cat = 36 } }
 local CHIP_H = 18
 local RED = { 1, 0.42, 0.37 }
 
@@ -130,7 +132,7 @@ function ns.GroupList(parent)
 
 	local function RowHeight(row)
 		local h = HEIGHTS[t.look] or HEIGHTS.compact
-		return row.folder and h.folder or h.group
+		return row.cat and h.cat or row.folder and h.folder or h.group
 	end
 
 	local function Line(i)
@@ -272,7 +274,35 @@ function ns.GroupList(parent)
 		Kit.Color(fs, color)
 	end
 
+	-- A category: tick, icon, name with the number of its groups, finds and the arrow at the edge.
+	local function PaintCat(r, row, width)
+		r:SetHeight(RowHeight(row))
+		r.bg:SetVertexColor(1, 1, 1, 0)
+		r.band:SetTexture(WHITE)
+		r.band:SetVertexColor(0.165, 0.129, 0.075, row.open and 1 or 0.55)
+		for _, part in ipairs({ r.band, r.tick, r.chev, r.icon }) do part:Show() end
+		for _, part in ipairs({ r.mark, r.del, r.chip, r.sub, r.badge, r.badgeBg, r.glow }) do part:Hide() end
+		r.tick.mark:SetShown(row.button.check == true)
+		r.tick.part:SetShown(row.button.check == "partial")
+		Left(r.tick, r, 8)
+		local color = row.off and C.muted or C.gold
+		r.icon:SetTexture(Art(row.icon))
+		r.icon:SetTexCoord(0, 1, 0, 1)
+		r.icon:SetVertexColor(color[1], color[2], color[3], 1)
+		r.icon:SetSize(16, 16)
+		Left(r.icon, r, 30)
+		r.chev:SetTexture(Art(row.open and "chevron_down" or "chevron_right"))
+		r.chev:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
+		Left(r.chev, r, width - 18)
+		local right = width - 24
+		right = right - Badge(r, row, right) - 6
+		Left(r.name, r, 53)
+		local muted = ("|cff%02x%02x%02x"):format(C.muted[1] * 255, C.muted[2] * 255, C.muted[3] * 255)
+		Name(r.name, row.label .. "  " .. muted .. row.size .. "|r", right - 53, RowHeight(row), row.off and C.muted or C.text)
+	end
+
 	local function Paint(r, row, width, even)
+		if row.cat then return PaintCat(r, row, width) end
 		local classic, height = t.look == "classic", RowHeight(row)
 		r:SetHeight(height)
 		r.bg:SetVertexColor(1, 1, 1, even and 0.035 or 0)

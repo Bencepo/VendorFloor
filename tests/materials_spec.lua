@@ -356,8 +356,13 @@ describe("material groups", function()
 			assert.equal(1, #mats)
 			assert.equal("4", mats[1].cells[2])
 			assert.equal(0, gear and #gear or 0)
-			assert.is_true(list[1].mat)
-			assert.truthy(list[1].levels:find("15%%"))
+			assert.equal("mats", list[1].cat)
+			assert.equal(1, #list)
+			ns.db.groupCatOpen = { mats = true }
+			G.Refresh()
+			assert.is_true(list[2].mat)
+			assert.truthy(list[2].levels:find("15%%"))
+			ns.db.groupCatOpen = nil
 		end
 	end)
 end)

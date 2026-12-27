@@ -273,7 +273,10 @@ end
 --   unit is usually a mistake or bait that is gone before you get there. A stack below the line
 --   is real supply and counts.
 ---------------------------------------------------------------------------
-local R = { DAYS = 14, OUTLIER = 0.5, VENDOR_SHARE = 1.10, TINY = 1 }
+-- * fantasy price (R.TooHigh, Ben, Dec 27): the only auction left can cost anything ("Rageclaw Cloak of
+--   the Beast" at 25g, worth under 1g). A low over 4 times the robust value of at least 3 days is
+--   not matched; the robust value counts. Gear is also judged by similar items (Sell.lua).
+local R = { DAYS = 14, OUTLIER = 0.5, VENDOR_SHARE = 1.10, TINY = 1, HIGH = 4, HIGH_DAYS = 3 }
 ns.Robust = R
 
 local function Median(list)
@@ -331,6 +334,11 @@ function R.Plausible(low, list, robust)
 	return nil, low
 end
 
+-- Is a low far above what the item went for? Only against daily lows of several days.
+function R.TooHigh(low, robust, days, from)
+	return low ~= nil and robust ~= nil and from == "lows" and (days or 0) >= R.HIGH_DAYS and low > robust * R.HIGH
+end
+
 -- A reagent's price: the cheapest listing, past lone single units below half the robust value.
 -- Returns the price (nil: every known listing was such a unit) and the first one passed over.
 function R.Buyable(low, list, robust)
@@ -356,7 +364,8 @@ end
 -- the cheapest listing seen, ns.Lowest), list (its listings), at, src (the low's source, default
 -- "listing"), fallback (a value taken as the robust value when there is none), now.
 -- Returns value, source (o.src / "listing", or "lows" / "usual" for the robust value), the
--- ignored outlier low, robust value, its days, its source ("lows" / "usual"), when the low was seen.
+-- ignored outlier low, robust value, its days, its source ("lows" / "usual"), when the low was seen,
+-- and the low left out as far too high (then the value is the robust one).
 local NO_OPTS = {}
 function ns.RobustPrice(itemID, o)
 	o = o or NO_OPTS
@@ -367,6 +376,7 @@ function ns.RobustPrice(itemID, o)
 	if low == nil and type(itemID) == "number" then low, at, list = ns.Lowest(itemID) end
 	if low then
 		local v, ignored = R.Plausible(low, list, robust)
+		if v and R.TooHigh(v, robust, days, from) then return robust, from, nil, robust, days, from, nil, v end
 		if v then return v, o.src or "listing", ignored, robust, days, from, at end
 		return robust, from, ignored, robust, days, from
 	end

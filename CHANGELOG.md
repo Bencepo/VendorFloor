@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Groups: categories on top. Weapons, Armor, Cloaks & jewelry, Materials, Consumables and Other, each with one tick for everything in it; VendorFloor sorts your groups into them. Open a category to see its groups and folders.
+- Groups: filled by the full scan. Open Buy > Groups after a full scan and the ticked categories are evaluated from it, without a search; a category you tick later is added on its own. Nothing is worked out before you open the tab. The live price is still checked before every purchase, and "Search live" asks the auction house as before.
+- Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it ("Rageclaw Cloak of the Beast": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits.
 - Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first.
 - Groups: after every search, and in continuous mode after every round, the first find is selected and the buy button is ready for it; also when you click another group or folder. A find you click during a search stays selected.
 - Sales were counted twice (once more after the gold was taken from the mail), and the second count marked another auction of the same item as sold. Sell rates, units sold per day, price steps after unsold auctions and the demand shown for groups are right now, and older data is corrected once at login.

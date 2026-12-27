@@ -109,6 +109,7 @@ describe("group folders", function()
 			return t
 		end
 		ns.RefreshWindow = function() G.Refresh() end
+		ns.db.groupCatOpen = { jewelry = true } -- cloaks
 		ns.BuyTabs.Groups.Build(env.CreateFrame("Frame"))
 		return list
 	end
@@ -120,13 +121,13 @@ describe("group folders", function()
 		local shift = false
 		rawset(env, "IsShiftKeyDown", function() return shift end)
 		local list = Built()
-		list.rows[1].del.onClick()
+		list.rows[2].del.onClick()
 		assert.equal(1, #asked)
 		assert.equal(2, #G.All())
 		asked[1].onAccept()
 		assert.equal(1, #G.All())
 		shift = true
-		list.rows[1].del.onClick()
+		list.rows[2].del.onClick()
 		assert.equal(1, #asked)
 		assert.equal(0, #G.All())
 	end)
@@ -138,7 +139,7 @@ describe("group folders", function()
 		local asked = Popups()
 		rawset(env, "IsShiftKeyDown", function() return true end)
 		local list = Built()
-		list.rows[1].del.onClick()
+		list.rows[2].del.onClick()
 		assert.equal(0, #asked)
 		assert.equal(1, #G.All())
 	end)
@@ -206,18 +207,18 @@ describe("group folders", function()
 		assert.equal("All", chips[1].text)
 		assert.equal(3, #chips)
 		assert.equal("compact", list.widget.look)
-		assert.equal("Bear", list.rows[2].suffix)
-		assert.equal("Staves", list.rows[2].short)
-		assert.equal("21–30", list.rows[2].levels)
+		assert.equal("Bear", list.rows[3].suffix)
+		assert.equal("Staves", list.rows[3].short)
+		assert.equal("21–30", list.rows[3].levels)
 		chips[3].onClick() -- Mage
 		assert.equal("MAGE", G.filter)
-		assert.equal(1, #list.rows)
-		assert.equal("Cloaks", list.rows[1].cells[1])
+		assert.equal(2, #list.rows)
+		assert.equal("Cloaks", list.rows[2].cells[1])
 		ns.db.groupLook = "classic"
 		G.Refresh()
 		assert.equal("classic", list.widget.look)
 		assert.equal(0, #list.widget.chipData)
-		assert.equal(3, #list.rows) -- the filter is the compact look's only
+		assert.equal(4, #list.rows) -- the filter is the compact look's only
 		list.widget:Scroll(-1)
 	end)
 
@@ -230,7 +231,7 @@ describe("group folders", function()
 		list.widget.selectAll.onClick()
 		assert.equal(3, #G.Ticked())
 		assert.equal("Unselect all", list.widget.selectAll.text)
-		assert.is_true(list.rows[1].button.check) -- the folder of A
+		assert.is_true(list.rows[2].button.check) -- the folder of A
 		list.widget.selectAll.onClick()
 		assert.equal(0, #G.Ticked())
 		for _, chip in ipairs(list.widget.chipData) do
@@ -241,7 +242,7 @@ describe("group folders", function()
 		assert.is_nil(c.ticked)
 		G.filter = nil
 		G.Refresh()
-		assert.equal("partial", list.rows[1].button.check)
+		assert.equal("partial", list.rows[2].button.check)
 		ns.db.groupLook = "classic"
 		G.Refresh()
 		assert.equal("Select all", list.widget.selectAll.text)
@@ -276,16 +277,18 @@ describe("group folders", function()
 			return t
 		end
 		a.ticked = true
+		ns.db.groupCatOpen = { jewelry = true }
 		ns.BuyTabs.Groups.Build(env.CreateFrame("Frame"))
-		assert.equal(4, #rows)
-		assert.equal("X (2)", rows[1].cells[1])
-		assert.equal("partial", rows[1].button.check)
-		assert.equal(10, rows[2].indent)
+		assert.equal(5, #rows)
+		assert.equal("jewelry", rows[1].cat)
+		assert.equal("X (2)", rows[2].cells[1])
+		assert.equal("partial", rows[2].button.check)
+		assert.equal(22, rows[3].indent)
 		ns.RefreshWindow = function() G.Refresh() end
-		rows[1].onClick(rows[1], "LeftButton")
-		assert.equal(2, #rows)
-		assert.equal("X", G.folderSel)
 		rows[2].onClick(rows[2], "LeftButton")
+		assert.equal(3, #rows)
+		assert.equal("X", G.folderSel)
+		rows[3].onClick(rows[3], "LeftButton")
 		assert.is_nil(G.folderSel)
 	end)
 end)

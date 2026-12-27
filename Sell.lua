@@ -146,6 +146,41 @@ M.FLOOR_DAYS = 3 -- the market value holds an item back only when it rests on da
 M.NEW_RATIO = 3 -- gear nobody offers and nothing compares with: at least this many times the vendor price
 M.NEW_RATIOS = { [3] = 5, [4] = 10, [5] = 10 } -- blue and epic gear: more than green
 M.Robust, M.PlausibleLow, M.VendorLimit = R.Value, R.Plausible, R.VendorLimit
+-- a low is looked at as a fantasy price only from this many times the vendor price on (gear; by quality)
+M.SUSPECT = { [3] = 20, [4] = 40, [5] = 40 }
+M.SUSPECT_LOW = 8
+
+-- Is the current low a fantasy price (Ben, Dec 27: "Rageclaw Cloak of the Beast" was proposed at 25g 25s
+-- because the only other auction asked that; paid 55s)? Over 4 times what the item is worth by the best
+-- reference there is: what a purchase was counted with, else for gear the median of similar items, a
+-- search group, or what gear of its class and quality usually fetches. Never when you sold one at about
+-- that price yourself, and a blue or epic item with its own daily lows goes by those (R.TooHigh).
+-- Second: that worth. Also used for a craft's product (Craft.lua).
+function M.Fantasy(row, low, basis, robust, days, from)
+	if not low then return false end
+	local h = row.name and ns.SellHistory and ns.SellHistory(ns.OwnKey(row))
+	local sold = h and h.price or not row.variant and ns.SoldPrice and ns.SoldPrice(row.id) or nil
+	if sold and low <= sold * 2 then return false end
+	if basis then return low > basis * R.HIGH, basis end
+	local groups, vendor = ns.Groups, VendorPrice(row.id)
+	local classID = groups and vendor > 0 and groups.IsGear(row.id)
+	if not classID then return false end
+	local quality = groups.Quality(row.id) or 0
+	if low < vendor * (M.SUSPECT[quality] or M.SUSPECT_LOW) then return false end
+	if quality >= 3 and robust and from == "lows" and days >= R.HIGH_DAYS then return false end
+	local ratio
+	local _, refs = groups.Similar(row)
+	if refs then
+		local all = {}
+		for i, r in ipairs(refs) do all[i] = r.value / r.vendor end
+		tsort(all)
+		ratio = all[ceil(#all / 2)]
+	else
+		_, ratio = groups.For(row.id, row.name, row.link)
+		ratio = ratio or max(groups.TypicalRatio(classID, quality) or 0, M.NEW_RATIOS[quality] or M.NEW_RATIO)
+	end
+	return low > vendor * ratio * R.HIGH, Coin(vendor * ratio)
+end
 
 -- Your last sale price when your own sales prove buyers above limit, else nil.
 -- h: the history of a suffix variant (Sales.lua); the counts per item ID mix all its suffixes.
@@ -271,9 +306,18 @@ function ns.SellPlan(row)
 	-- the robust value and the plausible low (round 14): an outlier low is shown, never matched
 	p.mv = flipMV or MarketValueOf(row)
 	local value, src
-	value, src, p.ignored, p.robust, p.robustDays, p.robustFrom = ns.RobustPrice(row.id, {
+	local _
+	value, src, p.ignored, p.robust, p.robustDays, p.robustFrom, _, p.tooHigh = ns.RobustPrice(row.id, {
 		pk = PriceKey(row), low = low or false, list = search and search.list, fallback = not flipMV and p.mv or nil })
 	low = src == "listing" and value or nil
+	-- a remembered target (below) is as good a reference as a flip's market value
+	local basis = flipMV or ns.Targets and (ns.Targets.Get(row.id)) or nil
+	if low and M.Fantasy(row, low, basis, p.robust, p.robustDays, p.robustFrom) then p.tooHigh, low = low, nil end
+	if p.tooHigh then
+		old = nil
+		-- the same auction, seen for days, is no market value either
+		if p.robust and p.robust * R.HIGH > p.tooHigh then p.robust, p.mv = nil, flipMV end
+	end
 	p.low, p.lowOld = low, old
 	local histKey = ns.SellHistory and row.name and ns.OwnKey(row) or nil
 	p.history = histKey and ns.SellHistory(histKey) or nil
@@ -1185,7 +1229,8 @@ local function QuickRead(all)
 				sell.lows[row.key] = nil -- which listing counts then is in the whole list only
 			else
 				all.want[row.key], all.i = nil, all.i + 1
-				if price and not row.commodity and ns.StoreLow then ns.StoreLow(ns.DealKey(row.itemKey), price) end
+				-- (a fantasy price is no day's low)
+				if price and not row.commodity and ns.StoreLow and not row.plan.tooHigh then ns.StoreLow(ns.DealKey(row.itemKey), price) end
 			end
 		end
 	end
@@ -1650,11 +1695,14 @@ function ns.SellTip(tt, row)
 	end
 	if p.low then
 		Line(p.lowOld and L["Current low (last scan)"] or L["Current low"], p.low)
-	elseif not p.ignored then
+	elseif not (p.ignored or p.tooHigh) then
 		tt:AddDoubleLine(L["Current low"], L["no auctions by other players"], 0.7, 0.7, 0.7, 1, 1, 1)
 	end
 	if p.ignored then
 		tt:AddLine(L["Ignored as an outlier: %s (below half the market value)."]:format(Money(p.ignored)), 0.7, 0.7, 0.7, true)
+	end
+	if p.tooHigh then
+		tt:AddLine(L["Ignored as unrealistic: %s, far above what it is worth."]:format(Money(p.tooHigh)), 0.7, 0.7, 0.7, true)
 	end
 	Line(L["Vendor price"], p.vendorPrice)
 	if p.sub and p.rule ~= "substitute" then tt:AddLine(ns.Groups.SubstituteText(p.sub), 1, 0.82, 0, true) end

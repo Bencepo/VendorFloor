@@ -10,6 +10,7 @@
 
 - **Search.** The game's categories and filters, a search box with suggestions, and results with what is on sale, the usual price and the cheapest price. Search history included.
 - **Buying.** One auction per click, or stackable goods by amount. A question comes only when the price is far over the usual price.
+- **Groups.** What you want to flip, by type, suffix and level, or as a list of materials with a limit. Sorted into categories with one tick each and filled by the full scan.
 - **Shopping lists.** Named lists with price limit, level, quality and quantity. Search a whole list in one go; import and export as text.
 - **Price history.** A chart of the last 21 days and a table of the days.
 - **Waylaid.** Every Waylaid Crate and Craftsman's Writ with what it asks for, gives and costs. The goal planner finds the cheapest way to an amount of favor or a reputation rank and buys the materials one click at a time.

@@ -297,11 +297,15 @@ function CP.Product(itemID)
 	local info = {}
 	if ah and ns.RobustPrice then
 		local list = src == "listing" and select(3, ns.Lowest(itemID)) or nil
-		local v, vsrc, ignored, robust, _, _, vat = ns.RobustPrice(itemID, { pk = CP.PriceKey(itemID), low = ah, list = list, at = at, src = src })
-		info.ignored, info.robust = ignored, robust
+		local v, vsrc, ignored, robust, days, from, vat, high = ns.RobustPrice(itemID, { pk = CP.PriceKey(itemID), low = ah, list = list, at = at, src = src })
+		info.ignored, info.robust, info.tooHigh = ignored, robust, high
 		if v then
 			ah, at = v, vat
 			src = (vsrc == "lows" and "robust") or vsrc
+			-- gear whose only auctions ask a fantasy price brings what similar items do
+			local fantasy, worth
+			if ns.SellMarket then fantasy, worth = ns.SellMarket.Fantasy({ id = itemID }, ah, nil, robust, days, from) end
+			if fantasy then info.tooHigh, ah, at, src = ah, worth, nil, "usual" end
 		end
 	end
 	-- yours ran out unsold at that price (Sales.lua)
@@ -353,6 +357,7 @@ function CP.Recipe(reagents, out, qty, cache)
 		r.gross, r.net, r.route, r.src, r.at = p[1], p[2], p[3], p[4], p[5]
 		local info = p[6] or {}
 		r.unsold = info.unsold
+		r.tooHigh = info.tooHigh
 		r.ignored, r.ahValue, r.vendorLimit, r.robust = info.ignored, info.ahValue, info.limit, info.robust
 	end
 	if r.gross then
@@ -414,6 +419,9 @@ function CP.AddBreakdown(tip, r)
 		if r.gross then tip:AddLine("   " .. CP.SourceText(r.src, r.at), 0.6, 0.6, 0.6) end
 		if r.ignored then
 			tip:AddLine("   " .. L["Ignored: a listing at %s, below half the market value %s"]:format(M(r.ignored), M(r.robust)), 0.6, 0.6, 0.6)
+		end
+		if r.tooHigh then
+			tip:AddLine("   " .. L["Ignored as unrealistic: %s, far above what it is worth."]:format(M(r.tooHigh)), 0.6, 0.6, 0.6)
 		end
 		if r.unsold then tip:AddLine("   " .. L["Lowered: yours ran out unsold at %s."]:format(M(r.unsold)), 0.6, 0.6, 0.6) end
 		if r.route == "vendor" and r.ahValue then
