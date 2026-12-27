@@ -9,6 +9,7 @@ ns.WhatsNew = {
 	{ 1, "Groups learn what sells. The new column \"Sells in\" estimates the hours in the auction house until a sale, from your own auctions of the item, of its suffix and of all your gear; what sells soonest comes first. The tooltip shows what the estimate rests on." },
 	{ 1, "Groups: \"Cheaper\" counts the other auctions below the group value, and each of them lowers it by 5 % (30 % at most, never under the cheapest of them). From the fourth on, the fourth cheapest is the start. The auction you buy does not count. The same price is used when you sell." },
 	{ 1, "Sell: an item that was in the auction house for 24 hours in all without a sale is offered 30 % below the lowest price you asked, and again after every further 24 hours, never below the break-even. The groups count with that lower price too." },
+	{ 1, "Cancelling works while the Profit scan runs in continuous mode: a cancel goes before every search, and the line stays free for the next click." },
 	{ 1, "Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it (\"Rageclaw Cloak of the Beast\": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits." },
 	{ 1, "Sell: armour and weapons without a current low no longer say \"vendor\" when the only listing was ignored as far too cheap. Similar items price them, else the \"no offers\" price." },
 	{ 1, "Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first." },
@@ -190,4 +191,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "cb8cea7c"
+ns.WhatsNewSum = "5b0f1e72"

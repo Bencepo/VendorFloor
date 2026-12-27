@@ -855,6 +855,7 @@ local function BuildUI()
 	end)
 	-- greyed on Your auctions (ns.DimAction): why, and that Shift-click still cancels
 	f.action:HookScript("OnEnter", function(self)
+		ns.OwnHover(self) -- cancelling: the line is kept free for the click
 		local why = self.dim and ns.OwnHeld()
 		if not why then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")

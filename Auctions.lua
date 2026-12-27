@@ -913,6 +913,17 @@ local function Ready()
 	return not AH.IsThrottledMessageSystemReady or AH.IsThrottledMessageSystemReady() ~= false
 end
 
+-- A cancel goes before every search (Ben, Dec 27: with the Profit scan in continuous mode the line was
+-- busy at each click, and the scan took it again the moment it was free). While this holds, ns.Send's
+-- queue waits (Core.lua FlushSend): from the mouse on the button, a click that found the line busy, and
+-- a cancel sent, for a few seconds.
+local HOLD_CLICK, HOLD_NEXT, HOLD_HOVER = 6, 3, 8
+local function Hold(seconds) own.holdUntil = max(own.holdUntil or 0, GetTime() + seconds) end
+
+function ns.CancelFirst()
+	return ns.ahOpen and own.holdUntil ~= nil and GetTime() < own.holdUntil or false
+end
+
 local function SetCancelling()
 	own.cancelling = next(own.inflight) and select(2, next(own.inflight)) or nil
 end
@@ -947,11 +958,18 @@ local function NextUnder()
 	return behind or first, n
 end
 
+-- The mouse is on the big button and its click would cancel.
+function ns.OwnHover()
+	if sell.page ~= "auctions" or not (ns.db and ns.db.tab == "sell") or own.check then return end
+	if own.sel and not InFlight(own.sel) and not Held(own.sel) or not own.sel and NextUnder() then Hold(HOLD_HOVER) end
+end
+
 -- Gives up on a cancel without an answer (or dropped): its row can be cancelled again by a click.
 local function Release(c, text, dropped)
 	if own.inflight[c.row.auctionID] ~= c then return end
 	own.inflight[c.row.auctionID] = nil
 	SetCancelling()
+	ns.Log("cancel %s: %s", tostring(c.row.name), dropped and "dropped" or "no answer")
 	-- no answer is not "not cancelled": stacks are often cancelled without a matching event. The
 	-- owned list is asked for again; if the auction is gone it counts as cancelled (ReadOwned)
 	if dropped then
@@ -959,6 +977,7 @@ local function Release(c, text, dropped)
 		if not own.sel then own.sel = c.row end
 	else
 		own.released[c.row.auctionID] = GetTime()
+		own.holdUntil = nil -- the question for the list goes out now
 		if ns.OwnQuery then ns.OwnQuery() end
 	end
 	ns.SellStatus(text)
@@ -972,13 +991,23 @@ function ns.OwnCancel(row)
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	if AH.CanCancelAuction then
 		local ok, can = pcall(AH.CanCancelAuction, row.auctionID)
-		if ok and can == false then ns.SellStatus(L["This auction cannot be cancelled."]) return false end
+		if ok and can == false then
+			ns.Log("cancel %s: the game says it cannot be cancelled", tostring(row.name))
+			ns.SellStatus(L["This auction cannot be cancelled."])
+			return false
+		end
 	end
 	-- the throttle busy: a cancel sent now is dropped. Nothing can send it later (no hardware event
 	-- then), so the click says so; a second click a moment later sends anyway (the throttle can stay
 	-- "not ready" after a purchase, Core.lua), and a drop then frees the row at once.
 	local now = GetTime()
-	if not Ready() and not (own.busyAt and now - own.busyAt >= 1) then
+	-- busySince: the first of these clicks. The ready event and the poll take busyAt away, not this, else
+	-- the second click would be a first one again
+	if own.busySince and now - own.busySince > 15 then own.busySince = nil end
+	if not Ready() and not (own.busySince and now - own.busySince >= 1) then
+		own.busySince = own.busySince or now
+		Hold(HOLD_CLICK)
+		ns.Log("cancel %s: line busy, waiting for the next click", tostring(row.name))
 		local first = not own.busyAt
 		own.busyAt = own.busyAt or now
 		-- the ready event may not come (or under another name): look again every 0.5 s and give
@@ -1002,7 +1031,9 @@ function ns.OwnCancel(row)
 		Refresh()
 		return false
 	end
-	own.busyAt = nil
+	ns.Log("cancel %s: sent, auction %s, line %s", tostring(row.name), tostring(row.auctionID), Ready() and "free" or "busy")
+	own.busyAt, own.busySince = nil, nil
+	Hold(HOLD_CLICK)
 	local c = { row = row, at = now }
 	own.inflight[row.auctionID] = c
 	own.sent[row.auctionID] = c
@@ -1032,6 +1063,9 @@ local function Cancelled(auctionID)
 	end
 	own.inflight[auctionID] = nil
 	SetCancelling()
+	ns.Log("cancel: auction %d confirmed", auctionID)
+	-- nothing left to cancel: the searches go on at once
+	if NextUnder() then own.holdUntil = GetTime() + HOLD_NEXT else own.holdUntil = nil end
 	local was = row or own.sent[auctionID].row
 	local other = false
 	for _, r in ipairs(own.rows) do
@@ -1328,7 +1362,7 @@ local function OnEvent(_, event, arg, second, third)
 		if sell.page == "auctions" then ns.OwnQuery() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		own.check, own.cancelling, own.read, own.busyAt, readDue = nil, nil, false, nil, false
-		own.firstAt = nil
+		own.firstAt, own.holdUntil, own.busySince = nil, nil, nil
 		wipe(own.released)
 		wipe(own.rows)
 		wipe(own.sold)

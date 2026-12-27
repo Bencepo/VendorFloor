@@ -565,6 +565,45 @@ describe("Sell tab: your auctions (#97)", function()
 			assert.same({ 14 }, cancels)
 		end)
 
+		it("a cancel goes before the Profit scan: its next search waits, the second click cancels (Ben, Dec 27)", function()
+			Checked()
+			ready = false
+			ns.SellAction()
+			local scans = 0
+			ns.Send(function() scans = scans + 1 end) -- the scan in continuous mode asks for its next search
+			ready = true
+			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY")
+			ns.FlushSend()
+			assert.equal(0, scans)
+			ns.SellAction()
+			assert.same({ 14 }, cancels)
+			env.now = env.now + 10
+			ns.FlushSend()
+			assert.equal(1, scans)
+		end)
+
+		it("ready and busy in turn: the second click still sends", function()
+			Checked()
+			ready = false
+			ns.SellAction()
+			ready = true
+			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY")
+			ready = false
+			env.now = env.now + 1.5
+			ns.SellAction()
+			assert.same({ 14 }, cancels)
+		end)
+
+		it("the mouse on the button keeps the line free, for a cancel only", function()
+			Checked()
+			db.tab = "sell"
+			assert.is_false(ns.CancelFirst())
+			ns.OwnHover()
+			assert.is_true(ns.CancelFirst())
+			env.now = env.now + 9
+			assert.is_false(ns.CancelFirst())
+		end)
+
 		it("a dropped cancel frees its row at once and the next click sends it again, once", function()
 			Checked()
 			ns.SellAction()
