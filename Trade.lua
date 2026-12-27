@@ -756,7 +756,7 @@ local function MakeButton(parent, onClick, tooltip, label)
 	b:HookScript("OnLeave", function(self)
 		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 	end)
-	return b
+	return ns.GoldButton(b)
 end
 
 function ns.UpdateTradeButtons()

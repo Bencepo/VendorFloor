@@ -498,7 +498,7 @@ local function Build(parent)
 	search:SetText(L["Search list"])
 	search:SetScript("OnClick", function() S.SearchList(Current()) end)
 	Kit.Tip(search, L["Search list"], L["Searches every term of the list in one go. Every purchase stays one click."])
-	ui.search = search
+	ui.search = ns.GoldButton(search)
 	local recent = Kit.Text(root, { color = ns.C.muted })
 	recent:SetPoint("BOTTOMLEFT", 2, 12)
 	recent:SetText(L["Recent:"])

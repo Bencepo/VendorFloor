@@ -117,7 +117,7 @@ function ns.CreateBuyMacro()
 	end
 	if index and index > 0 then
 		PickupMacro(index)
-		Print(L["The macro \"VF Buy\" is on your cursor: drop it on an action bar. Each press checks or buys the next find."])
+		Print(L["The macro \"VF Buy\" is on your cursor: drop it on an action bar. Each press is a click on the gold button: buy, post, cancel and so on."])
 	end
 end
 
@@ -125,7 +125,7 @@ end
 -- (and ShowUIPanel) from addon code taint the game's panels, so later the Escape menu and the
 -- character frame ran tainted by VendorFloor (#115).
 function ns.OpenKeyBindings()
-	Print(L["Key bindings: AddOns > VendorFloor > \"Buy next find\"."])
+	Print(L["Key bindings: AddOns > VendorFloor > \"Gold button\"."])
 end
 
 -- Two columns per section (x 16 and 270): a switch label or a slider title stays in its column and
@@ -218,7 +218,7 @@ local function BuildSettings()
 	bind:SetParent(card)
 	bind:SetPoint("TOPRIGHT", -10, -8)
 	local macro = tip:Button(L["Create buy macro"], 130, ns.CreateBuyMacro,
-		L["Creates the macro \"VF Buy\" (/vf buy) and puts it on your cursor, to drop on an action bar. Each press is one step: check, then buy. The key binding \"Buy next find\" does the same."])
+		L["Creates the macro \"VF Buy\" (/vf buy) and puts it on your cursor, to drop on an action bar. Each press is a click on the gold button on screen: buy, post, cancel and so on. The key binding \"Gold button\" does the same."])
 	macro:SetParent(card)
 	macro:SetPoint("TOPRIGHT", -10, -34)
 	tip:OnRefresh(function()

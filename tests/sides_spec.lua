@@ -92,12 +92,34 @@ describe("Buy | Sell sides (#113)", function()
 		assert.equal(101, ns.scan.nextAt)
 	end)
 
-	it("the buy key buys nothing on the Sell side", function()
+	it("the key presses the gold button on screen, never one hidden or greyed", function()
+		local pressed = {}
+		local function Button(name)
+			local b = { visible = true, enabled = true }
+			function b:IsVisible() return self.visible end
+			function b:IsEnabled() return self.enabled end
+			function b:GetScript() return function() pressed[#pressed + 1] = name end end
+			return b
+		end
 		ns.ahOpen = true
 		ns.SetSide("sell")
+		ns.ui = { action = Button("sell") }
 		env.VendorFloor_BuyNext()
-		assert.equal("Switch to Profit or to Buy > Groups to buy finds.", ns.statusText)
+		assert.same({ "sell" }, pressed)
+		ns.ui.action.enabled = false
+		env.VendorFloor_BuyNext()
+		assert.same({ "sell" }, pressed)
 		assert.is_nil(ns.buy.state)
+		-- the Buy side: the first one shown, usable and wanted
+		ns.Side = function() return "shop" end
+		ns.shop.tab = "Search"
+		local hidden = ns.GoldButton(Button("hidden"))
+		hidden.visible = false
+		ns.GoldButton(Button("not now"), function() return false end)
+		ns.GoldButton(Button("buy"))
+		ns.GoldButton(Button("second"))
+		env.VendorFloor_BuyNext()
+		assert.same({ "sell", "buy" }, pressed)
 	end)
 
 	it("lets go of a purchase waiting for its click when Sell is shown", function()

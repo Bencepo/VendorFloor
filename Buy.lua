@@ -569,20 +569,35 @@ local function Select(d, click)
 	ns.Verify(d, "buy")
 end
 
--- Key binding "Buy next find" and /vfloor buy: each press does the next step.
--- First press checks the selected (or best) find, the next one buys it.
+-- The gold buttons outside the Profit and Sell side's big one, in the order they were built: the key
+-- and the macro press the one on screen. when() (optional): whether it is the one to press now.
+local goldButtons, goldWhen = {}, {}
+function ns.GoldButton(b, when)
+	goldButtons[#goldButtons + 1], goldWhen[b] = b, when
+	return b
+end
+
+local function Press(b)
+	if not (b and b:IsVisible() and b:IsEnabled()) or goldWhen[b] and not goldWhen[b]() then return false end
+	b:GetScript("OnClick")(b, "LeftButton")
+	return true
+end
+
+-- Key binding "Gold button" and /vfloor buy, the VF Buy macro (Ben, Dec 27): a press on the gold
+-- button on screen, whatever it does there: buy, post, skip, check, cancel, search a list, collect at
+-- the mailbox, sell at a merchant. Never one that is hidden or greyed. On the Profit side
+-- each press does the next step. First press checks the selected (or best) find, the next one buys it.
 -- Stackable goods need one press more: quote, then confirm.
 function VendorFloor_BuyNext()
-	if not ns.ahOpen or full.active then return end
-	-- Buy > Groups on screen: its selected find (Ben, Dec 27)
-	if ns.Side and ns.Side() == "shop" and ns.shop and ns.shop.tab == "Groups" and ns.Groups then
-		return ns.Groups.BuyNext()
-	end
-	-- only the Profit side shows finds: nothing is bought that you cannot see (#113, #119)
-	if ns.Side and ns.Side() ~= "buy" then
-		ns.SetStatus(L["Switch to Profit or to Buy > Groups to buy finds."])
+	local side = ns.ahOpen and ns.Side and ns.Side() or nil
+	-- Buy > Groups: with nothing selected the first press takes the first find
+	if side == "shop" and ns.shop and ns.shop.tab == "Groups" and ns.Groups then return ns.Groups.BuyNext() end
+	if side == "sell" or side == "buy" and db.tab == "craft" then return Press(ns.ui and ns.ui.action) end
+	if side ~= "buy" then
+		for _, b in ipairs(goldButtons) do if Press(b) then return end end
 		return
 	end
+	if full.active then return end
 	ns.cueClick = GetTime()
 	local state = buy.state
 	if state == "item_ready" or state == "commodity_ready" or state == "quote_ok" then

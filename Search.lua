@@ -1674,6 +1674,8 @@ function S.BuildSearch(page)
 	-- while typing the box suggests from that history first, then item names (the watchlist's index)
 	if ns.SearchSuggest then ns.SearchSuggest(box) end
 	S.row1, S.goBtn = row1, go
+	-- the page has two gold buttons: Search is the one while there is nothing to buy from
+	ns.GoldButton(go, function() return not S.sel and not (S.results and S.results[1]) and box:GetText() ~= "" end)
 	-- the category selected in the tree as a small chip right of Search (Ben, Dec 25): it shows that
 	-- the filter is set; a click removes it
 	local chip = ns.FlatButton(row1, 80, 22)
@@ -1854,7 +1856,7 @@ function S.BuildSearch(page)
 	local action = ns.FlatButton(page, 180, 32, "primary")
 	action:SetPoint("BOTTOMRIGHT", -12, 9)
 	action:SetScript("OnClick", function() S.Action() end)
-	S.action = action
+	S.action = ns.GoldButton(action)
 	local qty = Box(page, 56, true)
 	qty:SetPoint("RIGHT", action, "LEFT", -8, 0)
 	qty:SetHeight(28)

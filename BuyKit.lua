@@ -245,6 +245,51 @@ Kit.Plain = Kit.Money
 -- t.onSort(key) is called by a click on a column with a sort key; t:SetSort(key, desc).
 ---------------------------------------------------------------------------
 
+-- A thin scroll bar at a list's right edge, in the look of the Profit list's: shown only while there
+-- is more than fits. bar:Update(top, last offset, offset, rows shown, rows) returns the room it takes.
+Kit.BAR_W = 12
+function Kit.ScrollBar(t)
+	local bar = CreateFrame("Slider", nil, t, "BackdropTemplate")
+	bar:SetOrientation("VERTICAL")
+	bar:SetWidth(8)
+	ns.Flat(bar, C().well, C().line)
+	bar:SetThumbTexture(WHITE)
+	local thumb, g = bar:GetThumbTexture(), C().gold or { 1, 0.82, 0 }
+	thumb:SetVertexColor(g[1], g[2], g[3], 0.9)
+	bar:SetMinMaxValues(0, 0)
+	bar:SetValueStep(1)
+	if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
+	bar:SetScript("OnValueChanged", function(self, v)
+		if self.updating then return end
+		v = floor(v + 0.5)
+		if v ~= t.offset then
+			t.offset = v
+			t:Render()
+		end
+	end)
+	bar:EnableMouseWheel(true)
+	bar:SetScript("OnMouseWheel", function(_, delta) t:Scroll(delta) end)
+	bar:Hide()
+	function bar:Update(top, last, offset, shown, total)
+		if last <= 0 then
+			self:Hide()
+			return 0
+		end
+		self.updating = true -- also while the range changes: that can move the value
+		self:ClearAllPoints()
+		self:SetPoint("TOPRIGHT", t, "TOPRIGHT", -3, -top - 2)
+		self:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -3, 3)
+		local height = max((t:GetHeight() or 0) - top - 5, 0)
+		thumb:SetSize(8, max(floor(height * shown / max(total, 1)), 24))
+		self:SetMinMaxValues(0, last)
+		self:SetValue(offset)
+		self:Show()
+		self.updating = false
+		return Kit.BAR_W
+	end
+	return bar
+end
+
 function Kit.Table(parent, cols, rowH)
 	local t = Kit.Panel(parent, C().panel)
 	rowH = rowH or 34
@@ -264,7 +309,7 @@ function Kit.Table(parent, cols, rowH)
 
 	-- column x positions from the widths (one column without width takes the rest)
 	function t:Columns()
-		local width = self:GetWidth() - 2
+		local width = self:GetWidth() - 2 - (self.barRoom or 0)
 		local fixed, flex = 0, 0
 		for _, c in ipairs(cols) do
 			if c.width then fixed = fixed + c.width else flex = flex + 1 end
@@ -419,6 +464,9 @@ function Kit.Table(parent, cols, rowH)
 	end
 
 	function t:Render()
+		local n = self:Visible()
+		self.bar = self.bar or Kit.ScrollBar(self)
+		self.barRoom = self.bar:Update(25, #self.data - n, self.offset, n, #self.data)
 		local pos = self:Columns()
 		for i, b in ipairs(self.heads) do
 			b:ClearAllPoints()
@@ -426,8 +474,7 @@ function Kit.Table(parent, cols, rowH)
 			b:SetWidth(pos[i].w)
 		end
 		self:PaintHeads()
-		local n = self:Visible()
-		local lineW = self:GetWidth() - 2
+		local lineW = self:GetWidth() - 2 - self.barRoom
 		for i = 1, max(n, #self.lines) do
 			local row = i <= n and self.data[self.offset + i]
 			local r = self.lines[i] or (row and Line(i))

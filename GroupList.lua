@@ -422,7 +422,10 @@ function ns.GroupList(parent)
 	function t:Render()
 		local top, width = Head(), Width() - 2
 		local avail = Room(top)
-		self.offset = min(max(self.offset, 0), MaxOffset(avail))
+		local last = MaxOffset(avail)
+		self.offset = min(max(self.offset, 0), last)
+		self.bar = self.bar or Kit.ScrollBar(self)
+		width = width - self.bar:Update(top, last, self.offset, #self.data - last, #self.data)
 		local y, n = 0, 0
 		for i = self.offset + 1, #self.data do
 			local row = self.data[i]
