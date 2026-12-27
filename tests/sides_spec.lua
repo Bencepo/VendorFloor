@@ -96,7 +96,7 @@ describe("Buy | Sell sides (#113)", function()
 		ns.ahOpen = true
 		ns.SetSide("sell")
 		env.VendorFloor_BuyNext()
-		assert.equal("Switch to Profit to buy finds.", ns.statusText)
+		assert.equal("Switch to Profit or to Buy > Groups to buy finds.", ns.statusText)
 		assert.is_nil(ns.buy.state)
 	end)
 

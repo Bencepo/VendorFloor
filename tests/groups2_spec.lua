@@ -258,7 +258,7 @@ describe("groups, round 2", function()
 		assert.equal(2, #H.bids) -- one per click
 	end)
 
-	it("the selection stays over re-sorting and a new search of the same find", function()
+	it("the selection stays over re-sorting; a find clicked during a search stays through it", function()
 		Browse()
 		local a = G.Save(nil, { name = "A", text = "of the Monkey", type = "weapon", min = 1, max = 30 })
 		G.Search(a)
@@ -274,30 +274,58 @@ describe("groups, round 2", function()
 		G.SortBy("name")
 		assert.equal(c, G.pick)
 		G.cache = {}
+		G.found[a] = { c }
 		G.Search(a)
+		G.Select(c) -- while it runs
 		Answer()
 		assert.is_not_nil(G.pick)
 		assert.are_not.equal(c, G.pick) -- the new search's row
 		assert.equal(c.own, G.pick.own)
 		assert.equal(c.unit, G.pick.unit)
 		assert.equal(G.pick, ns.shop.sel)
-		Read()
-		-- a continuous round keeps the very row
-		local picked = G.pick
-		G.cache = {}
-		G.Search(a, true)
-		Answer()
-		assert.equal(picked, G.pick)
-		assert.equal(picked, G.View(a)[1])
-		assert.equal(picked, G.found[a][1])
-		-- offered at another price now: not the same find
-		G.pick.unit = 1
-		G.cache = {}
+	end)
+
+	-- Ben, Dec 27: the button did not go to the first find after a search, and the key or macro bought
+	-- nothing on this tab
+	it("every search and every continuous round ends on the first find; the buy key buys it", function()
+		Browse()
+		local a = G.Save(nil, { name = "A", text = "of the Monkey", type = "weapon", min = 1, max = 30, minProfit = 0 })
+		G.page = { root = { IsShown = function() return true end } }
+		ns.SetSide("shop")
+		ns.shop.tab = "Groups"
 		G.Search(a)
 		Answer()
-		-- not the same find any more: the list's first one is selected instead
-		assert.are_not.equal(picked, G.pick)
-		assert.equal(G.View(a)[1], G.pick)
+		local first = G.View(a)[1]
+		assert.equal(first, G.pick)
+		assert.equal(first, ns.shop.sel)
+		for _, loop in ipairs({ false, true }) do
+			results = { { auctionID = 4, buyoutAmount = G.pick.unit, quantity = 1, itemLink = Link(901, G.pick.name) } }
+			ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED({ itemID = 901 })
+			-- something else was selected before
+			G.pick = Candidate(12, 9, 100)
+			G.cache = {}
+			G.Search(a, loop)
+			Answer()
+			assert.is_not_nil(G.pick)
+			assert.equal(G.View(a)[1], G.pick)
+			assert.equal(G.pick, ns.shop.sel)
+		end
+		ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED({ itemID = 901 })
+		-- one press: the first find when none is selected, the next one buys
+		G.pick = nil
+		env.VendorFloor_BuyNext()
+		local c = G.pick
+		assert.equal(G.View(a)[1], c)
+		assert.equal(0, #H.bids)
+		results = { { auctionID = 4, buyoutAmount = c.unit, quantity = 1, itemLink = Link(901, c.name) } }
+		ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED({ itemID = 901 })
+		env.VendorFloor_BuyNext()
+		assert.equal(1, #H.bids)
+		-- not on screen: nothing
+		G.page.root.IsVisible = function() return false end
+		G.pick = nil
+		env.VendorFloor_BuyNext()
+		assert.is_nil(G.pick)
 	end)
 
 	it("a stale row is dropped when the item's own search no longer has it below the price", function()

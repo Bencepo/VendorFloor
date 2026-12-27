@@ -574,9 +574,13 @@ end
 -- Stackable goods need one press more: quote, then confirm.
 function VendorFloor_BuyNext()
 	if not ns.ahOpen or full.active then return end
+	-- Buy > Groups on screen: its selected find (Ben, Dec 27)
+	if ns.Side and ns.Side() == "shop" and ns.shop and ns.shop.tab == "Groups" and ns.Groups then
+		return ns.Groups.BuyNext()
+	end
 	-- only the Profit side shows finds: nothing is bought that you cannot see (#113, #119)
 	if ns.Side and ns.Side() ~= "buy" then
-		ns.SetStatus(L["Switch to Profit to buy finds."])
+		ns.SetStatus(L["Switch to Profit or to Buy > Groups to buy finds."])
 		return
 	end
 	ns.cueClick = GetTime()

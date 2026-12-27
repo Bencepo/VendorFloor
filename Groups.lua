@@ -41,6 +41,7 @@ G.MIN_SAMPLES = 3   -- fewer items: no group price
 G.KEEP_DAYS = 14    -- samples older than this are left out
 local MAX_PAGES = 40
 local MAX_DRILL = 30  -- item searches per run for the variants of gear the item list does not name
+G.PLAIN_KEEP = 14 * 86400 -- how long an item seen without a suffix counts as one that never has any
 local MISS_KEEP = 1800 -- an item without a fitting variant is not opened again for this long
 local SCAN_FRESH = 900 -- a full scan this young tells which items to open first
 local BELOW_OK = 3     -- listings below a group price that are still fine; with more it goes down
@@ -1947,8 +1948,19 @@ end
 local function Finish(run)
 	G.Progress.Stage(run, "pricing")
 	local merged, taken, counts = {}, {}, {} -- taken: item -> its place in merged
+	-- the rows by kind of item (class, subclass, slot): a group looks only at the kinds of its type,
+	-- so that a hundred groups are priced about as fast as ten
+	local kinds, kindAt = {}, {}
 	for _, e in ipairs(run.list) do
 		Step()
+		local loc, classID, sub = G.facts.Instant(e.key.itemID)
+		local kind = tostring(classID) .. ":" .. tostring(sub) .. ":" .. tostring(loc)
+		local b = kindAt[kind]
+		if not b then
+			b = { id = e.key.itemID, list = {} }
+			kindAt[kind], kinds[#kinds + 1] = b, b
+		end
+		b.list[#b.list + 1] = e
 		G.session[e.key.itemID .. ":" .. e.name] = { id = e.key.itemID, name = e.name, low = e.low, level = e.key.itemLevel }
 	end
 	G.Forget()
@@ -1956,16 +1968,14 @@ local function Finish(run)
 		if #run.groups > 1 then Running(L["Pricing group %d of %d …"]:format(i, #run.groups)) end
 		-- what belongs to the group, once; the rest works on that
 		-- (of: known to belong to the group); the type first, asked once per item
-		local list, fits = { of = group }, {}
-		for _, e in ipairs(run.list) do
-			Step()
-			local id = e.key.itemID
-			local fit = fits[id]
-			if fit == nil then
-				fit = not G.IsMat(group) and TypeFits(group.type, id, group.qmin)
-				fits[id] = fit
+		local list = { of = group }
+		for _, b in ipairs(kinds) do
+			if not G.IsMat(group) and TypeFits(group.type, b.id, group.qmin) then
+				for _, e in ipairs(b.list) do
+					Step()
+					if G.Matches(group, e.key.itemID, e.name, e.link) then list[#list + 1] = e end
+				end
 			end
-			if fit and G.Matches(group, id, e.name, e.link) then list[#list + 1] = e end
 		end
 		local ratio, total, found
 		if G.IsMat(group) then
@@ -2014,23 +2024,11 @@ local function Finish(run)
 	G.Progress.Done(run)
 	G.Progress.Log(run)
 	G.result = { groups = run.groups, list = merged }
-	local picked = run.loop and G.pick
 	G.pick = nil
-	-- the row you picked stays the same row (its auctions are open), with the new round's numbers
-	if picked then
-		for i, c in ipairs(merged) do
-			if Uid(c) == Uid(picked) then
-				for k, v in pairs(c) do picked[k] = v end
-				merged[i], G.pick = picked, picked
-				for _, list in pairs(G.found) do
-					for j, x in ipairs(list) do if x == c then list[j] = picked end end
-				end
-				break
-			end
-		end
-	end
 	if G.loop.on then G.LoopFound(merged) end
-	-- the find selected before a new search stays selected, its auctions read again
+	-- the find clicked during the search is selected, its auctions read again; else the first one,
+	-- in continuous mode after every round (a click or a purchase puts the next round off, so
+	-- nothing you are at changes under your hand)
 	for _, c in ipairs(run.picked and merged or {}) do
 		if PickKey(c) == run.picked and G.Passes(c) then
 			local page = G.page
@@ -2069,6 +2067,13 @@ end
 local Drill, Read, ReadVariants, DrillQuery
 
 local function MissKey(run, key) return ns.DealKey(key) .. "|" .. run.texts end
+
+-- Did the rows of this run tell the suffix for this item's class (weapons, armour)?
+function G.Tells(run, id)
+	local _, classID = G.facts.Instant(id)
+	return run.tells ~= nil and classID ~= nil and run.tells[classID] or false
+end
+G.opened = {} -- item ID -> when its auctions were last read for their variants (this session)
 
 -- The next piece of gear whose auctions are read for their variants.
 Drill = function(run)
@@ -2132,17 +2137,26 @@ ReadVariants = function(run, key, auctions)
 		end
 	end
 	local wanted = false
+	local base = GetItemInfo(key.itemID)
 	for name, e in pairs(byName) do
+		-- sold under its own name: this item never has a suffix, it need not be opened again
+		if db and base and name == base then
+			db.plainGear = db.plainGear or {}
+			db.plainGear[key.itemID] = time()
+		end
 		for _, group in ipairs(run.groups) do
 			if G.Matches(group, key.itemID, name, e.link) then wanted = true end
 		end
 	end
+	G.opened[key.itemID] = GetTime()
 	if wanted then G.seen[key.itemID] = true else G.miss[MissKey(run, key)] = time() end
 end
 
 -- Which gear has to be opened because the item list does not name its variants: the likely ones
--- first (a young full scan saw the name, an earlier search found one), then the cheapest against
--- their vendor price; at most MAX_DRILL a run.
+-- first (a young full scan saw the name, an earlier search found one), those opened longest ago
+-- before the others, then the cheapest against their vendor price; at most MAX_DRILL a run, half of
+-- them kept for items not opened yet. Left out: items known to come without a suffix (db.plainGear,
+-- two weeks), and items whose cheapest auction is already above the group's price.
 local function PlanDrill(run)
 	local texts = {}
 	local raw = {}
@@ -2169,11 +2183,14 @@ local function PlanDrill(run)
 			end
 		end
 	end
-	local open = {}
+	local open, plain, ratios = {}, db and db.plainGear or {}, {}
 	for _, e in ipairs(run.list) do
+		Step()
 		local id = e.key.itemID
-		local classID = select(6, get(id))
-		if classID == WEAPON or classID == ARMOR then
+		local _, classID = G.facts.Instant(id)
+		local vendor = select(11, GetItemInfo(id)) or 0
+		if (classID == WEAPON or classID == ARMOR) and (e.key.itemSuffix or 0) == 0 and not G.Tells(run, id)
+			and not (plain[id] and time() - plain[id] < G.PLAIN_KEEP) then
 			for i, group in ipairs(gear) do
 				Step()
 				local list = texts[i]
@@ -2187,11 +2204,18 @@ local function PlanDrill(run)
 						useful = useful or NamesSuffix(group, text) or G.Useful(id, text, nil, group.class)
 					end
 				end
+				-- its cheapest auction, whatever the suffix, is above the group's price: nothing to find
+				if useful then
+					if ratios[group] == nil then
+						local r, n = G.Ratio(group, nil, G.Quality(id))
+						ratios[group] = n >= G.MIN_SAMPLES and r or false
+					end
+					if ratios[group] and vendor > 0 and (e.low or 0) >= vendor * ratios[group] then useful = false end
+				end
 				if useful then
 					local missed = G.miss[MissKey(run, e.key)]
 					if not (missed and time() - missed < MISS_KEEP) then
-						local vendor = select(11, GetItemInfo(id)) or 0
-						open[#open + 1] = { key = e.key, rank = scanned[id] and 1 or G.seen[id] and 2 or 3,
+						open[#open + 1] = { key = e.key, rank = scanned[id] and 1 or G.seen[id] and 2 or 3, at = G.opened[id] or 0,
 							cheap = (e.low or 0) / max(vendor, 1), n = #open }
 					end
 					break
@@ -2201,11 +2225,23 @@ local function PlanDrill(run)
 	end
 	tsort(open, function(x, y)
 		if x.rank ~= y.rank then return x.rank < y.rank end
+		if x.at ~= y.at then return x.at < y.at end
 		if x.cheap ~= y.cheap then return x.cheap < y.cheap end
 		return x.n < y.n
 	end)
-	for i, o in ipairs(open) do
-		if i <= MAX_DRILL then run.drill[#run.drill + 1] = o.key else run.left = run.left + 1 end
+	-- first the known ones up to half the places, then the new ones, then whatever fits
+	local new = 0
+	for _, o in ipairs(open) do if o.at == 0 then new = new + 1 end end
+	local known, taken = MAX_DRILL - min(new, floor(MAX_DRILL / 2)), {}
+	for _, o in ipairs(open) do
+		if o.at ~= 0 and known > 0 then taken[o], known = true, known - 1 end
+	end
+	for _, o in ipairs(open) do
+		if (taken[o] or o.at == 0) and #run.drill < MAX_DRILL then
+			run.drill[#run.drill + 1] = o.key
+		else
+			run.left = run.left + 1
+		end
 	end
 end
 
@@ -2287,7 +2323,7 @@ do
 		-- gear without a suffix goes by the item's own name; where the rows carry suffixes, one that no
 		-- group's text can mean is not loaded
 		if num == 0 and G.IsGear(id) then
-			if run.variants and not Wanted(run, 0, "") and cached and not cached(id) then return false end
+			if G.Tells(run, id) and not Wanted(run, 0, "") and cached and not cached(id) then return false end
 			local base = GetItemInfo(id)
 			return base and Entry(b, base) or nil
 		end
@@ -2368,10 +2404,15 @@ Read = function(run, tries)
 		local list, missing, variants = run.named or {}, {}, run.variants
 		local instant = C_Item and C_Item.GetItemInfoInstant
 		run.prog.reads = (run.prog.reads or 0) + 1
+		run.tells = run.tells or {}
 		if run.prog.reads == 1 then
 			for _, b in ipairs(run.rows) do
 				Step()
-				if (b.itemKey.itemSuffix or 0) ~= 0 then variants = true break end
+				if (b.itemKey.itemSuffix or 0) ~= 0 then
+					variants = true
+					local _, classID = G.facts.Instant(b.itemKey.itemID)
+					if classID then run.tells[classID] = true end
+				end
 			end
 			run.variants = variants
 		end
@@ -2390,7 +2431,6 @@ Read = function(run, tries)
 				run.fits[key.itemID] = fits
 			end
 			if fits then
-				if (key.itemSuffix or 0) ~= 0 then variants = true end
 				local e = G.Name(run, b)
 				if e then list[#list + 1] = e elseif e == nil then missing[#missing + 1] = b end
 			end
@@ -2405,8 +2445,9 @@ Read = function(run, tries)
 		run.list, run.drill, run.drilled, run.left = list, {}, 0, 0
 		G.StoreScan(run)
 		run.prog.browse = false
-		-- no row carries a suffix, yet a name is asked for: open the gear whose own name lacks it
-		if not variants then PlanDrill(run) end
+		-- a class of gear whose rows carry no suffix, yet a name is asked for: open the items whose own
+		-- name lacks it. Forever tells the suffix of armour, never that of weapons (Ben's data, Dec 27).
+		PlanDrill(run)
 		for _, group in ipairs(run.groups) do
 			if G.IsMat(group) then
 				G.Mat.Prepare(run)
@@ -2464,8 +2505,9 @@ function G.Search(what, loop)
 		run.loop, run.keep = true, G.LoopPause()
 		G.loop.round, G.loop.nextAt = G.loop.round + 1, nil
 	else
-		-- the selected find, to be found again in the new results
-		run.picked = G.pick and G.pick.own and PickKey(G.pick) or old and old.picked or nil
+		-- a find you clicked while the run before this one was still going; else the new run ends with
+		-- its first find selected (Ben, Dec 27)
+		run.picked = old and old.picked or nil
 		G.pick, G.result = nil, nil
 		for _, group in ipairs(groups) do G.found[group] = nil end
 	end
@@ -2703,6 +2745,24 @@ function G.SelectFirst()
 	else
 		G.pick, G.pickDue = first, first
 	end
+end
+
+-- The key binding and the "VF Buy" macro on the Groups tab: the next step of the find selected, the
+-- first find when none is. One press, at most one purchase.
+function G.BuyNext()
+	local S = ns.shop
+	local root = G.page and G.page.root
+	-- nothing is bought that you cannot see
+	if not (S and ns.ahOpen and root and (root.IsVisible or root.IsShown)(root)) then return end
+	if G.run and not G.run.loop then return Status(L["Still searching: wait for the search to end."]) end
+	if not G.pick then
+		G.SelectFirst()
+	elseif S.sel ~= G.pick then
+		G.Select(G.pick)
+	else
+		return G.Buy()
+	end
+	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
 function G.ShowPage()
@@ -2964,6 +3024,7 @@ function G.Buy()
 	if not on then return end
 	G.LoopYield()
 	local c = G.pick
+	G.LoopSeen(c)
 	if c.mat then return ns.shop.Action() end
 	local a = not c.commodity and G.PickFor(c)
 	if a and a.auctionID then
@@ -4185,6 +4246,7 @@ function G.Refresh()
 			selected = g == G.sel and not G.folderSel,
 			onClick = function(_, button)
 				G.sel, G.pick, G.folderSel = g, nil, nil
+				if button ~= "RightButton" and not G.run and ns.ahOpen then G.SelectFirst() end
 				ns.RefreshWindow()
 				if button == "RightButton" then G.GroupMenu(page.list, g) end
 			end,
@@ -4215,6 +4277,7 @@ function G.Refresh()
 					onClick = function(_, button)
 						if button ~= "RightButton" then G.ToggleFolder(name) end
 						G.SelectFolder(name)
+						if button ~= "RightButton" and not G.run and ns.ahOpen then G.SelectFirst() end
 						ns.RefreshWindow()
 						if button == "RightButton" then G.FolderMenu(page.list, name) end
 					end,

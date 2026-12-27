@@ -248,6 +248,41 @@ describe("2.0.2", function()
 		assert.equal(1, n)
 	end)
 
+	-- Ben, Dec 27: the weapon groups never found anything: the list tells the suffix of armour only, and
+	-- the items were opened only when no row of the whole run had one
+	it("opens weapons although the armour of the same run tells its suffixes; plain ones only once", function()
+		local H, G = GroupAH(), ns.Groups
+		env.items[902] = { name = "Vest", sell = 200, classID = 4, subclassID = 2, equipLoc = "INVTYPE_CHEST", minLevel = 8, ilvl = 8 }
+		env.items[903] = { name = "Old Blade", sell = 200, classID = 2, subclassID = 7, equipLoc = "INVTYPE_WEAPON", minLevel = 8, ilvl = 8 }
+		local w = G.Save(nil, { name = "W", text = "of the Monkey", type = "1h", min = 0, max = 0 })
+		local v = G.Save(nil, { name = "V", text = "of the Monkey", type = "a:2", min = 0, max = 0 })
+		env.C_AuctionHouse.GetItemKeyInfo = function(k)
+			return { itemName = k.itemID == 902 and "Vest of the Monkey" or env.items[k.itemID].name }
+		end
+		browse = { { itemKey = Key(902, 12, 5), totalQuantity = 1, minPrice = 100 }, { itemKey = Key(902, 12, 0), totalQuantity = 1, minPrice = 90 },
+			{ itemKey = Key(901, 12, 0), totalQuantity = 5, minPrice = 100 }, { itemKey = Key(903, 12, 0), totalQuantity = 1, minPrice = 150 } }
+		local function Run()
+			H.searched, G.cache, G.items, G.miss = {}, {}, {}, {}
+			G.Search({ w, v })
+			G.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+			for _ = 1, 3 do
+				local key = G.run and G.run.drilling
+				if not key then break end
+				results = key.itemID == 901 and { { buyoutAmount = 300, quantity = 1, itemLink = Link(901, "Gladius of the Monkey") } }
+					or { { buyoutAmount = 150, quantity = 1, itemLink = Link(903, "Old Blade") } }
+				G.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", key)
+			end
+			assert.is_nil(G.run)
+		end
+		Run()
+		assert.equal(2, #H.searched) -- the two weapons, not the vest without a suffix
+		assert.equal(1, select(2, G.Ratio(w)))
+		assert.is_number(ns.db.plainGear[903])
+		assert.is_nil(ns.db.plainGear[901])
+		Run()
+		assert.equal(1, #H.searched)
+	end)
+
 	it("a candidate is bought with one click from its own auctions, not above the group price", function()
 		local H, G = GroupAH(), ns.Groups
 		local bid = {}

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first.
+- Groups: after every search, and in continuous mode after every round, the first find is selected and the buy button is ready for it; also when you click another group or folder. A find you click during a search stays selected.
+- Groups: the "Buy next find" key and the VF Buy macro work here too.
+- Groups: many groups at once are priced faster.
 - Buy: with continuous mode running on the Profit side, items can be opened and bought at once. Its checks and rounds wait while you have an item open and go on 15 seconds after your last click.
 - Profit: the minimum profit is set for each kind on its own (Vendor, Disenchant, Market Flips, Crafting): per unit, in percent and net per find. The fields in the window belong to the open tab, a right-click on one opens all of them under Settings > Profit. Your values so far are kept.
 - Groups: a blue or epic item is worth no more than its own usual price (daily lows of at least 2 days), so items that always sit cheap in the auction house are no longer shown as finds. New item type for rings, necklaces, trinkets and off-hand items.
