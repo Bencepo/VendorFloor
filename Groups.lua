@@ -2083,7 +2083,7 @@ local function Finish(run)
 	end
 	G.Progress.Done(run)
 	G.Progress.Log(run)
-	G.result = { groups = run.groups, list = merged, at = time() }
+	G.result = { groups = run.groups, list = merged, at = time(), all = not G.Ticked()[1] and #run.groups > 1 and #run.groups == #G.All() }
 	G.pick = nil
 	if G.loop.on then G.LoopFound(merged) end
 	-- the find clicked during the search is selected, its auctions read again; else the first one,
@@ -2702,6 +2702,7 @@ function G.Chosen()
 	local ticked = G.Ticked()
 	if ticked[1] then return ticked end
 	if G.folderSel then return G.InFolder(G.folderSel) end
+	if G.Whole() then return G.Wanted() end
 	return { G.sel }
 end
 
@@ -2862,10 +2863,50 @@ G.kit = { Stop = Stop, Outside = Outside, Done = Done, Running = Running, KeyID 
 
 -- The rows the table shows for the group picked: the whole run it was part of, else its own.
 function G.Rows(group)
+	-- nothing ticked, one group or folder clicked: its own finds out of all
+	local only = G.result and G.result.only
+	if only then
+		for _, g in ipairs(only) do
+			if g == group then return only[2] and G.Union(only) or G.found[group] end
+		end
+		return G.found[group]
+	end
 	for _, g in ipairs(G.result and G.result.groups or {}) do
 		if g == group then return G.result.list end
 	end
 	return G.found[group]
+end
+
+-- The finds of several groups, each item once.
+function G.Union(groups)
+	local list, taken = {}, {}
+	for _, group in ipairs(groups) do
+		for _, c in ipairs(G.found[group] or {}) do
+			local uid = Uid(c)
+			local at = taken[uid]
+			if not at then
+				list[#list + 1] = c
+				taken[uid] = #list
+			elseif not G.Passes(list[at]) and G.Passes(c) then
+				list[at] = c -- another group's margins let it show
+			end
+		end
+	end
+	return list
+end
+
+-- Nothing is ticked and the list holds the finds of all groups (Ben, Dec 27: ticks only narrow it).
+function G.Whole()
+	local r = G.result
+	return r ~= nil and r.all and not r.only or false
+end
+
+-- Out of all finds only those of these groups; nil: all again. False when the list is not that of all.
+function G.Narrow(groups)
+	local r = G.result
+	if not (r and r.all) then return false end
+	r.only = groups and groups[1] and groups or nil
+	return true
 end
 
 -- The column the rows are sorted by (db.groupSort); profit, highest first, when none was clicked.
@@ -4161,14 +4202,8 @@ local function Build(parent)
 	page.buy = Button(root, 190, L["Select an item"], function() G.Buy() end, "primary")
 	page.buy:SetPoint("BOTTOMRIGHT", 0, 36)
 	page.search = Button(root, 150, L["Search group"], function()
-		local ticked = G.Ticked()
-		if ticked[1] then
-			G.Search(ticked)
-		elseif G.folderSel then
-			G.Search(G.InFolder(G.folderSel))
-		elseif G.sel then
-			G.Search(G.sel)
-		end
+		local groups = G.Chosen()
+		if groups[1] then G.Search(groups) end
 	end)
 	page.search:SetPoint("RIGHT", page.buy, "LEFT", -8, 0)
 	page.loop = Kit.Switch(root, L["Continuous"], function() return G.loop.on end, function(v)
@@ -4206,6 +4241,14 @@ function G.Ticked()
 	local out = {}
 	for _, g in ipairs(G.All()) do if g.ticked then out[#out + 1] = g end end
 	return out
+end
+
+-- The groups a full scan is evaluated for: the ticked ones, all of them when none is ticked.
+function G.Wanted()
+	local ticked = G.Ticked()
+	if ticked[1] then return ticked end
+	for i, g in ipairs(G.All()) do ticked[i] = g end -- a copy: the list changes with every new group
+	return ticked
 end
 
 -- The name in its item quality's colour.
@@ -4342,8 +4385,11 @@ function G.Refresh()
 				onClick = function()
 					if IsShiftKeyDown and IsShiftKeyDown() then G.Delete(g) else G.AskDelete(g) end
 				end },
-			selected = g == G.sel and not G.folderSel,
+			selected = g == G.sel and not G.folderSel and not G.Whole(),
 			onClick = function(_, button)
+				-- out of all finds: the first click shows this group's, the second all again
+				local again = button ~= "RightButton" and G.result and G.result.only and g == G.sel and not G.folderSel
+				G.Narrow(not again and { g } or nil)
 				G.sel, G.pick, G.folderSel = g, nil, nil
 				if button ~= "RightButton" and not G.run and ns.ahOpen then G.SelectFirst() end
 				ns.RefreshWindow()
@@ -4381,7 +4427,13 @@ function G.Refresh()
 						selected = G.folderSel == name,
 						onClick = function(_, button)
 							if button ~= "RightButton" then G.ToggleFolder(name) end
-							G.SelectFolder(name)
+							if button ~= "RightButton" and G.folderSel == name and G.result and G.result.only then
+								G.Narrow(nil)
+								G.folderSel, G.pick = nil, nil
+							else
+								G.Narrow(G.InFolder(name))
+								G.SelectFolder(name)
+							end
 							if button ~= "RightButton" and not G.run and ns.ahOpen then G.SelectFirst() end
 							ns.RefreshWindow()
 							if button == "RightButton" then G.FolderMenu(page.list, name) end
@@ -4396,6 +4448,7 @@ function G.Refresh()
 			end
 		end
 	end
+	local anyTicked = G.Ticked()[1] ~= nil
 	for _, cat in ipairs(G.CATS) do
 		local list, ticked, shown = {}, 0, false
 		for _, g in ipairs(groups) do
@@ -4408,10 +4461,10 @@ function G.Refresh()
 		if shown then
 			local check = ticked == #list ---@type boolean|string
 			if not check and ticked > 0 then check = "partial" end
-			-- the finds of its ticked groups; one item that two groups found counts once
+			-- the finds of its ticked groups (none ticked at all: of every group); one item that two groups found counts once
 			local n, seen
 			for _, g in ipairs(list) do
-				if g.ticked and G.found[g] then
+				if (g.ticked or not anyTicked) and G.found[g] then
 					n, seen = n or 0, seen or {}
 					for _, c in ipairs(G.found[g]) do
 						if not seen[Uid(c)] and G.Passes(c) then n, seen[Uid(c)] = n + 1, true end
@@ -4420,7 +4473,7 @@ function G.Refresh()
 			end
 			local open = G.CatOpen(cat.key)
 			rows[#rows + 1] = { cells = { ("%s (%d)"):format(cat.label, #list), n and tostring(n) or "–", "" }, cat = cat.key,
-				icon = cat.icon, label = cat.label, size = #list, count = n, open = open, off = ticked == 0,
+				icon = cat.icon, label = cat.label, size = #list, count = n, open = open, off = anyTicked and ticked == 0,
 				button = { check = check, tip = { cat.label, L["Ticks or unticks everything in this category."] },
 					onClick = function() G.TickAll(list) end },
 				onClick = function()
@@ -4488,7 +4541,7 @@ function G.Refresh()
 	end
 	local ticked = #G.Ticked()
 	if ticked == 0 and G.folderSel then ticked = #G.InFolder(G.folderSel) end
-	page.search:SetText(#G.Ticked() > 0 and L["Search live"] or ticked > 1 and L["Search %d groups"]:format(ticked) or L["Search group"])
+	page.search:SetText((#G.Ticked() > 0 or G.Whole()) and L["Search live"] or ticked > 1 and L["Search %d groups"]:format(ticked) or L["Search group"])
 	if ns.FitButton then ns.FitButton(page.search, 150) end
 	local run = G.result and G.Rows(group) == G.result.list and #G.result.groups or 1
 	ns.FitLine(page.title, run > 1 and L["%d groups searched together"]:format(run) or G.Describe(group))
@@ -4508,7 +4561,7 @@ function G.Refresh()
 	elseif not G.CatOpen(G.Category(group)) and not G.Rows(group) then
 		-- closed categories: the group behind them is not what you are looking at
 		ns.FitLine(page.title, L["What to look for"])
-		ns.FitLine(page.info, L["Tick categories on the left. A full scan fills them; \"Search live\" asks the auction house now."])
+		ns.FitLine(page.info, L["A full scan fills all categories. Tick some to see only those."])
 	elseif G.IsMat(group) then
 		if run == 1 then ns.FitLine(page.title, group.name) end
 		ns.FitLine(page.info, G.Mat.Rules(group))

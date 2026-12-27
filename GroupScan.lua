@@ -2,7 +2,8 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
 -- Buy > Groups from the full scan (Ben, Dec 27): the scan keeps what is on sale in a form the groups
--- can read, and the ticked groups are evaluated from it once the Groups tab shows, never before.
+-- can read, and the groups (the ticked ones, all when none is
+-- ticked) are evaluated from it once the Groups tab shows, never before.
 --
 -- Gear is kept by its name: Forever writes a random suffix as a bonus ID in the auction's link, so the
 -- scan's own price keys do not tell "of the Owl" from "of the Bear" (Variants.lua); the name does.
@@ -217,26 +218,15 @@ function X.Finished(run)
 	X.Merge()
 end
 
--- The table's list: the finds of every ticked group evaluated from this scan, each item once.
+-- The table's list: the finds of every group evaluated from this scan that counts (G.Wanted).
 function X.Merge()
-	local groups, list, taken = {}, {}, {}
-	for _, group in ipairs(G.Ticked()) do
-		if X.done[group] and G.found[group] then
-			groups[#groups + 1] = group
-			for _, c in ipairs(G.found[group]) do
-				local uid = G.kit.Uid(c)
-				local at = taken[uid]
-				if not at then
-					list[#list + 1] = c
-					taken[uid] = #list
-				elseif not G.Passes(list[at]) and G.Passes(c) then
-					list[at] = c -- another group's margins let it show
-				end
-			end
-		end
+	local groups = {}
+	for _, group in ipairs(G.Wanted()) do
+		if X.done[group] and G.found[group] then groups[#groups + 1] = group end
 	end
+	local list = G.Union(groups)
 	tsort(list, G.kit.ByProfit)
-	G.result = { groups = groups, list = list, scan = X.time, at = time() }
+	G.result = { groups = groups, list = list, scan = X.time, at = time(), all = G.Ticked()[1] == nil }
 	local shown, kept = false, false
 	for _, group in ipairs(groups) do shown = shown or group == G.sel end
 	if groups[1] and (not shown or G.folderSel) then G.sel, G.folderSel = groups[1], nil end
@@ -247,6 +237,7 @@ end
 -- Does the list on screen stand for the ticks as they are?
 local function Current(ticked)
 	local r = G.result
+	if r and (r.all or false) ~= (G.Ticked()[1] == nil) then return false end
 	if not (r and r.scan == X.time) or #r.groups ~= #ticked then return false end
 	local have = {}
 	for _, group in ipairs(r.groups) do have[group] = true end
@@ -260,7 +251,7 @@ function X.Text()
 end
 
 -- Called when the Groups tab shows, when a scan ends and when a tick changes: evaluates the ticked
--- groups the scan was not evaluated for yet. Not while the tab is hidden (Ben), a search runs or
+-- groups (all when none is ticked) the scan was not evaluated for yet. Not while the tab is hidden (Ben), a search runs or
 -- continuous mode is on; the list of a search made after the scan stays.
 function X.Check()
 	local root = G.page and G.page.root
@@ -275,7 +266,7 @@ function X.Check()
 		G.result, G.pick = nil, nil
 		wipe(G.found)
 	end
-	local ticked, missing = G.Ticked(), {}
+	local ticked, missing = G.Wanted(), {}
 	for _, group in ipairs(ticked) do
 		if not (X.done[group] and G.found[group]) then missing[#missing + 1] = group end
 	end
