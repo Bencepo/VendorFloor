@@ -389,6 +389,22 @@ describe("unrealistic prices", function()
 		assert.equal(60000, (Plan(60000)).price)
 	end)
 
+	it("no current low is never the vendor, also when the only listing was left out as an outlier", function()
+		local refs = {}
+		for i = 1, 3 do refs[i] = { name = "Cloak", level = 44, value = 5200, vendor = 5000 } end
+		ns.Groups.Similar = function() return 1.04, refs, 1 end
+		Days("15382:45:14331:0", 5300, 4) -- it and similar items: usually at the vendor level
+		local p = Plan(1000)
+		assert.equal(1000, p.ignored)
+		assert.is_nil(p.low)
+		assert.is_nil(p.vendor)
+		assert.is_false(p.hold)
+		assert.equal("new", p.rule)
+		assert.is_true(p.price > p.breakEven)
+		-- a real low at the vendor level still is
+		assert.equal("vendor", (Plan(5300)).rule)
+	end)
+
 	it("materials go by their daily lows, from 3 days on", function()
 		Days(ns.PlainKey(701), 100, 3)
 		local p = Plan(5000, { id = 701, name = "Silk Cloth" })

@@ -499,7 +499,9 @@ function ns.SellPlan(row)
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 	end
 	-- never the vendor for lack of offers (only your own sales may say that of gear nobody lists)
-	if p.vendor and not (p.low or p.ignored or p.slow) and vendor > 0 and ns.Groups and ns.Groups.IsGear(row.id) then
+	-- a low left out as an outlier is no offer either (Ben, Dec 27: "Spiked Chain Slippers of the Defender"
+	-- said "vendor" with no current low): it is far below the usual price and soon gone
+	if p.vendor and not (p.low or p.slow) and vendor > 0 and ns.Groups and ns.Groups.IsGear(row.id) then
 		Unlisted(row, p, vendor, max(Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true), p.breakEven))
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 		Lower()
