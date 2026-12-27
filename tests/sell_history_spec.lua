@@ -57,6 +57,48 @@ describe("sale history", function()
 		return ns.SellPlan(row), row
 	end
 
+	it("a sale mail counts once, also after its gold was taken", function()
+		env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
+		Post(20000)
+		now = now + 60
+		Post(20000)
+		now = now + 3600
+		local mail = { subject = "Auction successful: " .. NAME, money = 19000, days = 30 + 1 / 48,
+			invoice = { "seller", NAME, "x", 20000, 20000, 0, 0, 0, 0, 0, 1 } }
+		env.mails = { mail }
+		ns.salesTest.ScanMail()
+		mail.money = 0
+		for _ = 1, 2 do ns.salesTest.ScanMail() end
+		assert.equal(1, ns.db.sellHist[KEY].sold)
+		assert.equal(1, ns.db.sales[3185].sold)
+		assert.is_nil(ns.db.open[2].hit)
+		assert.equal(1, #ns.SoldMails(0))
+	end)
+
+	it("takes the sales counted twice out of older data, once", function()
+		local db = ns.db
+		db.saleMailFix = nil
+		env.AUCTION_SOLD_MAIL_SUBJECT, env.AUCTION_EXPIRED_MAIL_SUBJECT = "Auction successful: %s", "Auction expired: %s"
+		db.itemNames = { names = { [2589] = "Linen Cloth" } }
+		db.seenMail = {
+			["Auction successful: Linen Cloth (20)|900|3000000"] = { n = 1, at = now },
+			["Auction successful: Linen Cloth (20)|0|3000000"] = { n = 1, at = now },
+			["Auction successful: Linen Cloth (5)|250|3000100"] = { n = 1, at = now },
+			["Auction successful: Linen Cloth (5)|0|3000101"] = { n = 1, at = now },
+			["Auction expired: Linen Cloth (20)|0|3000200"] = { n = 3, at = now },
+		}
+		db.sales = { [2589] = { posts = 6, units = 90, sold = 4, firstN = 4, firstSum = 4000, expired = 1, days = { [20800] = 50 } } }
+		db.sellHist = { [2589] = { id = 2589, sold = 2, posted = 2, expired = 0, cancelled = 0,
+			log = { { "sold", 45, 10000, 9000 }, { "sold", 45, 10000, 14000 } } } }
+		ns.FixDoubleSales()
+		local e = db.sales[2589]
+		assert.same({ 2, 2, 2000, 3, 25 }, { e.sold, e.firstN, e.firstSum, e.expired, e.days[20800] })
+		assert.equal(1, db.sellHist[2589].sold)
+		assert.equal(1, #db.sellHist[2589].log)
+		ns.FixDoubleSales()
+		assert.equal(2, e.sold)
+	end)
+
 	it("goes down a step after two tries that ran out, again after two more, and a sale clears it", function()
 		Fail(15000)
 		assert.equal(15000, Plan(15000).price)

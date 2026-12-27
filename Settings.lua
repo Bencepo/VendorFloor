@@ -104,20 +104,36 @@ function ns.SetFlips(on)
 	ns.RefreshWindow()
 end
 
--- The "/vf buy" macro on the cursor, to drag onto an action bar: one key press, one purchase.
+-- The macro of the main button on the cursor, to drag onto an action bar: one press, one step. It was
+-- called "VF Buy" while it only bought (Ben, Dec 27): that one is renamed, on the bars it stays.
+local MACRO, OLD_MACRO = "VF Main Button", "VF Buy"
+function ns.RenameBuyMacro()
+	if InCombatLockdown() or not (GetMacroIndexByName and GetMacroInfo and EditMacro) then return end
+	local index = GetMacroIndexByName(OLD_MACRO)
+	if not index or index == 0 or GetMacroIndexByName(MACRO) ~= 0 then return end
+	local _, _, body = GetMacroInfo(index)
+	if type(body) == "string" and body:match("^%s*/vf buy%s*$") then EditMacro(index, MACRO, nil, "/vf click") end
+end
+do
+	local f = CreateFrame("Frame")
+	f:RegisterEvent("PLAYER_ENTERING_WORLD")
+	f:SetScript("OnEvent", function() pcall(ns.RenameBuyMacro) end)
+end
+
 function ns.CreateBuyMacro()
 	if InCombatLockdown() then Print(L["Not in combat."]) return end
-	local index = GetMacroIndexByName("VF Buy")
+	ns.RenameBuyMacro()
+	local index = GetMacroIndexByName(MACRO)
 	if index == 0 then
 		if GetNumMacros() >= (MAX_ACCOUNT_MACROS or 120) then
 			Print(L["No free macro slot: delete a general macro first."])
 			return
 		end
-		index = CreateMacro("VF Buy", "INV_Misc_Coin_02", "/vf buy", nil)
+		index = CreateMacro(MACRO, "INV_Misc_Coin_02", "/vf click", nil)
 	end
 	if index and index > 0 then
 		PickupMacro(index)
-		Print(L["The macro \"VF Buy\" is on your cursor: drop it on an action bar. Each press is a click on the gold button: buy, post, cancel and so on."])
+		Print(L["The macro \"VF Main Button\" is on your cursor: drop it on an action bar. Each press is a click on the main button: buy, post, cancel and so on."])
 	end
 end
 
@@ -125,7 +141,7 @@ end
 -- (and ShowUIPanel) from addon code taint the game's panels, so later the Escape menu and the
 -- character frame ran tainted by VendorFloor (#115).
 function ns.OpenKeyBindings()
-	Print(L["Key bindings: AddOns > VendorFloor > \"Gold button\"."])
+	Print(L["Key Bindings > AddOns > VendorFloor > \"Main button\"."])
 end
 
 -- Two columns per section (x 16 and 270): a switch label or a slider title stays in its column and
@@ -207,18 +223,18 @@ local function BuildSettings()
 	capText:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
 	local keyHead = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	keyHead:SetPoint("TOPLEFT", cap, "TOPRIGHT", 12, -6)
-	keyHead:SetText(L["Buy with one key"])
+	keyHead:SetText(L["Everything with one key"])
 	local keyText = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	keyText:SetPoint("TOPLEFT", keyHead, "BOTTOMLEFT", 0, -4)
 	keyText:SetWidth(230)
 	keyText:SetJustifyH("LEFT")
 	keyText:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
 	local bind = tip:Button(L["Set key binding"], 130, ns.OpenKeyBindings,
-		L["Shows where to set it in the game's options: Keybindings, section AddOns > VendorFloor."])
+		L["Shows where to set it in the game's options: Key Bindings > AddOns > VendorFloor."])
 	bind:SetParent(card)
 	bind:SetPoint("TOPRIGHT", -10, -8)
-	local macro = tip:Button(L["Create buy macro"], 130, ns.CreateBuyMacro,
-		L["Creates the macro \"VF Buy\" (/vf buy) and puts it on your cursor, to drop on an action bar. Each press is a click on the gold button on screen: buy, post, cancel and so on. The key binding \"Gold button\" does the same."])
+	local macro = tip:Button(L["Create macro"], 130, ns.CreateBuyMacro,
+		L["Creates the macro \"VF Main Button\" (/vf click) and puts it on your cursor, to drop on an action bar. Each press is a click on the main button on screen, the coloured one: buy, post, cancel and so on. The key binding \"Main button\" does the same."])
 	macro:SetParent(card)
 	macro:SetPoint("TOPRIGHT", -10, -34)
 	tip:OnRefresh(function()
@@ -226,8 +242,8 @@ local function BuildSettings()
 		local name = key and (GetBindingText and GetBindingText(key) or key)
 		capText:SetText(name or "?")
 		cap:SetWidth(math.max(44, capText:GetStringWidth() + 18))
-		keyText:SetText(name and L["%s checks and buys the next find."]:format(name)
-			or L["Set a key binding or put the buy macro on an action bar."])
+		keyText:SetText(name and L["%s clicks the main button on screen: buy, post, cancel and so on."]:format(name)
+			or L["Set a key binding or put the macro on an action bar."])
 	end)
 	-- lists and tools (what the old menu held), as tiles three per row
 	tip:Caption(2, -80, L["Lists and tools"])
@@ -401,7 +417,7 @@ local function BuildSettings()
 	-- Tooltip: the master switch on top, then each line (#119 item 4; Tooltip.lua)
 	local lines = ns.TOOLTIP_LINES or {}
 	sec = genPages.tooltip:Section("tooltip", L["Tooltip"], 42 + math.ceil(#lines / 2) * 24 + 6, "eye")
-	Check(sec, 16, -8, L["Values in item tooltips"], L["Adds VendorFloor's values to item tooltips: vendor price, the latest auction price and the disenchant value, and your watchlist limit. Settings > Tooltip switches each line."],
+	Check(sec, 16, -8, L["Values in item tooltips"], L["Adds VendorFloor's values to item tooltips: vendor price, the latest auction price and the disenchant value, and your watchlist limit. The switches below pick the lines."],
 		function() return db.tooltip end, function(v) db.tooltip = v and true or false end)
 	for i, line in ipairs(lines) do
 		local key = line[1]

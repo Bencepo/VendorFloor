@@ -521,7 +521,7 @@ function ns.BuildSides(f)
 		tt:AddLine(L["Buy | Profit | Sell"])
 		tt:AddLine(L["Buy: the auction house, searched by category or name. Profit: the finds below vendor price, disenchant value and market value. Sell: your bags, your auctions and the statistics. Each side keeps its tab, list and status line; a Profit scan keeps running on the other sides."], 1, 1, 1, true)
 		local key = GetBindingKey and GetBindingKey("VENDORFLOOR_SIDE")
-		tt:AddLine(key and L["Next side: %s"]:format(key) or L["Keys for it: Key bindings, section AddOns > VendorFloor."], 0.7, 0.7, 0.7, true)
+		tt:AddLine(key and L["Next side: %s"]:format(key) or L["Keys for it: Key Bindings > AddOns > VendorFloor."], 0.7, 0.7, 0.7, true)
 		if ns.Side() ~= "buy" and ns.BuyRunning() then tt:AddLine(L["The Profit scan is running."], C.gold[1], C.gold[2], C.gold[3]) end
 	end)
 	sw:SetPoint("TOPLEFT", 6, -12)

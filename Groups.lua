@@ -2747,7 +2747,7 @@ function G.SelectFirst()
 	end
 end
 
--- The key binding and the "VF Buy" macro on the Groups tab: the next step of the find selected, the
+-- The key binding and the "VF Main Button" macro on the Groups tab: the next step of the find selected, the
 -- first find when none is. One press, at most one purchase.
 function G.BuyNext()
 	local S = ns.shop

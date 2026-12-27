@@ -59,7 +59,7 @@ end
 function ns.SearchFlip(id)
 	id = tonumber(id)
 	if not id then return false, nil, L["Item not recognised. Shift-click it into the field, or type its exact name or ID."] end
-	if not ns.FlipsOn() then return false, nil, L["Market Flips are switched off (Settings > Market Flips)."] end
+	if not ns.FlipsOn() then return false, nil, L["Market Flips are switched off (Settings > Flips)."] end
 	local key = AH.MakeItemKey and AH.MakeItemKey(id)
 	if not key then return false, nil, L["The auction house must be open."] end
 	local k = GroupKey(key, "flips")

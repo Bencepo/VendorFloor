@@ -583,7 +583,7 @@ local function Press(b)
 	return true
 end
 
--- Key binding "Gold button" and /vfloor buy, the VF Buy macro (Ben, Dec 27): a press on the gold
+-- Key binding "Main button" and /vf click, the VF Main Button macro (Ben, Dec 27): a press on the main
 -- button on screen, whatever it does there: buy, post, skip, check, cancel, search a list, collect at
 -- the mailbox, sell at a merchant. Never one that is hidden or greyed. On the Profit side
 -- each press does the next step. First press checks the selected (or best) find, the next one buys it.

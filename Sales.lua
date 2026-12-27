@@ -24,6 +24,7 @@ local MIN_ENDED = 3      -- ended auctions needed before the sell rate counts
 local MAIL_DAYS = 30
 local SEEN_KEEP = (MAIL_DAYS + 1) * 86400
 local SALE_MAIL_OFFSET = MAIL_DAYS * 86400 + 3600
+local EARLY = 900        -- a mail's sale time is about right: this much before the post is still that post
 local DAY_KEEP = 30      -- days of units sold kept per item
 local RATE_DAYS = 7      -- units per day: the average over the last 7 days
 local RATE_MIN_DAYS = 3  -- ... once you have posted the item for 3 days
@@ -404,6 +405,84 @@ local function ResolveMailKey(seenMail, prefix, bucket)
 	return k
 end
 
+-- A sale mail whose gold was taken stays in the inbox for a moment with 0 gold, so its key is a new
+-- one: it was counted a second time, for nearly every sale (Ben's data, Dec 27: 1,454 sales, 1,417
+-- of them twice). The occ-th such mail is one already counted when as many with gold were.
+local function Emptied(seenMail, subject, bucket, occ)
+	local counted, prefix = 0, subject .. "|"
+	for key, entry in pairs(seenMail) do
+		if key:sub(1, #prefix) == prefix then
+			local money, b = key:sub(#prefix + 1):match("^(%d+)|(%d+)$")
+			if money and money ~= "0" and abs(tonumber(b) - bucket) <= 1 then
+				counted = counted + (type(entry) == "table" and entry.n or 1)
+			end
+		end
+	end
+	return occ <= counted
+end
+
+-- Once: takes the sales counted twice out of the counts. How many there were tells the share of the
+-- sale mails with a twin of 0 gold; the mails of the last month tell the first buyers and expiries.
+function ns.FixDoubleSales()
+	if not db or db.saleMailFix then return end
+	db.saleMailFix = 1
+	local seen, sold = db.seenMail, Pattern(AUCTION_SOLD_MAIL_SUBJECT)
+	local expired = Pattern(AUCTION_EXPIRED_MAIL_SUBJECT)
+	if not (type(seen) == "table" and sold and expired) then return end
+	local mails, twins, byName = 0, 0, {}
+	local paid = {} -- subject -> { bucket = n }
+	for key, entry in pairs(seen) do
+		local subject, money, bucket = key:match("^(.*)|(%d+)|(%d+)$")
+		local name = subject and subject:match(sold)
+		local ran = subject and not name and subject:match(expired)
+		local n = type(entry) == "table" and entry.n or 1
+		if name and money ~= "0" then
+			mails = mails + n
+			paid[subject] = paid[subject] or {}
+			paid[subject][tonumber(bucket)] = (paid[subject][tonumber(bucket)] or 0) + n
+		end
+		if ran or name and money ~= "0" then
+			local plain = (name or ran):gsub(" %(%d+%)$", "")
+			local c = byName[plain] or { sold = 0, expired = 0 }
+			byName[plain] = c
+			if name then c.sold = c.sold + n else c.expired = c.expired + n end
+		end
+	end
+	for key, entry in pairs(seen) do
+		local subject, bucket = key:match("^(.*)|0|(%d+)$")
+		local p, b = subject and paid[subject], tonumber(bucket)
+		if p and (p[b] or p[b - 1] or p[b + 1]) then
+			twins = twins + (type(entry) == "table" and entry.n or 1)
+			seen[key] = { n = type(entry) == "table" and entry.n or 1, at = type(entry) == "table" and entry.at or entry, twin = true }
+		end
+	end
+	if twins == 0 or mails == 0 then return end
+	local times = 1 + min(twins / mails, 1)
+	local names = type(db.itemNames) == "table" and db.itemNames.names or {}
+	for id, e in pairs(db.sales or {}) do
+		e.sold = floor((e.sold or 0) / times + 0.5)
+		for day, n in pairs(e.days or {}) do e.days[day] = max(floor(n / times + 0.5), 1) end
+		local c = byName[GetItemInfo(id) or names[id] or ""]
+		if c and (e.firstN or 0) > c.sold then
+			if c.sold > 0 then e.firstSum = floor((e.firstSum or 0) / e.firstN * c.sold) else e.firstSum = 0 end
+			e.firstN = c.sold
+		end
+		if c then e.expired = max(e.expired or 0, c.expired) end
+	end
+	-- a sale before its own post is the second count, which went to the next auction of that name
+	for _, h in pairs(type(db.sellHist) == "table" and db.sellHist or {}) do
+		for i = #(h.log or {}), 1, -1 do
+			local x = h.log[i]
+			if x[1] == "sold" and x[4] and x[3] < x[4] - EARLY then
+				tremove(h.log, i)
+				h.sold = max((h.sold or 0) - 1, 0)
+			end
+		end
+	end
+	suffixKeys = nil
+	if ns.Log then ns.Log("sales counted twice taken out: %d of %d mails", twins, mails) end
+end
+
 local seenThisPass = {}
 
 local function ScanMail()
@@ -434,7 +513,9 @@ local function ScanMail()
 					invoiceType, itemName, _, bid, buyout, _, _, _, _, _, count = GetInboxInvoiceInfo(i)
 				end
 				itemName = invoiceType == "seller" and CleanStr(itemName)
-				if itemName then
+				if itemName and m == 0 and Emptied(seenMail, subject, bucket, occ) then
+					seenMail[key] = { n = occ, at = now, twin = true }
+				elseif itemName then
 					seenMail[key] = { n = occ, at = now }
 					local price = PositiveNum(bid) or PositiveNum(buyout)
 					local qty = PositiveNum(count)
@@ -464,7 +545,7 @@ function ns.SoldMails(since)
 	for key, entry in pairs(db.seenMail) do
 		local subject, bucket = key:match("^(.*)|%d+|(%d+)$")
 		local name = subject and subject:match(sold)
-		if name and tonumber(bucket) * 600 - SALE_MAIL_OFFSET >= since then
+		if name and tonumber(bucket) * 600 - SALE_MAIL_OFFSET >= since and not (type(entry) == "table" and entry.twin) then
 			out[#out + 1] = { name = (name:gsub(" %(%d+%)$", "")), n = type(entry) == "table" and entry.n or 1 }
 		end
 	end
@@ -492,7 +573,10 @@ events:RegisterEvent("MAIL_INBOX_UPDATE")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
-		if db then Purge() end
+		if db then
+			ns.FixDoubleSales()
+			Purge()
+		end
 	else
 		pcall(ScanMail)
 	end

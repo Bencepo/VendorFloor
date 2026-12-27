@@ -14,13 +14,13 @@ local W = 250
 -- target: which part of the window; side: where the callout sits relative to it.
 local STEPS = {
 	{ target = "scan", side = "below", title = "Scan",
-		text = "Pick a list (vendor, disenchant or crafting), then press Scan." },
+		text = "Pick a list (Vendor, Disenchant, Market Flips or Crafting), then press Scan." },
 	{ target = "list", side = "below", title = "Check",
 		text = "Finds appear in this list. Click one: VendorFloor checks it against the live auctions." },
 	{ target = "action", side = "above", title = "Buy",
 		text = "Click this button to buy. Purchases come by mail: Collect purchases at the mailbox, Sell purchases at a merchant." },
 	{ target = "menu", side = "belowright", title = "Share prices", share = true,
-		text = "Turn on price sharing: VendorFloor players of your faction swap the auction prices they see, so your quick rounds start with the items that bring gold right now. The more players share, the better it works for everyone. Only item prices, no gold or purchases. Settings > Community prices switches it off again." },
+		text = "Turn on price sharing: VendorFloor players of your faction swap the auction prices they see, so your quick rounds start with the items that bring gold right now. The more players share, the better it works for everyone. Only item prices, no gold or purchases. Settings > Prices switches it off again." },
 }
 
 local box, step

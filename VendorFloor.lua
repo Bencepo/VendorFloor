@@ -674,7 +674,7 @@ end)
 ---------------------------------------------------------------------------
 
 BINDING_HEADER_VENDORFLOOR = "VendorFloor"
-BINDING_NAME_VENDORFLOOR_BUYNEXT = L["Gold button (buy, post, cancel)"]
+BINDING_NAME_VENDORFLOOR_BUYNEXT = L["Main button (buy, post, cancel)"]
 BINDING_NAME_VENDORFLOOR_SIDE = L["Next side (Buy, Profit, Sell)"]
 BINDING_NAME_VENDORFLOOR_SIDE_BUY = L["Show the Buy side"]
 BINDING_NAME_VENDORFLOOR_SIDE_PROFIT = L["Show the Profit side"]
@@ -684,7 +684,7 @@ local function Help()
 	Print(L["VendorFloor %s: everything is in the auction house tab and its menu."]:format(ns.VERSION))
 	for _, line in ipairs({
 		L["/vf – show or hide VendorFloor at the auction house"],
-		L["/vf buy – check and buy the next find (also a key binding)"],
+		L["/vf click – click the main button on screen: buy, post, cancel (also a key binding)"],
 		L["/vf menu – settings, lists and tools (also /vf settings)"],
 	}) do
 		DEFAULT_CHAT_FRAME:AddMessage("  " .. line)
@@ -754,7 +754,7 @@ SlashCmdList.VENDORFLOOR = function(msg)
 	elseif cmd == "sound" then
 		db.sound = not db.sound
 		Print(L["Alert sound: %s"]:format(db.sound and L["on"] or L["off"]))
-	elseif cmd == "buy" then
+	elseif cmd == "click" or cmd == "buy" then
 		VendorFloor_BuyNext()
 	elseif cmd == "ignore" and arg == "clear" then
 		wipe(db.ignore)
@@ -789,7 +789,7 @@ SlashCmdList.VENDORFLOOR = function(msg)
 	elseif cmd == "de" then
 		for _, line in ipairs(ns.DeLines(15)) do Print(line) end
 	elseif cmd == "quick" then
-		if not StartQuick() then Print(L["The watch list needs at least 5 items. They come from finds below vendor price."]) end
+		if not StartQuick() then Print(L["A quick round needs at least 5 items that were worth buying before."]) end
 	elseif cmd == "debug" and arg == "log" then
 		ns.ShowDebugLog()
 	elseif cmd == "debug" and arg == "dps" then

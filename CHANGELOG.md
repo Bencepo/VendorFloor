@@ -4,7 +4,8 @@
 
 - Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first.
 - Groups: after every search, and in continuous mode after every round, the first find is selected and the buy button is ready for it; also when you click another group or folder. A find you click during a search stays selected.
-- The buy key and the VF Buy macro press the gold button on screen, on every page: buy, search, post, skip, cancel an auction, and also "Collect purchases" at the mailbox and "Sell purchases" at a merchant. A greyed button does nothing.
+- Sales were counted twice (once more after the gold was taken from the mail), and the second count marked another auction of the same item as sold. Sell rates, units sold per day, price steps after unsold auctions and the demand shown for groups are right now, and older data is corrected once at login.
+- One key for everything: the key binding and the macro click the main button on screen, on every page: buy, search, post, skip, cancel an auction, and also "Collect purchases" at the mailbox and "Sell purchases" at a merchant. A greyed button does nothing. The macro is called "VF Main Button" now (/vf click); a "VF Buy" macro is renamed and stays on your action bar, /vf buy still works.
 - Lists on the Buy side (groups, finds, shopping lists, Waylaid and so on) have a scroll bar when they are longer than the window.
 - Groups: many groups at once are priced faster.
 - Buy: with continuous mode running on the Profit side, items can be opened and bought at once. Its checks and rounds wait while you have an item open and go on 15 seconds after your last click.
