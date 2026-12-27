@@ -354,14 +354,12 @@ local function RefreshCraft()
 end
 
 -- Sell tab: the items in the bags to post (Sell.lua), the button posts the selected one.
--- The big button greyed but still clickable (a disabled button takes no Shift-click). Blizzard's
--- button has no Restyle of its own: its alpha is set here.
+-- The big button greyed but still clickable (a disabled button takes no Shift-click).
 function ns.DimAction(on)
 	local b = ns.ui and ns.ui.action
 	if not b or (b.dim or false) == on then return end
 	b.dim = on
 	b:Restyle()
-	if ns.blizzardSkin then b:SetAlpha(on and 0.45 or 1) end
 	if not on and GameTooltip and GameTooltip:GetOwner() == b then GameTooltip:Hide() end
 end
 
@@ -850,8 +848,7 @@ local function PlaceWindow()
 		else
 			ns.ui:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPLEFT", AHT.inset[1], AHT.inset[2])
 			ns.ui:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", AHT.inset[3], AHT.inset[4])
-			-- Blizzard's style shows the auction house's own background; the others cover it flat
-			if db.style == "blizzard" then ns.ui:SetBackdrop(nil) else ns.Flat(ns.ui, ns.C.bg, ns.C.bg) end
+			ns.Flat(ns.ui, ns.C.bg, ns.C.bg)
 			ns.ui.body:ClearAllPoints()
 			ns.ui.body:SetAllPoints(ns.ui)
 		end
@@ -874,7 +871,7 @@ local function PlaceWindow()
 		end
 		ns.ui:SetScale(ns.WinScale.Saved()) -- before it is placed: offsets are in its own units
 		ns.PlaceSolo(ns.ui)
-		if db.style == "blizzard" then ns.ui:SetBackdrop(AHT.dialog) else ns.Flat(ns.ui, ns.C.bg, ns.ui.modern and ns.C.line or ns.C.gold) end
+		ns.Flat(ns.ui, ns.C.bg, ns.ui.modern and ns.C.line or ns.C.gold)
 		for _, r in ipairs(standalone) do r:SetShown(not ns.ui.modern) end
 	end
 	AHT.Layout()
@@ -1157,8 +1154,7 @@ function Scale.Grip(f)
 	local g = CreateFrame("Button", nil, f)
 	-- the very corner, and small: the footers keep clear of it
 	g:SetSize(12, 12)
-	local inset = db.style == "blizzard" and 1 or 0
-	g:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+	g:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
 	local path = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
 	g:SetNormalTexture(path .. "Up")
 	g:SetPushedTexture(path .. "Down")
@@ -1216,16 +1212,10 @@ ns.C = C
 
 -- The selected row of a list (Profit, Sell, Buy > Groups): one look for all.
 function ns.PaintMark(mark)
-	if ns.blizzardSkin then
-		mark:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		mark:SetBlendMode("ADD")
-		mark:SetVertexColor(1, 0.82, 0.3, 0.6)
-	else
-		mark:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.22)
-	end
+	mark:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.22)
 end
 
--- Styles the player can pick (Settings > Appearance). "logo" is the default: the colours above.
+-- Styles the player can pick (Settings > General > Look). "logo" is the default: the colours above.
 -- A style overwrites C's colours in place, at login, so every frame built later uses it.
 -- The names are written as L["..."] so tools/locales.py finds them for the translations.
 ns.STYLES = {
@@ -1233,7 +1223,6 @@ ns.STYLES = {
 	{ "slate", L["Slate (blue grey)"] },
 	{ "graphite", L["Graphite (neutral)"] },
 	{ "copper", L["Copper"] },
-	{ "blizzard", L["Auction house (Blizzard)"] },
 }
 local STYLE_COLORS = {
 	slate = {
@@ -1253,13 +1242,15 @@ local STYLE_COLORS = {
 	},
 }
 function ns.ApplyStyle()
+	-- the look "Auction house (Blizzard)" is gone (Ben, Dec 27): back to the default
+	if db and db.style == "blizzard" then db.style = nil end
 	local colors = STYLE_COLORS[db and db.style or "logo"]
 	if colors then
 		for key, rgba in pairs(colors) do
 			for i = 1, 4 do C[key][i] = rgba[i] end
 		end
 	end
-	-- the player's window look (Settings > Appearance): opacity, background and accent colour
+	-- the player's window look (Settings > General > Look): opacity, background and accent colour
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if UI and UI.ApplyLook and db then
 		ns.lookTheme = ns.lookTheme or { bg = C.bg, panel = C.panel, well = C.well, accent = C.gold }
@@ -1288,18 +1279,6 @@ ns.Flat = Flat
 -- A flat button. kind "primary": gold with dark text (the main action).
 -- :SetOn(true) shows it switched on (gold border and text), e.g. while a scan runs.
 local function FlatButton(parent, width, height, kind, name, template)
-	if ns.blizzardSkin then
-		-- Blizzard's red button; "on" (scan running, tab shown) keeps its highlight lit
-		local b = CreateFrame("Button", name, parent, template and (template .. ", UIPanelButtonTemplate") or "UIPanelButtonTemplate")
-		b:SetSize(width or 80, height or 22)
-		b.kind, b.on = kind, false
-		function b:Restyle() end
-		function b:SetOn(on)
-			self.on = on and true or false
-			if self.on then self:LockHighlight() else self:UnlockHighlight() end
-		end
-		return b
-	end
 	local b = CreateFrame("Button", name, parent, template and (template .. ", BackdropTemplate") or "BackdropTemplate")
 	b:SetSize(width or 80, height or 22)
 	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

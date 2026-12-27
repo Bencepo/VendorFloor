@@ -70,7 +70,7 @@ describe("the resize grip on every tab", function()
 		return out
 	end
 
-	for _, style in ipairs({ "logo", "blizzard" }) do
+	for _, style in ipairs({ "logo", "slate" }) do
 		it(style .. ": shown, on top and draggable on every side and tab", function()
 			local f = Load(style)
 			local seen = 0

@@ -285,7 +285,7 @@ local function Suggest(box, o)
 	o = o or {}
 	local source, delay = o.source or Matches, o.delay or 0.2
 	local list = CreateFrame("Frame", nil, box, "BackdropTemplate")
-	-- in VendorFloor's style colours (round 13), the game's tooltip look with the Blizzard style
+	-- in VendorFloor's style colours (round 13)
 	local modern = ns.DialogModern and ns.DialogModern() and ns.C and ns.Flat
 	if modern then
 		ns.Flat(list, ns.C.panel, ns.C.line)
@@ -401,14 +401,10 @@ local DIALOG_BACKDROP = {
 -- own look (round 13, Ben: "every extra window should match its parent addon"): with a VendorFloor
 -- style a BencepoUI window with the compact header (logo and name), the style's colours (ns.C,
 -- the same tables as the main window), the window look's opacity and background live through the
--- library's paint, the accent from the style; with the style "Auction house (Blizzard)" the game's
--- own frame, as the auction house window then has. w.dy: how much lower the content starts than
+-- library's paint, the accent from the style; without the library the game's own frame. w.dy: how much lower the content starts than
 -- under the game's title bar, so one layout serves both.
 local HEAD_H = 40
-local function Modern()
-	local db = ns.db
-	return not (db and db.style == "blizzard")
-end
+local function Modern() return ns.C ~= nil and ns.Flat ~= nil end
 ns.DialogModern = Modern
 
 local function LibUI() return _G.LibStub and _G.LibStub("BencepoUI-1.0", true) end
@@ -474,7 +470,7 @@ local function DialogWindow(name, width, height)
 	return w
 end
 
--- A button of an extra window: VendorFloor's flat button in its styles, the game's in the Blizzard one.
+-- A button of an extra window: VendorFloor's flat button in its styles.
 local function DialogButton(parent, width, height)
 	if Modern() and ns.FlatButton then return ns.FlatButton(parent, width, height) end
 	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -482,7 +478,7 @@ local function DialogButton(parent, width, height)
 	return b
 end
 
--- An input field in the style's colours (the game's frame in the Blizzard style).
+-- An input field in the style's colours.
 local function StyleBox(box)
 	local C = ns.C
 	if not (Modern() and C and ns.Flat) then return box end

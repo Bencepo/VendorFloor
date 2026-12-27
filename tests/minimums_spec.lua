@@ -119,7 +119,7 @@ describe("minimum profit per kind", function()
 		assert.is_true(ns.test.Shown({ price = 100, vendor = 120, profit = 60, mode = "de" }))
 	end)
 
-	for _, style in ipairs({ "logo", "blizzard" }) do
+	for _, style in ipairs({ "logo", "slate" }) do
 		it(style .. ": the fields show and change the tab's own values", function()
 			local f = Load(style)
 			local db = ns.db

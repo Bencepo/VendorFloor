@@ -75,15 +75,6 @@ describe("round 13 (Dec 25)", function()
 			assert.truthy(w.bgc[4] < before)
 			assert.near(0.97 * 0.4, w.bgc[4], 0.01)
 		end)
-
-		it("the Blizzard style keeps the game's frame", function()
-			Load({ style = "blizzard" })
-			ns.ToggleWishlist()
-			local w = frames.VendorFloorWishlistFrame
-			assert.truthy(w)
-			assert.is_nil(w.modern)
-			assert.equal(0, w.dy)
-		end)
 	end)
 
 	describe("the Ignored recipes button", function()

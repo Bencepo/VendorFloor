@@ -91,7 +91,7 @@ describe("the window's size", function()
 		return out
 	end
 
-	for _, style in ipairs({ "logo", "blizzard" }) do
+	for _, style in ipairs({ "logo", "slate" }) do
 		it(style .. ", on its own: the layout is the same at every scale", function()
 			local f = Load(style)
 			f.w, f.h = 800, 600

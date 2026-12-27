@@ -1551,7 +1551,7 @@ function ns.SellHide(row)
 	db.sellHidden[row.id] = row.name or true
 	if sell.sel and sell.sel.id == row.id then sell.sel = nil end
 	ns.SellScan()
-	ns.SellStatus(L["Hidden on the Sell tab: %s. Menu > Hidden on the Sell tab shows it again."]:format(row.link or row.name))
+	ns.SellStatus(L["Hidden on the Sell tab: %s. Settings > Hidden brings it back."]:format(row.link or row.name))
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 

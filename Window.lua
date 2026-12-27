@@ -22,8 +22,6 @@ local StopAll = ns.StopAll
 -- Lists and tools, shown in the menu window (Settings.lua) next to the settings: { label, open, icon }.
 ns.MENU_ENTRIES = {
 	{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end, "eye" },
-	{ L["Ignore list"], function() if ns.ToggleIgnoreList then ns.ToggleIgnoreList() end end, "ban" },
-	{ L["Hidden on the Sell tab"], function() if ns.ToggleSellHidden then ns.ToggleSellHidden() end end, "ban" },
 	{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end, "basket" },
 	{ L["Statistics"], function() ns.ShowInfo(L["Statistics"], ns.StatsLines()) end, "chart" },
 	{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end, "gavel" },
@@ -33,7 +31,7 @@ ns.MENU_ENTRIES = {
 	{ L["How it works"], function() if ns.ShowIntro then ns.ShowIntro(true) end end, "help" },
 }
 
--- The menu look of the main window (every style but "blizzard"): logo and name in a header, the
+-- The menu look of the main window : logo and name in a header, the
 -- tabs as a segmented control, Menu and Close as round buttons, Scan / Full scan / Continuous and
 -- the filters in two rows above the list, a large buy button at the bottom. Inside the auction
 -- house it covers the auction house's own frame (PlaceWindow).
@@ -392,13 +390,9 @@ end
 
 local function BuildUI()
 	if ns.ui then return end
-	-- style "blizzard": the main window looks like the auction house's own (red buttons, insets);
-	-- every other style draws it flat in its colours (UI.lua ns.STYLES)
-	local blizz = db.style == "blizzard"
-	ns.blizzardSkin = blizz
-	-- the menu look (every style but Blizzard's): a header of its own, filters in a row, so the list
-	-- starts lower and the footer is a bit taller
-	if not blizz then AHT.top, AHT.bottom, AHT.head = 160, 70, 56 end
+	-- drawn flat in the style's colours (UI.lua ns.STYLES): a header of its own, filters in a row, so
+	-- the list starts lower and the footer is a bit taller
+	AHT.top, AHT.bottom, AHT.head = 160, 70, 56
 	local f = CreateFrame("Frame", "VendorFloorFrame", UIParent, "BackdropTemplate")
 	f:SetSize(580, 222 + ns.ROWS * ROW_HEIGHT)
 	f:SetFrameStrata("HIGH")
@@ -452,12 +446,8 @@ local function BuildUI()
 	f.title, f.version, f.head = title, version, head
 	-- dark inset behind the list, like the auction house's result lists
 	local function Inset()
-		local ok, inset
-		if blizz then ok, inset = pcall(CreateFrame, "Frame", nil, body, "InsetFrameTemplate") end
-		if not ok or not inset then
-			inset = CreateFrame("Frame", nil, body, "BackdropTemplate")
-			if blizz then Flat(inset, { 0, 0, 0, 0.35 }, { 0.3, 0.3, 0.3, 0.8 }) else Flat(inset, C.well, C.line) end
-		end
+		local inset = CreateFrame("Frame", nil, body, "BackdropTemplate")
+		Flat(inset, C.well, C.line)
 		inset:SetFrameLevel(body:GetFrameLevel())
 		return inset
 	end
@@ -477,33 +467,13 @@ local function BuildUI()
 	hdr:SetPoint("TOPLEFT", LIST_X - 1, -49)
 	hdr:SetPoint("RIGHT", body, "RIGHT", -25, 0)
 	hdr:SetHeight(22)
-	local TABS_TEX = "Interface\\FriendsFrame\\WhoFrame-ColumnTabs"
 	local function HeaderCell(key, alignRight)
 		local c = CreateFrame("Button", nil, hdr, "BackdropTemplate")
 		c:SetHeight(22)
-		if blizz then
-			local l = c:CreateTexture(nil, "BACKGROUND")
-			l:SetTexture(TABS_TEX)
-			l:SetTexCoord(0, 0.078125, 0, 0.75)
-			l:SetSize(5, 22)
-			l:SetPoint("TOPLEFT")
-			local r = c:CreateTexture(nil, "BACKGROUND")
-			r:SetTexture(TABS_TEX)
-			r:SetTexCoord(0.90625, 0.96875, 0, 0.75)
-			r:SetSize(4, 22)
-			r:SetPoint("TOPRIGHT")
-			local m = c:CreateTexture(nil, "BACKGROUND")
-			m:SetTexture(TABS_TEX)
-			m:SetTexCoord(0.078125, 0.90625, 0, 0.75)
-			m:SetPoint("TOPLEFT", l, "TOPRIGHT")
-			m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
-			c:SetHighlightTexture("Interface\\PaperDollInfoFrame\\UI-Character-Tab-Highlight", "ADD")
-		else
-			Flat(c, C.panel, C.line)
-			local hl = c:CreateTexture(nil, "HIGHLIGHT")
-			hl:SetAllPoints()
-			hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.12)
-		end
+		Flat(c, C.panel, C.line)
+		local hl = c:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.12)
 		c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		c.arrow = c:CreateTexture(nil, "OVERLAY")
 		c.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
@@ -595,7 +565,7 @@ local function BuildUI()
 	-- follows while you type; a right-click opens them for every kind in the settings.
 	local function MinInput(y, label, what)
 		local box = ns.MinBox(body, what, nil, LEFT_W - 28)
-		box:SetPoint("TOPLEFT", blizz and 16 or 10, y)
+		box:SetPoint("TOPLEFT", 10, y)
 		local text = body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		text:SetPoint("BOTTOMLEFT", box, "TOPLEFT", -4, 3)
 		text:SetText(label)
@@ -611,29 +581,7 @@ local function BuildUI()
 	f.tabs = {}
 	local labels = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], sell = L["Sell"], craft = L["Crafting"], wish = L["Watchlist"],
 		auctions = L["Your auctions"], stats = L["Statistics"] }
-	local nav = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("auctionhouse-nav-button")
-	-- a category button like the auction house's list on the left (its atlas when the client has it)
-	local function NavButton()
-		if not nav or not blizz then return FlatButton(body, LEFT_W - 12, 22) end
-		local b = CreateFrame("Button", nil, body)
-		b:SetSize(LEFT_W - 12, 22)
-		b:SetNormalAtlas("auctionhouse-nav-button")
-		b:SetHighlightAtlas("auctionhouse-nav-button-highlight")
-		b.sel = b:CreateTexture(nil, "ARTWORK")
-		b.sel:SetAtlas("auctionhouse-nav-button-select")
-		b.sel:SetAllPoints()
-		b.sel:Hide()
-		local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		fs:SetPoint("LEFT", 10, 0)
-		fs:SetPoint("RIGHT", -6, 0)
-		fs:SetJustifyH("LEFT")
-		b:SetFontString(fs)
-		function b:SetOn(on)
-			self.sel:SetShown(on)
-			fs:SetFontObject(on and "GameFontHighlightSmall" or "GameFontNormalSmall")
-		end
-		return b
-	end
+	local function NavButton() return FlatButton(body, LEFT_W - 12, 22) end
 	-- the Sell side's pages (#113): your bags, your auctions, the statistics
 	for _, page in ipairs(ns.SIDE_TABS.sell) do
 		local tab = NavButton()
@@ -696,19 +644,14 @@ local function BuildUI()
 	f.sellDur:Update()
 	f.sellDur:Hide()
 
-	-- scroll bar of the result list, like Blizzard's
-	local okSb, sb
-	if blizz then okSb, sb = pcall(CreateFrame, "Slider", "VendorFloorScrollBar", body, "UIPanelScrollBarTemplate") end
-	if not okSb or not sb then
-		-- flat: a thin track with a thumb in the accent colour
-		sb = CreateFrame("Slider", nil, body, "BackdropTemplate")
-		sb:SetOrientation("VERTICAL")
-		Flat(sb, C.well, C.line)
-		sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
-		local thumb = sb:GetThumbTexture()
-		thumb:SetSize(10, 24)
-		thumb:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 0.9)
-	end
+	-- scroll bar of the result list: a thin track with a thumb in the accent colour
+	local sb = CreateFrame("Slider", nil, body, "BackdropTemplate")
+	sb:SetOrientation("VERTICAL")
+	Flat(sb, C.well, C.line)
+	sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+	local thumb = sb:GetThumbTexture()
+	thumb:SetSize(10, 24)
+	thumb:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 0.9)
 	sb:SetPoint("TOPRIGHT", body, "TOPRIGHT", -5, -AHT.top - 16)
 	sb:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -5, AHT.bottom + 14)
 	sb:SetWidth(16)
@@ -738,13 +681,8 @@ local function BuildUI()
 	f.bar:SetPoint("LEFT", loop, "RIGHT", 12, 0)
 	f.bar:SetPoint("RIGHT", menuBtn, "LEFT", -12, 0)
 	f.bar:SetHeight(16)
-	if blizz then
-		f.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-		f.bar:SetStatusBarColor(0.85, 0.65, 0.15)
-	else
-		f.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-		f.bar:SetStatusBarColor(C.gold[1], C.gold[2], C.gold[3], 0.85)
-	end
+	f.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+	f.bar:SetStatusBarColor(C.gold[1], C.gold[2], C.gold[3], 0.85)
 	f.bar:SetMinMaxValues(0, 1)
 	f.bar.bg = f.bar:CreateTexture(nil, "BACKGROUND")
 	f.bar.bg:SetAllPoints()
@@ -776,13 +714,7 @@ local function BuildUI()
 		row.alert:Hide()
 		row.mark = row:CreateTexture(nil, "BACKGROUND")
 		row.mark:SetAllPoints()
-		if blizz then
-			hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-			hl:SetBlendMode("ADD")
-			hl:SetAlpha(0.5)
-		else
-			hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.10)
-		end
+		hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.10)
 		ns.PaintMark(row.mark)
 		row.icon = row:CreateTexture(nil, "ARTWORK")
 		row.icon:SetSize(ROW_HEIGHT - 2, ROW_HEIGHT - 2)
@@ -906,7 +838,7 @@ local function BuildUI()
 	f.empty:SetSpacing(3)
 
 	f.action = FlatButton(body, 260, 24, "primary")
-	f.action:SetPoint("BOTTOMRIGHT", blizz and -16 or -4, 6) -- clear of the resize grip
+	f.action:SetPoint("BOTTOMRIGHT", -4, 6) -- clear of the resize grip
 	ns.CentreText(f.action)
 	f.action:SetScript("OnClick", function(self)
 		-- crafting tab: choose the professions to show; else the next buying step
@@ -994,7 +926,7 @@ local function BuildUI()
 	f.status = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	f.status:SetPoint("BOTTOMLEFT", 6, 12)
 	-- the whole row up to Share (round 22: the "Sharing prices" line went, the sharing pill sits in
-	-- the header; in Blizzard's look it takes this row's right end, Sides.lua sw:ShareInFooter)
+	-- the header)
 	f.status:SetPoint("RIGHT", f.share, "LEFT", -12, 0)
 	f.status:SetJustifyH("LEFT")
 	f.status:SetWordWrap(false)
@@ -1017,9 +949,8 @@ local function BuildUI()
 		end
 	end)
 
-	ns.blizzardSkin = false
 	ns.BuildSides(f) -- the Buy | Profit | Sell switch (Sides.lua)
-	if not blizz then ns.LayoutModern(f) end
+	ns.LayoutModern(f)
 	if ns.BuildStats then ns.BuildStats(f) end -- the Sell side's statistics page (Stats.lua)
 	if ns.BuildShop then ns.BuildShop(f) end   -- the Buy side (Search.lua)
 	f:Hide()
@@ -1127,11 +1058,10 @@ function ns.MinBox(parent, what, mode, width)
 	box:SetSize(width, 20)
 	box:SetAutoFocus(false)
 	box:SetMaxLetters(16)
-	if db.style ~= "blizzard" then -- a flat field in the style's colours instead of Blizzard's frame
-		for _, part in ipairs({ box.Left, box.Middle, box.Right }) do if type(part) == "table" then part:Hide() end end
-		Flat(box, C.well, C.line)
-		box:SetTextInsets(6, 6, 0, 0)
-	end
+	-- a flat field in the style's colours instead of Blizzard's frame
+	for _, part in ipairs({ box.Left, box.Middle, box.Right }) do if type(part) == "table" then part:Hide() end end
+	Flat(box, C.well, C.line)
+	box:SetTextInsets(6, 6, 0, 0)
 	-- the kind stays the one the input began with, also when the tab changes meanwhile (a big find)
 	local function Mode() return box.typingFor or mode or ns.MinMode() or "vendor" end
 	local function Read(text)

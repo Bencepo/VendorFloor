@@ -994,7 +994,7 @@ local function Ignore(d)
 		if other.id == d.id then RemoveDeal(other, true) end
 	end
 	SaveFinds()
-	Print(L["Hidden: %s. Menu > Ignore list shows it again."]:format(d.link or d.name or d.id))
+	Print(L["Hidden: %s. Settings > Hidden brings it back."]:format(d.link or d.name or d.id))
 	ns.Refresh()
 end
 
