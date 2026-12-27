@@ -66,7 +66,24 @@ ns.Verify = function(d, purpose)
 	end
 end
 
+-- A check the round makes by itself, under way: it gives way to the player. Not a purchase, not a
+-- check the player asked for (Check an item).
+function ns.CheckYields()
+	return buy.state == "verifying" and buy.purpose == "check" and buy.deal ~= nil and not buy.deal.search
+end
+
+-- Puts that check back in front of the queue, so the auction house is free at once.
+function ns.YieldCheck()
+	if not ns.CheckYields() then return false end
+	table.insert(queue, 1, buy.deal)
+	wipe(buy)
+	ns.pendingSend, ns.sentAt = nil, nil
+	return true
+end
+
 function ns.PumpCheck()
+	-- an item is open on the Buy side: its purchase comes first (Search.lua S.Quiet)
+	if ns.shop and ns.shop.Quiet and ns.shop.Quiet() then return false end
 	if ns.pumpingCheck or not ns.ahOpen or buy.state or scan.active or full.active or craft.active then return false end
 	ns.pumpingCheck = true
 	local started, popped = false, false

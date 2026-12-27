@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Buy: with continuous mode running on the Profit side, items can be opened and bought at once. Its checks and rounds wait while you have an item open and go on 15 seconds after your last click." },
 	{ 1, "Profit: the minimum profit is set for each kind on its own (Vendor, Disenchant, Market Flips, Crafting): per unit, in percent and net per find. The fields in the window belong to the open tab, a right-click on one opens all of them under Settings > Profit. Your values so far are kept." },
 	{ 1, "Groups: a blue or epic item is worth no more than its own usual price (daily lows of at least 2 days), so items that always sit cheap in the auction house are no longer shown as finds. New item type for rings, necklaces, trinkets and off-hand items." },
 	{ 1, "Performance: opening the auction house on the Sell tab and searching there stalls the game much less (similar items are looked up faster, and old values are computed anew over several frames)." },
@@ -172,4 +173,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "8016f251"
+ns.WhatsNewSum = "17303729"

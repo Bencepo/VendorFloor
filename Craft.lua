@@ -488,7 +488,7 @@ function ns.CraftResults()
 	local db = ns.db
 	local mine = db and db.recipes and db.recipes[char]
 	if not mine then return results, missing end
-	local Min = ns.GetMin or function() return 0 end
+	local Min = ns.GetMin or function(_, _) return 0 end
 	local minUnit, minPct, minNet = Min("craft", "unit"), Min("craft", "pct"), Min("craft", "net")
 	local off = db.craftOff and db.craftOff[char]
 	local hidden = db.craftHidden and db.craftHidden[char] -- right-click on a row (CraftPlan.lua)

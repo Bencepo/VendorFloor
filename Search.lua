@@ -20,6 +20,7 @@ local ANSWER_WAIT = 10    -- seconds a query may take
 local HELD_WAIT = 0.8     -- listings the client already holds come without an event: read after this
 local QUOTE_KEEP = 10     -- seconds a price quote of stackable goods stays valid
 local RESUME_WAIT = 2     -- seconds without a Buy query before a paused Profit scan resumes
+local BUY_QUIET = 15      -- seconds the Profit side keeps still after an item was opened or bought here
 local ART = "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
 -- the width a text needs on one line
 local function TW(fs) return fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() end
@@ -279,10 +280,17 @@ local function Held()
 	if not ns.ahOpen then return "closed" end
 	if full.active then return L["Waiting for the full scan …"] end
 	if craft.active then return L["Waiting for the crafting price check …"] end
-	if buy.state then return L["Waiting for the Profit side's check or purchase …"] end
+	if buy.state and not ns.CheckYields() then return L["Waiting for the Profit side's check or purchase …"] end
 	local sell = ns.sell
 	if sell and (sell.search or sell.posting or sell.all and sell.all.quick) or (ns.OwnBusy and ns.OwnBusy()) then return L["Waiting for the Sell side …"] end
 	return nil
+end
+
+-- An item is open on the Buy side and was read or bought a moment ago: the Profit side's rounds and
+-- checks keep still, so that continuous mode does not get between your clicks (Ben, Dec 27).
+function S.Quiet()
+	if not (S.sel and ns.ahOpen and ns.Side() == "shop") then return false end
+	return S.buying ~= nil or GetTime() - max(S.doneAt or -BUY_QUIET, S.actAt or -BUY_QUIET) < BUY_QUIET
 end
 
 -- Queues a query: kind "browse", "more" or "listing". A newer one takes the place of one waiting.
@@ -332,6 +340,8 @@ function S.Tick(now)
 	if S.pending then
 		if not ns.ahOpen then S.pending = nil return false end
 		if Held() then return false end
+		-- a check of the Profit round goes back into its queue; the checks go on afterwards
+		if ns.YieldCheck() then S.resume = true end
 		if ns.pendingSend then return false end
 		if scan.active or scan.paused then
 			-- the Profit scan pauses for our query and starts again afterwards
@@ -349,7 +359,7 @@ function S.Tick(now)
 		ns.Send(p.fn)
 		return true
 	end
-	if S.resume and now - (S.doneAt or 0) > RESUME_WAIT then
+	if S.resume and now - (S.doneAt or 0) > RESUME_WAIT and not S.Quiet() then
 		S.resume = nil
 		if ns.ahOpen and not scan.active and not buy.state and not full.active then
 			if ns.queue[1] then
@@ -898,7 +908,7 @@ function S.ButtonState()
 	local r = S.sel
 	if not r then return L["Buy …"], false end
 	if S.loading or S.inflight == "listing" then return L["Searching …"], false end
-	if buy.state then return L["Busy: the Profit side buys"], false end
+	if buy.state and not ns.CheckYields() then return L["Busy: the Profit side buys"], false end
 	if r.commodity then
 		if S.buying == "quoting" then return L["Getting the price …"], false end
 		if S.buying == "confirming" then return L["Buying …"], false end
@@ -977,6 +987,8 @@ function S.Action()
 	local r = S.sel
 	local _, enabled = S.ButtonState()
 	if not (r and enabled and ns.ahOpen) then return end
+	S.actAt = GetTime()
+	ns.YieldCheck()
 	if r.commodity then
 		if S.buying == "quote" then
 			if GetMoney() < (S.quote or 0) then

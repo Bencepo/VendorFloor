@@ -158,7 +158,8 @@ function ns.Tick()
 	end
 	-- a Sell search or check that waited for the Buy scan (#113)
 	if ns.SellPendingTick then ns.SellPendingTick() end
-	if scan.nextAt and not scan.active and not buy.state and not queue[1] and now >= scan.nextAt then
+	if scan.nextAt and not scan.active and not buy.state and not queue[1] and now >= scan.nextAt
+		and not (ns.shop and ns.shop.Quiet()) then
 		scan.nextAt = nil
 		ns.NextRound()
 	end

@@ -346,6 +346,7 @@ end
 -- while the player buys (or has a ready find): it goes on once that is bought or let go.
 function ns.UrgentNext()
 	if not scan.paused or buy.state then return end
+	if ns.shop and ns.shop.Quiet and ns.shop.Quiet() then return end -- asked again by PauseTick
 	local list = scan.urgent
 	while list and list[1] do
 		local d = table.remove(list, 1)
