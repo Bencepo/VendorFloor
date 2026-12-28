@@ -19,6 +19,7 @@
 - Groups: a find's tooltip shows what decides: buy now, sell for, profit, what a vendor pays and how soon it sells. Hold Shift to see how the price comes about and what you sold.
 - Fixed: "Buy anyway" for a price far over the usual was blocked by the game. The yes now allows that item, the next click on the button buys it.
 - Buy: the auctions of an item no longer show its name in the colours of the list before.
+- Sell: something you crafted follows a cheaper listing as long as that covers the materials, the deposit and the cut. It used to stay at the price counted with when you made it.
 - Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it ("Rageclaw Cloak of the Beast": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits.
 - Sell: armour and weapons without a current low no longer say "vendor" when the only listing was ignored as far too cheap. Similar items price them, else the "no offers" price.
 - Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first.

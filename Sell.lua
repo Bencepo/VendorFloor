@@ -350,7 +350,7 @@ function ns.SellPlan(row)
 	end
 	-- a remembered target (Targets.lua, Ben, Dec 24): the sale price a flip purchase or a craft was
 	-- counted with. Proposed as it is, never below the break-even; a current low above it is matched.
-	-- A low below it is only shown (p.below): the player decides, nothing goes lower on its own.
+	-- A low below it is matched further down while it pays; one that does not is only shown (p.below).
 	local target, tUnits, tKind = nil, nil, nil
 	if ns.Targets then target, tUnits, tKind = ns.Targets.Get(row.id) end
 	if target then
@@ -468,7 +468,8 @@ function ns.SellPlan(row)
 	end
 	-- the item's own live low that pays wins over everything worked out from other data (Ben, Dec 26:
 	-- "Acrobatic Staff of the Beast" said "vendor" at 1g 50s with a break-even of 89s 39c, a cheaper
-	-- similar item having capped it): no similar, substitute, market or slow verdict then. A flip
+	-- similar item having capped it): no similar, substitute, market or slow verdict then. Nor a craft's
+	-- target (Ben, Dec 28: "Moonsight Rifle" stayed at 1g 20s over a low of 1g 19s 99c). A flip
 	-- purchase is posted at it from its break-even on, anything else above the vendor level.
 	local live = not p.lowOld and p.low
 	-- under FLOOR_DAYS days of daily lows the market value is no evidence (Ben, Dec 26: "Spiked Club of
@@ -478,7 +479,7 @@ function ns.SellPlan(row)
 	local pays = live and live >= p.breakEven
 		and (flip or vendor <= 0 or live > M.VendorLimit(vendor)) and true or false
 	-- what other data had decided: a verdict against that low (a flip: any price but it)
-	local overruled = pays and (flip or p.rule == "vendor" or p.rule == "substitute" or p.rule == "sold")
+	local overruled = pays and (flip or p.rule == "target" or p.rule == "vendor" or p.rule == "substitute" or p.rule == "sold")
 	p.liveAbove = pays and not flip or nil
 	if overruled then
 		p.price, p.rule = max(ns.PriceAtLow(live), p.breakEven), "low"

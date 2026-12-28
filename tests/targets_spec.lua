@@ -205,11 +205,25 @@ describe("Target prices and crafting clicks", function()
 			assert.equal(4, units)
 			assert.equal(5000, target) -- the low the profit was counted with, before the cut
 			local r = Row(100)
-			S.lows[r.key] = { low = 4000 }
+			-- under the reagent cost: the target stays, the low is only shown
+			S.lows[r.key] = { low = 2 }
 			local p = ns.SellPlan(r)
 			assert.equal(5000, p.price)
 			assert.equal("target", p.rule)
-			assert.equal(4000, p.below)
+			assert.equal(2, p.below)
+			-- a low that pays is matched (Ben, Dec 28, "Moonsight Rifle"), your undercut setting included
+			S.lows[r.key] = { low = 4999 }
+			p = ns.SellPlan(r)
+			assert.equal(4999, p.price)
+			assert.equal("low", p.rule)
+			assert.is_nil(p.below)
+			assert.is_false(p.hold)
+			db.sellUnder = "step"
+			assert.equal(4998, ns.SellPlan(r).price)
+			db.sellUnder = nil
+			S.lows[r.key] = {}
+			p = ns.SellPlan(r)
+			assert.equal(5000, p.price)
 			assert.equal("craft", p.basis)
 			assert.equal("your target from the crafting tab", ns.SellRuleText(p))
 			-- posted: the target is used up
