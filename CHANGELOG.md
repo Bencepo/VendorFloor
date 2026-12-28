@@ -36,6 +36,7 @@
 - Snipe: the best find is larger, and the bar on top shows how long until the next round and what today brought. Without a find, the page lists what you bought today with its profit. Vendor and Disenchant sit at the bottom, each with its least profit: a click switches a kind on or off.
 - Big finds moved to the Snipe page: a tick and the profit from which a find is shown at once, right where you snipe. Only that profit counts now; the second rule, "50 % below its value", is gone.
 - A bar at the bottom of the window shows the steps of your day, Mail, Vendor, Post and Snipe, with one button for the next one. It goes away while you snipe and nothing is left to post.
+- A mailbox of its own: sold, bought, expired and cancelled auctions at a glance, with the profit of every sale. One click collects all of it, or one kind, as fast as the server answers. Letters and C.O.D. are never touched, "Blizzard mail" shows the usual window. The settings switch it off.
 - The switch on top shows how many finds are waiting on Snipe, also while you are on Buy or Sell. The mark is green while the search runs.
 - Buy has four tabs instead of seven: Search, Groups, Crafting and Waylaid. Your recent searches, favourites and shopping lists stand under the search box until you search; the x in the box brings them back. Right-click a list to edit it.
 - Sell: "Scan all" selects an item again after you went through the whole list. Everything skipped or held counted as done for the session, so nothing was selected.

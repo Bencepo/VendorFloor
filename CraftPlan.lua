@@ -365,10 +365,10 @@ function P.Record(id, qty, cost)
 end
 
 -- Sales.lua: qty units of itemID sold at unit copper each, posted at postedAt. Returns how many of
--- them were crafted through a run, and books them.
+-- them were crafted through a run and what they cost, and books them.
 function P.Sold(id, qty, unit, postedAt)
 	qty = floor(tonumber(qty) or 0)
-	if qty <= 0 or not (unit and unit > 0) then return 0 end
+	if qty <= 0 or not (unit and unit > 0) then return 0, 0 end
 	local lots = Stock(id, time())
 	local taken, cost, i = 0, 0, 1
 	while lots and lots[i] and taken < qty do
@@ -387,7 +387,7 @@ function P.Sold(id, qty, unit, postedAt)
 	if taken > 0 and ns.RecordCraftSale then
 		ns.RecordCraftSale(id, floor(unit * taken * (ns.AH_CUT or 0.95) + 0.5), cost)
 	end
-	return taken
+	return taken, cost
 end
 
 local function Done(msg)

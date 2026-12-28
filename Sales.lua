@@ -403,6 +403,7 @@ local function Purge()
 end
 
 -- A sale or an expiry, matched to the oldest posted auction of that name.
+-- Returns what the units sold had cost, nil unless the cost of all of them is known (Mailbox.lua).
 local function Sold(name, unit, at, qty)
 	local o = Oldest(name)
 	if not o then return end
@@ -435,6 +436,8 @@ local function Sold(name, unit, at, qty)
 	-- a Market Flips purchase sold: into the Market Flips totals (Trade.lua, #96)
 	local flips = ns.FlipHolding and ns.FlipHolding(o.id) or 0
 	local held = db.flipBought and db.flipBought[o.id]
+	local known, spent = min(qty or 1, flips), 0
+	if held and known > 0 then spent = held.cost / held.units * known end
 	if ns.GroupBook and held and flips > 0 then
 		local n = min(qty or 1, flips)
 		ns.GroupBook.Sold("rest", o.id, o.name, n, held.cost / held.units * n, unit)
@@ -442,11 +445,16 @@ local function Sold(name, unit, at, qty)
 	if ns.RecordFlipSale then ns.RecordFlipSale(o.id, qty or 1, unit) end
 	-- then what the crafting tab's runs made (CraftPlan.lua): each unit sold counts once
 	local rest = (qty or 1) - min(qty or 1, flips)
-	if ns.CraftPlan and ns.CraftPlan.Sold then rest = rest - ns.CraftPlan.Sold(o.id, rest, unit, o.at) end
+	if ns.CraftPlan and ns.CraftPlan.Sold then
+		local made, cost = ns.CraftPlan.Sold(o.id, rest, unit, o.at)
+		rest, known, spent = rest - made, known + made, spent + (cost or 0)
+	end
 	-- what was neither comes off your other purchases (Targets.lua)
 	if ns.Paid then ns.Paid.Take(o.key or ns.HistoryKey(o.id, o.name), rest, function(group, units, cost)
 		ns.GroupBook.Sold(group, o.id, o.name, units, cost, unit)
+		known, spent = known + units, spent + cost
 	end) end
+	return known >= (qty or 1) and spent or nil
 end
 
 -- The open post of an auction of yours (#97): same item, the same unit price first, oldest first;
@@ -632,7 +640,9 @@ local function ScanMail()
 					local qty = PositiveNum(count)
 					local unit = price and qty and floor(price / qty + 0.5) or nil
 					-- the money mail goes out about an hour after the sale
-					Sold(itemName, unit, expires - SALE_MAIL_OFFSET, qty)
+					local cost = Sold(itemName, unit, expires - SALE_MAIL_OFFSET, qty)
+					local before = type(prev) == "table" and prev.cost
+					if cost and (occ == 1 or before) then seenMail[key].cost = (before or 0) + cost end
 				else
 					local expiredName = EXPIRED_SUBJECT and subject:match(EXPIRED_SUBJECT)
 					if expiredName then
@@ -644,6 +654,18 @@ local function ScanMail()
 		end
 	end
 	wipe(seenThisPass)
+end
+
+-- What the item sold in mail i had cost, nil when not known (equal mails share one entry: the average).
+function ns.MailCost(i)
+	if not (db and type(db.seenMail) == "table") then return nil end
+	local _, _, _, subject, money, _, daysLeft = GetInboxHeaderInfo(i)
+	subject = CleanStr(subject)
+	daysLeft = subject and CleanNum(daysLeft)
+	if not daysLeft then return nil end
+	local bucket = floor((time() + floor(daysLeft * 86400)) / 600)
+	local e = db.seenMail[ResolveMailKey(db.seenMail, subject .. "|" .. (CleanNum(money) or 0) .. "|", bucket)]
+	return type(e) == "table" and e.cost and e.cost / max(e.n or 1, 1) or nil
 end
 
 -- Your sales read from the mail since a time, by the item's full name (Groups: what sells).

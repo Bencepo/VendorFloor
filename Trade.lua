@@ -422,6 +422,15 @@ local function FreeSlots()
 	return free
 end
 
+ns.FreeSlots = FreeSlots
+
+-- A purchase taken out of the mail by the mailbox window (Mailbox.lua).
+function ns.MailTaken(itemID, count)
+	local waiting = db and db.debought and db.debought[itemID]
+	if not waiting then return end
+	db.debought[itemID] = waiting > count and waiting - count or nil
+end
+
 -- Is this mail an auction house purchase? Reject C.O.D., empty mails, and non-buyer invoices.
 -- Returns true and the attachment count (when available) so callers can stop scanning empty slots early.
 local function IsPurchase(index)
@@ -859,7 +868,8 @@ events:SetScript("OnEvent", function(_, event, _, msg)
 			mailButton = MakeButton(MailFrame, StartCollecting,
 				L["VendorFloor takes the items it bought out of the auction house mail."], L["Collect purchases (%d)"]:format(0))
 		end
-		if mailButton then mailButton:Show() end
+		-- the mailbox window has its own (Mailbox.lua)
+		if mailButton then mailButton:SetShown(not (ns.MailboxOn and ns.MailboxOn())) end
 	elseif event == "MAIL_INBOX_UPDATE" then
 		ns.mailWaiting = MailCount()
 		if collecting then
