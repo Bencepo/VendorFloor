@@ -1,0 +1,47 @@
+local wow = require("tests.helpers.wow")
+
+-- Ben, Dec 28: buying more of an item at a higher price raises its break-even.
+describe("what you paid on the Buy side", function()
+	local ns, env
+
+	before_each(function()
+		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua" }, function(e)
+			e.VendorFloorDB = {}
+			e.Enum = e.Enum or {}
+			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
+		end)
+		ns.test.Init()
+		env.items[7] = { name = "Gloves", sell = 95 }
+	end)
+
+	it("raises the break-even with each dearer purchase, a cheaper one lowers it", function()
+		assert.equal(100, (ns.BreakEven(7, 0, 1, 7, 1)))
+		ns.Paid.Add(7, "Gloves", 1, 950)
+		local price, basis, unit, paid = ns.BreakEven(7, 0, 1, 7, 1)
+		assert.same({ 1000, "flip", 950, 950 }, { price, basis, unit, paid })
+		ns.Paid.Add(7, "Gloves", 1, 1900)
+		assert.equal(1500, (ns.BreakEven(7, 0, 1, 7, 2)))
+		-- a third one you had anyway counts at the vendor price
+		assert.equal(math.ceil((950 + 1900 + 95) / 3 / 0.95), (ns.BreakEven(7, 0, 1, 7, 3)))
+		-- only one left in the bags: the last bought
+		assert.equal(2000, (ns.BreakEven(7, 0, 1, 7, 1)))
+	end)
+
+	it("averages with Market Flips of the item", function()
+		ns.db.flipBought = { [7] = { units = 1, cost = 950, value = 3000 } }
+		ns.Paid.Add(7, "Gloves", 1, 1900)
+		assert.equal(1500, (ns.BreakEven(7, 0, 1, 7, 2)))
+	end)
+
+	it("a suffix keeps its own book; sales and 30 days clear it", function()
+		ns.Paid.Add(7, "Gloves of the Bear", 1, 1900)
+		assert.equal(100, (ns.BreakEven(7, 0, 1, 7, 1)))
+		assert.equal(2000, (ns.BreakEven(7, 0, 1, "7:Gloves of the Bear", 1)))
+		ns.Paid.Take("7:Gloves of the Bear", 1)
+		assert.is_nil(ns.db.paid["7:Gloves of the Bear"])
+		ns.Paid.Add(7, "Gloves", 20, 2000)
+		ns.Paid.Take(7, 5)
+		assert.same({ 15, 1500 }, { ns.Paid.Of(7, 100) })
+		assert.equal(0, (ns.Paid.Of(7, 100, env.time() + 31 * 86400)))
+	end)
+end)

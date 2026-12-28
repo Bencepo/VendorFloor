@@ -154,6 +154,7 @@ describe("several auctions at the same price", function()
 			assert.equal("Buying …", text)
 			assert.is_false(enabled)                  -- waits for the fresh listing
 			S.events.AUCTION_HOUSE_PURCHASE_COMPLETED(41)
+			assert.same({ 1, 6698 }, { ns.Paid.Of(5764, 5) }) -- the break-even on Sell knows it
 			assert.same({ 5764 }, sent.search)        -- read again
 			rows = { { auctionID = 42, buyoutAmount = 6698, quantity = 2, itemLink = "item:5764" } }
 			S.ReadListings(false)

@@ -13,6 +13,7 @@
 - Sell > Statistics: the new view "What sells" shows which slots, suffixes and goods of yours sell well or badly, as the share of auctions sold or the hours in the auction house a sale takes. Coloured only where the difference is clear.
 - Sell: the summary line stays on one line and no longer runs into the list, and "Clear all" is exactly as wide as the two buttons under it.
 - Prices learn from your sales: items whose slot, suffix or kind takes you longer to sell than your average get a lower group price (down to 20 % less), faster ones a slightly higher one (up to 10 %). The Sell tab does the same where nobody else lists the item. The tooltip says so.
+- The break-even on Sell knows what you paid on the Buy side too (Search, Groups and the offer to buy cheaper listings): buying more at a higher price raises it. Counted from this version on.
 - Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it ("Rageclaw Cloak of the Beast": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits.
 - Sell: armour and weapons without a current low no longer say "vendor" when the only listing was ignored as far too cheap. Similar items price them, else the "no offers" price.
 - Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first.

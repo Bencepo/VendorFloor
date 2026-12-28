@@ -39,10 +39,12 @@ end
 -- The lowest unit price at which posting `units` of the item loses nothing: after the cut it
 -- brings back the deposit and, for a flip purchase, the price paid, otherwise what a vendor
 -- pays (no point posting what the vendor takes for more). Returns the price and its basis:
--- "flip", "craft" or "vendor".
-function ns.BreakEven(id, deposit, units)
+-- "flip", "craft" or "vendor". key, held: the item's history key and the units in the bags: what you
+-- paid for them on the Buy side counts, averaged with the rest (Targets.lua ns.Paid, Ben, Dec 28).
+-- Third: that average cost of a unit, fourth: what the units bought there cost each, nil without any.
+function ns.BreakEven(id, deposit, units, key, held)
 	units = max(floor(units or 1), 1)
-	local _, paid = ns.FlipHolding(id)
+	local flips, paid = ns.FlipHolding(id)
 	local unit, basis = paid, "flip"
 	if not unit and ns.Targets then
 		-- crafts started from the crafting tab: their reagent cost per product (Targets.lua)
@@ -50,9 +52,17 @@ function ns.BreakEven(id, deposit, units)
 		if target and kind == "craft" and (cost or 0) > 0 then unit, basis = cost, "craft" end
 	end
 	if not unit then unit, basis = VendorPrice(id), "vendor" end
+	held = max(held or units, units)
+	local bought, cost = 0, 0
+	if key and ns.Paid then bought, cost = ns.Paid.Of(key, held) end
+	if bought > 0 then
+		local rest = flips or held - bought
+		unit, basis = (unit * rest + cost) / (rest + bought), "flip"
+		paid = flips and unit or cost / bought
+	end
 	local need = unit * units + max(deposit or 0, 0)
 	if need <= 0 then return 0, basis end
-	return ceil(need / units / AH_CUT), basis
+	return ceil(need / units / AH_CUT - 1e-6), basis, unit, paid and floor(paid + 0.5) or nil
 end
 
 -- Held, not posted: the price is below the floor (the break-even, or higher: #87).
@@ -292,7 +302,7 @@ function ns.SellPlan(row)
 		deposit = one and floor(one * units + 0.5) or 0
 	end
 	p.units, p.deposit = units, deposit
-	p.breakEven, p.basis = ns.BreakEven(row.id, p.deposit, units)
+	p.breakEven, p.basis, p.cost, p.paid = ns.BreakEven(row.id, p.deposit, units, ns.OwnKey(row), row.count or 1)
 	p.breakEven = Coin(p.breakEven, true)
 	p.perDay, p.perDayFrom = PerDay(row)
 	-- everything goes up (round 8, Ben: with many of an item only a few were posted): a commodity in
@@ -300,8 +310,7 @@ function ns.SellPlan(row)
 	p.post = units
 	p.copies = row.count or 1
 	p.postDeposit = units > 0 and floor(p.deposit * p.post / units + 0.5) or p.deposit
-	local _, paid, flipMV = ns.FlipHolding(row.id)
-	p.paid = paid
+	local flipMV = select(3, ns.FlipHolding(row.id))
 	local low, old, search = LowOf(row)
 	-- the robust value and the plausible low (round 14): an outlier low is shown, never matched
 	p.mv = flipMV or MarketValueOf(row)
@@ -1806,7 +1815,7 @@ function ns.SellTip(tt, row)
 		else
 			Line(L["After cut and deposit (%d×)"]:format(p.post), net)
 		end
-		if p.paid then Line(L["Profit (%d×)"]:format(p.post), net - p.paid * p.post, 0.25, 1, 0.25) end
+		if p.paid then Line(L["Profit (%d×)"]:format(p.post), net - floor(p.cost * p.post + 0.5), 0.25, 1, 0.25) end
 	else
 		tt:AddLine(L["No price yet: click to search the current low."], 0.7, 0.7, 0.7, true)
 	end

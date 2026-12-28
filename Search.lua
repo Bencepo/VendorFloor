@@ -1073,6 +1073,7 @@ function ev.COMMODITY_PURCHASE_SUCCEEDED()
 	S.buying, S.confirming = nil, nil
 	Status(L["Bought: %s ×%d for %s."]:format(r and r.name or "?", bought, Money(p and p.total or 0)))
 	S.quote = nil
+	if r and p and ns.Paid then ns.Paid.Add(r.id, r.name, bought, p.total) end -- for the break-even on Sell
 	if ns.GroupBought then ns.GroupBought(r, bought) end
 	if r and S.sel == r then
 		S.Open(r) -- the auctions as they are now
@@ -1092,6 +1093,7 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	local p = S.sent and S.sent[auctionID]
 	if not p then return end
 	S.sent[auctionID] = nil
+	if ns.Paid then ns.Paid.Add(p.id, p.name, p.qty, p.cost) end
 	Status(L["Bought: %s ×%d for %s."]:format(p.name or "?", p.qty, Money(p.cost)))
 	if ns.OnShopBought then pcall(ns.OnShopBought, p.id, p.qty) end
 	if ns.CraftBought then pcall(ns.CraftBought, p.id, p.qty) end

@@ -18,6 +18,7 @@ ns.Targets = T
 ns.ShareDB(function(value)
 	db = value
 	if T.Prune then T.Prune() end
+	if ns.Paid then ns.Paid.Prune() end
 end)
 
 local function Now() return time() end
@@ -99,4 +100,71 @@ end
 function T.FromNet(value, qty)
 	qty = max(floor(tonumber(qty) or 1), 1)
 	return (tonumber(value) or 0) / qty / (ns.AH_CUT or 0.95)
+end
+
+---------------------------------------------------------------------------
+-- What you paid on the Buy side (Ben, Dec 28: "buying more of an item at a higher price should raise its
+-- break-even"): Search, Groups and the buy offer of the Sell tab. Market Flips keep their own book.
+-- db.paid[history key] = { { units, cost, time }, ... }, oldest first, for 30 days.
+---------------------------------------------------------------------------
+
+local P = { LIFE = 30 * 86400, MOST = 30 }
+ns.Paid = P
+
+local function Lots(key, now)
+	local all = db and db.paid
+	local lots = type(all) == "table" and key and all[key]
+	if type(lots) ~= "table" then return nil end
+	now = now or Now()
+	while lots[1] and (now - (lots[1][3] or 0) > P.LIFE or (lots[1][1] or 0) <= 0 or #lots > P.MOST) do tremove(lots, 1) end
+	if not lots[1] then
+		all[key] = nil
+		return nil
+	end
+	return lots
+end
+
+function P.Add(id, name, units, cost, now)
+	if not (db and id) then return end
+	if name and name:find("^item:") then name = nil end -- its data was not there yet
+	local key = ns.HistoryKey and ns.HistoryKey(id, name) or id
+	units, cost = floor(tonumber(units) or 0), tonumber(cost) or 0
+	if units <= 0 or cost <= 0 then return end
+	db.paid = type(db.paid) == "table" and db.paid or {}
+	local lots = Lots(key, now) or {}
+	db.paid[key] = lots
+	lots[#lots + 1] = { units, cost, now or Now() }
+end
+
+-- The purchases behind the units held: the newest first (older ones may be used up or sold to a
+-- merchant). Returns units and what they cost, 0 without any.
+function P.Of(key, held, now)
+	local units, cost = 0, 0
+	local lots = Lots(key, now)
+	for i = lots and #lots or 0, 1, -1 do
+		local take = min(lots[i][1], (held or 1) - units)
+		if take <= 0 then break end
+		units, cost = units + take, cost + lots[i][2] / lots[i][1] * take
+	end
+	return units, cost
+end
+
+-- units sold: off the oldest purchases.
+function P.Take(key, units)
+	local lots = Lots(key)
+	units = floor(tonumber(units) or 0)
+	while lots and lots[1] and units > 0 do
+		local lot = lots[1]
+		local take = min(lot[1], units)
+		lot[2], lot[1], units = lot[2] - lot[2] / lot[1] * take, lot[1] - take, units - take
+		if lot[1] <= 0 then tremove(lots, 1) end
+	end
+	if lots and not lots[1] then db.paid[key] = nil end
+end
+
+function P.Prune(now)
+	if not (db and type(db.paid) == "table") then return end
+	local keys = {}
+	for key in pairs(db.paid) do keys[#keys + 1] = key end
+	for _, key in ipairs(keys) do Lots(key, now) end
 end
