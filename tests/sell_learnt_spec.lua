@@ -88,4 +88,43 @@ describe("the Sell price and what sells", function()
 		ns.db.sellFloors = { [7] = 5000 }
 		assert.is_true(Plan().hold)
 	end)
+
+	describe("identical items", function()
+		local up, count
+		before_each(function()
+			factor = 1
+			up, count = nil, 0
+			ns.OwnUp = function() return up, count end
+			ns.Paid.Add(7, "Gloves", 1, 1200)
+			ns.Paid.Add(7, "Gloves", 1, 1800)
+		end)
+
+		it("the break-even is the average of all held, also once the first one is up", function()
+			ns.Groups = nil
+			local row = { id = 7, name = "Gloves", key = "k", count = 2, deposit = 0 }
+			local both = ns.SellPlan(row).breakEven
+			assert.equal(math.ceil(1500 / 0.95), both)
+			row.count, up, count = 1, 2000, 1
+			assert.equal(both, ns.SellPlan(row).breakEven)
+		end)
+
+		it("the next one takes the price of the one that is up", function()
+			up, count = 2000, 1
+			local p = Plan()
+			assert.equal(2000, p.price)
+			assert.equal("same", p.rule)
+			assert.is_falsy(p.hold)
+			-- others ask more: still the same price; others ask less: the market counts and the old one is named
+			assert.equal(2000, Plan(3000).price)
+			up = 4000
+			p = Plan(3000)
+			assert.equal(3000, p.price)
+			assert.equal(4000, p.other)
+			-- yours is below the break-even
+			up = 1000
+			p = Plan()
+			assert.is_true(p.price >= p.breakEven)
+			assert.equal(1000, p.other)
+		end)
+	end)
 end)

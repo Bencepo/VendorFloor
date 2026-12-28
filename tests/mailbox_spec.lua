@@ -251,4 +251,29 @@ describe("the mailbox", function()
 		assert.equal(4550, M.mails[1].profit) -- 8000 - 450 cut - 3000, the deposit is no profit
 		assert.is_nil(M.mails[2].profit)
 	end)
+
+	it("walking away closes it, with or without MAIL_CLOSED", function()
+		Fill()
+		-- the game's window hides
+		M.OnEvent("MAIL_SHOW")
+		M.Collect()
+		env.MailFrame:Hide()
+		assert.is_false(M.win:IsShown())
+		assert.is_false(M.Running())
+		assert.equal(1, env.MailFrame.alpha)
+		assert.equal(0, closed)
+		-- only the newer event
+		env.MailFrame:Show()
+		M.OnEvent("MAIL_SHOW")
+		assert.is_true(M.win:IsShown())
+		M.OnEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 5) -- some other window
+		assert.is_true(M.win:IsShown())
+		M.OnEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)
+		assert.is_false(M.win:IsShown())
+		-- neither was seen: noticed a moment later
+		M.OnEvent("MAIL_SHOW")
+		env.MailFrame.shown = false
+		M.win.scripts.OnUpdate(M.win, 0.5)
+		assert.is_false(M.win:IsShown())
+	end)
 end)

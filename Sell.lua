@@ -321,7 +321,11 @@ function ns.SellPlan(row)
 		deposit = one and floor(one * units + 0.5) or 0
 	end
 	p.units, p.deposit = units, deposit
-	p.breakEven, p.basis, p.cost, p.paid = ns.BreakEven(row.id, p.deposit, units, ns.OwnKey(row), row.count or 1)
+	-- the average of all you hold, in the bags and up already (Ben, Dec 28: two of one item went up at two
+	-- prices): with the first one posted, the second was counted with its own purchase alone
+	local up, upCount
+	if ns.OwnUp then up, upCount = ns.OwnUp(row) end
+	p.breakEven, p.basis, p.cost, p.paid = ns.BreakEven(row.id, p.deposit, units, ns.OwnKey(row), (row.count or 1) + (upCount or 0))
 	p.breakEven = Coin(p.breakEven, true)
 	p.perDay, p.perDayFrom = PerDay(row)
 	-- everything goes up (round 8, Ben: with many of an item only a few were posted): a commodity in
@@ -574,6 +578,16 @@ function ns.SellPlan(row)
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 		if p.raised >= p.breakEven then p.raised = nil end
 	end
+	-- one item, one price: with one of yours up, the next goes up at the same price. Not when that one is
+	-- undercut by others or below the break-even: then the old one is to be posted again (p.other names it).
+	if up and p.price and not p.vendor and p.rule ~= "yours" and up ~= p.price then
+		if up >= p.breakEven and up >= (ownFloor or 0) and not (p.low and p.low < up) then
+			p.worked, p.price, p.rule, p.raised, p.lowered = p.price, up, "same", nil, nil
+			p.floor, p.floorBy = p.breakEven, "breakeven"
+		else
+			p.other = up
+		end
+	end
 	if p.price then
 		p.price = max(p.price, COPPER)
 		p.hold = p.vendor and true or ns.SellHold(p.price, p.floor)
@@ -595,6 +609,7 @@ local RULE_TEXT = {
 	similar = L["similar items (%d)"],
 	substitute = L["a cheaper similar item"],
 	new = L["no offers yet"],
+	same = L["the same as your auction that is up"],
 }
 
 function ns.SellRuleText(p)
@@ -610,7 +625,7 @@ end
 -- A short tag before the price in the list when it is neither the exact item's live low nor your own
 -- price; nil: none (also for held rows, which show no amount).
 local SOURCE_TAG = { substitute = L["sim"], similar = L["sim"], group = L["grp"], market = L["mkt"], cap = L["cap"],
-	target = L["tgt"], sold = L["sold"], new = L["new"] }
+	target = L["tgt"], sold = L["sold"], new = L["new"], same = L["own"] }
 local STEP_TEXT = { L["same suffix, level ±3"], L["same suffix, level ±5"], L["same stats, level ±5"],
 	L["any suffix, level ±5"] }
 function ns.SellSourceTag(p)
@@ -1876,6 +1891,11 @@ function ns.SellTip(tt, row)
 		end
 		if p.lead then
 			tt:AddLine(L["Not lower: others ask more, and a much cheaper one of yours would pull the market price down."], 1, 0.82, 0, true)
+		end
+		if p.worked then
+			tt:AddLine(L["One of yours is up at this price: identical items get one price. Worked out alone: %s."]:format(Money(p.worked)), 0.8, 0.8, 0.8, true)
+		elseif p.other and not p.hold then
+			tt:AddLine(L["Yours at %s is still up. Cancel it on Your auctions and post it again, so both ask the same."]:format(Money(p.other)), 1, 0.82, 0, true)
 		end
 		if p.raised then
 			tt:AddLine((p.tooHigh and L["Raised from %s to your break-even: the only other price is unrealistic."]

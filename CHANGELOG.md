@@ -40,6 +40,7 @@
 - A mailbox of its own: sold, bought, expired and cancelled auctions at a glance, with the profit of every sale. One click collects all of it, or one kind, as fast as the server answers. Letters and C.O.D. are never touched, "Blizzard mail" shows the usual window. The settings switch it off.
 - The switch on top shows how many finds are waiting on Snipe, also while you are on Buy or Sell. The mark is green while the search runs.
 - Buy has four tabs instead of seven: Search, Groups, Crafting and Waylaid. Your recent searches, favourites and shopping lists stand under the search box until you search; the x in the box brings them back. Right-click a list to edit it.
+- Sell: identical items get one price. The break-even is the average of all you hold of an item, in your bags and in the auction house, and the next one goes up at the price of the one already up.
 - Sell: when the only listing of an item asks an unrealistic price, it shows in grey brackets as the current low, and your item gets a price it is worth, at least the break-even, instead of "hold".
 - Sell: "Scan all" selects an item again after you went through the whole list. Everything skipped or held counted as done for the session, so nothing was selected.
 - Buy: an item opened from Sell, Snipe, Groups or Crafting (Shift-click) shows a Back button that takes you there again.

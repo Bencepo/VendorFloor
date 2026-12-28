@@ -143,7 +143,7 @@ local function OwnByPrice(key, name)
 		end
 		return SameVariant(other, key)
 	end
-	for i = 1, (AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0) do
+	for i = 1, AH.GetNumOwnedAuctions and Num(AH.GetNumOwnedAuctions()) or 0 do
 		local info = AH.GetOwnedAuctionInfo(i)
 		local buyout = info and Num(info.buyoutAmount)
 		local aid = info and Num(info.auctionID)
@@ -158,6 +158,25 @@ local function OwnByPrice(key, name)
 	end
 	for buyout, n in pairs(posted) do listed[buyout] = max(listed[buyout] or 0, n) end
 	return listed
+end
+
+-- Your active auctions of a Sell row's item: the lowest buyout and how many (nil, 0: none or a commodity).
+-- Asked for every row at each redraw: the list is walked again after a second or a post.
+local ups = {}
+function ns.OwnUp(row)
+	if row.commodity or type(row.itemKey) ~= "table" or not AH then return nil, 0 end
+	local at = floor(GetTime()) .. "|" .. #own.posted .. "|" .. tostring(AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0)
+	if ups.at ~= at then ups = { at = at } end
+	local e = ups[row.key]
+	if not e then
+		local low, n = nil, 0
+		for buyout, count in pairs(OwnByPrice(row.itemKey, row.variant and row.name or nil)) do
+			low, n = min(low or buyout, buyout), n + count
+		end
+		e = { low, n }
+		ups[row.key] = e
+	end
+	return e[1], e[2]
 end
 
 -- Every active auction of yours: fn(id, full name or nil, units). Before the list was read this visit the

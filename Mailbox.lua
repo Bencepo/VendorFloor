@@ -197,7 +197,7 @@ function M.Stop(msg)
 	M.said = msg
 	-- the inbox holds a part of a large mailbox: ask for the rest
 	local shown, total = GetInboxNumItems()
-	if (total or 0) > (shown or 0) and CheckInbox and not (C_Mail and C_Mail.CanCheckInbox and not C_Mail.CanCheckInbox()) then CheckInbox() end
+	if M.open and (total or 0) > (shown or 0) and CheckInbox and not (C_Mail and C_Mail.CanCheckInbox and not C_Mail.CanCheckInbox()) then CheckInbox() end
 	if ns.UpdateTradeButtons then ns.UpdateTradeButtons() end
 	M.Refresh()
 end
@@ -436,6 +436,16 @@ local function Build()
 	M.list:SetPoint("TOPLEFT", 0, -78)
 	M.list:SetPoint("BOTTOMRIGHT", go, "TOPRIGHT", 0, 8)
 
+	-- walking away: the game closes its window, not always with MAIL_CLOSED (Ben, Dec 28: ours stayed). Its
+	-- hiding counts, and a look now and then in case that was missed, too
+	MailFrame:HookScript("OnHide", function() if M.open then M.Left() end end)
+	local wait = 0
+	w:HookScript("OnUpdate", function(_, passed)
+		wait = wait + passed
+		if wait < 0.3 then return end
+		wait = 0
+		if M.open and not MailFrame:IsShown() then M.Left() end
+	end)
 	-- closing it leaves the mailbox, as closing the game's window does
 	w:HookScript("OnHide", function()
 		if M.open and not M.blizzard and CloseMail then CloseMail() end
@@ -554,6 +564,7 @@ end
 
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE", "MAIL_SUCCESS", "MAIL_FAILED", "UI_ERROR_MESSAGE",
+	"PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
 	"BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED" }) do pcall(events.RegisterEvent, events, e) end
 local soon = false
 -- a burst of events draws once
@@ -564,7 +575,18 @@ local function Later()
 	if C_Timer and C_Timer.After then C_Timer.After(0.05, Draw) else Draw() end
 end
 
-function M.OnEvent(event, _, msg)
+-- The visit is over, however it ended.
+function M.Left()
+	M.open = false
+	if run then M.Stop() end
+	if M.win then M.win:Hide() end
+	if M.back then M.back:Hide() end
+	ShowGame(true)
+end
+
+local MAIL = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.MailInfo or 17
+
+function M.OnEvent(event, arg, msg)
 	if not db then return end
 	if event == "MAIL_SHOW" then
 		M.open, M.last, M.said, M.pause = true, nil, nil, 0
@@ -572,11 +594,9 @@ function M.OnEvent(event, _, msg)
 		Build()
 		if M.win then M.UseBlizzard(false) end
 	elseif event == "MAIL_CLOSED" then
-		M.open = false
-		if run then M.Stop() end
-		if M.win then M.win:Hide() end
-		if M.back then M.back:Hide() end
-		ShowGame(true)
+		M.Left()
+	elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+		if arg == MAIL and M.open then M.Left() end
 	elseif not M.open then
 		return
 	elseif event == "MAIL_INBOX_UPDATE" then
