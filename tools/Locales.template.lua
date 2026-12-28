@@ -936,6 +936,7 @@ local tr = {
 	["Not in combat."] = "Not in combat.",
 	["not known yet (3 days of sales needed)"] = "not known yet (3 days of sales needed)",
 	["not known yet"] = "not known yet",
+	["Not lower: others ask more, and a much cheaper one of yours would pull the market price down."] = "Not lower: others ask more, and a much cheaper one of yours would pull the market price down.",
 	["Not now"] = "Not now",
 	["Not posted."] = "Not posted.",
 	["Not read from the game yet"] = "Not read from the game yet",

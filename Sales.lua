@@ -434,9 +434,16 @@ local function Sold(name, unit, at, qty)
 	end
 	-- a Market Flips purchase sold: into the Market Flips totals (Trade.lua, #96)
 	local flips = ns.FlipHolding and ns.FlipHolding(o.id) or 0
+	local held = db.flipBought and db.flipBought[o.id]
+	if ns.GroupBook and held and flips > 0 then
+		local n = min(qty or 1, flips)
+		ns.GroupBook.Sold("rest", o.id, o.name, n, held.cost / held.units * n, unit)
+	end
 	if ns.RecordFlipSale then ns.RecordFlipSale(o.id, qty or 1, unit) end
 	-- what was not a flip comes off your other purchases (Targets.lua)
-	if ns.Paid then ns.Paid.Take(o.key or ns.HistoryKey(o.id, o.name), (qty or 1) - flips) end
+	if ns.Paid then ns.Paid.Take(o.key or ns.HistoryKey(o.id, o.name), (qty or 1) - flips, function(group, units, cost)
+		ns.GroupBook.Sold(group, o.id, o.name, units, cost, unit)
+	end) end
 end
 
 -- The open post of an auction of yours (#97): same item, the same unit price first, oldest first;

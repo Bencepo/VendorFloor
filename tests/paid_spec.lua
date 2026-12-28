@@ -27,6 +27,23 @@ describe("what you paid on the Buy side", function()
 		assert.equal(2000, (ns.BreakEven(7, 0, 1, 7, 1)))
 	end)
 
+	it("the book of the groups: what was bought through one and what it brought", function()
+		local group = { name = "Belts", folder = "Rogue" }
+		local row = { id = 7, name = "Gloves of the Bear", group = group, price = 3000 }
+		ns.shop.Record(row, 7, row.name, 1, 1900)
+		ns.shop.Record({ id = 7, name = "Gloves" }, 7, "Gloves", 1, 100) -- no group: not in it
+		assert.equal(1, group.uid)
+		local book = ns.db.groupBook
+		assert.equal("Rogue / Belts", book.names[1])
+		assert.equal(1, #book.log)
+		assert.truthy(book.log[1]:find("^buy;%d+;1;7;1;1900;3000;[%d.]*;Gloves of the Bear$"))
+		group.name = "Belts 2"
+		ns.shop.Record(row, 7, row.name, 1, 2100)
+		assert.equal("Rogue / Belts 2", book.names[1])
+		ns.Paid.Take("7:Gloves of the Bear", 1, function(uid, n, cost) ns.GroupBook.Sold(uid, 7, row.name, n, cost, 3000) end)
+		assert.truthy(book.log[3]:find("^sold;%d+;1;7;1;1900;2850;;Gloves of the Bear$"))
+	end)
+
 	it("averages with Market Flips of the item", function()
 		ns.db.flipBought = { [7] = { units = 1, cost = 950, value = 3000 } }
 		ns.Paid.Add(7, "Gloves", 1, 1900)

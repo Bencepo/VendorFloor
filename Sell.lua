@@ -134,6 +134,15 @@ function ns.PriceAtLow(low)
 	return max(price, COPPER)
 end
 
+-- The least to ask for something of yours that ran out unsold while others still list it at low (Ben, Dec 28:
+-- "not too deep, only undercut the current price by a fixed value or a percentage, else we pull the market
+-- price down"): your undercut setting, and 5 % below the low while that is off.
+local UNSOLD_LEAD = 5
+function ns.LeastUnder(low)
+	if ns.SellUndercut() ~= "off" then return ns.PriceAtLow(low) end
+	return max(Coin(floor(low * (100 - UNSOLD_LEAD) / 100)), COPPER)
+end
+
 ---------------------------------------------------------------------------
 -- The market value behind a proposal (round 14, Ben: Malachite was proposed at 1 silver while it
 -- sits at the vendor price on the auction house and never sells higher)
@@ -487,18 +496,20 @@ function ns.SellPlan(row)
 	end
 	local ownFloor = db and db.sellFloors and db.sellFloors[row.id]
 	-- yours ran out unsold at that price (Sales.lua): a step below it, never under the break-even, the
-	-- vendor level or your own floor
+	-- vendor level or your own floor, and just under the current low when others ask more (ns.LeastUnder)
 	local function Lower()
 		if not (p.price and not p.vendor and p.history) then return end
 		local least = max(p.breakEven, ownFloor or 0)
 		if vendor > 0 and not flip then
 			least = max(least, Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true))
 		end
-		local price, unsold = ns.ResalePrice(p.price, histKey, least)
+		local lead = p.low and p.low > 0 and min(ns.LeastUnder(p.low), p.price) or 0
+		p.lead = lead > least and p.history.limit and p.history.limit < lead and lead or nil
+		local price, unsold = ns.ResalePrice(p.price, histKey, max(least, lead))
 		if unsold then p.lowered, p.unlowered, p.staleHours, p.price = unsold.failed, p.price, unsold.stale, price end
 	end
 	Lower()
-	if own then p.suggested, p.price, p.rule, p.vendor, p.lowered = p.price, own, "yours", nil, nil end
+	if own then p.suggested, p.price, p.rule, p.vendor, p.lowered = p.price, own, "yours", nil, nil p.lead = nil end
 	-- 80 % of the robust value (round 14: the usual price is the median of all listings, Scorpid
 	-- Stinger's 34c against a low of 20c held it); a flip keeps its market value at purchase
 	-- (a flip: the market value at purchase)
@@ -1814,6 +1825,9 @@ function ns.SellTip(tt, row)
 			tt:AddLine(L["Lowered hard from %s: %d hours in the auction house without a sale."]:format(Money(p.unlowered), p.staleHours), 1, 0.82, 0, true)
 		elseif p.lowered then
 			tt:AddLine(L["Lowered from %s: yours ran out unsold at %s."]:format(Money(p.unlowered), Money(p.lowered)), 1, 0.82, 0, true)
+		end
+		if p.lead then
+			tt:AddLine(L["Not lower: others ask more, and a much cheaper one of yours would pull the market price down."], 1, 0.82, 0, true)
 		end
 		if p.raised then
 			tt:AddLine(L["Raised from %s to your break-even: nobody else lists it."]:format(Money(p.raised)), 1, 0.82, 0, true)

@@ -20,6 +20,7 @@ ns.WhatsNew = {
 	{ 1, "Fixed: \"Buy anyway\" for a price far over the usual was blocked by the game. The yes now allows that item, the next click on the button buys it." },
 	{ 1, "Buy: the auctions of an item no longer show its name in the colours of the list before." },
 	{ 1, "Sell: something you crafted follows a cheaper listing as long as that covers the materials, the deposit and the cut. It used to stay at the price counted with when you made it." },
+	{ 1, "Sell: what ran out unsold no longer goes far below the others. While somebody still lists the item, yours goes at most 5 % under that price, or as far as your own undercut setting says, so you do not pull the market price down. Without another listing it still comes down step by step." },
 	{ 1, "Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it (\"Rageclaw Cloak of the Beast\": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits." },
 	{ 1, "Sell: armour and weapons without a current low no longer say \"vendor\" when the only listing was ignored as far too cheap. Similar items price them, else the \"no offers\" price." },
 	{ 1, "Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first." },
@@ -201,4 +202,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "26faf12d"
+ns.WhatsNewSum = "0e755870"

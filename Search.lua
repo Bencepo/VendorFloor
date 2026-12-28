@@ -1035,9 +1035,10 @@ end
 -- A purchase, for the books: the finds of the addon's own groups (GroupScan.lua), else what you paid, for
 -- the break-even on Sell.
 function S.Record(row, id, name, qty, cost)
+	local group = ns.GroupBook and ns.GroupBook.Bought(row, id, name, qty, cost)
 	local own = ns.Groups and ns.Groups.Own
 	if own and own.Record(row, qty, cost) then return end
-	if ns.Paid then ns.Paid.Add(id, name, qty, cost) end
+	if ns.Paid then ns.Paid.Add(id, name, qty, cost, nil, group) end
 end
 
 local ev = {}

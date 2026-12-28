@@ -1090,6 +1090,7 @@ local de = {
 	["Bought up to"] = "Gekauft bis",
 	["5% cut"] = "5 % Gebühr",
 	["Auctions"] = "Auktionen",
+	["Not lower: others ask more, and a much cheaper one of yours would pull the market price down."] = "Nicht tiefer: andere verlangen mehr, und ein viel billigeres Angebot von dir würde den Marktpreis drücken.",
 	["Click again"] = "Nochmal klicken",
 	["The auction house has not answered yet. It wants the request straight from a click: click again."] = "Das Auktionshaus hat noch nicht geantwortet. Es will die Anfrage direkt aus einem Klick: Klicke nochmal.",
 	["Stopped: the full scan goes first."] = "Gestoppt: Der Vollscan geht vor.",

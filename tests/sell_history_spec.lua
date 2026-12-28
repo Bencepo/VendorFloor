@@ -110,7 +110,17 @@ describe("sale history", function()
 		Fail(14250)
 		assert.equal(14250, Plan(15000).price)
 		Fail(14250)
-		assert.equal(13537, Plan(15000).price)
+		-- others still ask 15000: not more than 5 % under them (Ben, Dec 28), lower only without them
+		p = Plan(15000)
+		assert.equal(14250, p.price)
+		assert.equal(14250, p.lead)
+		ns.db.sellUnder = 10
+		assert.equal(13500, Plan(15000).price)
+		ns.db.sellUnder = "step"
+		assert.equal(14999, Plan(15000).price)
+		ns.db.sellUnder = nil
+		assert.equal(13537, (ns.ResalePrice(15000, KEY)))
+		assert.equal(13537, Plan(14000).price)
 		assert.equal(12000, Plan(12000).price) -- a market already below it is matched
 		Sale(13537)
 		local h = ns.SellHistory(KEY)

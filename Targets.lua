@@ -124,7 +124,7 @@ local function Lots(key, now)
 	return lots
 end
 
-function P.Add(id, name, units, cost, now)
+function P.Add(id, name, units, cost, now, group)
 	if not (db and id) then return end
 	if name and name:find("^item:") then name = nil end -- its data was not there yet
 	local key = ns.HistoryKey and ns.HistoryKey(id, name) or id
@@ -133,7 +133,7 @@ function P.Add(id, name, units, cost, now)
 	db.paid = type(db.paid) == "table" and db.paid or {}
 	local lots = Lots(key, now) or {}
 	db.paid[key] = lots
-	lots[#lots + 1] = { units, cost, now or Now() }
+	lots[#lots + 1] = { units, cost, now or Now(), group } -- group: its number (ns.GroupBook)
 end
 
 -- The purchases behind the units held: the newest first (older ones may be used up or sold to a
@@ -149,14 +149,16 @@ function P.Of(key, held, now)
 	return units, cost
 end
 
--- units sold: off the oldest purchases.
-function P.Take(key, units)
+-- units sold: off the oldest purchases. sold(group, units, cost): told of each part bought through a group.
+function P.Take(key, units, sold)
 	local lots = Lots(key)
 	units = floor(tonumber(units) or 0)
 	while lots and lots[1] and units > 0 do
 		local lot = lots[1]
 		local take = min(lot[1], units)
-		lot[2], lot[1], units = lot[2] - lot[2] / lot[1] * take, lot[1] - take, units - take
+		local cost = lot[2] / lot[1] * take
+		if sold and lot[4] then sold(lot[4], take, cost) end
+		lot[2], lot[1], units = lot[2] - cost, lot[1] - take, units - take
 		if lot[1] <= 0 then tremove(lots, 1) end
 	end
 	if lots and not lots[1] then db.paid[key] = nil end
@@ -167,4 +169,63 @@ function P.Prune(now)
 	local keys = {}
 	for key in pairs(db.paid) do keys[#keys + 1] = key end
 	for _, key in ipairs(keys) do Lots(key, now) end
+end
+
+---------------------------------------------------------------------------
+-- What came through which group (Ben, Dec 28; the page showing it comes later): db.groupBook.log[i] =
+--   "buy;time;group;item;units;cost;counted sale price per unit;counted hours to a sale;name"
+--   "sold;time;group;item;units;cost;income after the cut;;name"
+-- group: the number in group.uid (a name may change), "watch" or "rest" for the addon's own groups;
+-- db.groupBook.names[group] = its latest name.
+---------------------------------------------------------------------------
+
+local B = { MOST = 4000 }
+ns.GroupBook = B
+
+local function Line(...)
+	local log = db.groupBook.log
+	log[#log + 1] = table.concat({ ... }, ";")
+	if #log > B.MOST + 200 then
+		local keep = {}
+		for i = #log - B.MOST + 1, #log do keep[#keep + 1] = log[i] end
+		db.groupBook.log = keep
+	end
+end
+
+local function Book()
+	if not db then return nil end
+	if type(db.groupBook) ~= "table" then db.groupBook = {} end
+	local b = db.groupBook
+	b.log, b.names, b.last = type(b.log) == "table" and b.log or {}, type(b.names) == "table" and b.names or {}, b.last or 0
+	return b
+end
+
+-- The number of a find's group, given at its first purchase; nil for a row without a group.
+function B.Of(row)
+	local group = row and row.group
+	if type(group) ~= "table" then return nil end
+	local book = Book()
+	if not book then return nil end
+	local uid = group.virtual or group.uid
+	if not uid then
+		book.last = book.last + 1
+		uid = book.last
+		group.uid = uid
+	end
+	book.names[uid] = (group.folder and group.folder .. " / " or "") .. (group.name or "?")
+	return uid
+end
+
+function B.Bought(row, id, name, units, cost)
+	local uid = B.Of(row)
+	if not uid then return nil end
+	local learn = ns.Groups and ns.Groups.Learn
+	local hours = learn and learn.Of(id, name)
+	Line("buy", Now(), uid, id, units, floor(cost + 0.5), floor(row.price or row.value or 0), hours and ("%.1f"):format(hours) or "", name or "")
+	return uid
+end
+
+function B.Sold(uid, id, name, units, cost, unit)
+	if not Book() then return end
+	Line("sold", Now(), uid, id, units, floor(cost + 0.5), floor((unit or 0) * units * (ns.AH_CUT or 0.95) + 0.5), "", name or "")
 end
