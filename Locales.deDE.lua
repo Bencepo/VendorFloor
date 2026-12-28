@@ -1701,6 +1701,15 @@ local de = {
 	["Margin, avg. per flip"] = "Marge, Schnitt je Flip",
 	["Snipe and flips: all time. Groups and crafting: what has been kept since this version."] = "Snipen und Flips: seit Beginn. Gruppen und Herstellen: was seit dieser Version gespeichert ist.",
 	["Profit counts what sold, against what those pieces cost. Unsold stock is listed on hover."] = "Gewinn zählt nur Verkauftes gegen dessen Einkauf. Unverkauftes zeigt der Mauszeiger.",
+	["%s is switched off: Settings > General > Features."] = "%s ist ausgeschaltet: Einstellungen > Allgemein > Funktionen.",
+	["Buy and Sell are switched off: Settings > General > Features."] = "Kaufen und Verkaufen sind ausgeschaltet: Einstellungen > Allgemein > Funktionen.",
+	["Snipe: auctions below what a vendor pays or their materials are worth."] = "Snipen: Auktionen unter dem, was ein Händler zahlt oder ihre Materialien wert sind.",
+	["Buy: search, groups to sell again, crafting, Waylaid."] = "Kaufen: Suche, Gruppen zum Weiterverkaufen, Herstellung, Waylaid.",
+	["Sell: your bags, your auctions and the statistics."] = "Verkaufen: deine Taschen, deine Auktionen und die Statistik.",
+	["Features"] = "Funktionen",
+	["Off: Search, Groups, Crafting and Waylaid go, with their searches, alerts and tooltip lines, and shift-click is the game's own again. Nothing saved is lost."] = "Aus: Suche, Gruppen, Herstellung und Waylaid verschwinden samt Suchläufen, Hinweisen und Tooltipzeilen, und Shift-Klick macht wieder das, was das Spiel tut. Nichts Gespeichertes geht verloren.",
+	["Off: your bags, your auctions and the statistics go; bags are not read and your auctions are not checked. Sales from the mail are still recorded. Nothing saved is lost."] = "Aus: deine Taschen, deine Auktionen und die Statistik verschwinden; Taschen werden nicht gelesen und deine Auktionen nicht geprüft. Verkäufe aus der Post werden weiter erfasst. Nichts Gespeichertes geht verloren.",
+	["Snipe always stays."] = "Snipen bleibt immer.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

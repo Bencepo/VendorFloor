@@ -108,10 +108,10 @@ local function AddLines(tip, link)
 	-- depends on the player's skill (Disenchant.lua DeValue)
 	local now = GetTime and GetTime() or 0
 	local de = On(db, "de") and ns.DisenchantValue and Cached(link, now, ns.DisenchantValue, link) or nil
-	local want = db.wishlist and db.wishlist[id]
+	local want = ns.FeatureOn("buy") and db.wishlist and db.wishlist[id] -- the watchlist is part of Buy
 	-- a bag stack: which of its values counts (#100, the cheapest bag items)
 	local best
-	if On(db, "best") and ns.CheapSlot and ns.Cheap then
+	if On(db, "best") and ns.FeatureOn("sell") and ns.CheapSlot and ns.Cheap then
 		local bag, slot = SlotOf(tip)
 		best = bag and Cached(bag .. ":" .. slot .. ":" .. link, now, ns.CheapSlot, bag, slot)
 		if not (best and best.value) then best = nil end

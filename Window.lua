@@ -21,10 +21,10 @@ local StopAll = ns.StopAll
 
 -- Lists and tools, shown in the menu window (Settings.lua) next to the settings: { label, open, icon }.
 ns.MENU_ENTRIES = {
-	{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end, "eye" },
+	{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end, "eye", feature = "buy" },
 	{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end, "basket" },
-	{ L["Statistics"], function() ns.ShowInfo(L["Statistics"], ns.StatsLines()) end, "chart" },
-	{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end, "gavel" },
+	{ L["Statistics"], function() ns.ShowInfo(L["Statistics"], ns.StatsLines()) end, "chart", feature = "sell" },
+	{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end, "gavel", feature = "sell" },
 	{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end, "sparkle" },
 	{ L["Export for the website"], function() ns.ShowExport() end, "export" },
 	{ L["Purchase log"], function() if ns.ShowCopy then ns.ShowCopy(L["VendorFloor: purchase log"], ns.Diagnose(buy.deal)) end end, "file" },
@@ -140,7 +140,8 @@ function ns.LayoutModern(f)
 		-- sharing pill
 		local fixed = 84 + pw + f.side:ShareNeed()
 		local room = w - left - fixed
-		name:SetShown(room >= 220)
+		-- without a switch (Buy and Sell off) the name needs no room for one
+		name:SetShown(room >= ((ns.SideOn("shop") or ns.SideOn("sell")) and 220 or 0))
 		if not name:IsShown() then
 			left = 14 + 36 + 14
 			room = w - left - fixed
@@ -420,7 +421,7 @@ function ns.DealMenu(owner, d)
 		MenuUtil.CreateContextMenu(owner, function(_, root)
 			root:CreateTitle(d.name or ("item:" .. d.id))
 			root:CreateButton(L["Hide this item"], function() Ignore(d) end)
-			if d.mode ~= "wish" then
+			if d.mode ~= "wish" and ns.FeatureOn("buy") then
 				root:CreateButton(L["Add to watchlist"], function() if ns.WishPrefill then ns.WishPrefill(d.id, d.price) end end)
 			end
 		end)
@@ -1164,6 +1165,8 @@ end
 
 -- Open the window on a tab (the crafting button in the profession window uses it).
 function ns.OpenTab(mode)
+	local side = mode == "craft" and "shop" or ns.SideOf(mode)
+	if not ns.SideOn(side) then return ns.FeatureOffLine(side == "shop" and "buy" or side) end
 	if ns.SideOf(mode) ~= ns.Side() then ns.SetSide(ns.SideOf(mode)) end
 	db.tab, ns.offset = mode, 0
 	ShowWindow()

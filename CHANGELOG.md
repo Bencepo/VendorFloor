@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Buy and Sell can be switched off (Settings > General > Features), for those who only want to snipe. Nothing saved is lost.
 - Sell > Statistics: what the day brought, per Snipe, Groups and Crafting: spent, sold and profit, and what you earned in all, for today, the week, the month or all time. Profit counts what sold, against what those pieces cost; unsold stock is shown on hover. Groups and crafting count from this version on. The four tiles above the chart made way for it.
 - Groups: categories on top. Weapons, Armor, Cloaks & jewelry, Materials, Consumables and Other, each with one tick for everything in it; VendorFloor sorts your groups into them. Open a category to see its groups and folders.
 - Groups: a button next to "Select all" closes all categories and folders at once, and opens them again.

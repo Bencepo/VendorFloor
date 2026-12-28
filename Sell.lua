@@ -93,6 +93,7 @@ local FLIP_ICON = "|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\flame
 -- handled: row keys skipped this session ("Skip · vendor it", round 21; "Hold · next", round 22):
 -- Post next passes them by
 local sell = { rows = {}, lows = {}, sel = nil, search = nil, posting = nil, handled = {} }
+local todoAt, todoDirty = nil, true -- for ns.SellTodo
 ns.sell = sell
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
@@ -834,6 +835,10 @@ end
 -- Reads the bags into sell.rows: one row per commodity, one per item (name, level, suffix) otherwise.
 function ns.SellScan()
 	local rows = sell.rows
+	if not ns.FeatureOn("sell") then -- switched off: the bags are not read
+		wipe(rows)
+		return rows
+	end
 	local C = C_Container
 	if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return rows end
 	-- the backpack always has slots: none at all is a read in the middle of a change, not empty bags
@@ -1052,6 +1057,15 @@ function ns.SellMakeWay()
 		for i, row in ipairs(q.rows) do table.insert(q.todo, i, row) end
 		q.keys, q.rows, q.ids, q.sent = nil, nil, nil, nil
 	end
+end
+
+-- Sell switched off: its scan, what waits and the rows go; your prices and history stay.
+function ns.SellOff()
+	ns.SellStopScan(true)
+	sell.search, sell.pending, sell.restock, sell.opened = nil, nil, nil, nil
+	sell.sel, sell.top, sell.auto = nil, nil, nil
+	wipe(sell.rows)
+	todoDirty, todoAt = true, nil
 end
 
 -- auto: a search of Scan all (quiet, and it never stands in your way).
@@ -1881,8 +1895,8 @@ end
 
 -- How many rows are worth posting and still to do, for the bar for the day (DayBar.lua). Away from the Sell
 -- list the bags are read again after they changed, at most every 2 seconds.
-local todoAt, todoDirty = nil, true
 function ns.SellTodo()
+	if not ns.FeatureOn("sell") then return 0 end
 	if db and db.tab ~= "sell" and todoDirty and not (sell.posting or sell.all) and GetTime() - (todoAt or -9) >= 2 then
 		todoAt, todoDirty = GetTime(), false
 		ns.SellScan()

@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Buy and Sell can be switched off (Settings > General > Features), for those who only want to snipe. Nothing saved is lost." },
 	{ 1, "Sell > Statistics: what the day brought, per Snipe, Groups and Crafting: spent, sold and profit, and what you earned in all, for today, the week, the month or all time. Profit counts what sold, against what those pieces cost; unsold stock is shown on hover. Groups and crafting count from this version on. The four tiles above the chart made way for it." },
 	{ 1, "Groups: categories on top. Weapons, Armor, Cloaks & jewelry, Materials, Consumables and Other, each with one tick for everything in it; VendorFloor sorts your groups into them. Open a category to see its groups and folders." },
 	{ 1, "Groups: a button next to \"Select all\" closes all categories and folders at once, and opens them again." },
@@ -222,4 +223,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "d3e4cfed"
+ns.WhatsNewSum = "e1b7fae7"

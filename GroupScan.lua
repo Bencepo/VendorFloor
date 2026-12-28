@@ -39,6 +39,8 @@ local KEEP = { [0] = true, [3] = true, [5] = true, [7] = true } -- consumables, 
 ---------------------------------------------------------------------------
 
 function X.Begin()
+	X.building = nil
+	if not ns.FeatureOn("buy") then return end
 	X.building = { gear = {}, mats = {}, ids = {}, rest = {} }
 	for id in pairs(db and db.wishlist or {}) do X.building.ids[id] = true end
 	for _, group in ipairs(db and db.groups or {}) do
@@ -219,7 +221,7 @@ end
 function X.Done()
 	local b = X.building
 	X.building = nil
-	if not b then return end
+	if not (b and ns.FeatureOn("buy")) then return end
 	b.time, b.house, b.ids = time(), db.house or "faction", nil
 	local before = X.current
 	X.current = b
@@ -521,6 +523,7 @@ end
 -- continuous mode is on; the list of a search made after the scan stays.
 function X.Check()
 	local root = G.page and G.page.root
+	if not ns.FeatureOn("buy") then return end
 	if not (ns.ahOpen and root and (root.IsVisible or root.IsShown)(root)) or G.run or G.loop.on then return end
 	if ns.full and ns.full.active then return end
 	local scan = X.Here()

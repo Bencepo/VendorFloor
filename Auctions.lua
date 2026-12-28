@@ -64,7 +64,8 @@ local function Refresh() if ns.RefreshWindow then ns.RefreshWindow() end end
 
 -- Asks the auction house for your auctions; OWNED_AUCTIONS_UPDATED brings them.
 function ns.OwnQuery()
-	if not (ns.ahOpen and AH and AH.QueryOwnedAuctions) then return false end
+	-- Sell switched off: your auctions are not asked for
+	if not (ns.ahOpen and AH and AH.QueryOwnedAuctions and ns.FeatureOn("sell")) then return false end
 	-- the queue holds one query: never in place of another. Every auction of yours that ran out asked for
 	-- the list and threw out a group search on its way ("Search stopped by another search", Ben, Dec 26)
 	if ns.pendingSend and C_Timer and C_Timer.After then
@@ -881,6 +882,11 @@ NextSearch = function(check)
 		end)
 	end
 	Refresh()
+end
+
+-- The check of your auctions ends (Sell switched off).
+function ns.OwnStop()
+	if own.check then Finish(own.check, L["Check stopped."]) end
 end
 
 -- The full scan starts: the item asked for now is asked again after it.

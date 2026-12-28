@@ -653,6 +653,7 @@ end
 
 -- Chat output for /vfloor craft.
 function ns.PrintCraft()
+	if not ns.FeatureOn("buy") then return ns.FeatureOffLine("buy") end
 	local list, miss = ns.CraftResults()
 	local out = DEFAULT_CHAT_FRAME
 	local db = ns.db
@@ -734,7 +735,14 @@ local function OnEvent(_, event, arg1, arg2)
 		pcall(ScanMerchant)
 		return
 	end
-	if event == "TRADE_SKILL_SHOW" then pcall(AddButton) end
+	if not ns.FeatureOn("buy") then
+		if button then button:Hide() end
+		return
+	end
+	if event == "TRADE_SKILL_SHOW" then
+		pcall(AddButton)
+		if button then button:Show() end
+	end
 	if event ~= "TRADE_SKILL_LIST_UPDATE" then force = true end
 	-- the list arrives in parts: read it once it has settled
 	if not pending then
@@ -743,6 +751,13 @@ local function OnEvent(_, event, arg1, arg2)
 	end
 end
 events:SetScript("OnEvent", OnEvent)
+
+-- Buy switched off or on again (Sides.lua): the button and the panel in the profession window.
+function ns.CraftFeature(on)
+	if on and ProfessionsFrame then pcall(AddButton) end
+	if button then button:SetShown(on) end
+	if ns.CraftInfo then ns.CraftInfo.Update() end
+end
 ns.craftTest = { OnEvent = OnEvent, Reset = function() lastSig, lastAt, pending, force = nil, nil, false, false end }
 
 -- Shared with the files loaded after this one (CraftInfo.lua: the panel in the profession window).

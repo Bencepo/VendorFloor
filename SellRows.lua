@@ -235,6 +235,7 @@ end
 -- vendor level and at most the robust value (without one: the similar items' value); units, cost,
 -- deposit (of all you would post), extra (over selling your own units to the vendor), evidence.
 function ns.SellRestock(row)
+	if not ns.FeatureOn("buy") then return nil end -- the buying happens on Buy
 	if not row then return nil end
 	local p = row.plan or ns.SellPlan(row)
 	local vendor = p.vendorPrice

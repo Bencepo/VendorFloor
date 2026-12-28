@@ -303,7 +303,7 @@ local function JudgeItem(fin, pk, it)
 	-- far below its own usual price (once the tab Market Flips): for "Everything else" of Buy > Groups. The
 	-- whole listing decides which auctions count (#95, next price level); the
 	-- cheapest one against the market value first, so most items skip the plan
-	if ns.FlipsOn() then
+	if ns.FeatureOn("buy") and ns.FlipsOn() then
 		local stats = ns.FlipStats(pk)
 		local cheapest = nil
 		for _, x in ipairs(it.a) do

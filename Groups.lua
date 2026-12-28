@@ -971,6 +971,7 @@ end
 -- Sell side does not do all of them in one frame.
 G.WARM_DELAY, G.WARM_BATCH = 15, 100
 function G.facts.Warm()
+	if not (ns.FeatureOn("buy") or ns.FeatureOn("sell")) then return end
 	if not (Clock() and C_Timer and type(C_Timer.After) == "function") then return end
 	local keys, at = {}, 1
 	for pk in pairs(db and db.lows or {}) do keys[#keys + 1] = pk end
@@ -2619,7 +2620,7 @@ end
 
 -- One group or a list of them.
 function G.Search(what, loop)
-	if not what then return false end
+	if not (what and ns.FeatureOn("buy")) then return false end
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return false end
 	local groups = G.Live(what[1] and what or { what })
 	if not groups[1] then
@@ -2827,7 +2828,7 @@ end
 function G.SetContinuous(on)
 	local loop = G.loop
 	on = on and true or false
-	if on == loop.on then return end
+	if on == loop.on or on and not ns.FeatureOn("buy") then return end
 	if on and not ns.ahOpen then return Status(L["The auction house must be open."]) end
 	if not on then
 		if G.run and G.run.loop then
@@ -2919,6 +2920,7 @@ end
 -- Every tick: a round under way ends and is due again at once when you leave the page. What you started
 -- yourself (no continuous mode) goes on, but lets every query of this side by.
 function ns.GroupsHold()
+	if not ns.FeatureOn("buy") then return false end
 	local crafting = db ~= nil and db.tab == "craft" and ns.ui ~= nil and ns.ui:IsShown() == true
 	if not crafting and not G.OnScreen() then return false end
 	if db and db.loop then

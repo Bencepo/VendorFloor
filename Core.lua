@@ -531,6 +531,11 @@ ns.Send = Send
 ns.SetStatus = SetStatus
 function ns.BuyStatus(msg) SetStatus(msg, "buy") end   -- the scan, checks and purchases
 function ns.SellStatus(msg) SetStatus(msg, "sell") end -- searches, posts, checks and cancels
+
+-- Features that can be switched off (Settings > General > Features): db.featureBuy, db.featureSell and so
+-- on, nil = on. Snipe is always there.
+function ns.FeatureKey(key) return "feature" .. key:sub(1, 1):upper() .. key:sub(2) end
+function ns.FeatureOn(key) return not (db and db[ns.FeatureKey(key)] == false) end
 function ns.ShopStatus(msg) SetStatus(msg, "shop") end -- the Buy side's searches and purchases (#119)
 ns.Shown = Shown
 ns.TABS = TABS

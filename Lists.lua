@@ -877,7 +877,7 @@ end
 -- Buy > Groups with the watchlist open (menu; the name is older than its place).
 function ns.ToggleWishlist()
 	local db = ns.db
-	if not (db and ns.ShowBuyTab) then return end
+	if not (db and ns.ShowBuyTab and ns.FeatureOn("buy")) then return end
 	db.groupCatOpen = db.groupCatOpen or {}
 	db.groupCatOpen.watch = true
 	if ns.ShowWindow and not (ns.ui and ns.ui:IsShown()) then ns.ShowWindow() end
@@ -886,7 +886,7 @@ end
 
 -- From a find's right-click menu or a click on a watched item: item and limit filled in.
 function ns.WishPrefill(itemID, price)
-	if not itemID then return end
+	if not (itemID and ns.FeatureOn("buy")) then return end
 	ns.ToggleWishlist()
 	if not wishAdd then return end
 	local _, link = GetItemInfo(itemID)

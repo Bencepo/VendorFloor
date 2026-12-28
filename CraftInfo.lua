@@ -305,6 +305,7 @@ local READ_KEEP = 0.5
 function Info.Stale() Info.readID = nil end
 function Info.Update()
 	if not (panel and form and form:IsShown()) then return end
+	if not ns.FeatureOn("buy") then return panel:Hide() end
 	local id = panel.recipeID
 	local now = GetTime and GetTime() or 0
 	local r
