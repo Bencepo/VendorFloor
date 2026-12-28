@@ -17,6 +17,7 @@ describe("groups from the full scan", function()
 		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua",
 			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua", "GroupsMat.lua", "GroupScan.lua", "Lists.lua" }, function(e)
 			e.VendorFloorDB = {}
+			e.strtrim = function(text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end
 			e.Enum = e.Enum or {}
 			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
 			local mock = require("tests.helpers.frames").FrameMock(e)
