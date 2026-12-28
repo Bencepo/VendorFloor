@@ -374,6 +374,8 @@ function ns.Segmented(parent, items, get, set, tip)
 		for _, s in ipairs(segs) do
 			local c = s.key == cur and C.dark or (hover == s.key and C.text or C.muted)
 			s.text:SetTextColor(c[1], c[2], c[3])
+			-- dark text on gold needs no shadow (Ben, Dec 28); the light one keeps the game's
+			s.text:SetShadowOffset(s.key == cur and 0 or 1, s.key == cur and 0 or -1)
 			if s.icon then s.icon:SetVertexColor(c[1], c[2], c[3], 1) end
 		end
 		rim:Color(C.line)

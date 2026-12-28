@@ -161,9 +161,11 @@ function ns.GroupList(parent)
 			if chip.on then
 				ns.Flat(b, C.gold, C.gold)
 				b.fs:SetTextColor((C.dark or C.bg)[1], (C.dark or C.bg)[2], (C.dark or C.bg)[3])
+				b.fs:SetShadowOffset(0, 0) -- dark text on gold needs none
 			else
 				ns.Flat(b, C.well, C.line)
 				b.fs:SetTextColor(color[1], color[2], color[3])
+				b.fs:SetShadowOffset(1, -1)
 			end
 			b:Show()
 			x = x + w + 3
