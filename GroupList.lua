@@ -21,6 +21,7 @@ local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
 local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
 local HEIGHTS = { compact = { folder = 24, group = 24, cat = 34 }, classic = { folder = 30, group = 28, cat = 36 } }
 local CHIP_H = 18
+local FOLD_W = 24
 local RED = { 1, 0.42, 0.37 }
 
 local function Art(name)
@@ -86,6 +87,38 @@ function ns.GroupList(parent)
 		return b
 	end
 
+	-- The button at the head's right end that closes or opens everything: two chevrons, up or down.
+	local function FoldButton()
+		local b = CreateFrame("Button", nil, t, "BackdropTemplate")
+		b:SetSize(FOLD_W, CHIP_H)
+		b:SetPoint("TOPRIGHT", t, "TOPRIGHT", -5, -5)
+		ns.Flat(b, C.well, C.line)
+		b.marks = {}
+		for i = 1, 2 do
+			local tex = b:CreateTexture(nil, "ARTWORK")
+			tex:SetTexture(Art("chevron_down"))
+			tex:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+			tex:SetSize(10, 10)
+			tex:SetPoint("CENTER", 0, i == 1 and 2.5 or -2.5)
+			b.marks[i] = tex
+		end
+		b:SetScript("OnClick", function()
+			if not t.foldAll then return end
+			t.foldAll.onClick()
+			if Over(b) then ShowTip(b, t.foldAll and t.foldAll.tip) end
+		end)
+		b:SetScript("OnEnter", function(self)
+			ns.Flat(self, C.well, C.gold)
+			ShowTip(self, t.foldAll and t.foldAll.tip)
+		end)
+		b:SetScript("OnLeave", function(self)
+			ns.Flat(self, C.well, C.line)
+			GameTooltip:Hide()
+		end)
+		ns.TipGone(b)
+		return b
+	end
+
 	-- The head's height: the column titles (classic) or the filter chips, on as many lines as needed.
 	local function Head()
 		local classic = t.look == "classic"
@@ -96,6 +129,14 @@ function ns.GroupList(parent)
 			headFinds:SetText(L["Finds"]:upper())
 		end
 		local x, y, width, shown = 5, 5, Width(), 0
+		if t.foldAll then
+			t.fold = t.fold or FoldButton()
+			-- up: a click closes everything
+			local top, bottom = 0, 1
+			if t.foldAll.open then top, bottom = 1, 0 end
+			for _, tex in ipairs(t.fold.marks) do tex:SetTexCoord(0, 1, top, bottom) end
+		end
+		if t.fold then t.fold:SetShown(t.foldAll ~= nil) end
 		-- "Select all" leads the head: before the chips (compact), above the column titles (classic)
 		local all = {}
 		all[1] = t.selectAll
@@ -110,7 +151,9 @@ function ns.GroupList(parent)
 			b.chip, shown = chip, i
 			b.fs:SetText(chip.text)
 			local w = ceil(max(TextWidth(b.fs), 4 * #chip.text) + 12)
-			if x + w > width - 5 and x > 5 then x, y = 5, y + CHIP_H + 3 end
+			-- the first line leaves room for the button at its end
+			local right = width - 5 - (t.foldAll and y == 5 and FOLD_W + 3 or 0)
+			if x + w > right and x > 5 then x, y = 5, y + CHIP_H + 3 end
 			b:SetSize(w, CHIP_H)
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", t, "TOPLEFT", x, -y)
@@ -527,10 +570,10 @@ function ns.GroupList(parent)
 	end
 
 	-- look: "compact" or "classic"; chips: { { text, on, color, onClick } } (compact only);
-	-- selectAll: { text, onClick }, or nil without groups
-	function t:SetLook(look, chips, selectAll)
+	-- selectAll: { text, onClick }, or nil without groups; foldAll: { open (something is), onClick, tip }
+	function t:SetLook(look, chips, selectAll, foldAll)
 		self.look = look == "classic" and "classic" or "compact"
-		self.chipData, self.selectAll = chips or {}, selectAll
+		self.chipData, self.selectAll, self.foldAll = chips or {}, selectAll, foldAll
 	end
 
 	function t:SetEmpty(text)

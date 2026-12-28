@@ -3,6 +3,7 @@
 local _, ns = ...
 ns.WhatsNew = {
 	{ 1, "Groups: categories on top. Weapons, Armor, Cloaks & jewelry, Materials, Consumables and Other, each with one tick for everything in it; VendorFloor sorts your groups into them. Open a category to see its groups and folders." },
+	{ 1, "Groups: a button next to \"Select all\" closes all categories and folders at once, and opens them again." },
 	{ 1, "Groups: filled by the full scan. Open Buy > Groups after a full scan and all your groups are evaluated from it, without a search. Ticks are optional: they limit the list to what you ticked, and a click on a group or folder shows only its finds (again: all). Nothing is worked out before you open the tab. The live price is still checked before every purchase, and \"Search live\" asks the auction house as before." },
 	{ 1, "Full scan: a click on it goes before everything else. Searches under way make room, and nothing else is sent until the auction house has answered. Should the answer fail to come, the button says \"Click again\" after a few seconds instead of waiting up to 90. While it waits, it shows the seconds, on every page. The Sell scan, the check of your auctions and your own searches go on afterwards." },
 	{ 1, "Groups: the margins sit in one row under the buttons: the least profit in silver, and how far gear and materials have to be below their price in percent. They count for every group; a group's own value counts when it is higher." },
@@ -106,7 +107,7 @@ ns.WhatsNew = {
 	{ 1, "Sell: a row that was searched and can be posted at an auction house price has a thin gold edge on its left." },
 	{ 1, "Groups: the \"Min. below group price\" field shows its number in full (0 to 90, the % beside it)." },
 	{ 1, "Groups: \"Continuous\" searches the ticked groups again and again, with a pause between the rounds (Settings, 30 s by default). New finds play the find sound and stay on top until clicked. It waits while you buy, the Profit side scans or \"Scan all\" runs, and stops with the auction house. Nothing is bought without your click." },
-	{ 1, "The window can be resized: drag the grip at its bottom right (70 % to 160 %); everything keeps its proportions, double-click resets. In the auction house the whole auction house window grows with it while VendorFloor's tab is open." },
+	{ 1, "The window can be resized: drag the grip at its bottom right (70 % to 160 %); everything keeps its proportions, double-click resets. In the auction house the whole auction house window grows with it while VendorFloor's tab is open. With TransmogSweep installed both share one size." },
 	{ 1, "For other addons: VendorFloorAPI.GetDisenchantValue(item) gives the expected disenchant value of an item." },
 	{ 1, "Shift + left-click on an item (chat links, bags, VendorFloor's lists) searches it on the Buy side while VendorFloor is open at the auction house: its name goes into the search box, and the search runs from there. With the chat box or another input focused, shift-click works as before." },
 	{ 1, "Random-suffix items (\"… of the Knight\") are searched and priced as exactly that item: shift-click finds them, and the Sell side no longer compares them with other suffixes or the plain item. \"None on sale\" when there is none." },
@@ -212,4 +213,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "0d91221b"
+ns.WhatsNewSum = "8a245922"

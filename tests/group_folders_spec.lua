@@ -251,6 +251,39 @@ describe("group folders", function()
 		assert.equal("Select all", list.widget.selectAll.text)
 	end)
 
+	it("one button closes all categories and folders, and opens them again", function()
+		local a = New("A", "F")
+		New("B", "F")
+		New("C")
+		a.ticked = true
+		local list = Built()
+		ns.db.wishlist = ns.db.wishlist or {}
+		for _, look in ipairs({ "compact", "classic" }) do
+			ns.db.groupLook = look
+			G.FoldAll(false)
+			G.Refresh()
+			local open = #list.rows
+			assert.is_true(list.widget.foldAll.open)
+			assert.equal("Collapse all", list.widget.foldAll.tip[1])
+			assert.is_not_nil(list.widget.fold)
+			list.widget.foldAll.onClick()
+			G.Refresh()
+			assert.is_true(G.Folded("F"))
+			for _, row in ipairs(list.rows) do
+				assert.is_not_nil(row.cat)
+				assert.is_not_true(row.open)
+			end
+			assert.is_false(list.widget.foldAll.open)
+			assert.equal("Expand all", list.widget.foldAll.tip[1])
+			list.widget.foldAll.onClick()
+			G.Refresh()
+			assert.is_false(G.Folded("F"))
+			assert.equal(open, #list.rows)
+			assert.is_true(open >= 5) -- category, folder, three groups
+		end
+		assert.same({ a }, G.Ticked(true))
+	end)
+
 	it("the right-click menu moves a group", function()
 		local a = New("A", "X")
 		New("B", "Y")
