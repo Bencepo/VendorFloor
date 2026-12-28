@@ -4657,8 +4657,8 @@ function G.Refresh()
 					end
 				end
 			end
-			local open = cat.key ~= "rest" and G.CatOpen(cat.key) or false
-			local size = cat.key == "watch" and #list[1].ids or #list
+			local open = cat.key ~= "rest" and G.CatOpen(cat.key) or false ---@type boolean?
+			local size = cat.key == "watch" and #list[1].ids or #list ---@type integer|string
 			if cat.key == "rest" then open, size = nil, "" end
 			rows[#rows + 1] = { cells = { ("%s (%d)"):format(cat.label, #list), n and tostring(n) or "–", "" }, cat = cat.key,
 				icon = cat.icon, label = cat.label, size = size, count = n, open = open, off = anyTicked and ticked == 0,
