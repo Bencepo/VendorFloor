@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Groups: senseless combinations are left out even when the group names the suffix: leather \"of the Knight\", \"of the Champion\" or \"of the Defender\", \"of the Channeler\", \"of the Hierophant\", \"of Defense\" and \"of Nature's Wrath\" anywhere, \"of the Elder\" on leather, mail, plate and shields, strength on daggers and bows, tank and paladin stats on staves, and armour of a type the class no longer wears at that level. Two sales of your own bring a combination back." },
 	{ 1, "Sell: gear nobody else lists is no longer offered at the bare break-even. Its price lies between what similar items ask and what your gear of that kind really brought, and at least covers the deposits until it sells and your minimum profit." },
 	{ 1, "Full scan: a new list is read at once, even when the game does not report it, and the list of the last scan is never taken for a new one after a /reload." },
 	{ 1, "Sell: VendorFloor counts the deposits you lose on an item. Once they eat up what a sale would still earn, or reach the minimum profit you set in Buy > Groups, it tells you to disenchant the item or sell it to a merchant instead of posting it again. The tooltip shows the sum and the limit." },
@@ -231,4 +232,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "552767e8"
+ns.WhatsNewSum = "878508c0"

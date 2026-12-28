@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Groups: senseless combinations are left out even when the group names the suffix: leather "of the Knight", "of the Champion" or "of the Defender", "of the Channeler", "of the Hierophant", "of Defense" and "of Nature's Wrath" anywhere, "of the Elder" on leather, mail, plate and shields, strength on daggers and bows, tank and paladin stats on staves, and armour of a type the class no longer wears at that level. Two sales of your own bring a combination back.
 - Sell: gear nobody else lists is no longer offered at the bare break-even. Its price lies between what similar items ask and what your gear of that kind really brought, and at least covers the deposits until it sells and your minimum profit.
 - Full scan: a new list is read at once, even when the game does not report it, and the list of the last scan is never taken for a new one after a /reload.
 - Sell: VendorFloor counts the deposits you lose on an item. Once they eat up what a sale would still earn, or reach the minimum profit you set in Buy > Groups, it tells you to disenchant the item or sell it to a merchant instead of posting it again. The tooltip shows the sum and the limit.

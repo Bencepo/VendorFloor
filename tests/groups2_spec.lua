@@ -492,7 +492,7 @@ describe("groups, round 2", function()
 		assert.is_false(G.Useful(923, "Plate Belt of the Falcon"))
 		assert.is_true(G.Useful(901, "Gladius of the Monkey"))
 		-- hybrids take their caster stats on their own armour and weapons
-		for _, id in ipairs({ 921, 923, 924, 925 }) do
+		for _, id in ipairs({ 921, 923, 925 }) do -- not 924: plate from 40 on
 			local name = env.items[id].name .. " of the Knight"
 			assert.is_true(G.Useful(id, name, nil, "PALADIN"))
 		end
@@ -900,7 +900,7 @@ describe("groups, round 2", function()
 		Item(970, "Robe", 100, 4, 1, "INVTYPE_ROBE")
 		Item(971, "Jerkin", 100, 4, 2, "INVTYPE_CHEST")
 		Item(972, "Hauberk", 100, 4, 3, "INVTYPE_CHEST")
-		Item(973, "Plate", 100, 4, 4, "INVTYPE_CHEST")
+		Item(973, "Plate", 100, 4, 4, "INVTYPE_CHEST", 45)
 		Item(974, "Cloak", 100, 4, 1, "INVTYPE_CLOAK")
 		Item(975, "Stave", 100, 2, 10, "INVTYPE_2HWEAPON")
 		local function Useful(id, suffix, class) return G.Useful(id, env.items[id].name .. " of " .. suffix, nil, class) end
@@ -919,7 +919,7 @@ describe("groups, round 2", function()
 		assert.is_true(Useful(971, "the Beast", "DRUID"))
 		assert.is_false(Useful(971, "the Knight", "DRUID"))
 		assert.is_false(Useful(971, "Nature's Wrath", "ROGUE"))
-		assert.is_true(Useful(975, "Nature's Wrath", "DRUID"))
+		assert.is_false(Useful(975, "Nature's Wrath", "DRUID")) -- a niche
 		-- plate: intellect and healing for the holy paladin, no spirit, no pure caster damage
 		for _, s in ipairs({ "the Knight", "the Champion", "the Defender", "the Physician", "the Sorcerer", "Healing" }) do
 			assert.is_true(Useful(973, s, "PALADIN"), s)
@@ -927,7 +927,17 @@ describe("groups, round 2", function()
 		assert.is_false(Useful(973, "Magic", "PALADIN"))
 		assert.is_false(Useful(973, "the Sorcerer", "WARRIOR"))
 		assert.is_false(Useful(973, "the Physician", "WARRIOR"))
-		assert.is_true(Useful(972, "Magic", "SHAMAN"))
+		assert.is_false(Useful(972, "Magic", "SHAMAN")) -- leather below 40
+		-- Ben, Dec 28: what nobody looks for, also when a group names it
+		for _, s in ipairs({ "the Knight", "the Champion", "the Defender", "the Channeler", "the Elder", "Nature's Wrath" }) do
+			assert.is_false(Useful(971, s), s)
+			assert.is_false(G.Matches({ text = "of " .. s:lower(), type = "any" }, 971, "Jerkin of " .. s), s)
+		end
+		assert.is_true(G.Matches({ text = "of the bandit", type = "any" }, 971, "Jerkin of the Bandit"))
+		assert.is_false(Useful(970, "the Channeler"))
+		assert.is_false(Useful(975, "the Champion"))
+		-- warriors can put on leather, but do not
+		assert.is_false(Useful(971, "the Beast", "WARRIOR"))
 		-- an outclassed suffix is still a substitute
 		for _, id in ipairs({ 976, 977 }) do
 			Item(id, "Cloak " .. id, 100, 4, 1, "INVTYPE_CLOAK")

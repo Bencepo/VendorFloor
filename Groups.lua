@@ -537,8 +537,39 @@ function G.Never(id, name, class, link)
 	return Barred(entry, class and class:lower(), classID, equipLoc)
 end
 
--- Is the suffix competitive for a class that wears or wields this item (or the class named)?
-local function Competitive(entry, class, classID, sub, equipLoc)
+local HAND = { INVTYPE_WEAPON = 1, INVTYPE_WEAPONMAINHAND = 1, INVTYPE_WEAPONOFFHAND = 1, INVTYPE_2HWEAPON = 2,
+	INVTYPE_RANGED = 3, INVTYPE_RANGEDRIGHT = 3, INVTYPE_THROWN = 3 }
+
+-- Combinations nobody looks for although a class could wear them (Ben, Dec 28), by armour subclass (1 cloth,
+-- 2 leather, 3 mail, 4 plate, 6 shield), "cloak", "weapon", "staff"; all = nowhere. From two sources: the lowest listing
+-- against the vendor price of 2,500 item and suffix pairs of his realm (what nobody wants lies at 1.0 to 2.0:
+-- of the Channeler 1.4 to 2.0 everywhere, of the Hierophant 1.0 to 2.0, of Defense 1.3 to 1.8, of the Elder on mail
+-- 1.5; of Shadow Wrath on cloth at 45), and his 434 ended auctions (leather of the Champion 0 of 12 sold, of the Knight
+-- 0 of 8, of the Bandit 9 of 25; of the Channeler 1 of 29). Spirit is weak unless intellect comes with it;
+-- of Nature's Wrath is a niche (asked for, not sold).
+G.fit = { PROOF = 2 } -- PROOF: one sale of a combination no class wants is chance; from this many on it counts
+G.fit.NOT_ON = {
+	channeler = { all = true }, hierophant = { all = true }, defense = { all = true }, ["nature's wrath"] = { all = true },
+	knight = { [2] = true, staff = true }, champion = { [2] = true, staff = true }, defender = { [2] = true, staff = true },
+	elder = { [2] = true, [3] = true, [4] = true, [6] = true }, prophet = { [6] = true }, physician = { [2] = true, [6] = true },
+	["arcane wrath"] = { [2] = true, weapon = true },
+}
+function G.fit.Senseless(entry, classID, sub, equipLoc)
+	local off = G.fit.NOT_ON[entry.name]
+	if off and off.all then return true end
+	if classID ~= WEAPON then
+		return off ~= nil and off[equipLoc == "INVTYPE_CLOAK" and "cloak" or sub] == true
+	end
+	if off and (off.weapon or off.staff and sub == 10) then return true end
+	-- strength without agility: not on daggers and ranged weapons
+	local stats = entry.stats
+	return (sub == 15 or HAND[equipLoc] == 3) and stats:find("str", 1, true) ~= nil and not stats:find("agi", 1, true)
+end
+
+-- Is the suffix competitive for a class that wears or wields this item (or the class named)? Armour only
+-- of the type the class really wears at the item's level: a warrior could put on leather, but does not.
+local function Competitive(entry, class, classID, sub, equipLoc, id)
+	if G.fit.Senseless(entry, classID, sub, equipLoc) then return false end
 	local function For(c)
 		if not entry.who:find(c, 1, true) or Barred(entry, c, classID, equipLoc) then return false end
 		if classID == WEAPON then
@@ -551,7 +582,9 @@ local function Competitive(entry, class, classID, sub, equipLoc)
 		if sub == 6 then return rule.shield == true end
 		-- cloth is for casting: no strength or agility on it
 		if sub == 1 then return entry.kind ~= nil end
-		return sub <= rule.high
+		local _, _, _, req = G.facts.Info(id)
+		if not req then return sub == rule.low or sub == rule.high end
+		return sub == (req >= 40 and rule.high or rule.low)
 	end
 	if class then return For(class:lower()) end
 	for _, c in ipairs(G.CLASSES) do
@@ -571,8 +604,6 @@ local DEMAND_DAYS, DEMAND_LEVELS, DEMAND_KEEP = 14, 10, 60
 G.DEMAND_DAYS = DEMAND_DAYS
 local demand, demandAt = nil, 0
 
-local HAND = { INVTYPE_WEAPON = 1, INVTYPE_WEAPONMAINHAND = 1, INVTYPE_WEAPONOFFHAND = 1, INVTYPE_2HWEAPON = 2,
-	INVTYPE_RANGED = 3, INVTYPE_RANGEDRIGHT = 3, INVTYPE_THROWN = 3 }
 
 local function DemandKind(id)
 	local get = C_Item and C_Item.GetItemInfoInstant
@@ -657,6 +688,13 @@ local function NamesSuffix(group, name)
 	return false
 end
 
+-- Named suffixes pass without the check for useful combinations, but only those no class wants first (of the Eagle,
+-- of Intellect): naming "of the Knight" for leather is no wish for leather of the Knight (Ben, Dec 28).
+function G.fit.Wished(group, name)
+	local entry = SuffixEntry(name)
+	return entry ~= nil and entry.who == "" and NamesSuffix(group, name)
+end
+
 -- Why a suffix item passes the filter: a line for the tooltip, or nil.
 function G.Why(c)
 	local get = C_Item and C_Item.GetItemInfoInstant
@@ -667,11 +705,11 @@ function G.Why(c)
 	local only = c.group and c.group.class
 	local classes = {}
 	for _, class in ipairs(only and { only } or G.CLASSES) do
-		if Competitive(entry, class, classID, sub, equipLoc) then classes[#classes + 1] = G.ClassName(class) end
+		if Competitive(entry, class, classID, sub, equipLoc, c.id) then classes[#classes + 1] = G.ClassName(class) end
 	end
 	if classes[1] then return L["Competitive for %s"]:format(table.concat(classes, ", ")) end
 	local n = SoldOf(entry, c.id)
-	if n > 0 then return L["Sells: %d sold in the last %d days"]:format(n, DEMAND_DAYS) end
+	if n >= (entry.who == "" and 1 or G.fit.PROOF) then return L["Sells: %d sold in the last %d days"]:format(n, DEMAND_DAYS) end
 	if c.group and NamesSuffix(c.group, c.name) then return L["Named in the group's filter"] end
 end
 
@@ -686,7 +724,7 @@ function G.Useful(id, name, link, class)
 	if G.Never(id, name, class, link) then return false end
 	local stats = FixedStats(id, link)
 	if not stats then
-		if entry then return Competitive(entry, class, classID, sub, equipLoc) or SoldOf(entry, id) > 0 end
+		if entry then return Competitive(entry, class, classID, sub, equipLoc, id) or SoldOf(entry, id) >= (entry.who == "" and 1 or G.fit.PROOF) end
 		stats = G.Stats(link, name)
 	end
 	if not (stats and next(stats)) then return true end
@@ -766,7 +804,7 @@ function G.Matches(group, id, name, link)
 	end
 	if group.class and not G.CanUse(group.class, id, tonumber(group.min)) then return false end
 	if G.Never(id, name, group.class, link) then return false end
-	if group.useful ~= false and not NamesSuffix(group, name) and not G.Useful(id, name, link, group.class) then return false end
+	if group.useful ~= false and not G.fit.Wished(group, name) and not G.Useful(id, name, link, group.class) then return false end
 	local lo, hi = tonumber(group.min) or 0, tonumber(group.max) or 0
 	if lo > 0 or hi > 0 then
 		local known, _, _, _, level = GetItemInfo(id)
@@ -2327,7 +2365,7 @@ local function PlanDrill(run)
 				if list[1] and not HasText(list, e.name) and G.Matches(any, id, e.name) then
 					useful = group.useful == false
 					for _, text in ipairs(list) do
-						useful = useful or NamesSuffix(group, text) or G.Useful(id, text, nil, group.class)
+						useful = useful or G.fit.Wished(group, text) or G.Useful(id, text, nil, group.class)
 					end
 				end
 				-- its cheapest auction, whatever the suffix, is above the group's price: nothing to find
