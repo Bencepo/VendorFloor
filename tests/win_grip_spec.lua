@@ -126,6 +126,33 @@ describe("the resize grip on every tab", function()
 		assert.is_false(list.widget:IsShown())
 	end)
 
+	-- Ben, Dec 28: "I cannot type anything into the amount field"
+	it("Buy: the amount counts while typing, only digits, an empty field keeps the old amount", function()
+		Load("logo")
+		local S = ns.shop
+		ns.SetSide("shop")
+		S.sel = { id = 1, name = "Lesser Moonstone", commodity = true, quality = 1 }
+		S.listings, S.loading, S.qty = { { unit = 10, qty = 40, own = 0 } }, false, 5
+		ns.RefreshWindow()
+		local box = S.qtyBox
+		local on = true
+		box.HasFocus = function() return on end
+		local function Type(text) box.text = text box.scripts.OnTextChanged(box) end
+		Type("1")
+		Type("12")
+		assert.equal(12, S.qty)
+		assert.equal("12", box.text)
+		box.SetText = function(self, text) self.text = text if on then self.scripts.OnTextChanged(self) end end
+		Type("3x")
+		assert.equal("3", box.text)
+		assert.equal(3, S.qty)
+		Type("")
+		assert.equal(3, S.qty)
+		on = false
+		box.scripts.OnEditFocusLost(box)
+		assert.equal("3", box.text)
+	end)
+
 	it("stays on top when the window gets another level (in the auction house)", function()
 		local f = Load("logo")
 		f:Hide()
