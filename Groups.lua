@@ -3781,6 +3781,19 @@ function G.ToggleCat(key)
 	db.groupCatOpen[key] = not db.groupCatOpen[key] or nil
 end
 
+-- Closes or opens every category and every folder in them.
+function G.FoldAll(close)
+	db.groupCatOpen, db.groupFolded = {}, {}
+	if close then
+		for _, name in ipairs(G.Folders()) do db.groupFolded[name] = true end
+	else
+		for _, cat in ipairs(G.CATS) do
+			if cat.key ~= "rest" then db.groupCatOpen[cat.key] = true end
+		end
+	end
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
 function G.ExportFolder(name)
 	local groups = G.InFolder(name)
 	if not (groups[1] and ns.ShowCopy) then return end
@@ -4748,7 +4761,13 @@ function G.Refresh()
 		for _, g in ipairs(all) do g.ticked = not every or nil end
 		G.TicksChanged()
 	end } or nil
-	page.list:SetLook(db.groupLook, chips, selectAll)
+	-- closes everything while a category is open, else opens everything
+	local anyOpen = false
+	for _, row in ipairs(rows) do anyOpen = anyOpen or row.cat ~= nil and row.open == true end
+	local foldAll = all[1] and { open = anyOpen, onClick = function() G.FoldAll(anyOpen) end,
+		tip = anyOpen and { L["Collapse all"], L["Closes all categories and folders."] }
+			or { L["Expand all"], L["Opens all categories and folders."] } } or nil
+	page.list:SetLook(db.groupLook, chips, selectAll, foldAll)
 	local nTicked = #G.Ticked(true)
 	Label(page.delAll, "|cffff6b5e" .. L["Delete all (%d)"]:format(#G.All()) .. "|r")
 	page.delAll:SetShown(#G.All() > 0)
