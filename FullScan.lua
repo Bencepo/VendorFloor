@@ -554,6 +554,21 @@ function ns.CraftYield()
 	if craft.sent and ns.pendingSend == craft.sent then ns.pendingSend = nil end
 end
 
+-- What a price check still has to look up (Ben, Dec 28: "simplifications, synergies"): the full scan and
+-- every other search leave the cheapest price of an item (db.buyNow); one younger than CRAFT_FRESH is not asked
+-- again. What a full scan that young did not show is not on sale. Second: how many were left out.
+local CRAFT_FRESH, CRAFT_AGAIN = 30 * 60, 10
+local function CraftMissing(list)
+	local now = time()
+	if now - (db.lastFull or 0) < CRAFT_FRESH then return {}, #list end
+	local out = {}
+	for _, id in ipairs(list) do
+		local e = type(db.buyNow) == "table" and db.buyNow[id]
+		if not (e and now - (e[2] or 0) < CRAFT_FRESH) then out[#out + 1] = id end
+	end
+	return out, #list - #out
+end
+
 ns.StartCraftScan = function()
 	if not ns.ahOpen or buy.state or full.active or scan.active then return false end
 	local list = CraftItems()
@@ -561,10 +576,25 @@ ns.StartCraftScan = function()
 		SetStatus(L["Open each profession window once so VendorFloor can read your recipes."])
 		return false
 	end
+	local all, known = list, nil ---@type table, integer
+	list, known = CraftMissing(all)
+	if not list[1] then
+		-- a second click within a few seconds looks everything up all the same (never continuous mode)
+		if db.loop or GetTime() - (ns.craftAsked or -CRAFT_AGAIN) >= CRAFT_AGAIN then
+			ns.craftAsked, ns.craftDirty = GetTime(), true
+			SetStatus(db.loop and L["All %d prices are from the last 30 minutes."]:format(known)
+				or L["All %d prices are from the last 30 minutes. Click again to look them up anyway."]:format(known))
+			ns.Refresh()
+			return false
+		end
+		list, known = all, 0
+	end
+	ns.craftAsked = nil
 	wipe(craft)
 	craft.active, craft.list, craft.i, craft.found = true, list, 0, 0
 	scan.nextAt = nil
-	SetStatus(L["Price check: %d reagents and products …"]:format(#list))
+	SetStatus(known > 0 and L["Price check: %d reagents and products, %d known already …"]:format(#list, known)
+		or L["Price check: %d reagents and products …"]:format(#list))
 	ns.Refresh()
 	CraftTick(GetTime())
 	return true

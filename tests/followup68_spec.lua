@@ -46,6 +46,30 @@ describe("one character key for recipes and the price check (#68)", function()
 		assert.is_true(ns.StartCraftScan())
 		assert.equal(2, #ns.craft.list)
 	end)
+
+	it("the price check looks up only what no scan of the last half hour priced; a second click all", function()
+		local ns, env = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua" }, function(e) e.VendorFloorDB = {} end)
+		ns.test.Init()
+		ns.ahOpen = true
+		env.C_AuctionHouse.SendSearchQuery = function() end
+		ns.db.recipes = { [ns.CharKey()] = { Alchemy = { list = { { out = 118, r = { { 2447, 1 }, { 765, 1 } } } } } } }
+		local now = env.time()
+		ns.db.buyNow = { [118] = { 100, now - 60 }, [2447] = { 5, now - 3600 } }
+		env.now = 100
+		assert.is_true(ns.StartCraftScan())
+		assert.same({ 2447, 765 }, ns.craft.list)
+		ns.StopCraftScan()
+		ns.db.lastFull = now - 60 -- the full scan saw everything on sale
+		assert.is_false(ns.StartCraftScan())
+		assert.truthy(ns.craftDirty)
+		env.now = 103
+		assert.is_true(ns.StartCraftScan())
+		assert.equal(3, #ns.craft.list)
+		ns.StopCraftScan()
+		ns.db.loop, env.now = true, 104
+		assert.is_false(ns.StartCraftScan())
+		assert.is_false(ns.StartCraftScan())
+	end)
 end)
 
 describe("own auctions by the posted item's name (#68)", function()

@@ -26,6 +26,7 @@ ns.WhatsNew = {
 	{ 1, "Groups: the column \"Per hour\" (the profit per hour in the auction house) sorts the finds: what brings the most gold per hour in the auction house comes first. The hours stand below it." },
 	{ 1, "Buy: opening an item no longer waits for the check of your auctions to end; the check steps back and goes on afterwards. An item without auctions is known after 4 to 8 seconds instead of up to half a minute, and the status line says what a search waits for." },
 	{ 1, "Continuous mode rests while Buy > Groups is on screen: no crafting price check, vendor or disenchant round gets in the way of a purchase. It goes on when you leave the page. A price check you started yourself lets every search of the Buy side go first." },
+	{ 1, "Crafting: the price check uses the full scan. It only looks up what no scan or search of the last 30 minutes priced; right after a full scan there is nothing left to do. A second click looks everything up anyway." },
 	{ 1, "Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it (\"Rageclaw Cloak of the Beast\": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits." },
 	{ 1, "Sell: armour and weapons without a current low no longer say \"vendor\" when the only listing was ignored as far too cheap. Similar items price them, else the \"no offers\" price." },
 	{ 1, "Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first." },
@@ -207,4 +208,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "05bec30f"
+ns.WhatsNewSum = "353f0ef2"
