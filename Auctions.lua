@@ -176,7 +176,7 @@ function ns.OwnCounts(fn)
 		local id = info and type(info.itemKey) == "table" and Num(info.itemKey.itemID)
 		local aid = info and Num(info.auctionID)
 		local qty = info and Num(info.quantity) or 1
-		if id and Num(info.status) ~= SOLD and not (aid and Gone(aid, qty)) then
+		if info and id and Num(info.status) ~= SOLD and not (aid and Gone(aid, qty)) then
 			local name = (Str(info.itemLink) or ""):match("|h%[(.-)%]|h")
 			local key = id .. "|" .. (name or "") .. "|" .. (Num(info.buyoutAmount) or 0)
 			listed[key], names[key] = (listed[key] or 0) + qty, { id, name }

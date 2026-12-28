@@ -4,9 +4,11 @@ local wow = require("tests.helpers.wow")
 describe("group folders", function()
 	local ns, env, G
 
-	before_each(function()
-		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua",
-			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua", "GroupsMat.lua", "GroupScan.lua", "GroupLearn.lua", "Sales.lua" }, function(e)
+	local function Load(more)
+		local files = { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua",
+			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua" }
+		for _, f in ipairs(more or {}) do files[#files + 1] = f end
+		ns, env = wow.Load("VendorFloor", files, function(e)
 			e.VendorFloorDB = {}
 			e.Enum = e.Enum or {}
 			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
@@ -14,7 +16,8 @@ describe("group folders", function()
 		end)
 		ns.test.Init()
 		G = ns.Groups
-	end)
+	end
+	before_each(function() Load() end)
 
 	local function New(name, folder)
 		return G.Save(nil, { name = name, text = "", type = "cloak", min = 0, max = 0, folder = folder })
@@ -293,9 +296,10 @@ describe("group folders", function()
 	end)
 
 	it("the page shows held back finds under a line of their own, closed until opened", function()
+		Load({ "GroupsMat.lua", "GroupScan.lua", "GroupLearn.lua", "Sales.lua" })
 		env.items[501] = { name = "Ranger Cloak", sell = 100, classID = 4, subclassID = 1, equipLoc = "INVTYPE_CLOAK", minLevel = 30, ilvl = 35, quality = 2 }
 		local group = New("A")
-		local function Find(name) return { id = 501, name = name, unit = 100, price = 1000, full = 1000, vendor = 100, ratio = 10, level = 35,
+		local function Find(name) return { id = 501, name = name, unit = 100, price = 1000, full = 1000, vendor = 100, ratio = 10, level = 35, key = { itemID = 501, itemLevel = 35, itemSuffix = 0 },
 			group = group, deposit = 0, qty = 1, below = 2 } end
 		local bear, owl = Find("Ranger Cloak of the Bear"), Find("Ranger Cloak of the Owl")
 		G.Stock.Held = function(c) if c == bear then return "tries", 7 end end
