@@ -152,4 +152,37 @@ describe("learning what sells", function()
 		G.SetMinProfit("50") -- the whole find earns less
 		assert.equal(0, #(G.View(g)))
 	end)
+
+	it("the price follows: slower kinds lower, quicker ones a little higher, softened and capped", function()
+		Item(503, "Tiger Gloves", 4, 1, "INVTYPE_HAND")
+		assert.equal(1, N.Factor(501, "Ranger Cloak of the Bear")) -- nothing known yet
+		local bear, tiger = {}, {}
+		for i = 1, 12 do bear[i] = { "expired", 1000, i * 3, i * 3 - 2 } end
+		for i = 1, 12 do tiger[i] = { "sold", 1000, i * 3, i * 3 - 1 } end
+		Hist(501, "Ranger Cloak of the Bear", bear)
+		Hist(503, "Tiger Gloves of the Tiger", tiger)
+		local slow, quick = N.Factor(501, "Ranger Cloak of the Bear"), N.Factor(503, "Tiger Gloves of the Tiger")
+		assert.is_true(slow < 0.95 and slow >= N.LEAST)
+		assert.is_true(quick > 1 and quick <= N.MOST)
+		-- one quick sale more of another item adds nothing to what its kind says
+		Item(504, "Lucky Belt", 4, 1, "INVTYPE_WAIST")
+		Hist(504, "Lucky Belt", { { "sold", 1000, 1, 0 } })
+		assert.is_true(N.Of(504, "Lucky Belt") < select(2, N.Of(504, "Lucky Belt")).before)
+		local _, why, average = N.Of(504, "Lucky Belt")
+		assert.equal(math.floor(math.min((average / why.before) ^ N.POWER, N.MOST) * 100 + 0.5) / 100, N.Factor(504, "Lucky Belt"))
+		-- the slot alone tells something of a suffix never sold
+		local other = N.Factor(502, "Bandit Cloak of the Owl")
+		assert.is_true(other < 1)
+		assert.equal(1, N.Factor(701, "Silk Cloth"))
+		assert.is_nil(N.FactorText(1))
+		assert.truthy(N.FactorText(0.9):find("10%", 1, true))
+		-- a find's group value
+		local list = { { key = { itemID = 501, itemLevel = 35, itemSuffix = 7 }, name = "Ranger Cloak of the Bear", low = 100, qty = 1 } }
+		local group = { name = "x", samples = {} }
+		list.of = group
+		local c = G.Candidates(group, list, 10, 9, {})[1]
+		assert.equal(math.floor(1000 * slow), c.full)
+		assert.equal(10, c.plain)
+		assert.equal(slow, c.learnt)
+	end)
 end)

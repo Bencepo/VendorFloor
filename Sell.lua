@@ -421,6 +421,19 @@ function ns.SellPlan(row)
 			end
 		end
 	end
+	-- a price worked out without a listing of the item itself: how fast yours of this kind sell is part of
+	-- it (GroupLearn.lua, Ben, Dec 28); never down to the vendor level or the break-even
+	local function Learnt()
+		p.learnt = nil
+		if flipMV or target or p.low or p.vendor or not p.price then return end
+		if not (p.rule == "similar" or p.rule == "group" or p.rule == "new" or p.rule == "market") then return end
+		local f = ns.Groups and ns.Groups.Learn and ns.Groups.Learn.Factor(row.id, row.name) or 1
+		local least = p.breakEven
+		if vendor > 0 then least = max(least, Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true)) end
+		local price = f < 1 and max(Coin(p.price * f), min(least, p.price)) or f > 1 and Coin(p.price * f) or p.price
+		if price ~= p.price then p.price, p.learnt = price, f end
+	end
+	Learnt()
 	-- suffix gear: a cheaper substitute on offer caps the price (buyers take it instead); not for a
 	-- purchase with its own target
 	local what = vendor > 0 and ns.Groups and ns.Groups.Describes(row)
@@ -440,6 +453,7 @@ function ns.SellPlan(row)
 				end
 			else
 				Unlisted(row, p, vendor, least)
+				Learnt()
 			end
 		end
 	end
@@ -480,7 +494,7 @@ function ns.SellPlan(row)
 	-- (a flip: the market value at purchase)
 	local base
 	if flipMV then base = flipMV elseif trusted then base = p.robust end
-	local share = base and Coin(ceil(base * FLOOR_SHARE), true)
+	local share = base and Coin(ceil(base * FLOOR_SHARE * min(p.learnt or 1, 1)), true)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
 	elseif p.lowered or p.rule == "new" then
@@ -503,6 +517,7 @@ function ns.SellPlan(row)
 	-- said "vendor" with no current low): it is far below the usual price and soon gone
 	if p.vendor and not (p.low or p.slow) and vendor > 0 and ns.Groups and ns.Groups.IsGear(row.id) then
 		Unlisted(row, p, vendor, max(Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true), p.breakEven))
+		Learnt()
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 		Lower()
 	end
@@ -1731,6 +1746,8 @@ function ns.SellTip(tt, row)
 		for i = 1, math.min(#p.refs, 6) do Line(p.refs[i].name, p.refs[i].value) end
 		if #p.refs > 6 then tt:AddLine(L["and %d more"]:format(#p.refs - 6), 0.7, 0.7, 0.7) end
 	end
+	local learnt = p.learnt and p.rule ~= "yours" and p.rule ~= "substitute" and ns.Groups.Learn.FactorText(p.learnt)
+	if learnt then tt:AddLine(learnt, 1, 0.82, 0, true) end
 	if p.slow and not p.vendor then
 		tt:AddLine(L["Slow: under %d%% of your auctions of it sold."]:format(floor(M.SLOW_RATE * 100)), 1, 0.82, 0, true)
 	end

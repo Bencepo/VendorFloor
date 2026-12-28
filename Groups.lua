@@ -1970,9 +1970,12 @@ function G.Candidates(group, list, ratio, samples, comps)
 		if each then ratio, samples = nil, nil end
 		if each and vendor > 0 then ratio, samples = each(G.Quality(id)) end
 		if ratio and vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link)) then
-			local full = floor(vendor * ratio)
+			-- how fast yours of this kind sell (GroupLearn.lua) is part of the group value
+			local learnt = G.Learn and G.Learn.Factor(id, e.name) or 1
+			local used = ratio * learnt
+			local full = floor(vendor * used)
 			local own = OwnId(id, e.name, e.key.itemLevel)
-			local price = G.Price(id, vendor, ratio, comps, own)
+			local price = G.Price(id, vendor, used, comps, own)
 			local lowered = price < full and G.Under(comps, vendor, full, id) or nil
 			local suffix, cap, ref = SuffixOf(id, e.name), nil, nil
 			if suffix and e.low < price then
@@ -1988,7 +1991,7 @@ function G.Candidates(group, list, ratio, samples, comps)
 			if e.low < price then
 				local _, _, quality, _, level = GetItemInfo(id)
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
-					price = price, full = full, vendor = vendor, ratio = ratio, group = group, samples = samples,
+					price = price, full = full, vendor = vendor, ratio = used, plain = ratio, learnt = learnt, group = group, samples = samples,
 					comps = comps, own = own, lowered = lowered,
 					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
 					unsold = unsold and unsold.failed or nil,
@@ -3038,7 +3041,10 @@ function G.Tip(c)
 	if why then lines[#lines + 1] = why end
 	Pair(L["Price"], now and Money(now) or L["gone"])
 	Pair(L["Group price"], Money(c.price))
-	Pair(L["Vendor price × ratio"], ("%s × %.1f = %s"):format(Money(c.vendor), c.ratio, Money(c.full)))
+	Pair(L["Vendor price × ratio"], ("%s × %.1f = %s"):format(Money(c.vendor), c.plain or c.ratio,
+		Money(floor(c.vendor * (c.plain or c.ratio)))))
+	local learnt = G.Learn and G.Learn.FactorText(c.learnt)
+	if learnt then lines[#lines + 1] = learnt end
 	if c.samples then Pair(L["Items the ratio rests on"], tostring(c.samples)) end
 	if c.lowered then
 		lines[#lines + 1] = L["Lowered from %s for the cheaper ones"]:format(Money(c.full))
