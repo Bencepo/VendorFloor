@@ -116,7 +116,7 @@ function X.Item(itemID, a)
 end
 
 -- An item far below its own usual price (FullScan.lua, the Market Flips check): plan = what to buy of it
--- (Market:PlanFlip). Kept for "Everything else"; of an item with several keys the better one.
+-- (Market:PlanFlip). Kept for Market Flips; of an item with several keys the better one.
 function X.Flip(it, plan, days)
 	local b = X.building
 	if not b then return end
@@ -244,7 +244,7 @@ end
 -- code (c.mat), but not in db.groups: no export, no delete. Their ticks are in db.groupTicks.
 ---------------------------------------------------------------------------
 
-local O = { MOST = 20 } -- finds of "Everything else"
+local O = { MOST = 20 } -- finds of Market Flips
 G.Own = O
 
 local function Ticks()
@@ -267,7 +267,7 @@ local META = {
 	end,
 }
 O.watch = setmetatable({ virtual = "watch", kind = "mat", type = "none", name = L["Watchlist"], samples = {}, minProfit = 0 }, META)
-O.rest = setmetatable({ virtual = "rest", kind = "mat", type = "none", name = L["Everything else"], samples = {}, minProfit = 0 }, META)
+O.rest = setmetatable({ virtual = "rest", kind = "mat", type = "none", name = L["Market Flips"], samples = {}, minProfit = 0 }, META)
 
 function O.Ids(group)
 	local ids = {}
@@ -280,7 +280,7 @@ end
 
 function O.Text(group)
 	if group.virtual == "watch" then return L["Your items, each up to its own limit."] end
-	return L["What no group covers, far below its usual lowest price. No grey items, gear only if you sold it before. Filled by the full scan, the best %d."]:format(O.MOST)
+	return L["Buy cheap, post again: what none of your groups covers (recipes, bags, pets), far below its usual lowest price. Run a full scan, buy here, then post it under Sell. The best %d finds; no grey items, gear only if you sold it before."]:format(O.MOST)
 end
 
 -- What to buy of an item (GroupsMat.lua M.Plan).
@@ -347,7 +347,7 @@ function O.Covered(id, name, link)
 	return false
 end
 
--- The finds of "Everything else": only from the full scan, one per item, the most profitable ones.
+-- The finds of Market Flips: only from the full scan, one per item, the most profitable ones.
 function O.Rest(group, run)
 	local out, scan = {}, X.Here()
 	if not (run.scan and scan) then return out end
@@ -379,7 +379,7 @@ function O.Now(id)
 	return unit, unit ~= nil and want ~= nil and unit <= (want.max or 0)
 end
 
--- A purchase of one of their finds, for the ledger: "Everything else" is bought to post again (the Sell
+-- A purchase of one of their finds, for the ledger: Market Flips is bought to post again (the Sell
 -- side proposes the price it was counted with), the watchlist to keep. True when it was counted here.
 function O.Record(c, qty, cost)
 	local kind = c and c.mat and c.group and c.group.virtual

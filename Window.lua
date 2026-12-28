@@ -323,6 +323,8 @@ function ns.LayoutModern(f)
 	for _, c in pairs(f.hdrCells) do
 		Flat(c, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
 		c.text:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+		-- exactly above the rows' texts (rows: 12 + icon 2..22 + 6 on the left, 28 + 6 on the right)
+		if c == f.hdrCells.name then c.text:SetPoint("LEFT", 31, 0) else c.text:SetPoint("RIGHT", -7, 0) end
 	end
 	for i, r in ipairs(f.rows) do
 		r:SetPoint("TOPLEFT", 12, -AHT.top - (i - 1) * ROW_HEIGHT)

@@ -24,7 +24,7 @@ local ListingLow, ListingQuantile, Today, matCache = ns.ListingLow, ns.ListingQu
 -- from Disenchant.lua
 local AddLearned, IsDisenchantCast, ItemID = ns.AddLearned, ns.IsDisenchantCast, ns.ItemID
 -- from FullScan.lua
-local CraftTick, FinishFull, FullTick, ReadCraftPrice, SendFull, StopCraftScan = ns.CraftTick, ns.FinishFull, ns.FullTick, ns.ReadCraftPrice, ns.SendFull, ns.StopCraftScan
+local CraftTick, FinishFull, FullTick, ReadCraftPrice, StopCraftScan = ns.CraftTick, ns.FinishFull, ns.FullTick, ns.ReadCraftPrice, ns.StopCraftScan
 -- from UI.lua
 local AHT, PlaceWindow = ns.AHT, ns.PlaceWindow
 -- from Window.lua
@@ -429,7 +429,7 @@ end
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY()
 	if not ns.ahOpen then return end
 	if full.active and full.phase == "sending" then
-		SendFull(GetTime())
+		ns.UpdateFullButton() -- the line is free: "Click again" (the request goes out from a click only)
 		return
 	end
 	if ns.pendingSend then
@@ -448,9 +448,10 @@ end
 handlers.AUCTION_HOUSE_THROTTLED_SYSTEM_READY = handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY
 
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
-	-- the full scan request was dropped: send it again (three tries)
+	-- the full scan request was dropped: the button asks for another click (three tries)
 	if full.active and full.phase == "waiting" and (full.sends or 0) < 3 and GetTime() - full.t0 < 10 then
 		full.phase, full.t0 = "sending", GetTime()
+		ns.Log("full scan: request dropped by the auction house")
 		return
 	end
 	-- our last query again: at most three times (the drop may also be another addon's message)

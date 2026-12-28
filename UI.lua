@@ -24,11 +24,42 @@ local TAB_HINT = {
 
 -- Result list columns (built in BuildUI): price, value, profit per unit, net profit and quantity per row.
 function ns.RowColumns(row, price, value, unit, profit, qty)
-	row.price:SetText(price)
-	row.value:SetText(value)
-	ns.FitLine(row.unit, unit) -- the verdict word too: smaller rather than cut
-	row.profit:SetText(profit)
-	row.qty:SetText(qty)
+	-- smaller rather than cut (the verdict word too)
+	ns.FitLine(row.price, price)
+	ns.FitLine(row.value, value)
+	ns.FitLine(row.unit, unit)
+	ns.FitLine(row.profit, profit)
+	ns.FitLine(row.qty, qty)
+end
+
+-- Column widths of the list, from the right, each with COL_GAP px of air on its left. Your auctions
+-- needs more for "Undercut by" (amount, arrow and verdict) and less for the time left (Ben, Dec 28:
+-- the amounts of two columns touched).
+local COL_ORDER, COL_GAP = { "qty", "profit", "unit", "value", "price" }, 14
+ns.COL_GAP = COL_GAP
+ns.COL_WIDTHS = {
+	default = { qty = 44, profit = 100, unit = 96, value = 104, price = 104 },
+	auctions = { qty = 44, profit = 80, unit = 150, value = 104, price = 104 },
+}
+function ns.LayoutColumns(auctions)
+	local ui = ns.ui
+	local kind = auctions and "auctions" or "default"
+	-- (Blizzard's look has a narrow list next to the categories: it keeps its columns)
+	if not (ui and ui.modern and ui.hdrCells and ui.hdrCells.price and ui.rows) or ui.colKind == kind then return end
+	ui.colKind = kind
+	local widths = ns.COL_WIDTHS[kind]
+	local x = -6
+	for _, key in ipairs(COL_ORDER) do
+		local w = widths[key]
+		ui.hdrCells[key]:SetWidth(w)
+		for _, row in ipairs(ui.rows) do
+			local fs = row[key]
+			fs:ClearAllPoints()
+			fs:SetPoint("RIGHT", x, 0)
+			fs:SetWidth(w - COL_GAP)
+		end
+		x = x - w
+	end
 end
 
 -- Profit per unit: net profit spread over the units (several price levels: the average),
@@ -111,6 +142,7 @@ function ns.ListHeader(tab)
 	local auctions = tab == "sell" and ns.SellPage() == "auctions"
 	local h, t = ns.ui and ns.ui.hdr, ns.HEADERS[auctions and "auctions" or tab] or ns.HEADERS.vendor
 	if not h then return end
+	ns.LayoutColumns(auctions)
 	local s = db[auctions and "ownSort" or tab == "sell" and "sellSort" or "sort"]
 	for key, cell in pairs(ns.ui.hdrCells) do
 		local on = s and s.key == key
@@ -733,6 +765,7 @@ function ns.BuildFullPill(f, UI)
 	end)
 	b:SetScript("OnEnter", function(self)
 		local state, v = ns.FullRoundState()
+		if state == "ready" or state == "again" then ns.FullHover(true) end
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(L["Full scan"], 1, 1, 1)
 		GameTooltip:AddLine(L["Every auction of the auction house at once: prices, variants and Waylaid prices. The auction house allows one every 15 minutes."], nil, nil, nil, true)
@@ -745,7 +778,8 @@ function ns.BuildFullPill(f, UI)
 			GameTooltip:AddLine(L["Full scan done"], 1, 0.82, 0)
 			GameTooltip:AddDoubleLine(L["Available again in"], ("%d:%02d"):format(floor(FullWait() / 60), FullWait() % 60), 0.8, 0.8, 0.8, 1, 1, 1)
 		elseif state == "again" then
-			GameTooltip:AddLine(L["The auction house has not answered yet. It wants the request straight from a click: click again."], 1, 0.82, 0, true)
+			GameTooltip:AddLine(full.phase == "sending" and L["Full scan: a search was still under way. Click again."]
+				or L["The auction house has not answered yet. It wants the request straight from a click: click again."], 1, 0.82, 0, true)
 		elseif state == "busy" then
 			GameTooltip:AddLine(L["Full scan: finish the purchase first."], 1, 0.82, 0, true)
 		else
@@ -754,8 +788,10 @@ function ns.BuildFullPill(f, UI)
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function(self)
+		ns.FullHover(false)
 		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 	end)
+	b:SetScript("OnHide", function() ns.FullHover(false) end)
 	-- the cooldown counts down every second, the running scan's share ten times a second
 	b:SetScript("OnUpdate", function(self, el)
 		self.tick = (self.tick or 0) + el

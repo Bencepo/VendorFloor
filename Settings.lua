@@ -95,7 +95,7 @@ function ns.LayoutTabs(tabs)
 	if segment and i > 0 then segment:SetWidth(i - 8) end
 end
 
--- Switch "Everything else" of Buy > Groups (once Market Flips) on or off; off, no price history is kept.
+-- Switch Market Flips of Buy > Groups (once Market Flips) on or off; off, no price history is kept.
 function ns.SetFlips(on)
 	if not (db and ns.Market) then return end
 	ns.Market:EnsureDB(db).marketSettings.enabled = on and true or false
@@ -212,7 +212,7 @@ local function BuildSettings()
 	local genPages = w:Tab("general"):SubTabs({ { "ah", L["Auction house"], "gavel" }, { "tooltip", L["Tooltip"], "eye" },
 		{ "look", L["Look"], "palette" }, { "alerts", L["Alerts"], "bell" } })
 	local profitTabs = { { "mins", L["Minimum profit"], "coin" }, { "scanning", L["Scanning"], "search" }, { "limits", L["Limits"], "clock" } }
-	if mcfg then table.insert(profitTabs, 3, { "flips", L["Everything else"], "chart" }) end
+	if mcfg then table.insert(profitTabs, 3, { "flips", L["Market Flips"], "chart" }) end
 	local profitPages = w:Tab("profit"):SubTabs(profitTabs)
 	local sellPages = w:Tab("sell"):SubTabs({ { "sell", L["Sell tab"], "bag" }, { "bags", L["Bags"], "trash" } })
 	w:Tab("buy")
@@ -354,7 +354,7 @@ local function BuildSettings()
 	sec = profitPages.mins:Section("profit", L["Minimum profit"], 180, "coin")
 	do
 		local COLS = { { "unit", 170, L["per unit"] }, { "pct", 288, L["in percent"] }, { "net", 406, L["per find, net"] } }
-		local NAMES = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Everything else"], craft = L["Crafting"] }
+		local NAMES = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], craft = L["Crafting"] }
 		local ICONS = { vendor = "coin", de = "sparkle", flips = "chart", craft = "layers" }
 		for _, c in ipairs(COLS) do sec:Text(c[2], -4, c[3], 108):SetJustifyH("CENTER") end
 		for i, kind in ipairs(ns.MIN_ORDER) do
@@ -459,8 +459,8 @@ local function BuildSettings()
 
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	if mcfg then
-		sec = profitPages.flips:Section("flips", L["Everything else"], 156, "chart")
-		Check(sec, 16, -8, L["Look for them in the full scan"], L["Buy > Groups > Everything else: what none of your groups covers (recipes, bags, pets), far below its usual lowest price. No grey items, gear only if you sold it before. VendorFloor keeps a price history for it."],
+		sec = profitPages.flips:Section("flips", L["Market Flips"], 156, "chart")
+		Check(sec, 16, -8, L["Look for them in the full scan"], L["Buy > Groups > Market Flips: what none of your groups covers (recipes, bags, pets), far below its usual lowest price. No grey items, gear only if you sold it before. VendorFloor keeps a price history for it."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
 		Slider(sec, 16, -36, L["Market value window (days)"], 7, 14, 1, function() return mcfg.windowDays end,
 			function(v)

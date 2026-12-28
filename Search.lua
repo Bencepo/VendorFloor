@@ -1178,7 +1178,7 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	if ns.OnShopBought then pcall(ns.OnShopBought, p.id, p.qty) end
 	if ns.CraftBought then pcall(ns.CraftBought, p.id, p.qty) end
 	-- more auctions of the row at that price: read them again, the next click buys the next one
-	-- (a watched item or one of "Everything else": always, its limit is checked again)
+	-- (a watched item or one of Market Flips: always, its limit is checked again)
 	local own = p.row and p.row.mat
 	if own and ns.GroupBought then ns.GroupBought(p.row, p.qty) end
 	if (p.more or own) and S.sel and S.sel.id == p.id and not S.inflight then S.Open(S.sel) end

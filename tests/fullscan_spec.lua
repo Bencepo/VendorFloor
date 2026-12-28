@@ -45,11 +45,36 @@ describe("full scan", function()
 		env.now = 1
 		T.FullTick(env.now)
 		assert.equal(0, requests)
+		assert.equal("run", (ns.FullRoundState()))
 		ready = true
 		env.now = 2
 		T.FullTick(env.now)
+		assert.equal(0, requests) -- never without a click
+		assert.equal("again", (ns.FullRoundState()))
+		T.StartFull()
 		assert.equal(1, requests)
 		assert.equal("waiting", T.Full().phase)
+	end)
+
+	it("lets the other searches go on when no second click comes", function()
+		db.lastFull, ready = 1000, false
+		T.StartFull()
+		env.now = 13
+		T.FullTick(env.now)
+		assert.is_false(T.Full().active)
+		assert.is_false(ns.FullFirst())
+		assert.equal(1000, db.lastFull)
+	end)
+
+	it("the mouse on the button keeps the line free, for a few seconds", function()
+		local sent = 0
+		ns.FullHover(true)
+		ns.Send(function() sent = sent + 1 end)
+		ns.FlushSend()
+		assert.equal(0, sent)
+		env.now = 7
+		ns.FlushSend()
+		assert.equal(1, sent)
 	end)
 
 	it("nothing else goes out before the request is answered", function()
@@ -74,26 +99,15 @@ describe("full scan", function()
 		assert.equal("sent 0.0, answer 4.0, list complete 6.5", table.concat(ns.fullTimes, ", "))
 	end)
 
-	it("a request sent without a click asks for another click soon, one from a click later", function()
-		ready = false
+	it("asks for another click when no answer comes", function()
 		T.StartFull()
-		assert.is_false(ns.FullAgain())
-		ready, env.now = true, 1
-		T.FullTick(1)
-		assert.equal(1, requests)
-		env.now = 2
-		T.StartFull()
-		assert.equal(1, requests)
+		env.now = 7
 		assert.equal("run", (ns.FullRoundState()))
-		env.now = 3.5
+		env.now = 9
 		assert.equal("again", (ns.FullRoundState()))
 		T.StartFull()
 		assert.equal(2, requests)
 		assert.equal("run", (ns.FullRoundState()))
-		env.now = 10
-		assert.equal("run", (ns.FullRoundState()))
-		env.now = 12
-		assert.equal("again", (ns.FullRoundState()))
 	end)
 
 	it("never takes the list of its own last scan for an answer", function()
@@ -104,11 +118,14 @@ describe("full scan", function()
 		assert.equal("waiting", T.Full().phase)
 	end)
 
-	it("sends a dropped request again", function()
+	it("a dropped request asks for another click at once", function()
 		T.StartFull()
 		T.handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 		env.now = 1
 		T.FullTick(env.now)
+		assert.equal(1, requests)
+		assert.equal("again", (ns.FullRoundState()))
+		T.StartFull()
 		assert.equal(2, requests)
 	end)
 

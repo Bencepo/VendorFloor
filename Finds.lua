@@ -563,7 +563,7 @@ end
 -- Once (2.1, Ben, Dec 28: "are there still things in the background that have to go?"): the Snipe page shows
 -- one minimum per kind, the profit per unit. The others filtered on unseen: percent, net per find and profit
 -- per bag slot are off for vendor and disenchant finds. Disenchanting is an estimate and keeps a fixed margin
--- (ns.DE_MARGIN), said in the field's tooltip. Crafting and "Everything else" keep all of theirs.
+-- (ns.DE_MARGIN), said in the field's tooltip. Crafting and Market Flips keep all of theirs.
 ns.DE_MARGIN = 10
 function ns.DropHiddenMins()
 	if db.minsOne then return end

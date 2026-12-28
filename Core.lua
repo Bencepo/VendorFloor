@@ -454,7 +454,12 @@ local SEND_FORCE = 10 -- seconds a query waits for the throttle before it is sen
 
 -- The full scan's request goes first and alone (Ben, Dec 27): nothing else goes out until it was
 -- answered, or the auction house drops it without a word.
+-- The mouse on the Full scan button does the same for a few seconds: the line is free when the click
+-- comes, and the request goes out straight from it (Ben, Dec 28: one sent 0.4 s later got no answer).
+local HOVER_HOLD = 6
+function ns.FullHover(on) ns.fullHover = on and GetTime() or nil end
 function ns.FullFirst()
+	if ns.fullHover and GetTime() - ns.fullHover < HOVER_HOLD then return true end
 	return full and full.active and (full.phase == "sending" or full.phase == "waiting") or false
 end
 

@@ -71,22 +71,23 @@ local function Mark(step)
 end
 ns.FullMark = Mark
 
--- clicked: sent straight from a click. The auction house answers those; one sent later, once a search
--- was out of the way, may stay unanswered (Ben's test, Nov 2026).
-local function SendFull(now, clicked)
-	full.clicked = clicked or false
+-- Only straight from a click: the auction house does not answer one sent later, once a search was out
+-- of the way (Ben's tests, Nov and Dec 28 2026).
+local function SendFull(now)
 	full.phase, full.t0, full.sends = "waiting", now, (full.sends or 0) + 1
 	if full.sends == 1 or not ns.fullTimes then Mark("sent") else Mark("sent again") end
 	ns.Log("full scan: request %d sent after %.1f s", full.sends, now - (full.began or now))
 	AH.ReplicateItems()
 end
 
--- No answer to the request yet, and the line is free: another click sends it anew. Soon when it went out
--- without a click, else after a while (a big auction house takes some seconds).
-local AGAIN_LATE, AGAIN_CLICKED = 2, 8
+-- Another click sends the request: at once when the line was busy at the first click, else after a while
+-- without an answer (a big auction house takes some seconds). Never sent without a click (Ben, Dec 28).
+local AGAIN = 8
 function ns.FullAgain()
-	return full.active and full.phase == "waiting" and GetTime() - full.t0 > (full.clicked and AGAIN_CLICKED or AGAIN_LATE)
-		and AH.IsThrottledMessageSystemReady() and true or false
+	if not full.active or not AH.IsThrottledMessageSystemReady() then return false end
+	-- not sent yet: a search was still under way at the click, now the line is free
+	if full.phase == "sending" then return true end
+	return full.phase == "waiting" and GetTime() - full.t0 > AGAIN
 end
 
 -- The click on Full scan wins over every search under way (Ben, Dec 27: it took long to start). Those it
@@ -114,8 +115,8 @@ ns.StartFull = function()
 	end
 	if full.active then
 		if ns.FullAgain() then
-			full.sends = 0
-			SendFull(GetTime(), true)
+			full.sends, full.began = 0, GetTime()
+			SendFull(full.began)
 			SetStatus(L["Full scan: waiting for the auction house …"])
 			ns.UpdateFullButton()
 		end
@@ -143,10 +144,15 @@ ns.StartFull = function()
 	MakeWay()
 	-- The request is one of the auction house's throttled messages: sent while a search is
 	-- still under way it is dropped without an answer. Send it now if the line is free,
-	-- otherwise as soon as it is (FullTick).
+	-- otherwise the button asks for another click as soon as it is.
 	BeginFull("sending")
-	if AH.IsThrottledMessageSystemReady() then SendFull(GetTime(), true) end
-	SetStatus(L["Full scan: waiting for the auction house …"])
+	if AH.IsThrottledMessageSystemReady() then
+		SendFull(GetTime())
+		SetStatus(L["Full scan: waiting for the auction house …"])
+	else
+		ns.Log("full scan: a search was still under way at the click")
+		SetStatus(L["Full scan: a search was still under way. Click again."])
+	end
 	ns.Refresh()
 end
 
@@ -300,7 +306,7 @@ local function JudgeItem(fin, pk, it)
 		end
 		if n > 1 then de = DisenchantValue(it.link or it.id, full.items, ns.DePlanned(it.id, n)) end
 	end
-	-- far below its own usual price (once the tab Market Flips): for "Everything else" of Buy > Groups. The
+	-- far below its own usual price (once the tab Market Flips): for Market Flips of Buy > Groups. The
 	-- whole listing decides which auctions count (#95, next price level); the
 	-- cheapest one against the market value first, so most items skip the plan
 	if ns.FeatureOn("buy") and ns.FlipsOn() then
@@ -416,7 +422,11 @@ local function FinishFull(failed)
 		full.active, full.phase = false, nil
 		-- an unanswered request did not use up the auction house's 15 minutes: allow a retry
 		db.lastFull = full.prevLast
-		SetStatus(L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."])
+		-- in the chat too: the pages do not all show the status line (Ben, Dec 28: "nothing happened")
+		local msg = L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."]
+		ns.Log("full scan: no answer after %.0f s", GetTime() - (full.t0 or GetTime()))
+		SetStatus(msg)
+		Print(msg)
 		ns.Refresh()
 		return
 	end
@@ -616,10 +626,19 @@ function ns.StartMatCheck()
 	return true
 end
 
+local CLICK_WAIT = 12
+function ns.CancelFull()
+	full.active, full.phase = false, nil
+	db.lastFull = full.prevLast
+	SetStatus("")
+	ns.Refresh()
+end
+
 local function FullTick(now)
 	if full.phase == "sending" then
-		-- a search was still under way: wait for the line, at most 10 seconds
-		if AH.IsThrottledMessageSystemReady() or now - full.t0 > 10 then SendFull(now) end
+		-- a search was still under way: the button asks for another click (ns.FullAgain); without one the
+		-- other searches go on after a while
+		if now - full.t0 > CLICK_WAIT then ns.CancelFull() end
 	elseif full.phase == "waiting" then
 		-- no answer: the auction house may have ignored the request because another addon ran a
 		-- full scan within the last 15 minutes. Its list is still there: read that one.
@@ -754,5 +773,4 @@ ns.FinishFull = FinishFull
 ns.FullTick = FullTick
 ns.FullWait = FullWait
 ns.ReadCraftPrice = ReadCraftPrice
-ns.SendFull = SendFull
 ns.StopCraftScan = StopCraftScan

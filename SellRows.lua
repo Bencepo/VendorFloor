@@ -475,7 +475,7 @@ local function Build()
 	local ui = CreateFrame("Frame", nil, body)
 	ui:SetSize(300, 22)
 	-- under the summary bar (AuctionsSum.lua), above the list's header
-	ui:SetPoint("TOP", body, "TOP", 0, ns.ui.modern and -108 or -12) -- Blizzard's look: the free row on top
+	ui:SetPoint("TOP", body, "TOP", 0, ns.ui.modern and -101 or -12) -- Blizzard's look: the free row on top
 	local box = ns.Kit.Edit(ui, 180)
 	box:SetPoint("LEFT", 0, 0)
 	box:SetTextInsets(24, 8, 0, 0)

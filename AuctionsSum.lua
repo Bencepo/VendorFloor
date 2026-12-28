@@ -217,8 +217,8 @@ local function Build()
 	if not body then return nil end
 	local C = ns.C
 	bar = CreateFrame("Frame", nil, body)
-	bar:SetPoint("TOPLEFT", body, "TOPLEFT", 16, -42)
-	bar:SetPoint("TOPRIGHT", body, "TOPRIGHT", -16, -42)
+	bar:SetPoint("TOPLEFT", body, "TOPLEFT", 16, -39)
+	bar:SetPoint("TOPRIGHT", body, "TOPRIGHT", -16, -39)
 	bar:SetHeight(62)
 	bar.parts = {}
 	-- three amounts across the whole width: on sale left, in the mail in the middle, total right

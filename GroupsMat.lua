@@ -140,7 +140,7 @@ end
 -- value, little, days, limit, profit (nil without a value) }.
 function M.Plan(group, id, ladder)
 	if not (ladder and ladder[1]) then return nil end
-	if group.virtual then return G.Own.Plan(group, id, ladder) end -- the watchlist, "Everything else"
+	if group.virtual then return G.Own.Plan(group, id, ladder) end -- the watchlist, Market Flips
 	local value, little, days = M.Value(id)
 	local limit = M.Limit(group, id, value)
 	if not limit then return nil end

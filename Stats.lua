@@ -26,7 +26,7 @@ ns.Stats = Stats
 local function Key(t) return date("%Y-%m-%d", t) end
 
 -- What came through your groups per day, read from the group book: { [day] = { spent, sold, cost,
--- buys, sales, it = { [itemID] = { net, n } } } }. "Everything else" (group "rest") is left out: the
+-- buys, sales, it = { [itemID] = { net, n } } } }. Market Flips (group "rest") is left out: the
 -- Market Flips fields of db.days already hold it.
 local booked = {}
 local function GroupDays()
@@ -77,7 +77,7 @@ local function Into(row, spent, sold, cost, buys, sales, dep)
 end
 
 -- Sums the days of a list of keys into one table. snipe, groups, craft: the rows of the balance, each
--- sale in exactly one of them (Market Flips are the group "Everything else").
+-- sale in exactly one of them (Market Flips are the group Market Flips).
 local function Sum(keys)
 	local s = { net = 0, sold = 0, sales = 0, bought = 0, fBuys = 0, vBuys = 0, fProfit = 0, fCost = 0, items = {},
 		snipe = Row(), groups = Row(), craft = Row() }
@@ -642,7 +642,7 @@ function Balance.Tip(key, r, stock)
 		if st.de > 0 then lines[#lines + 1] = { L["Still to disenchant"], tostring(st.de) } end
 		lines[#lines + 1] = L["Sold: at a merchant. Disenchanting purchases count as spent; sales of their materials are not counted, their cost cannot be told."]
 	elseif key == "groups" then
-		lines[#lines + 1] = L["Purchases from your groups, the watchlist and \"Everything else\". Sales: auctions, read from the mail."]
+		lines[#lines + 1] = L["Purchases from your groups, the watchlist and Market Flips. Sales: auctions, read from the mail."]
 	else
 		lines[#lines + 1] = L["Materials bought after clicking a recipe. Sales: crafted goods you auctioned, against the materials; those you already had count at their price when you started."]
 	end

@@ -437,6 +437,7 @@ local function DialogWindow(name, width, height)
 	if Modern() and UI and type(UI.CreateWindow) == "function" and C then
 		local dy = HEAD_H + 6 - 30
 		w = UI:CreateWindow({ name = name, addon = "VendorFloor", title = "VendorFloor", compact = HEAD_H,
+			logo = "Interface\\AddOns\\VendorFloor\\Icons\\logo-small", -- readable at 26 px (Ben, Dec 28: variant A)
 			width = width, height = height + dy, theme = C, accent = C.gold })
 		w.modern, w.dy = true, dy
 		w.title = w.headTitle and TitleProxy(w, w.headTitle, width) or w:CreateFontString(nil, "OVERLAY", "GameFontNormal")

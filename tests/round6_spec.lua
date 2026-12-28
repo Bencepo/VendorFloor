@@ -201,12 +201,12 @@ describe("round 6 (Dec 24)", function()
 			assert.equal("run", ns.FullRoundState())
 			ready = true
 			env.now = 1
-			T.FullTick(env.now)
+			T.StartFull()
 			assert.equal(1, requests)
-			-- dropped: sent again
+			-- dropped: another click sends it again
 			T.handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 			env.now = 2
-			T.FullTick(env.now)
+			T.StartFull()
 			assert.equal(2, requests)
 			T.Full().active = false
 			local state, left = ns.FullRoundState()

@@ -74,7 +74,7 @@ function G.Every()
 	return out
 end
 
--- Those of a list a live search can read: "Everything else" comes from the full scan only.
+-- Those of a list a live search can read: Market Flips comes from the full scan only.
 function G.Live(groups)
 	local out = {}
 	for _, group in ipairs(groups) do
@@ -228,7 +228,7 @@ G.CATS = {
 	{ key = "mats", label = L["Materials"], icon = "layers" },
 	{ key = "use", label = L["Consumables"], icon = "droplet" },
 	{ key = "other", label = L["Other"], icon = "grid" },
-	{ key = "rest", label = L["Everything else"], icon = "chart" },
+	{ key = "rest", label = L["Market Flips"], icon = "chart" },
 }
 G.CAT_CLASS = { [0] = "use", [3] = "mats", [5] = "mats", [7] = "mats" } -- by item class, for material groups
 
