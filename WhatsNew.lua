@@ -14,6 +14,7 @@ ns.WhatsNew = {
 	{ 1, "Sell: the summary line stays on one line and no longer runs into the list, and \"Clear all\" is exactly as wide as the two buttons under it." },
 	{ 1, "Prices learn from your sales: items whose slot, suffix or kind takes you longer to sell than your average get a lower group price (down to 20 % less), faster ones a slightly higher one (up to 10 %). The Sell tab does the same where nobody else lists the item. The tooltip says so." },
 	{ 1, "The break-even on Sell knows what you paid on the Buy side too (Search, Groups and the offer to buy cheaper listings): buying more at a higher price raises it. Counted from this version on." },
+	{ 1, "Watchlist and Market Flips moved into Buy > Groups; their tabs under Profit are gone. The watchlist is the first category: each item keeps its own limit, add and remove items right in the list, your entries and the alert sound stay. \"Everything else\" at the end takes what none of your groups covers (recipes, plain gear, bags) and lies far below its own usual price: filled by the full scan, the best 20 finds, one per item." },
 	{ 1, "Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it (\"Rageclaw Cloak of the Beast\": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits." },
 	{ 1, "Sell: armour and weapons without a current low no longer say \"vendor\" when the only listing was ignored as far too cheap. Similar items price them, else the \"no offers\" price." },
 	{ 1, "Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first." },
@@ -195,4 +196,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "b8554a59"
+ns.WhatsNewSum = "d43ee195"

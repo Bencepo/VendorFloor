@@ -243,7 +243,7 @@ end
 local function BeginFinish()
 	local total = 0
 	for _ in pairs(full.items or {}) do total = total + 1 end
-	full.phase, full.fin = "finishing", { stage = 1, found = {}, counts = { vendor = 0, de = 0, wish = 0, flips = 0 }, total = total, done = 0 }
+	full.phase, full.fin = "finishing", { stage = 1, found = {}, counts = { vendor = 0, de = 0 }, wish = {}, total = total, done = 0 }
 	full.keys = nil
 	wipe(matCache)
 	SetStatus(L["Full scan: evaluating %d auctions …"]:format(full.count or 0))
@@ -272,7 +272,6 @@ end
 -- 2. the finds of one item, per tab
 local function JudgeItem(fin, pk, it)
 	local found, counts = fin.found, fin.counts
-	local plan = nil ---@type table|nil Market Flips: the plan of the listing (below)
 	local function add(mode, target, unit, count)
 		local k = GroupKey(it.key, mode)
 		local g = found[k]
@@ -290,10 +289,6 @@ local function JudgeItem(fin, pk, it)
 			g.name, g.link, g.base = baseName or g.name, baseLink or g.link, true
 		end
 		if mode == "de" then AddVariant(g, it.key, unit) end
-		if mode == "flips" and plan then
-			g.flipMax, g.flipNext, g.flipResale, g.flipCap = plan.maxUnit, plan.next, plan.resale, plan.cap
-			g.flipUnits, g.flipPerDay, g.flipVolumeSource, g.flipQty = plan.units, plan.perDay, plan.volumeSource, plan.qty
-		end
 	end
 	local de = DisenchantValue(it.link or it.id, full.items)
 	if de and ns.DePlanned then
@@ -305,7 +300,8 @@ local function JudgeItem(fin, pk, it)
 		end
 		if n > 1 then de = DisenchantValue(it.link or it.id, full.items, ns.DePlanned(it.id, n)) end
 	end
-	-- Market Flips: the whole listing decides which auctions count (#95, next price level); the
+	-- far below its own usual price (once the tab Market Flips): for "Everything else" of Buy > Groups. The
+	-- whole listing decides which auctions count (#95, next price level); the
 	-- cheapest one against the market value first, so most items skip the plan
 	if ns.FlipsOn() then
 		local stats = ns.FlipStats(pk)
@@ -319,17 +315,8 @@ local function JudgeItem(fin, pk, it)
 			local block, cap = ns.FlipBlock(it.id)
 			if not block then
 				-- how many to buy: volume, kind of item, thin market, cheap share (round 20)
-				plan = ns.FlipPlanWith(pk, stats, it.a, cap)
-				if plan.ok then
-					-- the units at the dearest price that still count: the volume cap may keep only
-					-- some of them (#95)
-					plan.atMax = plan.units
-					for _, x in ipairs(it.a) do
-						if not x[3] and x[1] < plan.maxUnit then plan.atMax = plan.atMax - x[2] end
-					end
-				else
-					plan = nil
-				end
+				local plan = ns.FlipPlanWith(pk, stats, it.a, cap)
+				if plan.ok and ns.Groups and ns.Groups.Scan then ns.Groups.Scan.Flip(it, plan, stats.days) end
 			end
 		end
 	end
@@ -339,14 +326,7 @@ local function JudgeItem(fin, pk, it)
 		if not own then
 			if it.vendor > 0 and Worth(it.vendor, unit, count) then add("vendor", it.vendor, unit, count) end
 			if de and Worth(de, unit, count, "de") then add("de", de, unit, count) end
-			if want and unit <= want.max then add("wish", want.max, unit, count) end
-			if plan and unit < plan.maxUnit then
-				add("flips", plan.net, unit, count)
-			elseif plan and unit == plan.maxUnit and plan.atMax > 0 then
-				local n = min(count, plan.atMax)
-				plan.atMax = plan.atMax - n
-				add("flips", plan.net, unit, n)
-			end
+			if want and unit <= want.max and unit < (fin.wish[it.id] or math.huge) then fin.wish[it.id] = unit end
 		end
 	end
 end
@@ -379,7 +359,7 @@ end
 local function FinishLists()
 	Mark("done")
 	full.active, full.phase = false, nil
-	local found, counts = full.fin.found, full.fin.counts
+	local found, counts, wish = full.fin.found, full.fin.counts, full.fin.wish
 	full.fin = nil
 	local now, new, newAlert, newWish = GetTime(), 0, 0, 0
 	full.doneAt = now -- the Full scan pill shows "done" for a few seconds (UI.lua ns.FullRoundState)
@@ -391,15 +371,12 @@ local function FinishLists()
 		if d then
 			d.price, d.count, d.profit, d.listed, d.fullAt, d.stale = g.price, g.count, g.profit, g.listed, now, false
 			d.vendor, d.mode, d.pk = g.vendor, g.mode, g.pk
-			d.flipMax, d.flipNext, d.flipResale, d.flipCap = g.flipMax, g.flipNext, g.flipResale, g.flipCap
-			d.flipUnits, d.flipPerDay, d.flipVolumeSource, d.flipQty = g.flipUnits, g.flipPerDay, g.flipVolumeSource, g.flipQty
 			if g.variants then d.variants, d.key, d.vi, d.triedPlain = g.variants, g.key, 1, nil end
 			d.plainKey = d.plainKey or g.plainKey
 		else
 			Confirm(g, true)
 			new = new + 1
 			if g.mode == "vendor" or g.mode == "de" then newAlert = newAlert + 1 end
-			if g.mode == "wish" then newWish = newWish + 1 end
 		end
 	end
 	-- the full list is complete: what it did not show is gone
@@ -412,12 +389,21 @@ local function FinishLists()
 	-- kept for the next visit: until the next full scan is allowed the finds come from here
 	SortDeals()
 	SaveFinds()
-	SetStatus(L["Full scan done: %d auctions. Vendor %d, disenchant %d, flips %d finds."]:format(full.count or 0,
-		counts.vendor, counts.de, counts.flips))
+	SetStatus(L["Full scan done: %d auctions. Vendor %d, disenchant %d finds."]:format(full.count or 0, counts.vendor, counts.de))
+	-- watched items within their limit that were not there, or dearer, at the last scan
+	local seen = {}
+	for id, unit in pairs(wish) do
+		if unit < (full.wishSeen and full.wishSeen[id] or math.huge) then newWish = newWish + 1 end
+		seen[id] = unit
+	end
+	full.wishSeen = seen
+	if newWish > 0 then
+		Print(L["Watchlist: %d items within your price limit."]:format(newWish))
+		Alert("wish")
+	end
 	if new > 0 then
-		Print(L["%d new finds (vendor %d, disenchant %d, flips %d)."]:format(new, counts.vendor, counts.de, counts.flips))
+		Print(L["%d new finds (vendor %d, disenchant %d)."]:format(new, counts.vendor, counts.de))
 		if newAlert > 0 then Alert() end
-		if newWish > 0 then Alert("wish") end
 	end
 	if db.loop then scan.nextAt = GetTime() + 5 end
 	ns.Refresh()

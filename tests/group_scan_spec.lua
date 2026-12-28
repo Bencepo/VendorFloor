@@ -15,7 +15,7 @@ describe("groups from the full scan", function()
 	before_each(function()
 		opened = {}
 		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sales.lua", "Sell.lua",
-			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua", "GroupsMat.lua", "GroupScan.lua" }, function(e)
+			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua", "GroupsMat.lua", "GroupScan.lua", "Lists.lua" }, function(e)
 			e.VendorFloorDB = {}
 			e.Enum = e.Enum or {}
 			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
@@ -95,21 +95,23 @@ describe("groups from the full scan", function()
 	it("lists closed categories; one tick takes all their groups, empty ones are left out", function()
 		local a, b, c = Group("A", "cloak"), Group("B", "cloak", { folder = "F" }), Group("C", "1h")
 		G.Refresh()
-		assert.equal(2, #rows)
-		assert.equal("weapon", rows[1].cat)
-		assert.equal(2, rows[2].size)
-		assert.is_false(rows[2].off) -- nothing ticked: nothing left out
-		rows[2].button.onClick()
+		assert.equal(4, #rows) -- with the watchlist on top and "Everything else" at the end
+		assert.equal("weapon", rows[2].cat)
+		assert.equal("watch", rows[1].cat)
+		assert.equal("rest", rows[4].cat)
+		assert.equal(2, rows[3].size)
+		assert.is_false(rows[3].off) -- nothing ticked: nothing left out
+		rows[3].button.onClick()
 		assert.is_true(a.ticked and b.ticked)
 		assert.is_nil(c.ticked)
-		assert.is_true(rows[1].off)
+		assert.is_true(rows[2].off)
 		b.ticked = nil
 		G.Refresh()
-		assert.equal("partial", rows[2].button.check)
-		rows[2].onClick()
-		assert.equal(5, #rows) -- A, the folder F and B
-		rows[2].onClick()
-		assert.equal(2, #rows)
+		assert.equal("partial", rows[3].button.check)
+		rows[3].onClick()
+		assert.equal(7, #rows) -- A, the folder F and B
+		rows[3].onClick()
+		assert.equal(4, #rows) -- with the watchlist on top and "Everything else" at the end
 	end)
 
 	it("evaluates only once the tab shows, and only the ticked groups", function()
@@ -149,7 +151,8 @@ describe("groups from the full scan", function()
 		assert.equal(601, G.result.list[1].id)
 		-- the last tick gone: everything again, nothing evaluated twice
 		Row("weapon").button.onClick()
-		assert.equal(1, #runs)
+		assert.equal(2, #runs)
+		assert.same({ G.Own.watch, G.Own.rest }, runs[2]) -- not ticked before: only they are new
 		assert.is_true(G.Whole())
 		assert.equal(2, #G.result.list)
 	end)
@@ -161,7 +164,7 @@ describe("groups from the full scan", function()
 		assert.equal(2, #G.result.list)
 		assert.equal(1, Row("weapon").count)
 		assert.is_false(Row("weapon").off)
-		assert.equal(2, #G.Chosen())
+		assert.equal(2, #G.Live(G.Chosen()))
 		Row("jewelry").onClick()
 		Row("weapon").onClick()
 		local function Find(label, folder)
@@ -356,6 +359,125 @@ describe("groups from the full scan", function()
 		assert.same({ 100, 1, 200, 1, 300, 2, 500, 1, 600, 1, 700, 1 }, e.ladder)
 		assert.equal(9, e.qty)
 		assert.equal(100, e.low)
+	end)
+
+	-- Ben, Dec 28: the groups take over the tabs Watchlist and Market Flips
+	describe("watchlist and everything else", function()
+		local O
+
+		before_each(function()
+			O = G.Own
+			ns.db.marketSettings.minDays, ns.db.marketSettings.minListings = 3, 1
+			ns.db.marketSettings.minNetProfit, ns.db.groupMinProfit = 100, 0
+			Item(801, "Recipe: Soup", 50, 9, 5, "", 2)
+			Item(802, "Plain Belt", 50, 4, 1, "INVTYPE_WAIST", 2)
+			Item(803, "Heart of Fire", 5, 7, 10, "", 1)
+		end)
+
+		local function Plan(price, resale, units)
+			return { net = math.floor(resale * 0.95), units = units or 1, cost = price * (units or 1), maxUnit = price, resale = resale }
+		end
+		local function Full(rest)
+			X.Begin()
+			X.Item(803, { { 58, 3 }, { 70, 9 }, { 40, 2, true } })
+			X.Item(801, { { 900, 1 } }) -- a recipe is kept only while it is watched
+			for id, r in pairs(rest or {}) do
+				X.Flip({ id = id, key = { itemID = id, itemLevel = 7 }, name = env.items[id].name, link = r.link,
+					a = { { r[1], 1 }, { r[2], 4 } } }, Plan(r[1], r[2]), 5)
+			end
+			X.Done()
+		end
+
+		it("each watched item up to its own limit, no minimum profit, on top of the list", function()
+			ns.db.wishlist = { [803] = { max = 65 }, [801] = { max = 800 } }
+			ns.db.groupMinProfit = 100000
+			Full()
+			G.ShowPage()
+			local list = G.View(G.sel)
+			assert.equal(1, #list)
+			assert.equal(803, list[1].id)
+			assert.equal(3, list[1].units)
+			assert.equal(65, list[1].limit)
+			assert.equal(1, Row("watch").count)
+			assert.equal(2, Row("watch").size)
+			-- a new limit reads the scan again
+			ns.WishSet(801, 1000)
+			assert.equal(2, #G.found[O.watch])
+			ns.WishRemove(803)
+			assert.equal(1, #G.found[O.watch])
+			assert.is_nil(ns.db.wishlist[803])
+		end)
+
+		it("shows the items with limit and price and the line to add one", function()
+			ns.db.wishlist = { [803] = { max = 65 } }
+			ns.db.buyNow = { [803] = { 58, env.time() } }
+			G.ToggleCat("watch")
+			G.Refresh()
+			assert.is_true(rows[2].head)
+			assert.equal("Heart of Fire", rows[3].item[1])
+			assert.is_true(rows[3].hit)
+			assert.truthy(rows[4].widget)
+			rows[4].widget.item.text, rows[4].widget.price.text = "801", "9s"
+			ns.ParseMoney = function(text) return text == "9s" and 900 or nil end
+			rows[4].widget.Add()
+			assert.equal(900, ns.db.wishlist[801].max)
+			rows[3].del.onClick()
+			assert.is_nil(ns.db.wishlist[803])
+		end)
+
+		it("everything else: what no group covers, one per item, without suffixes, the best 20", function()
+			Group("Belts", "a:1")
+			local rest = { [801] = { 500, 2000 }, [802] = { 500, 2000 }, [501] = { 100, 900, link = Link(501, "Ranger Cloak of the Bear", 1) } }
+			for i = 1, 25 do
+				Item(900 + i, "Bag " .. i, 10, 1, 0, "", 1)
+				rest[900 + i] = { 100, 1000 + i }
+			end
+			Full(rest)
+			G.ShowPage()
+			local found = G.found[O.rest]
+			assert.equal(20, #found)
+			assert.equal(801, found[1].id)
+			assert.equal(7, found[1].key.itemLevel)
+			assert.equal(1900 - 500, found[1].profit)
+			for _, c in ipairs(found) do
+				assert.is_true(c.id ~= 802 and c.id ~= 501)
+				assert.is_true(c.id ~= 901)
+			end
+			assert.equal("", Row("rest").size)
+			assert.is_nil(Row("rest").open)
+			ns.SetFlips(false)
+			G.Refresh()
+			assert.is_nil(Row("rest"))
+		end)
+
+		it("checks the rest again with the auctions as they are", function()
+			Full({ [801] = { 500, 2000 } })
+			G.ShowPage()
+			local c = G.found[O.rest][1]
+			assert.equal(1, G.Mat.Plan(O.rest, 801, { { 500, 1 }, { 1990, 1 } }).units)
+			assert.is_nil(G.Mat.Plan(O.rest, 801, { { 500, 1 }, { 520, 1 } })) -- it would sell below 520 now
+			assert.is_nil(G.Mat.Plan(O.rest, 801, { { 600, 1 } }))
+			-- bought: in the books as a purchase to post again, with its target
+			assert.is_true(O.Record(c, 1, 500))
+			assert.equal(500, ns.db.flipBought[801].cost)
+			assert.is_false(O.Record({ mat = true, id = 803, group = O.watch }, 1, 50))
+		end)
+
+		it("a live search leaves the rest out; the own two are neither exported nor deleted", function()
+			ns.db.wishlist = { [803] = { max = 65 } }
+			local a = Group("Cloaks", "cloak")
+			assert.same({ O.watch, a, O.rest }, G.Every())
+			assert.same({ O.watch, a }, G.Live(G.Every()))
+			assert.is_false(G.Search(O.rest))
+			G.TickAll({ O.watch, O.rest, a })
+			assert.same({ a }, G.Ticked(true))
+			assert.equal(3, #G.Ticked())
+			assert.is_true(ns.db.groupTicks.watch)
+			ns.db.groupTicks = nil -- first start after the change, with ticks set: both join in
+			assert.is_true(O.watch.ticked and O.rest.ticked)
+			a.ticked, ns.db.groupTicks = nil, nil
+			assert.is_nil(O.watch.ticked)
+		end)
 	end)
 end)
 

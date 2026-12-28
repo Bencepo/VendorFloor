@@ -132,6 +132,8 @@ function ns.GroupList(parent)
 
 	local function RowHeight(row)
 		local h = HEIGHTS[t.look] or HEIGHTS.compact
+		if row.item then return row.head and 20 or 26 end
+		if row.widget then return 34 end
 		return row.cat and h.cat or row.folder and h.folder or h.group
 	end
 
@@ -291,6 +293,7 @@ function ns.GroupList(parent)
 		r.icon:SetVertexColor(color[1], color[2], color[3], 1)
 		r.icon:SetSize(16, 16)
 		Left(r.icon, r, 30)
+		r.chev:SetShown(row.open ~= nil)
 		r.chev:SetTexture(Art(row.open and "chevron_down" or "chevron_right"))
 		r.chev:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
 		Left(r.chev, r, width - 18)
@@ -301,7 +304,47 @@ function ns.GroupList(parent)
 		Name(r.name, row.label .. "  " .. muted .. row.size .. "|r", right - 53, RowHeight(row), row.off and C.muted or C.text)
 	end
 
+	-- A watched item: name, your limit and the price now (green within the limit); head: the titles over
+	-- them; a widget (the line to add one) fills its row.
+	local function PaintItem(r, row, width, even)
+		r:SetHeight(RowHeight(row))
+		r.bg:SetVertexColor(1, 1, 1, even and not row.head and 0.035 or 0)
+		for _, part in ipairs({ r.band, r.tick, r.chev, r.icon, r.mark, r.del, r.chip, r.sub, r.badge, r.badgeBg, r.glow }) do part:Hide() end
+		if row.widget then
+			r.name:SetText("")
+			row.widget:SetFrameLevel(r:GetFrameLevel() + 2)
+			row.widget:ClearAllPoints()
+			row.widget:SetPoint("TOPLEFT", r, "TOPLEFT", 30, -4)
+			row.widget:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 4)
+			row.widget:Show()
+			t.widget, t.widgetOn = row.widget, true
+			return
+		end
+		if not r.limit then
+			r.limit, r.now = Kit.Text(r, { justify = "RIGHT" }), Kit.Text(r, { justify = "RIGHT" })
+		end
+		Left(r.del, r, width - 18)
+		if Over(r) then r.del:SetShown(row.del ~= nil) end
+		local right = width - 22
+		for i, fs in ipairs({ r.now, r.limit }) do
+			local text = row.item[i == 1 and 3 or 2]
+			fs:SetWidth(62)
+			Kit.Fit(fs, text, 8)
+			Kit.Color(fs, row.head and C.muted or i == 1 and (row.hit and { 0.44, 0.81, 0.48 } or C.muted) or C.text)
+			Left(fs, r, right - 62)
+			fs:Show()
+			right = right - 66
+		end
+		Left(r.name, r, 30)
+		Name(r.name, row.item[1], right - 30, RowHeight(row), row.head and C.muted or C.text)
+	end
+
 	local function Paint(r, row, width, even)
+		if r.limit then
+			r.limit:Hide()
+			r.now:Hide()
+		end
+		if row.item or row.widget then return PaintItem(r, row, width, even) end
 		if row.cat then return PaintCat(r, row, width) end
 		local classic, height = t.look == "classic", RowHeight(row)
 		r:SetHeight(height)
@@ -457,6 +500,7 @@ function ns.GroupList(parent)
 		self.bar = self.bar or Kit.ScrollBar(self)
 		width = width - self.bar:Update(top, last, self.offset, #self.data - last, #self.data)
 		local y, n = 0, 0
+		self.widgetOn = false
 		for i = self.offset + 1, #self.data do
 			local row = self.data[i]
 			local h = RowHeight(row)
@@ -471,6 +515,8 @@ function ns.GroupList(parent)
 			r:Show()
 			y = y + h
 		end
+		-- only when its row is out of sight: hiding it would take the cursor out of its field
+		if self.widget and not self.widgetOn then self.widget:Hide() end
 		for i = n + 1, #self.lines do
 			self.lines[i].row = nil
 			self.lines[i]:Hide()

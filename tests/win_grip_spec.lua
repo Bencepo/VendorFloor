@@ -98,9 +98,33 @@ describe("the resize grip on every tab", function()
 				ns.RefreshWindow()
 				Check(page)
 			end
-			assert.is_true(seen > 12)
+			assert.is_true(seen > 10)
 		end)
 	end
+
+	-- Ben, Dec 28: the watchlist is the first category of Buy > Groups
+	it("menu and right-click open the watchlist in Groups, item and limit filled in", function()
+		Load("logo")
+		env.items[803] = { name = "Heart of Fire", sell = 5, classID = 7, subclassID = 10, equipLoc = "", quality = 1 }
+		ns.db.wishlist = { [803] = { max = 65, name = "Heart of Fire" } }
+		ns.ToggleWishlist()
+		assert.equal("shop", ns.Side())
+		assert.equal("Groups", ns.shop.tab)
+		local list = ns.Groups.page.list
+		assert.equal("watch", list.data[1].cat)
+		assert.is_true(list.widget:IsShown())
+		local shown
+		for _, r in ipairs(list.lines) do if r.row and r.row.del and r.row.item then shown = r end end
+		assert.equal("Heart of Fire", shown.name.text)
+		assert.truthy(shown.limit.text:find("65"))
+		ns.WishPrefill(803, 65)
+		assert.truthy(list.widget.item.text:find("803") or list.widget.item.text:find("Heart"))
+		assert.equal("65c", list.widget.price.text)
+		-- closed again: the line to add one goes with it
+		ns.Groups.ToggleCat("watch")
+		ns.RefreshWindow()
+		assert.is_false(list.widget:IsShown())
+	end)
 
 	it("stays on top when the window gets another level (in the auction house)", function()
 		local f = Load("logo")

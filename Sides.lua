@@ -42,7 +42,7 @@ function ns.SellPage() return ns.sell and ns.sell.page or "sell" end
 function ns.BuyTab()
 	local tab = db and db.tab
 	if SIDE_OF[tab] ~= "buy" then tab = db and db.buyTab end
-	if SIDE_OF[tab] ~= "buy" or (tab == "flips" and not ns.FlipsOn()) then tab = "vendor" end
+	if SIDE_OF[tab] ~= "buy" then tab = "vendor" end
 	return tab
 end
 

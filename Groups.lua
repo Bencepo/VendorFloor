@@ -65,6 +65,24 @@ function G.All()
 	return db.groups
 end
 
+-- Your groups between the addon's own two (GroupScan.lua G.Own): the watchlist first.
+function G.Every()
+	local own, out = G.Own, {}
+	if own and db then out[1] = own.watch end
+	for _, group in ipairs(G.All()) do out[#out + 1] = group end
+	if own and db and ns.FlipsOn() then out[#out + 1] = own.rest end
+	return out
+end
+
+-- Those of a list a live search can read: "Everything else" comes from the full scan only.
+function G.Live(groups)
+	local out = {}
+	for _, group in ipairs(groups) do
+		if group.virtual ~= "rest" and not (group.virtual == "watch" and not group.ids[1]) then out[#out + 1] = group end
+	end
+	return out
+end
+
 ---------------------------------------------------------------------------
 -- Work over frames: all of a group run's processing is one coroutine that gives the frame back
 -- after BUDGET ms (25 groups in one frame froze the game). G.Step() marks the end of a work unit.
@@ -203,16 +221,19 @@ end
 -- groups. Every group belongs to exactly one, told by its type; one that takes several kinds of
 -- items is in "other".
 G.CATS = {
+	{ key = "watch", label = L["Watchlist"], icon = "eye" },
 	{ key = "weapon", label = L["Weapons"], icon = "sword" },
 	{ key = "armor", label = L["Armor"], icon = "shirt" },
 	{ key = "jewelry", label = L["Cloaks & jewelry"], icon = "sparkle" },
 	{ key = "mats", label = L["Materials"], icon = "layers" },
 	{ key = "use", label = L["Consumables"], icon = "droplet" },
 	{ key = "other", label = L["Other"], icon = "grid" },
+	{ key = "rest", label = L["Everything else"], icon = "chart" },
 }
 G.CAT_CLASS = { [0] = "use", [3] = "mats", [5] = "mats", [7] = "mats" } -- by item class, for material groups
 
 function G.Category(group)
+	if group.virtual then return group.virtual end
 	if G.IsMat(group) then
 		local cat
 		local function Add(classID)
@@ -1934,6 +1955,7 @@ end
 
 -- Does a candidate keep both margins at this price (nil: the price of the search)?
 function G.Passes(c, now)
+	if c.group and c.group.virtual == "watch" then return c.units > 0 end -- only your limit counts
 	if c.mat then -- its percentage and the group's profit a unit are in its limit; the field: the whole find
 		local least = db and tonumber(db.groupMinProfit) or 0
 		return c.units > 0 and (least <= 0 or not c.profit or c.profit >= least)
@@ -2125,7 +2147,7 @@ local function Finish(run)
 	end
 	G.Progress.Done(run)
 	G.Progress.Log(run)
-	G.result = { groups = run.groups, list = merged, at = time(), all = not G.Ticked()[1] and #run.groups > 1 and #run.groups == #G.All() }
+	G.result = { groups = run.groups, list = merged, at = time(), all = not G.Ticked()[1] and #run.groups > 1 and #run.groups == #G.Live(G.Every()) }
 	G.pick = nil
 	if G.loop.on then G.LoopFound(merged) end
 	-- the find clicked during the search is selected, its auctions read again; else the first one,
@@ -2598,7 +2620,12 @@ end
 function G.Search(what, loop)
 	if not what then return false end
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return false end
-	local groups = what[1] and what or { what }
+	local groups = G.Live(what[1] and what or { what })
+	if not groups[1] then
+		if loop then G.SetContinuous(false) end
+		Status(L["Nothing to search live: this list is filled by the full scan."])
+		return false
+	end
 	local run = { groups = groups, queries = G.Queries(groups), qi = 1, pages = 0, rows = {}, taken = {}, asked = 0, reused = 0 }
 	G.Progress.Start(run)
 	local old = G.run
@@ -2711,14 +2738,16 @@ function G.LoopSeen(c) G.loop.new[FindKey(c)] = nil end
 
 -- The finds of a round: those not there before are pinned, with the find sound (at most once a minute).
 function G.LoopFound(list)
-	local fresh = false
+	local fresh, watched = false, false
 	for _, c in ipairs(list) do
 		local key = FindKey(c)
 		if not G.loop.seen[key] and G.Passes(c) then
-			G.loop.seen[key], G.loop.new[key], fresh = true, true, true
+			G.loop.seen[key], G.loop.new[key] = true, true
+			if c.group and c.group.virtual == "watch" then watched = true else fresh = true end
 		end
 	end
 	if fresh and ns.Alert then ns.Alert("find") end
+	if watched and ns.Alert then ns.Alert("wish") end
 end
 
 -- You select or buy: the round under way ends here, the next one comes after the pause.
@@ -3002,6 +3031,8 @@ function G.View(group)
 	tsort(shown, function(x, y)
 		local nx, ny = G.IsNew(x), G.IsNew(y)
 		if nx ~= ny then return nx end -- new finds of continuous mode on top until clicked
+		local wx, wy = x.group and x.group.virtual == "watch" or false, y.group and y.group.virtual == "watch" or false
+		if wx ~= wy then return wx end -- then what you watch
 		local a, b = value[x], value[y]
 		if a ~= b then
 			if a == nil or b == nil then return a ~= nil end
@@ -3513,7 +3544,7 @@ end
 -- The ticked groups as one text, all of them when none is ticked.
 function G.AskExportSet()
 	local UI = Library()
-	local groups = G.Ticked()
+	local groups = G.Ticked(true)
 	if not groups[1] then groups = G.All() end
 	if not (groups[1] and UI and UI.Confirm and ns.ShowCopy) then return end
 	local shared = groups[1].folder
@@ -4074,7 +4105,7 @@ end
 -- The ticked groups ("n ticked" above the footer): one question.
 function G.AskDeleteTicked()
 	local UI = Library()
-	local list = G.Ticked()
+	local list = G.Ticked(true)
 	if not (list[1] and UI and UI.Confirm) then return end
 	local names = {}
 	for i, g in ipairs(list) do
@@ -4352,9 +4383,10 @@ local function Build(parent)
 	return root
 end
 
-function G.Ticked()
+-- own: without the addon's own two (to export or delete)
+function G.Ticked(own)
 	local out = {}
-	for _, g in ipairs(G.All()) do if g.ticked then out[#out + 1] = g end end
+	for _, g in ipairs(own and G.All() or G.Every()) do if g.ticked then out[#out + 1] = g end end
 	return out
 end
 
@@ -4362,8 +4394,7 @@ end
 function G.Wanted()
 	local ticked = G.Ticked()
 	if ticked[1] then return ticked end
-	for i, g in ipairs(G.All()) do ticked[i] = g end -- a copy: the list changes with every new group
-	return ticked
+	return G.Every() -- a copy: the list changes with every new group
 end
 
 -- The name in its item quality's colour.
@@ -4439,10 +4470,10 @@ end
 function G.Refresh()
 	if not page then return end
 	local Kit = ns.Kit
-	local groups = G.All()
+	local groups = G.Every()
 	local found = false
 	for _, g in ipairs(groups) do if g == G.sel then found = true end end
-	if not found then G.sel = groups[1] end
+	if not found then G.sel = G.All()[1] or groups[1] end
 	G.PruneFolders()
 	local inResult = false
 	if G.folderSel then G.sel, inResult = FolderView(G.folderSel) end
@@ -4563,6 +4594,46 @@ function G.Refresh()
 			end
 		end
 	end
+	-- out of all finds only those of one group; the second click all again
+	local function ShowOnly(g)
+		local again = G.result and G.result.only and g == G.sel and not G.folderSel
+		G.Narrow(not again and { g } or nil)
+		G.sel, G.pick, G.folderSel = g, nil, nil
+		if not G.run and ns.ahOpen then G.SelectFirst() end
+		ns.RefreshWindow()
+	end
+	-- the watched items with limit and price now, and the line to add one
+	local function WatchRows()
+		rows[#rows + 1] = { item = { L["Item"], L["Limit"], L["Now"] }, head = true }
+		local items = {}
+		for _, id in ipairs(G.Own.watch.ids) do
+			items[#items + 1] = { id = id, name = GetItemInfo(id) or db.wishlist[id].name or "item:" .. id }
+		end
+		tsort(items, function(x, y) return x.name < y.name end)
+		for _, x in ipairs(items) do
+			local want = db.wishlist[x.id]
+			local now, hit = G.Own.Now(x.id)
+			rows[#rows + 1] = { item = { x.name, Kit.Money(want.max), now and Kit.Money(now) or "–" }, hit = hit,
+				del = { tip = { L["Remove from the watchlist"] }, onClick = function() ns.WishRemove(x.id) end },
+				onClick = function()
+					for _, c in ipairs(G.found[G.Own.watch] or {}) do
+						if c.id == x.id then
+							G.Select(c)
+							return ns.RefreshWindow()
+						end
+					end
+					ns.WishPrefill(x.id, want.max)
+				end,
+				tip = function()
+					local lines = { x.name, L["Your limit: %s per unit"]:format(ns.Money(want.max)) }
+					if (want.qty or 0) > 0 then lines[#lines + 1] = L["%d× wanted"]:format(want.qty) end
+					lines[#lines + 1] = L["Click: its auctions when it is within the limit, else change the limit."]
+					return lines
+				end }
+		end
+		page.wish = page.wish or ns.WishAdder(page.list)
+		rows[#rows + 1] = { widget = page.wish }
+	end
 	local anyTicked = G.Ticked()[1] ~= nil
 	for _, cat in ipairs(G.CATS) do
 		local list, ticked, shown = {}, 0, false
@@ -4586,17 +4657,23 @@ function G.Refresh()
 					end
 				end
 			end
-			local open = G.CatOpen(cat.key)
+			local open = cat.key ~= "rest" and G.CatOpen(cat.key) or false
+			local size = cat.key == "watch" and #list[1].ids or #list
+			if cat.key == "rest" then open, size = nil, "" end
 			rows[#rows + 1] = { cells = { ("%s (%d)"):format(cat.label, #list), n and tostring(n) or "–", "" }, cat = cat.key,
-				icon = cat.icon, label = cat.label, size = #list, count = n, open = open, off = anyTicked and ticked == 0,
+				icon = cat.icon, label = cat.label, size = size, count = n, open = open, off = anyTicked and ticked == 0,
 				button = { check = check, tip = { cat.label, L["Ticks or unticks everything in this category."] },
 					onClick = function() G.TickAll(list) end },
 				onClick = function()
+					if cat.key == "rest" then return ShowOnly(list[1]) end
 					G.ToggleCat(cat.key)
 					ns.RefreshWindow()
 				end,
-				tip = function() return { cat.label, L["Click: show or hide its groups."] } end }
-			if open then Members(list) end
+				tip = function()
+					if list[1].virtual then return { cat.label, G.Own.Text(list[1]) } end
+					return { cat.label, L["Click: show or hide its groups."] }
+				end }
+			if open and cat.key == "watch" then WatchRows() elseif open then Members(list) end
 		end
 	end
 	-- every group the filter lets through, also those of a closed folder
@@ -4612,10 +4689,10 @@ function G.Refresh()
 		G.TicksChanged()
 	end } or nil
 	page.list:SetLook(db.groupLook, chips, selectAll)
-	local nTicked = #G.Ticked()
-	Label(page.delAll, "|cffff6b5e" .. L["Delete all (%d)"]:format(#groups) .. "|r")
-	page.delAll:SetShown(#groups > 0)
-	page.exportAll:SetShown(#groups > 0 and nTicked == 0)
+	local nTicked = #G.Ticked(true)
+	Label(page.delAll, "|cffff6b5e" .. L["Delete all (%d)"]:format(#G.All()) .. "|r")
+	page.delAll:SetShown(#G.All() > 0)
+	page.exportAll:SetShown(#G.All() > 0 and nTicked == 0)
 	page.exportSet:SetShown(nTicked > 0)
 	page.delTicked:SetShown(nTicked > 0)
 	page.ticked:SetShown(nTicked > 0)
@@ -4713,7 +4790,11 @@ function G.Refresh()
 			if mats then
 				cells = { name, tostring(c.units), Kit.Money(c.unit), value, profit, sells }
 			else
-				subs = { L["%d units"]:format(c.units) }
+				local kind = c.group and c.group.virtual
+				subs = { kind == "watch" and L["watchlist, limit %s"]:format(ns.Money(c.limit))
+					or kind == "rest" and L["own price history, %d days"]:format(c.days or 0) or L["%d units"]:format(c.units) }
+				if kind == "watch" then profit = "–" end
+				if kind and c.units > 1 then name = name .. " ×" .. c.units end
 				cells = { name, Kit.Money(c.unit), "–", profit, sells }
 			end
 		else

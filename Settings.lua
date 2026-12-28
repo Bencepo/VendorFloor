@@ -58,7 +58,7 @@ local function AskResetFlips()
 		ns.RefreshWindow()
 	end)
 end
--- The tabs of the side shown (#113), without the Market Flips tab while flips are off. The other
+-- The tabs of the side shown (#113), The other
 -- side's tabs are only hidden: switching shows them again as they were.
 function ns.LayoutTabs(tabs)
 	tabs = tabs or (ns.ui and ns.ui.tabs)
@@ -71,9 +71,8 @@ function ns.LayoutTabs(tabs)
 	for _, mode in ipairs(ns.SIDE_TABS[side]) do
 		local tab = tabs[mode]
 		if tab then
-			local show = mode ~= "flips" or ns.FlipsOn()
-			tab:SetShown(show)
-			if show then
+			tab:SetShown(true)
+			do
 				tab:ClearAllPoints()
 				segment = tab.segWidth and tab:GetParent() or nil
 				if segment then
@@ -91,14 +90,13 @@ function ns.LayoutTabs(tabs)
 	if segment and i > 0 then segment:SetWidth(i - 8) end
 end
 
--- Switch Market Flips on or off. Off drops the flip finds and leaves the Market Flips tab.
+-- Switch "Everything else" of Buy > Groups (once Market Flips) on or off; off, no price history is kept.
 function ns.SetFlips(on)
 	if not (db and ns.Market) then return end
 	ns.Market:EnsureDB(db).marketSettings.enabled = on and true or false
 	if not on then
 		DropFlips()
 		if ns.selected and ns.selected.mode == "flips" then ns.selected = nil end
-		if db.tab == "flips" then db.tab, ns.offset = "vendor", 0 end
 	end
 	ns.LayoutTabs()
 	ns.RefreshWindow()
@@ -209,7 +207,7 @@ local function BuildSettings()
 	local genPages = w:Tab("general"):SubTabs({ { "ah", L["Auction house"], "gavel" }, { "tooltip", L["Tooltip"], "eye" },
 		{ "look", L["Look"], "palette" }, { "alerts", L["Alerts"], "bell" } })
 	local profitTabs = { { "mins", L["Minimum profit"], "coin" }, { "scanning", L["Scanning"], "search" }, { "limits", L["Limits"], "clock" } }
-	if mcfg then table.insert(profitTabs, 3, { "flips", L["Flips"], "flame" }) end
+	if mcfg then table.insert(profitTabs, 3, { "flips", L["Everything else"], "chart" }) end
 	local profitPages = w:Tab("profit"):SubTabs(profitTabs)
 	local sellPages = w:Tab("sell"):SubTabs({ { "sell", L["Sell tab"], "bag" }, { "bags", L["Bags"], "trash" } })
 	w:Tab("buy")
@@ -346,8 +344,8 @@ local function BuildSettings()
 	sec = profitPages.mins:Section("profit", L["Minimum profit"], 224, "coin")
 	do
 		local COLS = { { "unit", 170, L["per unit"] }, { "pct", 288, L["in percent"] }, { "net", 406, L["per find, net"] } }
-		local NAMES = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], craft = L["Crafting"] }
-		local ICONS = { vendor = "coin", de = "sparkle", flips = "flame", craft = "layers" }
+		local NAMES = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Everything else"], craft = L["Crafting"] }
+		local ICONS = { vendor = "coin", de = "sparkle", flips = "chart", craft = "layers" }
 		for _, c in ipairs(COLS) do sec:Text(c[2], -4, c[3], 108):SetJustifyH("CENTER") end
 		for i, kind in ipairs(ns.MIN_ORDER) do
 			local y = -22 - (i - 1) * 28
@@ -437,8 +435,8 @@ local function BuildSettings()
 
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	if mcfg then
-		sec = profitPages.flips:Section("flips", L["Market Flips"], 156, "flame")
-		Check(sec, 16, -8, L["Enable Market Flips"], L["Looks for auctions far below their usual price and keeps a price history for it. Off, VendorFloor only snipes below vendor price and disenchant value, and scans check fewer items."],
+		sec = profitPages.flips:Section("flips", L["Everything else"], 156, "chart")
+		Check(sec, 16, -8, L["Look for them in the full scan"], L["Buy > Groups > Everything else: what none of your groups covers (recipes, plain gear, bags), far below its own usual price. VendorFloor keeps a price history for it."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
 		Slider(sec, 16, -36, L["Market value window (days)"], 7, 14, 1, function() return mcfg.windowDays end,
 			function(v)

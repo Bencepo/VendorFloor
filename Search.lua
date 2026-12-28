@@ -941,7 +941,7 @@ local function PlaceBid(a)
 	local per = a.per or a.qty
 	local more = a.qty > per
 	S.sent = S.sent or {}
-	S.sent[a.auctionID] = { name = r.name, qty = per, cost = a.buyout, at = GetTime(), id = r.id, more = more }
+	S.sent[a.auctionID] = { name = r.name, qty = per, cost = a.buyout, at = GetTime(), id = r.id, more = more, row = r }
 	if more then
 		a.qty, a.waitAt = a.qty - per, GetTime()
 	else
@@ -1024,6 +1024,14 @@ end
 -- Events of our own (the main handlers only act on the Profit side's state)
 ---------------------------------------------------------------------------
 
+-- A purchase, for the books: the finds of the addon's own groups (GroupScan.lua), else what you paid, for
+-- the break-even on Sell.
+function S.Record(row, id, name, qty, cost)
+	local own = ns.Groups and ns.Groups.Own
+	if own and own.Record(row, qty, cost) then return end
+	if ns.Paid then ns.Paid.Add(id, name, qty, cost) end
+end
+
 local ev = {}
 function ev.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 	if S.inflight == "browse" or S.inflight == "more" then S.ReadBrowse() end
@@ -1073,7 +1081,7 @@ function ev.COMMODITY_PURCHASE_SUCCEEDED()
 	S.buying, S.confirming = nil, nil
 	Status(L["Bought: %s ×%d for %s."]:format(r and r.name or "?", bought, Money(p and p.total or 0)))
 	S.quote = nil
-	if r and p and ns.Paid then ns.Paid.Add(r.id, r.name, bought, p.total) end -- for the break-even on Sell
+	if r and p then S.Record(r, r.id, r.name, bought, p.total) end
 	if ns.GroupBought then ns.GroupBought(r, bought) end
 	if r and S.sel == r then
 		S.Open(r) -- the auctions as they are now
@@ -1093,12 +1101,15 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	local p = S.sent and S.sent[auctionID]
 	if not p then return end
 	S.sent[auctionID] = nil
-	if ns.Paid then ns.Paid.Add(p.id, p.name, p.qty, p.cost) end
+	S.Record(p.row, p.id, p.name, p.qty, p.cost)
 	Status(L["Bought: %s ×%d for %s."]:format(p.name or "?", p.qty, Money(p.cost)))
 	if ns.OnShopBought then pcall(ns.OnShopBought, p.id, p.qty) end
 	if ns.CraftBought then pcall(ns.CraftBought, p.id, p.qty) end
 	-- more auctions of the row at that price: read them again, the next click buys the next one
-	if p.more and S.sel and S.sel.id == p.id and not S.inflight then S.Open(S.sel) end
+	-- (a watched item or one of "Everything else": always, its limit is checked again)
+	local own = p.row and p.row.mat
+	if own and ns.GroupBought then ns.GroupBought(p.row, p.qty) end
+	if (p.more or own) and S.sel and S.sel.id == p.id and not S.inflight then S.Open(S.sel) end
 end
 -- Item data comes in bursts (hundreds of events a second while the auction house loads names,
 -- Auctionator and the bags ask for theirs; Ben's SpikeSpotter log, Dec 25: 40-86 ms per frame for a

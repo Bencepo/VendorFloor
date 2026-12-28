@@ -918,14 +918,8 @@ local function Evaluate(result)
 	end
 	-- each tab scans for itself: the vendor tab only for vendor finds, the disenchant tab only for gear
 	if scan.mode ~= "de" then
-		local want = db.wishlist and db.wishlist[id]
-		if want and price <= want.max then AddCandidate(result, "wish", want.max, id, name, link, icon) end
 		if vendor > 0 and Worth(vendor, price) then AddCandidate(result, "vendor", vendor, id, name, link, icon) end
-		if ns.FlipsOn() then
-			local flipOk, netValue = ns.FlipFast(key, price)
-			if flipOk then AddCandidate(result, "flips", netValue, id, name, link, icon) end
-		end
-		return
+		return -- the watchlist and Market Flips: Buy > Groups (Ben, Dec 28)
 	end
 	if ns.DisenchantValue then
 		local de = ns.DisenchantValue(link or id)

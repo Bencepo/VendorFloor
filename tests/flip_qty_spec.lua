@@ -1,4 +1,5 @@
 local wow = require("tests.helpers.wow")
+local Flips = require("tests.helpers.flips")
 
 local DAY = 86400
 
@@ -120,8 +121,7 @@ describe("Market Flips: Pattern: Living Breastplate (Ben's data, Dec 25)", funct
 		local full = T.Full()
 		full.items = { [pk] = { key = { itemID = 15771, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
 			plainKey = pk, id = 15771, vendor = 2500, name = "Pattern: Living Breastplate", a = a } }
-		T.FinishFull(false)
-		for _, d in ipairs(T.Deals()) do if d.mode == "flips" then return d end end
+		return Flips(ns, function() T.FinishFull(false) end)
 	end
 
 	local function lines(d)

@@ -33,12 +33,12 @@ describe("round 13 (Dec 25)", function()
 	describe("extra windows in VendorFloor's look", function()
 		it("take the chosen style: compact header with the logo, the style's colours", function()
 			Load({ style = "slate" })
-			ns.ToggleWishlist()
-			local w = frames.VendorFloorWishlistFrame
+			ns.ToggleIgnoreList()
+			local w = frames.VendorFloorIgnoreFrame
 			assert.truthy(w)
 			assert.is_true(w.modern)
 			assert.truthy(w.headTitle) -- BencepoUI's compact header: logo and name
-			assert.equal("Watchlist", w.headTitle.text) -- "VendorFloor: " left out next to the logo
+			assert.equal("Ignore list", w.headTitle.text) -- "VendorFloor: " left out next to the logo
 			-- the slate background (UI.lua STYLE_COLORS), not the game's frame
 			assert.near(0.059, w.bgc[1], 0.001)
 			assert.near(0.094, w.bgc[3], 0.001)
@@ -50,11 +50,10 @@ describe("round 13 (Dec 25)", function()
 			Load({ style = "copper" })
 			ns.ToggleIgnoreList()
 			ns.ToggleSellHidden()
-			ns.ToggleFlipSearch()
 			ns.ShowCopy("VendorFloor: purchase log", "x")
 			ns.ShowIgnoredRecipes()
 			ns.ShowInfo("Statistics", { "a" })
-			for _, name in ipairs({ "VendorFloorIgnoreFrame", "VendorFloorSellHiddenFrame", "VendorFloorFlipCheckFrame",
+			for _, name in ipairs({ "VendorFloorIgnoreFrame", "VendorFloorSellHiddenFrame",
 				"VendorFloorCopyFrame", "VendorFloorIgnoredRecipesFrame", "VendorFloorInfoFrame" }) do
 				local w = frames[name]
 				assert.truthy(w, name)
@@ -66,8 +65,8 @@ describe("round 13 (Dec 25)", function()
 
 		it("a change of the window look reaches an open extra window at once", function()
 			Load({ style = "logo" })
-			ns.ToggleWishlist()
-			local w = frames.VendorFloorWishlistFrame
+			ns.ToggleIgnoreList()
+			local w = frames.VendorFloorIgnoreFrame
 			local before = w.bgc[4]
 			local look = UI():Look(db)
 			look.opacity = 0.4

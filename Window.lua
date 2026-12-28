@@ -198,7 +198,7 @@ function ns.LayoutModern(f)
 
 	-- row 1: the tabs, in the same look as the buttons under them (ns.LayoutTabs places them)
 	local tabsRow = row(-10)
-	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", sell = "bag", craft = "layers", wish = "eye",
+	local TAB_ICONS = { vendor = "coin", de = "sparkle", sell = "bag", craft = "layers",
 		auctions = "gavel", stats = "chart" }
 	-- the tabs read as tabs, the buttons under them as buttons: no boxes, larger text, the open
 	-- tab in gold with a gold line under it, all on one thin line across the row
@@ -289,23 +289,8 @@ function ns.LayoutModern(f)
 		box:SetHitRectInsets(-(lw + 6), 0, 0, 0) -- a click on the label counts for the field
 		x = x + lw + 6 + w + 14
 	end
-	addIcon(f.editWish, "eye")
-	addIcon(f.flipSearch, "search")
 	addIcon(f.sellDur, "clock")
-	local shared = 0
-	for _, b in ipairs({ f.editWish, f.flipSearch }) do
-		b:ClearAllPoints()
-		b:SetHeight(24)
-		b:SetWidth(math.max(120, math.ceil(b:GetFontString():GetStringWidth() + 44)))
-		b:SetPoint("LEFT", filterRow, "LEFT", x, 0)
-		-- the watchlist button and the item check take turns (one tab each): one place for both
-		shared = math.max(shared, b:GetWidth())
-	end
-	x = x + shared + 8
 	filterRow:SetWidth(x - 8)
-	-- the watchlist has no minimums: its button alone in the middle of the row
-	f.editWish:ClearAllPoints()
-	f.editWish:SetPoint("CENTER", filterRow, "CENTER", 0, 0)
 	-- the Sell side has only the post duration in this row: in the middle (#113)
 	f.sellDur:ClearAllPoints()
 	f.sellDur:SetHeight(24)
@@ -579,7 +564,7 @@ local function BuildUI()
 
 	-- tabs: one list per kind of find, never mixed
 	f.tabs = {}
-	local labels = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], sell = L["Sell"], craft = L["Crafting"], wish = L["Watchlist"],
+	local labels = { vendor = L["Vendor"], de = L["Disenchant"], sell = L["Sell"], craft = L["Crafting"],
 		auctions = L["Your auctions"], stats = L["Statistics"] }
 	local function NavButton() return FlatButton(body, LEFT_W - 12, 22) end
 	-- the Sell side's pages (#113): your bags, your auctions, the statistics
@@ -614,17 +599,6 @@ local function BuildUI()
 	end
 	ns.LayoutTabs(f.tabs)
 
-	-- watchlist and ignore list: windows of their own (Lists.lua)
-	f.editWish = FlatButton(body, LEFT_W - 12, 22)
-	f.editWish:SetPoint("TOPLEFT", 6, -284)
-	f.editWish:SetText(L["Edit watchlist"])
-	f.editWish:SetScript("OnClick", function() if ns.ToggleWishlist then ns.ToggleWishlist() end end)
-	-- Market Flips: check one item (Lists.lua), in the same place on the Market Flips tab (#95)
-	f.flipSearch = FlatButton(body, LEFT_W - 12, 22)
-	f.flipSearch:SetPoint("TOPLEFT", 6, -284)
-	f.flipSearch:SetText(L["Check an item"])
-	f.flipSearch:SetScript("OnClick", function() if ns.ToggleFlipSearch then ns.ToggleFlipSearch() end end)
-	f.flipSearch:Hide()
 	-- Sell tab: the duration of the posts, a click for the next one (#96)
 	f.sellDur = FlatButton(body, LEFT_W - 12, 22)
 	f.sellDur:SetPoint("TOPLEFT", 6, -158) -- under the Sell side's four tabs

@@ -70,10 +70,10 @@ describe("checks during the browse", function()
 	end)
 
 	it("shows the auctions read and the finds waiting while browsing, not 'Checking 0%'", function()
-		-- a watchlist find within the limit but below the minimum profit: queued, not urgent
-		env.items[7000] = { name = "Watched Ore", quality = 1, classID = 7, sell = 0 }
-		db.wishlist = { [7000] = { max = 60 } }
+		-- a vendor find, the pause for it switched off: queued
+		env.items[7000] = { name = "Dear Ore", quality = 1, classID = 7, sell = 500 }
 		page = { Result(7000, 50) }
+		ns.UrgentPause = function() return false end
 		T.StartScan()
 		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 		assert.is_true(T.Scan().active)
@@ -199,19 +199,13 @@ describe("checks during the browse", function()
 		assert.equal(1, sent.more)
 	end)
 
-	it("does not pause for flips, and skips StopScan when Verify('buy') runs during a pause", function()
-		-- flip candidate: queued for FinishScan, does not pause the browse
-		env.items[7006] = { name = "Flip Cloth", quality = 1, classID = 7, sell = 10 }
-		ns.FlipFast = function(key, price)
-			if key and key.itemID == 7006 then return true, 1000, 1000 - price, 50 end
-			return false
-		end
+	it("skips StopScan when Verify('buy') runs during a pause", function()
+		env.items[7006] = { name = "Plain Cloth", quality = 1, classID = 7, sell = 10 }
 		page = { Result(7006, 100) }
 		T.StartScan()
 		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 		assert.is_falsy(T.Scan().paused)
 		assert.equal(1, sent.more)
-		assert.equal("Reading auctions: 1; 1 finds waiting", label)
 
 		-- two strong candidates on the next page: commodity 7007 and item 7008
 		env.items[7007] = { name = "Cheap Herb", quality = 1, classID = 7, sell = 600, stack = 20 }

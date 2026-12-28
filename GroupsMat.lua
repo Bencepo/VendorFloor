@@ -140,11 +140,16 @@ end
 -- value, little, days, limit, profit (nil without a value) }.
 function M.Plan(group, id, ladder)
 	if not (ladder and ladder[1]) then return nil end
+	if group.virtual then return G.Own.Plan(group, id, ladder) end -- the watchlist, "Everything else"
 	local value, little, days = M.Value(id)
 	local limit = M.Limit(group, id, value)
 	if not limit then return nil end
 	if (group.minVolume or 0) > 0 and (M.Volume(id) or Listed(ladder)) < group.minVolume then return nil end
-	local want = group.units and group.units - (M.bought[id] or 0) or math.huge
+	return M.Take(ladder, limit, group.units and group.units - (M.bought[id] or 0) or math.huge, value, little, days)
+end
+
+-- The cheapest units of a ladder up to a limit, at most want of them, as a plan (above); nil: none.
+function M.Take(ladder, limit, want, value, little, days)
 	local units, cost, steps, after = 0, 0, {}, nil
 	for _, e in ipairs(ladder) do
 		local unit, n = e[1], e[2]
@@ -227,8 +232,11 @@ local function IsInTrade(group, id)
 	return classID == t.classID and (not t.subClassID or sub == t.subClassID)
 end
 
+M.IsInTrade = IsInTrade
+
 -- The finds of one group from what the run read (run.ladders), the best first.
 function M.Candidates(group, run)
+	if group.virtual == "rest" then return G.Own.Rest(group, run) end
 	local out, taken = {}, {}
 	local function Add(id)
 		G.Step()
@@ -546,13 +554,17 @@ function M.ButtonState(c)
 		local n, _, why = M.Affordable(c)
 		if n == 0 then return why, false end
 		S.qty = n
+		-- what does not stack: one auction a click, never one above the limit
+		if c.commodity == false and S.pick and S.pick.unit > c.limit then return L["None for sale"], false end
 	end
 	return S.ButtonState()
 end
 
 -- Every purchase through a material row counts against the group's maximum.
 function ns.GroupBought(r, qty)
-	if r and r.mat then M.bought[r.id] = (M.bought[r.id] or 0) + qty end
+	if not (r and r.mat) then return end
+	M.bought[r.id] = (M.bought[r.id] or 0) + qty
+	if r.group and r.group.virtual == "watch" and ns.WishBought then ns.WishBought(r.id, qty, "wish") end
 end
 
 -- The game's quote for a material row: refused when it is above the limit (on average or for the
@@ -592,13 +604,17 @@ end
 
 -- The rules of a group in one line.
 function M.Rules(group)
+	if group.virtual then return G.Own.Text(group) end
 	local text = LimitText(group)
 	if group.units then text = text .. " · " .. L["max. %d per item"]:format(group.units) end
 	if (group.minVolume or 0) > 0 then text = text .. " · " .. L["min. %d listed"]:format(group.minVolume) end
 	return text
 end
 
-function M.Describe(group) return L["Materials"] .. ": " .. What(group) end
+function M.Describe(group)
+	if group.virtual then return group.name end
+	return L["Materials"] .. ": " .. What(group)
+end
 
 -- The short text of the group list, at the right of the name.
 function M.ListText(group)
@@ -618,6 +634,7 @@ local function Steps(c)
 end
 
 local function ValueText(c)
+	if c.group and c.group.virtual == "rest" then return L["usual price from its own history, %d days"]:format(c.days or 0) end
 	if not c.value then return L["no price history: only the fixed price counts"] end
 	if c.little then return L["value = usual price, little data (%d days)"]:format(c.days) end
 	return L["value = median of daily lows, %d days"]:format(c.days)

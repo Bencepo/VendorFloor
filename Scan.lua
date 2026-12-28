@@ -18,40 +18,6 @@ local RemoveDeal, SaveFinds, VendorPrice, newFinds = ns.RemoveDeal, ns.SaveFinds
 -- Scan: the whole auction house item list, page by page
 ---------------------------------------------------------------------------
 
--- Watchlist round: one search per watched item, checked against your price limit.
-function ns.StartWish()
-	if not ns.ahOpen or buy.state or full.active then return false end
-	scan.mode, scan.quick = "vendor", 0
-	scan.round = scan.round + 1
-	wipe(queue)
-	wipe(queued)
-	for id, want in pairs(db.wishlist or {}) do
-		local _, name, link, icon = VendorPrice(id)
-		local key = AH.MakeItemKey and AH.MakeItemKey(id)
-		if key then
-			local k = GroupKey(key, "wish")
-			local d = deals[k] or { k = k }
-			d.key, d.id, d.vendor, d.mode = key, id, want.max, "wish"
-			d.name, d.link, d.icon, d.dropped = name or want.name, link, icon, nil
-			d.price = d.price or want.max
-			d.browsePrice = nil
-			d.commodity = IsCommodity(key) == true
-			queued[k] = d
-			Enqueue(d)
-		end
-	end
-	if not queue[1] then
-		SetStatus(L["The watchlist is empty. Add items with \"Edit watchlist\"."])
-		ns.Refresh()
-		return false
-	end
-	scan.checkTotal, scan.seen, scan.checked = #queue, 0, 0
-	SetStatus(L["Watchlist: checking %d items …"]:format(#queue))
-	ns.Refresh()
-	ns.PumpCheck()
-	return true
-end
-
 -- Market Flips: check one item on demand (#95, the item check on the Market Flips tab). Searches
 -- its auctions as a flip check; the result goes to ns.OnFlipSearch(d, kind) (Buy.lua) and a flip
 -- becomes a find. Returns true when the search is sent, else false and the result lines at once
@@ -95,10 +61,6 @@ ns.StartScan = function()
 	-- the Buy side's tab, also while the Sell side is shown (#113): the Sell side has a button of
 	-- its own (Sides.lua), a scan always reads for the Buy side
 	local tab = ns.BuyTab and ns.BuyTab() or db.tab
-	if tab == "wish" then
-		ns.StartWish()
-		return
-	end
 	if buy.state or full.active then return end
 	-- the disenchant tab values gear at the materials' prices: refresh those older than 15 minutes first
 	if tab == "de" and not craft.active and ns.StartMatCheck and ns.StartMatCheck() then return end
@@ -212,9 +174,7 @@ ns.NextRound = function()
 	local tab = ns.BuyTab and ns.BuyTab() or db.tab
 	if tab == "craft" then
 		if not ns.StartCraftScan() then scan.nextAt = GetTime() + db.interval end
-	elseif tab == "wish" then
-		if not ns.StartWish() then scan.nextAt = GetTime() + db.interval end
-	elseif tab == "de" or tab == "flips" then
+	elseif tab == "de" then
 		ns.StartScan()
 	elseif scan.rounds % 3 ~= 0 and ((ns.quickMiss or 0) < 2 or scan.rounds % 12 == 1) and StartQuick() then
 		-- quick rounds cost one query per item like any check; after two quick rounds without a
@@ -230,16 +190,12 @@ local function RoundDone()
 		ns.quickMiss = (scan.quickHits or 0) > 0 and 0 or (ns.quickMiss or 0) + 1
 		scan.quickHits, scan.quick = 0, 0
 	end
-	local v, e, w, fl = newFinds.vendor or 0, newFinds.de or 0, newFinds.wish or 0, newFinds.flips or 0
+	local v, e = newFinds.vendor or 0, newFinds.de or 0
 	wipe(newFinds)
-	SetStatus(L["Round done: %d items read. New: vendor %d, disenchant %d, flips %d."]:format(scan.seen, v, e, fl))
-	if v + e + fl > 0 then
-		Print(L["New finds: vendor %d, disenchant %d, flips %d."]:format(v, e, fl))
-		if v + e > 0 then Alert() end
-	end
-	if w > 0 then
-		Print(L["Watchlist: %d items within your price limit."]:format(w))
-		Alert("wish")
+	SetStatus(L["Round done: %d items read. New: vendor %d, disenchant %d."]:format(scan.seen, v, e))
+	if v + e > 0 then
+		Print(L["New finds: vendor %d, disenchant %d."]:format(v, e))
+		Alert()
 	end
 	if db.loop then scan.nextAt = GetTime() + db.interval end
 end

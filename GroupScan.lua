@@ -39,7 +39,8 @@ local KEEP = { [0] = true, [3] = true, [5] = true, [7] = true } -- consumables, 
 ---------------------------------------------------------------------------
 
 function X.Begin()
-	X.building = { gear = {}, mats = {}, ids = {} }
+	X.building = { gear = {}, mats = {}, ids = {}, rest = {} }
+	for id in pairs(db and db.wishlist or {}) do X.building.ids[id] = true end
 	for _, group in ipairs(db and db.groups or {}) do
 		for _, id in ipairs(group.ids or {}) do X.building.ids[id] = true end
 	end
@@ -102,9 +103,39 @@ function X.Item(itemID, a)
 	end
 	if not at[1] then return end
 	tsort(at)
-	local ladder = {}
+	local ladder = b.mats[itemID]
+	if ladder then -- gear on the watchlist: another item level of it
+		for _, unit in ipairs(at) do Put(ladder, unit, units[unit], STEPS) end
+		return
+	end
+	ladder = {}
 	for i = 1, min(#at, STEPS) do ladder[#ladder + 1], ladder[#ladder + 2] = at[i], units[at[i]] end
 	b.mats[itemID] = ladder
+end
+
+-- An item far below its own usual price (FullScan.lua, the Market Flips check): plan = what to buy of it
+-- (Market:PlanFlip). Kept for "Everything else"; of an item with several keys the better one.
+function X.Flip(it, plan, days)
+	local b = X.building
+	if not b then return end
+	local base = GetItemInfo(it.id)
+	local shown = it.link and it.link:match("|h%[(.-)%]|h") or it.name
+	if base and shown and shown ~= base then return end -- "of the Bear": its prices mix all suffixes
+	local gain = plan.net * plan.units - plan.cost -- net: a unit after the cut
+	local old = b.rest[it.id]
+	if old and old.gain >= gain then return end
+	local units, at, ladder = {}, {}, {}
+	for _, x in ipairs(it.a) do
+		if not x[3] then
+			local unit = floor(x[1])
+			if not units[unit] then at[#at + 1] = unit end
+			units[unit] = (units[unit] or 0) + x[2]
+		end
+	end
+	tsort(at)
+	for i = 1, min(#at, STEPS) do ladder[i] = { at[i], units[at[i]] } end
+	b.rest[it.id] = { key = it.key, name = base or it.name, link = it.link, gain = gain, limit = plan.maxUnit, value = plan.resale,
+		units = plan.units, days = days or 0, ladder = ladder }
 end
 
 -- The scan is complete.
@@ -202,6 +233,124 @@ function X.Here()
 	local c = X.current
 	if not c or c.house ~= (db and db.house or "faction") or time() - c.time > X.MAX_AGE then return nil end
 	return c
+end
+
+---------------------------------------------------------------------------
+-- Two groups of the addon's own (Ben, Dec 28: they took over the tabs Watchlist and Market Flips):
+-- "watch", first in the list: your items, each at its own limit (db.wishlist); "rest", last: what no
+-- group covers, judged by the item's own price history. They are material groups to the rest of the
+-- code (c.mat), but not in db.groups: no export, no delete. Their ticks are in db.groupTicks.
+---------------------------------------------------------------------------
+
+local O = { MOST = 20 } -- finds of "Everything else"
+G.Own = O
+
+local function Ticks()
+	if type(db.groupTicks) ~= "table" then
+		-- once: with ticks set, both join in, as their tabs did
+		local any = false
+		for _, group in ipairs(db.groups or {}) do any = any or group.ticked and true end
+		db.groupTicks = any and { watch = true, rest = true } or {}
+	end
+	return db.groupTicks
+end
+
+local META = {
+	__index = function(t, k)
+		if k == "ticked" then return db and Ticks()[rawget(t, "virtual")] or nil end
+		if k == "ids" then return O.Ids(t) end
+	end,
+	__newindex = function(t, k, v)
+		if k == "ticked" then Ticks()[t.virtual] = v and true or nil else rawset(t, k, v) end
+	end,
+}
+O.watch = setmetatable({ virtual = "watch", kind = "mat", type = "none", name = L["Watchlist"], samples = {}, minProfit = 0 }, META)
+O.rest = setmetatable({ virtual = "rest", kind = "mat", type = "none", name = L["Everything else"], samples = {}, minProfit = 0 }, META)
+
+function O.Ids(group)
+	local ids = {}
+	if group.virtual == "watch" then
+		for id in pairs(db and db.wishlist or {}) do ids[#ids + 1] = id end
+		tsort(ids)
+	end
+	return ids
+end
+
+function O.Text(group)
+	if group.virtual == "watch" then return L["Your items, each up to its own limit."] end
+	return L["What no group covers, far below its own usual price. Filled by the full scan, the best %d."]:format(O.MOST)
+end
+
+-- What to buy of an item (GroupsMat.lua M.Plan).
+function O.Plan(group, id, ladder)
+	local M = G.Mat
+	if group.virtual == "watch" then
+		local want = db.wishlist and db.wishlist[id]
+		if not (want and want.max) then return nil end
+		return M.Take(ladder, want.max, (want.qty or 0) > 0 and want.qty or math.huge, (M.Value(id)))
+	end
+	local e = O.specs and O.specs[id]
+	if not e then return nil end
+	local plan = M.Take(ladder, e.limit, e.units, e.value, nil, e.days)
+	if not plan then return nil end
+	-- it sells below the cheapest auction left: the check of the scan again with that price
+	local value = min(e.value, plan.next or e.value)
+	if not ns.Market:JudgeFlipFast(db, { ready = true, marketValue = value, days = e.days }, plan.first) then return nil end
+	plan.value, plan.profit = value, floor(value * plan.units * (ns.AH_CUT or 0.95)) - plan.cost
+	return plan
+end
+
+-- Does one of your groups look for this item? Its price counts then, ticked or not.
+function O.Covered(id, name, link)
+	for _, group in ipairs(db.groups or {}) do
+		if G.IsMat(group) then
+			for _, x in ipairs(group.ids or {}) do if x == id then return true end end
+			if G.Mat.IsInTrade(group, id) then return true end
+		elseif G.TypeFits(group.type, id, group.qmin) and G.Matches(group, id, name, link) then
+			return true
+		end
+	end
+	return false
+end
+
+-- The finds of "Everything else": only from the full scan, one per item, the most profitable ones.
+function O.Rest(group, run)
+	local out, scan = {}, X.Here()
+	if not (run.scan and scan) then return out end
+	O.specs = scan.rest or {}
+	for id, e in pairs(O.specs) do
+		G.Step()
+		if not (db.wishlist and db.wishlist[id]) and not (db.ignore and db.ignore[id]) and not O.Covered(id, e.name, e.link) then
+			local c = G.Mat.Candidate(group, id, e.ladder)
+			if c and c.profit >= ns.GetMin("flips", "net") then
+				c.key = e.key or c.key
+				out[#out + 1] = c
+			end
+		end
+	end
+	tsort(out, G.kit.ByProfit)
+	for i = #out, O.MOST + 1, -1 do out[i] = nil end
+	return out
+end
+
+-- The lowest price known of a watched item, and whether it is within the limit.
+function O.Now(id)
+	local unit = ns.Lowest and ns.Lowest(id)
+	local want = db.wishlist and db.wishlist[id]
+	return unit, unit ~= nil and want ~= nil and unit <= (want.max or 0)
+end
+
+-- A purchase of one of their finds, for the ledger: "Everything else" is bought to post again (the Sell
+-- side proposes the price it was counted with), the watchlist to keep. True when it was counted here.
+function O.Record(c, qty, cost)
+	local kind = c and c.mat and c.group and c.group.virtual
+	if not kind then return false end
+	if kind == "rest" then
+		ns.RecordBuy(c.id, qty, cost, floor((c.value or 0) * qty * (ns.AH_CUT or 0.95)), "flips")
+		return true
+	end
+	ns.RecordBuy(c.id, qty, cost, 0, "wish")
+	return false -- what you paid still counts if you sell it after all
 end
 
 ---------------------------------------------------------------------------

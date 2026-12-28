@@ -1,4 +1,5 @@
 local wow = require("tests.helpers.wow")
+local Flips = require("tests.helpers.flips")
 
 local DAY = 86400
 local NOW = 20000 * DAY + 3600 -- a fixed day, an hour after midnight UTC
@@ -457,13 +458,12 @@ describe("Market Flips in VendorFloor", function()
 		assert.equal(30, db.marketSettings.minDiscountPct)
 	end)
 
-	it("keeps the Market Flips tab after a reload", function()
-		db.tab = "flips"
-		T.Init()
-		assert.equal("flips", db.tab)
-		db.tab = "nonsense"
-		T.Init()
-		assert.equal("vendor", db.tab)
+	it("opens on Vendor when the tab last used is gone (Market Flips, Watchlist)", function()
+		for _, tab in ipairs({ "flips", "wish", "nonsense" }) do
+			db.tab = tab
+			T.Init()
+			assert.equal("vendor", db.tab)
+		end
 	end)
 
 	it("a check adds a reading to the history", function()
@@ -479,9 +479,7 @@ describe("Market Flips in VendorFloor", function()
 		full.items = { [pk] = { key = { itemID = 7000, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
 			plainKey = pk, id = 7000, vendor = 150, name = "Silk Cloth",
 			a = { { 3000, 2 }, { 3500, 1 }, { 9000, 4 }, { 10000, 10 }, { 2000, 5, true } } } }
-		T.FinishFull(false)
-		local flip
-		for _, d in ipairs(T.Deals()) do if d.mode == "flips" then flip = d end end
+		local flip = Flips(ns, function() T.FinishFull(false) end)
 		assert.is_not_nil(flip)
 		assert.equal(3, flip.count) -- 3000 ×2 and 3500 ×1; 9000 is only 10% below, the own auction is left out
 		assert.equal(3000, flip.price)
@@ -506,17 +504,6 @@ describe("Market Flips in VendorFloor", function()
 		assert.is_false(T.Fits(d, d.vendor, 9000))
 	end)
 
-	it("says how many days of history are missing on the empty tab", function()
-		db.tab = "flips"
-		local hint = ns.FlipHint()
-		assert.truthy(hint:find("at least 3 days", 1, true))
-		assert.truthy(hint:find("has 0 so far", 1, true))
-		for i = 0, 2 do ns.Market:RecordObservation(db, "x", 100, NOW - i * DAY) end
-		assert.is_nil(ns.FlipHint())
-		db.tab = "vendor"
-		assert.is_nil(ns.FlipHint())
-	end)
-
 	it("leaves grey items out of a full scan unless allowed (#95)", function()
 		env.items[7001] = { name = "Broken Button", quality = 0, ilvl = 1, minLevel = 0, classID = 15, sell = 1, stack = 1 }
 		local pk = ns.PlainKey(7001)
@@ -525,8 +512,7 @@ describe("Market Flips in VendorFloor", function()
 			local full = T.Full()
 			full.items = { [pk] = { key = { itemID = 7001, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
 				plainKey = pk, id = 7001, vendor = 1, name = "Broken Button", a = { { 1000, 1 }, { 10000, 1 } } } }
-			T.FinishFull(false)
-			for _, d in ipairs(T.Deals()) do if d.mode == "flips" then return d end end
+			return Flips(ns, function() T.FinishFull(false) end)
 		end
 		assert.is_nil(scanIt())
 		assert.is_false(ns.FlipFast(pk, 1000))
@@ -568,8 +554,7 @@ describe("Market Flips in VendorFloor", function()
 			local full = T.Full()
 			full.items = { [pk] = { key = { itemID = 7000, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
 				plainKey = pk, id = 7000, vendor = 150, name = "Silk Cloth", a = a } }
-			T.FinishFull(false)
-			for _, d in ipairs(T.Deals()) do if d.mode == "flips" then return d end end
+			return Flips(ns, function() T.FinishFull(false) end)
 		end
 
 		local function lines(d)
@@ -717,8 +702,7 @@ describe("Market Flips in VendorFloor", function()
 				local full = T.Full()
 				full.items = { [pk] = { key = { itemID = 7000, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
 					plainKey = pk, id = 7000, vendor = 150, name = "Silk Cloth", a = list } }
-				T.FinishFull(false)
-				for _, d in ipairs(T.Deals()) do if d.mode == "flips" then return d end end
+				return Flips(ns, function() T.FinishFull(false) end)
 			end
 			tips[7000] = { "Unique (2)" }
 			owned[7000] = 0

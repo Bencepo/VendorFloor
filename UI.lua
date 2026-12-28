@@ -17,21 +17,10 @@ local FullWait = ns.FullWait
 ---------------------------------------------------------------------------
 
 local TAB_HINT = {
-	wish = "Items you want, at or below your price limit. Add them with \"Edit watchlist\" (shift-click an item into the field). \"Scan\" searches each watched item; normal and full scans fill this list too.",
 	vendor = "Auctions below what a merchant pays. Scan, or a full scan every 15 minutes.",
-	flips = "Auctions far below their usual price, to buy and post again. The usual price (market value) is the median of the last 7 to 14 days of VendorFloor's own price history; net profit counts the 5% auction house cut. Minimum discount and net profit: Settings > Profit; number of days: Settings > Market Flips. Full scans build the history fastest.",
 	de = "Green and blue weapons and armor below what disenchanting them brings (WoW Forever disenchant tables and your own results, materials at the cheapest listings). \"Scan\" on this tab reads only green and blue weapons and armor; full scans fill it too. Needs Enchanting (any skill: Forever lets you disenchant everything from skill 1).",
 	craft = "Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it. \"Professions\" picks which professions are shown.",
 }
-
--- The empty Market Flips tab while the price history is shorter than the 3 days a flip needs.
-function ns.FlipHint()
-	if not (db and db.tab == "flips" and ns.Market) then return nil end
-	local days, need = ns.Market:HistoryDays(db), ns.Market.MIN_DAYS
-	if days >= need then return nil end
-	return L["Market Flips need at least %d days of price history; VendorFloor has %d so far. Each item needs %d price readings too. Run a full scan once a day (or scan): flips appear from day %d on."]:format(
-		need, days, ns.Market.MIN_SCANS, need)
-end
 
 -- Result list columns (built in BuildUI): price, value, profit per unit, net profit and quantity per row.
 function ns.RowColumns(row, price, value, unit, profit, qty)
@@ -53,9 +42,7 @@ end
 ns.HEADERS = {
 	vendor = { L["Price"], L["Vendor price"], L["Per unit"], L["Net profit"], L["Qty"] },
 	de = { L["Price"], L["Disenchant value"], L["Per unit"], L["Net profit"], L["Qty"] },
-	flips = { L["Price"], L["After cut"], L["Per unit"], L["Net profit"], L["Qty"] },
 	craft = { L["Reagents"], L["Sells for"], L["Per item"], L["Profit"], L["Via"] },
-	wish = { L["Price"], L["Your limit"], L["Per unit"], L["Below limit"], L["Qty"] },
 	sell = { L["Price"], L["Current low"], L["Break-even"], L["After cut"], L["Qty"] },
 	auctions = { L["Your price"], L["Lowest other"], L["Undercut by"], L["Time left"], L["Qty"] },
 }
@@ -70,8 +57,6 @@ function ns.UpdateScroll(total)
 	sb.updating = false
 	if sb.ScrollUpButton then sb.ScrollUpButton:SetEnabled(ns.offset > 0) end
 	if sb.ScrollDownButton then sb.ScrollDownButton:SetEnabled(ns.offset < maxOffset) end
-	if ns.ui.editWish then ns.ui.editWish:SetShown(db.tab == "wish") end
-	if ns.ui.flipSearch then ns.ui.flipSearch:SetShown(db.tab == "flips" and ns.FlipsOn()) end
 	if ns.ui.sellDur then ns.ui.sellDur:SetShown(db.tab == "sell" and ns.SellPage() == "sell") end
 end
 
@@ -406,7 +391,7 @@ ns.Refresh = function()
 	ns.ListHeader(curTab)
 	-- Build current tab's view and count all 4 deal tabs in a single pass.
 	local counts = ns.tabCounts
-	counts.vendor, counts.de, counts.flips, counts.wish = 0, 0, 0, 0
+	counts.vendor, counts.de = 0, 0
 	local view = ns.viewList
 	wipe(view)
 	for _, d in ipairs(order) do
@@ -464,7 +449,7 @@ ns.Refresh = function()
 	ns.cachedView, ns.cachedCraft = view, false
 	ns.ui.empty:SetShown(#view == 0)
 	ns.ui.empty:SetText(full.active and L["Full scan running: every auction is read at once. The first finds appear in about a minute."]
-		or ns.FlipHint and ns.FlipHint() or L[TAB_HINT[curTab] or TAB_HINT.vendor])
+		or L[TAB_HINT[curTab] or TAB_HINT.vendor])
 	ns.RenderRows()
 
 	-- summary: what the whole list of this tab would cost and bring
@@ -473,8 +458,8 @@ ns.Refresh = function()
 		local n = d.count or 1
 		cost, profit = cost + (d.price or 0) * n, profit + (d.profit or 0)
 	end
-	-- disenchanting and flips are forecasts: "estimated", so they are not taken for money already made
-	local estimate = curTab == "de" or curTab == "flips"
+	-- disenchanting is a forecast: "estimated", so it is not taken for money already made
+	local estimate = curTab == "de"
 	ns.FitLine(ns.ui.summary, #view == 0 and "" or estimate and (#view == 1 and L["1 find; cost %s; estimated profit %s"]:format(Money(cost), Money(profit))
 		or L["%d finds; cost %s; estimated profit %s"]:format(#view, Money(cost), Money(profit)))
 		or #view == 1 and L["1 find; cost %s; profit %s"]:format(Money(cost), Money(profit))

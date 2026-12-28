@@ -72,9 +72,9 @@ describe("Buy | Sell sides (#113)", function()
 		ns.SetSide("sell")
 		assert.is_true(ns.scan.active)
 		assert.is_true(ns.BuyRunning())
-		db.buyTab = "wish"
+		db.buyTab = "craft"
 		local wish = 0
-		ns.StartWish = function() wish = wish + 1 return true end
+		ns.StartCraftScan = function() wish = wish + 1 return true end
 		ns.scan.active = false
 		ns.NextRound()
 		assert.equal(1, wish)
@@ -82,9 +82,9 @@ describe("Buy | Sell sides (#113)", function()
 
 	it("continuous mode holds its next round while the Sell side searches", function()
 		ns.SetSide("sell")
-		db.buyTab = "wish"
+		db.buyTab = "craft"
 		local wish = 0
-		ns.StartWish = function() wish = wish + 1 return true end
+		ns.StartCraftScan = function() wish = wish + 1 return true end
 		env.now = 100
 		ns.sell.search = { id = 7000 }
 		ns.NextRound()

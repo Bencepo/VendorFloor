@@ -34,13 +34,13 @@ local FULL_PER_TICK = 400      -- fallback auctions per tick when debugprofilest
 local MARKET_DAYS = 14         -- days of price history kept per item (one value per day)
 local AH_CUT = 0.95            -- what a sale on the auction house brings after the 5% cut
 local MAX_CHECKS = 150         -- checks per round at most
-local TABS = { "vendor", "de", "flips", "craft", "wish", "sell", "shop" }
+local TABS = { "vendor", "de", "craft", "sell", "shop" }
 -- The window's three sides (#113, #119, Sides.lua). Internal keys: "shop" is the Buy side (the
 -- auction house's search, Search.lua), "buy" is the Profit side (a tab per kind of find; it was
 -- called Buy before #119, so saved data and the Buy* names keep "buy"), "sell" is Sell with your
 -- bags, your auctions and the statistics. db.tab is the tab shown; every Sell page shows as "sell",
 -- every Buy tab as "shop".
-ns.SIDE_TABS = { buy = { "vendor", "de", "flips", "craft", "wish" }, sell = { "sell", "auctions", "stats" }, shop = { "shop" } }
+ns.SIDE_TABS = { buy = { "vendor", "de", "craft" }, sell = { "sell", "auctions", "stats" }, shop = { "shop" } }
 
 local defaults = {
 	minPercent = 0,       -- vendor finds: minimum profit in percent of the price (0: off). Every kind has its own
@@ -109,7 +109,7 @@ ns.refreshSoon = false -- the window is refreshed on the next tick
 -- Scratch tables and hoisted comparators (kept in ns to stay under Lua 5.1's 200-local limit).
 ns.viewList = {}
 ns.craftView = {}
-ns.tabCounts = { vendor = 0, de = 0, flips = 0, wish = 0 }
+ns.tabCounts = { vendor = 0, de = 0 }
 ns.qScratch = {}
 ns.pScratch = {}
 ns.CmpVariantPrice = function(a, b) return a.price < b.price end

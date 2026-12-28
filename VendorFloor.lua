@@ -295,7 +295,7 @@ function handlers.ADDON_LOADED(name)
 	db.perf, db.fullperf = nil, nil -- timing logs of test builds
 	local known = false
 	for _, mode in ipairs(TABS) do known = known or db.tab == mode end
-	if not known or (db.tab == "flips" and not ns.FlipsOn()) then db.tab = "vendor" end
+	if not known then db.tab = "vendor" end
 	if ns.InitSide then ns.InitSide() end -- Buy or Sell, per character (#113)
 	if ns.Market then
 		local ok, err = pcall(function()
@@ -323,7 +323,7 @@ local function RestoreFinds()
 	local n = 0
 	for _, g in ipairs(last.list) do
 		local refused = g.mode == "vendor" and ns.NoVendor and ns.NoVendor(g.id)
-		if not deals[g.k] and not IsIgnored(g.id) and not refused and (g.mode == "vendor" or g.mode == "de" or g.mode == "flips") then
+		if not deals[g.k] and not IsIgnored(g.id) and not refused and (g.mode == "vendor" or g.mode == "de") then
 			local d = {}
 			for field, value in pairs(g) do d[field] = value end
 			d.fullAt, d.stale = GetTime() - age, false
