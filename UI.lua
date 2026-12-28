@@ -411,6 +411,7 @@ ns.Refresh = function()
 		tab:SetText(n > 0 and ("%s (%d)"):format(tab.label, n) or tab.label)
 		tab:SetOn(curTab == mode)
 	end
+	if ns.ui.side then ns.ui.side:Update() end -- the number of finds next to Snipe
 	-- the Sell side's pages (#113): its tab is "sell" whichever page shows
 	local page = ns.SellPage()
 	for _, key in ipairs(ns.SIDE_TABS.sell) do

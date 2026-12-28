@@ -493,7 +493,7 @@ local function Action()
 		for id, p in pairs(pendingBuys) do
 			if GetTime() - p.at > 120 then pendingBuys[id] = nil end
 		end
-		pendingBuys[buy.auctionID] = { id = d.id, qty = buy.qty, cost = buy.buyout, value = buy.vendor * buy.qty,
+		pendingBuys[buy.auctionID] = { id = d.id, link = buy.link or d.link or d.name, qty = buy.qty, cost = buy.buyout, value = buy.vendor * buy.qty,
 			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key }
 		Print(L[DeText(d, "Purchase sent: %s ×%d for %s (vendor pays %s).")]:format(buy.link or d.link or d.name, buy.qty,
 			Money(buy.buyout), Money(buy.vendor * buy.qty)))

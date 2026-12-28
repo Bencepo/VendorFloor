@@ -509,7 +509,7 @@ function ns.RecordPending(auctionID)
 	local p = pendingBuys[auctionID]
 	if not p then return end
 	pendingBuys[auctionID] = nil
-	ns.RecordBuy(p.id, p.qty, p.cost, p.value, p.mode)
+	ns.RecordBuy(p.id, p.qty, p.cost, p.value, p.mode, p.link)
 	ns.WishBought(p.id, p.qty, p.mode)
 	ns.LearnBuy(p.id, p.key, p.cost, p.value, p.mode)
 end
@@ -572,7 +572,7 @@ function handlers.COMMODITY_PURCHASE_SUCCEEDED()
 	end
 	Print(L[DeText(d, "Bought: %s ×%d for %s (vendor pays %s).")]:format(d.link or d.name, buy.qty, Money(buy.total),
 		Money(buy.qty * d.vendor)))
-	ns.RecordBuy(d.id, buy.qty, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor")
+	ns.RecordBuy(d.id, buy.qty, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor", d.link or d.name)
 	ns.WishBought(d.id, buy.qty, d.mode)
 	ns.LearnBuy(d.id, d.key, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor")
 	if buy.left then

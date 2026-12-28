@@ -339,11 +339,22 @@ local function Pill(parent, art, layer, sub)
 end
 ns.Pill = Pill
 
+-- Snipe's mark: a coin between the corners of a sight (sketch VF-Snipe-Tab, B)
+ns.SNIPE_ICON = "Interface\\AddOns\\VendorFloor\\Icons\\snipe"
+-- The finds of the Snipe page, whichever side shows (ns.Refresh counts them).
+function ns.SnipeCount()
+	local c = ns.tabCounts or {}
+	return (ns.KindOn("vendor") and c.vendor or 0) + (ns.KindOn("de") and c.de or 0)
+end
+
 local SLIDE = 0.12 -- seconds the gold thumb takes to the other side; the content switches at once
 
 -- A segmented control of its own (#119): keys, labels and icons; get() the key shown, set(key) on
 -- a click. Used by the side switch and by the statistics period. Returns the frame; :Fit(h, maxW)
 -- sizes it to its texts, :Update() moves the thumb.
+-- An item with keep = true keeps its icon in a narrow window, where the others lose theirs; with one,
+-- each segment is as wide as its own text. tex: its icon's file; live(): the icon is green while true;
+-- count(): a number behind the label, none at 0 (2.1, sketch VF-Snipe-Tab: finds seen from Buy and Sell).
 function ns.Segmented(parent, items, get, set, tip)
 	local C = ns.C
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
@@ -351,93 +362,153 @@ function ns.Segmented(parent, items, get, set, tip)
 	local sw = CreateFrame("Button", nil, parent)
 	sw:RegisterForClicks("LeftButtonUp")
 	local rim, track, thumb = Pill(sw, art, "BACKGROUND", 0), Pill(sw, art, "BACKGROUND", 1), Pill(sw, art, "ARTWORK", 0)
-	local segs, n = {}, #items
+	local segs, n, own = {}, #items, false
 	for i, it in ipairs(items) do
-		local s = { key = it.key }
-		if it.icon then
+		local s = { key = it.key, keep = it.keep, live = it.live, count = it.count, x = 0, w = 0, badgeW = 0 }
+		own = own or it.keep == true
+		if it.icon or it.tex then
 			s.icon = sw:CreateTexture(nil, "OVERLAY")
-			s.icon:SetTexture(art .. it.icon)
+			s.icon:SetTexture(it.tex or art .. it.icon)
 			s.icon:SetSize(14, 14)
 		end
 		s.text = sw:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		s.text:SetText(it.label)
+		if it.count then
+			s.badge = CreateFrame("Frame", nil, sw)
+			s.badge.pill = Pill(s.badge, art, "ARTWORK", 0)
+			s.badge.text = s.badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			s.badge.text:SetPoint("CENTER", 0, 0)
+			s.badge.text:SetShadowOffset(0, 0)
+			s.badge:Hide()
+		end
 		segs[i] = s
 	end
-	local segW, h, hover = 0, 24, nil
-	local thumbX, fromX, toX, slideAt = 0, 0, 0, nil
-	local function Index(key)
-		for i, s in ipairs(segs) do if s.key == key then return i end end
-		return 1
+	local h, hover = 24, nil
+	local fitH, fitMax -- the last Fit's
+	local thumbX, thumbW, fromX, toX, slideAt = 0, 0, 0, 0, nil
+	local fromW, toW = 0, 0
+	local function Cur()
+		local key = get()
+		for _, s in ipairs(segs) do if s.key == key then return s end end
+		return segs[1]
 	end
 	local function Paint()
 		local cur = get()
 		for _, s in ipairs(segs) do
-			local c = s.key == cur and C.dark or (hover == s.key and C.text or C.muted)
+			local on = s.key == cur
+			local c = on and C.dark or (hover == s.key and C.text or C.muted)
 			s.text:SetTextColor(c[1], c[2], c[3])
 			-- dark text on gold needs no shadow (Ben, Dec 28); the light one keeps the game's
-			s.text:SetShadowOffset(s.key == cur and 0 or 1, s.key == cur and 0 or -1)
-			if s.icon then s.icon:SetVertexColor(c[1], c[2], c[3], 1) end
+			s.text:SetShadowOffset(on and 0 or 1, on and 0 or -1)
+			local live = not on and s.live and s.live()
+			if s.icon then
+				local ic = live and ns.Kit.GREEN or c
+				s.icon:SetVertexColor(ic[1], ic[2], ic[3], 1)
+			end
+			if s.badge then
+				local bg, fg = on and C.dark or live and ns.Kit.GREEN or C.gold, on and C.gold or C.dark
+				s.badge.pill:Color(bg)
+				s.badge.text:SetTextColor(fg[1], fg[2], fg[3])
+			end
 		end
 		rim:Color(C.line)
 		track:Color(C.well)
 		thumb:Color(C.gold)
 	end
-	local function PlaceThumb(x)
-		thumbX = x
-		thumb:Place(x, 2, segW - 4, h - 4)
+	local function PlaceThumb(x, w)
+		thumbX, thumbW = x, w
+		thumb:Place(x, 2, w - 4, h - 4)
 	end
-	-- each segment as wide as the widest text; within maxW without the icons, then in the small font
+	-- the numbers as they are now; true when one takes another width than before
+	local function Count()
+		local changed = false
+		for _, s in ipairs(segs) do
+			if s.badge then
+				local c = s.count() or 0
+				s.badge.text:SetText(c > 99 and "99+" or tostring(c))
+				-- one and two digits take the same room: the switch does not jump with every find
+				local w = c <= 0 and 0 or max(22, ceil(s.badge.text:GetStringWidth() + 12))
+				if w ~= s.badgeW then s.badgeW, changed = w, true end
+			end
+		end
+		return changed
+	end
+	-- each segment as wide as the widest text (own: as its own); within maxW without the icons (own: the
+	-- kept one stays at first), then in the small font
 	function sw:Fit(height, maxW)
+		fitH, fitMax = height, maxW
 		h = height or h
-		local icons = true
+		Count()
 		for _, s in ipairs(segs) do s.text:SetFontObject("GameFontHighlight") end
-		local function Widest()
-			local w = 0
-			for _, s in ipairs(segs) do w = max(w, s.text:GetStringWidth() + ((icons and s.icon) and 20 or 0)) end
-			return ceil(w + 24)
+		local icons = "all"
+		local function HasIcon(s) return s.icon ~= nil and (icons == "all" or icons == "keep" and s.keep == true) end
+		local function Content(s) return s.text:GetStringWidth() + (HasIcon(s) and 20 or 0) + (s.badgeW > 0 and s.badgeW + 6 or 0) end
+		local function Measure()
+			local widest, total = 0, 0
+			for _, s in ipairs(segs) do widest = max(widest, Content(s)) end
+			for _, s in ipairs(segs) do
+				s.w = ceil((own and Content(s) or widest) + 24)
+				s.x = total
+				total = total + s.w
+			end
+			return total
 		end
-		segW = Widest()
-		if maxW and segW * n > maxW then
-			icons = false
-			segW = Widest()
+		local total = Measure()
+		for _, mode in ipairs(own and { "keep", "none" } or { "none" }) do
+			if maxW and total > maxW then
+				icons = mode
+				total = Measure()
+			end
 		end
-		if maxW and segW * n > maxW then
+		if maxW and total > maxW then
 			for _, s in ipairs(segs) do s.text:SetFontObject("GameFontHighlightSmall") end
-			segW = Widest()
+			total = Measure()
 		end
-		self:SetSize(segW * n, h)
-		rim:Place(0, 0, segW * n, h)
-		track:Place(1, 1, segW * n - 2, h - 2)
-		for i, s in ipairs(segs) do
-			local withIcon = icons and s.icon
-			local tw = s.text:GetStringWidth() + (withIcon and 20 or 0)
+		self:SetSize(total, h)
+		rim:Place(0, 0, total, h)
+		track:Place(1, 1, total - 2, h - 2)
+		for _, s in ipairs(segs) do
+			local withIcon = HasIcon(s)
+			local left = s.x + (s.w - Content(s)) / 2
 			if s.icon then
-				s.icon:SetShown(withIcon and true or false)
+				s.icon:SetShown(withIcon)
 				s.icon:ClearAllPoints()
-				s.icon:SetPoint("LEFT", self, "LEFT", (i - 1) * segW + (segW - tw) / 2, 0)
+				s.icon:SetPoint("LEFT", self, "LEFT", left, 0)
 			end
 			s.text:ClearAllPoints()
 			if withIcon then
 				s.text:SetPoint("LEFT", s.icon, "RIGHT", 6, 0)
+			elseif s.badgeW > 0 then
+				s.text:SetPoint("LEFT", self, "LEFT", left, 0)
 			else
-				s.text:SetPoint("CENTER", self, "LEFT", (i - 0.5) * segW, 0)
+				s.text:SetPoint("CENTER", self, "LEFT", s.x + s.w / 2, 0)
+			end
+			if s.badge then
+				s.badge:SetShown(s.badgeW > 0)
+				if s.badgeW > 0 then
+					s.badge:SetSize(s.badgeW, 16)
+					s.badge:ClearAllPoints()
+					s.badge:SetPoint("LEFT", s.text, "RIGHT", 6, 0)
+					s.badge.pill:Place(0, 0, s.badgeW, 16)
+				end
 			end
 		end
-		PlaceThumb((Index(get()) - 1) * segW + 2)
-		toX, slideAt = thumbX, nil
+		local cur = Cur()
+		PlaceThumb(cur.x + 2, cur.w)
+		toX, toW, slideAt = thumbX, thumbW, nil
 		Paint()
 	end
 	local function SegAt()
 		local x = GetCursorPosition() / sw:GetEffectiveScale() - (sw:GetLeft() or 0)
-		local i = min(max(floor(x / max(segW, 1)) + 1, 1), n)
-		return segs[i].key
+		for i = n, 2, -1 do if x >= segs[i].x then return segs[i].key end end
+		return segs[1].key
 	end
 	-- runs only while the thumb slides or the mouse is over the switch (the hovered segment lights up)
 	local function OnUpdate(self)
 		if slideAt then
 			local t = min((GetTime() - slideAt) / SLIDE, 1)
 			t = 1 - (1 - t) * (1 - t) -- ease out
-			PlaceThumb(fromX + (toX - fromX) * t)
+			PlaceThumb(fromX + (toX - fromX) * t, fromW + (toW - fromW) * t)
 			if t >= 1 then slideAt = nil end
 		end
 		local over = self:IsMouseOver()
@@ -448,9 +519,13 @@ function ns.Segmented(parent, items, get, set, tip)
 		if not slideAt and not over then self:SetScript("OnUpdate", nil) end
 	end
 	function sw:Update()
-		local x = (Index(get()) - 1) * segW + 2
-		if x ~= toX then
-			fromX, toX, slideAt = thumbX, x, GetTime()
+		-- a number that came or went changes the width: laid out again (Relayout: with what sits next to it)
+		if fitH and Count() then
+			if self.Relayout then self.Relayout() else self:Fit(fitH, fitMax) end
+		end
+		local cur = Cur()
+		if cur.x + 2 ~= toX then
+			fromX, fromW, toX, toW, slideAt = thumbX, thumbW, cur.x + 2, cur.w, GetTime()
 			self:SetScript("OnUpdate", OnUpdate)
 		end
 		Paint()
@@ -550,7 +625,8 @@ function ns.BuildSides(f)
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	local art = UI and UI.Art and UI:Art("VendorFloor") or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
 	local sw = ns.Segmented(f.body, {
-		{ key = "buy", label = L["Snipe"], icon = "target" },
+		{ key = "buy", label = L["Snipe"], tex = ns.SNIPE_ICON, keep = true, count = ns.SnipeCount,
+			live = function() return ns.Snipe ~= nil and ns.Snipe.Running() and not ns.Snipe.Resting() end },
 		{ key = "shop", label = L["Buy"], icon = "basket" },
 		{ key = "sell", label = L["Sell"], icon = "bag" },
 	}, ns.ShownSide, ns.SetSide, function(tt)

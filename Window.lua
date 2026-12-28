@@ -165,6 +165,7 @@ function ns.LayoutModern(f)
 	head:SetScript("OnSizeChanged", LayoutHeader)
 	f:HookScript("OnShow", LayoutHeader)
 	ns.LayoutHeader = LayoutHeader
+	f.side.Relayout = LayoutHeader
 
 	-- a symbol in front of a button's text, in the colour of its text
 	local function addIcon(b, icon, color)
