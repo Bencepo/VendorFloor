@@ -268,7 +268,7 @@ function ns.SellRestock(row)
 	local own = row.count or 1
 	local most = row.commodity and OWN_TIMES * own or max(OWN_TIMES * own, MAX_AUCTIONS)
 	if units > most then return nil, "toomany", units, most end
-	local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration()) or 0
+	local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration(row.id)) or 0
 	local deposit = floor(one * (units + own) + 0.5)
 	local extra = (units + own) * floor(target * CUT) - cost - deposit - own * vendor
 	local need = max(MIN_EXTRA, ceil(cost * MIN_SHARE))

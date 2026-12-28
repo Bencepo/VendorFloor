@@ -100,7 +100,15 @@ local function Num(v) if type(v) == "number" and not Secret(v) then return v end
 
 -- Settings of the Sell tab, with their defaults.
 -- Default 2 h (Ben, Dec 25): the lowest deposit, and VendorFloor posts to sell quickly.
-function ns.SellDuration() return min(max(floor(tonumber(db and db.sellDuration) or 1), 1), 3) end
+-- Gear has a duration of its own (Ben, Dec 28), 8 h by default: posted for 2 h it ran out 104 times for 13 sales.
+-- id: the item to post; without one the duration of everything that is no gear.
+function ns.SellDuration(id)
+	if id and ns.IsGearInstant and ns.IsGearInstant(id) then
+		return ns.GearDuration()
+	end
+	return min(max(floor(tonumber(db and db.sellDuration) or 1), 1), 3)
+end
+function ns.GearDuration() return min(max(floor(tonumber(db and db.gearDuration) or 2), 1), 3) end
 -- The undercut (#119, WoW Forever: the newest auction at the lowest price sells first, so a post
 -- matches the current low): "off" (the default), "step" (one copper) or a percent from 1 to 10.
 -- The old setting (sellUndercut) is not read: 2.0 is unreleased, so it starts off again.
@@ -306,8 +314,9 @@ function ns.SellPlan(row)
 	-- the deposit of the duration the Sell tab posts with (round 18, Ben: the vendor decision was
 	-- weighed against a 24 h deposit): the game's after a search, until then the same estimate
 	local deposit = row.deposit
+	if deposit and row.depositDur and row.depositDur ~= ns.SellDuration(row.id) then deposit = nil end -- the duration was changed
 	if not deposit then
-		local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration())
+		local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration(row.id))
 		deposit = one and floor(one * units + 0.5) or 0
 	end
 	p.units, p.deposit = units, deposit
@@ -968,7 +977,8 @@ end
 -- The deposit for posting a row as planned, from the game (auction house open), else 0.
 local function Deposit(row, loc)
 	if not (AH and loc) then return 0 end
-	local dur = ns.SellDuration()
+	local dur = ns.SellDuration(row.id)
+	row.depositDur = dur
 	local ok, v
 	if row.commodity and AH.CalculateCommodityDeposit then
 		ok, v = pcall(AH.CalculateCommodityDeposit, row.id, dur, row.count)
@@ -1421,7 +1431,7 @@ function ns.SellActionState()
 		-- and posts nothing (the reason is in the status line and the tooltip)
 		return L["Hold · next"], true
 	end
-	local hours = ns.SellHours()
+	local hours = ns.SellHours(ns.SellDuration(row.id))
 	if row.commodity then
 		return L["Post %d× at %s (%d h)"]:format(p.units, Money(p.price), hours), true
 	end
@@ -1459,7 +1469,7 @@ function ns.SellPost(row, all)
 	end
 	local loc = FindItem(row)
 	if not loc then ns.SellStatus(L["Item not found in your bags."]) return false end
-	local dur, units = ns.SellDuration(), all and p.units or p.post
+	local dur, units = ns.SellDuration(row.id), all and p.units or p.post
 	if row.commodity and AH.GetAvailablePostCount then
 		local ok, n = pcall(AH.GetAvailablePostCount, loc)
 		local have = ok and Num(n) or nil
@@ -1804,7 +1814,7 @@ function ns.SellTip(tt, row)
 	elseif not row.commodity and (row.count or 1) > 1 then
 		tt:AddLine(L["%d in your bags: one auction per click; the button stays on this item until all are posted."]:format(row.count), 0.7, 0.7, 0.7, true)
 	end
-	Line(L["Deposit (%d h)"]:format(ns.SellHours()), p.postDeposit > 0 and p.postDeposit or nil)
+	Line(L["Deposit (%d h)"]:format(ns.SellHours(ns.SellDuration(row.id))), p.postDeposit > 0 and p.postDeposit or nil)
 	if p.target then
 		Line(p.targetKind == "craft" and L["Your target (crafting tab)"] or L["Your target (purchase)"], p.target)
 		if p.below then tt:AddLine(ns.SellBelowText(p), 1, 0.35, 0.35, true) end

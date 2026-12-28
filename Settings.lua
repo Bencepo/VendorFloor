@@ -466,15 +466,22 @@ local function BuildSettings()
 	end
 
 	-- the Sell tab (#96): duration, undercut (off by default, #119), how far above the current low a flip may go
-	sec = sellPages.sell:Section("sell", L["Sell tab"], 112, "bag")
-	Slider(sec, 16, -8, L["Post for (hours)"], 1, 3, 1, function() return ns.SellDuration() end,
-		function(v)
-			db.sellDuration = v
-			if ns.ui and ns.ui.sellDur then ns.ui.sellDur:Update() end
+	sec = sellPages.sell:Section("sell", L["Sell tab"], 128, "bag")
+	local function Duration(x, field, label, text, get)
+		Slider(sec, x, -8, label, 1, 3, 1, get, function(v)
+			db[field] = v
+			if ns.ui and ns.ui.sellDur then
+				ns.ui.sellDur:Update()
+				ns.ui.gearDur:Update()
+			end
 			ns.RefreshWindow()
-		end, L["How long your posts from the Sell tab run: 2, 8 or 24 hours. Longer posts cost a higher deposit."], 190,
-		function(v) return ns.SellHours(v) .. " h" end)
-	sec:Dropdown(270, -8, L["Undercut"], 190, {
+		end, text, 190, function(v) return ns.SellHours(v) .. " h" end)
+	end
+	Duration(16, "gearDuration", L["Post gear for (hours)"],
+		L["How long your posts of weapons and armour run: 2, 8 or 24 hours. Gear takes longer to sell; longer posts cost a higher deposit."], ns.GearDuration)
+	Duration(270, "sellDuration", L["Post goods for (hours)"],
+		L["How long your posts of materials and everything else run: 2, 8 or 24 hours. Longer posts cost a higher deposit."], ns.SellDuration)
+	sec:Dropdown(270, -48, L["Undercut"], 190, {
 		{ "off", L["Off: post at the current low"] },
 		{ "step", L["One step (1 copper)"] },
 		{ 1, "1 %" }, { 2, "2 %" }, { 3, "3 %" }, { 5, "5 %" }, { 10, "10 %" },
@@ -488,9 +495,9 @@ local function BuildSettings()
 			db.sellFlipCap = v
 			ns.RefreshWindow()
 		end, L["A Market Flips purchase is suggested at its market value, but at most this far above the current low. With the low above the market value: at the low."], 190, percent)
-	Check(sec, 270, -54, L["Post next"], L["After a post, select the next item in the list that is not held and search its current low. Posting it still takes your click on the button."],
+	Check(sec, 270, -94, L["Post next"], L["After a post, select the next item in the list that is not held and search its current low. Posting it still takes your click on the button."],
 		function() return ns.SellPostNext() end, function(v) db.sellPostNext = v and true or false end)
-	Check(sec, 16, -78, L["Scan bags when the Sell tab opens"], L["Searches the current low of every item not searched yet since the game started, one after the other. The button next to the big one stops it."],
+	Check(sec, 16, -94, L["Scan bags when the Sell tab opens"], L["Searches the current low of every item not searched yet since the game started, one after the other. The button next to the big one stops it."],
 		function() return db.sellAutoScan ~= false end, function(v) db.sellAutoScan = v and true or false end)
 
 	-- purchases still to sell: the merchant's sell button and forgetting them (were under Auction house)
@@ -597,7 +604,7 @@ local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "
 	"loop", "interval", "groupBelow", "groupMinProfit", "groupMatPct", "groupLoopPause", "groupLook", "groupClassChips", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin", "deMinProfit", "deMinNet",
 	"flipMinNet", "craftMinProfit", "craftMinPercent", "craftMinNet",
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
-	"marketSettings", "sellDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",
+	"marketSettings", "sellDuration", "gearDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden",
 	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit", "bigPercent" }
 local function RegisterShared()

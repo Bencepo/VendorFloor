@@ -721,7 +721,7 @@ function ns.OwnVerdict(row)
 	end
 	local qty = PerAuction(row)
 	units = max(units, 1)
-	local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration and ns.SellDuration())
+	local one = ns.UnitDeposit and ns.UnitDeposit(row.id, ns.SellDuration and ns.SellDuration(row.id))
 	local fresh = one and floor(one * qty + 0.5)
 	local lost = row.deposit or fresh
 	local cost

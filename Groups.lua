@@ -1359,7 +1359,7 @@ function G.Cap(what, paying, soft)
 	for _, s in ipairs(G.Substitutes(what)) do
 		local pays = s.listed
 		if pays and paying then
-			local deposit = ns.UnitDeposit and ns.UnitDeposit(s.id, ns.SellDuration and ns.SellDuration()) or 0
+			local deposit = ns.UnitDeposit and ns.UnitDeposit(s.id, ns.SellDuration and ns.SellDuration(s.id)) or 0
 			pays = s.listed > ns.Robust.VendorLimit(s.vendor, math.ceil((s.vendor + deposit) / (ns.AH_CUT or 0.95)))
 		end
 		if pays then

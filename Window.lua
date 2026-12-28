@@ -289,13 +289,18 @@ function ns.LayoutModern(f)
 		box:SetHitRectInsets(-(lw + 6), 0, 0, 0) -- a click on the label counts for the field
 		x = x + lw + 6 + w + 14
 	end
-	addIcon(f.sellDur, "clock")
+	addIcon(f.gearDur, "shirt")
+	addIcon(f.sellDur, "layers")
 	filterRow:SetWidth(x - 8)
-	-- the Sell side has only the post duration in this row: in the middle (#113)
-	f.sellDur:ClearAllPoints()
-	f.sellDur:SetHeight(24)
-	f.sellDur:SetWidth(math.max(120, math.ceil(f.sellDur:GetFontString():GetStringWidth() + 44)))
-	f.sellDur:SetPoint("CENTER", body, "TOP", 0, -78 - 13)
+	-- the Sell side has only the post durations in this row: in the middle (#113)
+	for _, b in ipairs({ f.gearDur, f.sellDur }) do
+		b:ClearAllPoints()
+		b:SetHeight(24)
+		b.fitted = true
+		b:Update()
+	end
+	f.gearDur:SetPoint("RIGHT", body, "TOP", -4, -78 - 13)
+	f.sellDur:SetPoint("LEFT", body, "TOP", 4, -78 - 13)
 
 	-- the progress bar across the width, under the filters
 	f.bar:ClearAllPoints()
@@ -599,24 +604,34 @@ local function BuildUI()
 	end
 	ns.LayoutTabs(f.tabs)
 
-	-- Sell tab: the duration of the posts, a click for the next one (#96)
-	f.sellDur = FlatButton(body, LEFT_W - 12, 22)
-	f.sellDur:SetPoint("TOPLEFT", 6, -158) -- under the Sell side's four tabs
-	function f.sellDur:Update() self:SetText(L["Post for %d h"]:format(ns.SellHours())) end
-	f.sellDur:SetScript("OnClick", function(self)
-		db.sellDuration = ns.SellDuration() % 3 + 1
-		self:Update()
-		ns.Refresh()
-	end)
-	f.sellDur:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Duration of your posts"])
-		GameTooltip:AddLine(L["2, 8 or 24 hours. Longer posts cost a higher deposit. Click for the next one."], 1, 1, 1, true)
-		GameTooltip:Show()
-	end)
-	f.sellDur:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
-	f.sellDur:Update()
-	f.sellDur:Hide()
+	-- Sell tab: the duration of the posts, one button for gear, one for everything else (#96; Ben, Dec 28);
+	-- a click sets the next one. Goods is anchored to Gear, so both move and hide together.
+	local function DurationButton(field, text, what, get)
+		local b = FlatButton(body, LEFT_W - 12, 22)
+		function b:Update()
+			self:SetText(text:format(ns.SellHours(get())))
+			if self.fitted then self:SetWidth(math.max(110, math.ceil(self:GetFontString():GetStringWidth() + 44))) end
+		end
+		b:SetScript("OnClick", function(self)
+			db[field] = get() % 3 + 1
+			self:Update()
+			ns.Refresh()
+		end)
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(what)
+			GameTooltip:AddLine(L["2, 8 or 24 hours. Longer posts cost a higher deposit. Click for the next one."], 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+		b:Update()
+		b:Hide()
+		return b
+	end
+	f.gearDur = DurationButton("gearDuration", L["Gear: %d h"], L["Duration of your posts: weapons and armour"], ns.GearDuration)
+	f.gearDur:SetPoint("TOPLEFT", 6, -158) -- under the Sell side's four tabs
+	f.sellDur = DurationButton("sellDuration", L["Goods: %d h"], L["Duration of your posts: materials and everything else"], ns.SellDuration)
+	f.sellDur:SetPoint("TOPLEFT", f.gearDur, "BOTTOMLEFT", 0, -6)
 
 	-- scroll bar of the result list: a thin track with a thumb in the accent colour
 	local sb = CreateFrame("Slider", nil, body, "BackdropTemplate")

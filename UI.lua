@@ -57,7 +57,11 @@ function ns.UpdateScroll(total)
 	sb.updating = false
 	if sb.ScrollUpButton then sb.ScrollUpButton:SetEnabled(ns.offset > 0) end
 	if sb.ScrollDownButton then sb.ScrollDownButton:SetEnabled(ns.offset < maxOffset) end
-	if ns.ui.sellDur then ns.ui.sellDur:SetShown(db.tab == "sell" and ns.SellPage() == "sell") end
+	if ns.ui.sellDur then
+		local on = db.tab == "sell" and ns.SellPage() == "sell"
+		ns.ui.sellDur:SetShown(on)
+		ns.ui.gearDur:SetShown(on)
+	end
 end
 
 -- Sorting by a column header (click: sort, again: reverse). Unsorted: best profit first.
