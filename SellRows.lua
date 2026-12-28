@@ -143,18 +143,26 @@ function ns.UpdateClearAll(on)
 	end
 	if not b then
 		b = ns.FlatButton(f.share:GetParent(), 160, 18)
-		-- above "Scan all", not above Share: the summary line needs that room. Anchored to the big
-		-- button only: the summary anchors to this button (#146)
-		b:SetPoint("BOTTOMRIGHT", f.action, "TOPLEFT", -8, 4)
+		-- exactly as wide as Share and "Scan all" under it (Ben, Dec 28). Both hang on the big button
+		-- only, never on the summary, which anchors to this button (#146)
+		b:SetPoint("BOTTOMLEFT", f.share, "TOPLEFT", 0, 4)
+		b:SetPoint("BOTTOMRIGHT", f.scanAll or f.share, "TOPRIGHT", 0, 4)
 		b:SetScript("OnClick", AskClearAll)
 		Tip(b, L["Clear all"], L["Removes every price you set yourself. Asks first."])
 		f.clearAll = b
 	end
-	b:SetText(n == 1 and L["1 price set by you · Clear all"] or L["%d prices set by you · Clear all"]:format(n))
-	local fs = b:GetFontString()
-	local w = fs and fs.GetStringWidth and fs:GetStringWidth()
-	if type(w) == "number" then b:SetWidth(ceil(w) + 20) end
 	b:Show()
+	b:SetText("")
+	local fs = b:GetFontString()
+	local text = n == 1 and L["1 price set by you · Clear all"] or L["%d prices set by you · Clear all"]:format(n)
+	local room = (b:GetWidth() or 0) - 12
+	if fs and room > 40 then
+		fs:SetWidth(room)
+		if fs.SetWordWrap then fs:SetWordWrap(false) end
+		ns.FitLine(fs, text)
+	else
+		b:SetText(text)
+	end
 end
 
 -- The summary line of the Sell side runs above the footer's buttons, so it ends at what stands in
@@ -183,20 +191,21 @@ function ns.PlaceSummary(on)
 	end
 end
 
--- The summary whole: smaller first, and two small lines where one is still too long.
+-- The summary on one line, whole: a second line would run up into the list (Ben, Dec 28). A text that
+-- does not fit in a readable size first loses its last sentence (the hint), then gets smaller.
 function ns.FitSummary(text)
 	local fs = ns.ui and ns.ui.summary
 	if not fs then return end
 	fs:SetWordWrap(false)
 	ns.FitLine(fs, text)
-	if not (fs.GetFont and fs.GetWidth and fs.GetStringWidth) then return end
-	local w = fs:GetWidth()
-	local need = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()
-	if type(w) ~= "number" or w <= 0 or type(need) ~= "number" or need <= w + 0.5 then return end
-	local font, _, flags = fs:GetFont()
-	if font then fs:SetFont(font, 10, flags) end
-	fs:SetWordWrap(true)
-	if fs.SetMaxLines then fs:SetMaxLines(2) end
+	while fs.GetFont do
+		local _, size = fs:GetFont()
+		if type(size) ~= "number" or size >= 10 then break end
+		local shorter = text:match("^(.+[%.!%?]) .+$")
+		if not shorter then break end
+		text = shorter
+		ns.FitLine(fs, text)
+	end
 end
 
 ---------------------------------------------------------------------------

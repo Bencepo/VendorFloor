@@ -141,6 +141,133 @@ function Stats.Data(period, now)
 end
 
 ---------------------------------------------------------------------------
+-- What sells (Ben's approved sketch, Dec 28): your ended auctions by slot, suffix and kind of goods
+---------------------------------------------------------------------------
+
+local Sells = { CACHE = 20, LEAST = 6, Z = 1.28, view = {} } -- LEAST: different items before a group is judged
+Stats.Sells = Sells
+local SAME_SLOT = { INVTYPE_ROBE = "INVTYPE_CHEST", INVTYPE_WEAPONMAINHAND = "INVTYPE_WEAPON",
+	INVTYPE_WEAPONOFFHAND = "INVTYPE_WEAPON", INVTYPE_RANGEDRIGHT = "INVTYPE_RANGED", INVTYPE_THROWN = "INVTYPE_RANGED" }
+
+-- The items of your sales by name: { class, subclass, slot } (Sales.lua keeps them in db.itemFacts).
+local function Facts()
+	local by = {}
+	for _, text in pairs(db and type(db.itemFacts) == "table" and db.itemFacts or {}) do
+		local class, sub, loc, name = text:match("^(%d*);(%d*);([^;]*);[^;]*;[^;]*;[^;]*;[^;]*;(.*)$")
+		if name then by[name] = { tonumber(class), tonumber(sub), loc } end
+	end
+	return by
+end
+
+-- Slot and suffix of a piece of gear, or the kind of goods. The suffix as the name spells it.
+function Sells.Kind(name, facts)
+	local G = ns.Groups
+	local entry = G and G.kit and G.kit.SuffixEntry and G.kit.SuffixEntry(name)
+	local base, suffix = name, nil
+	if entry then
+		base = name:sub(1, #name - #entry.name):gsub(" of the $", ""):gsub(" of $", "")
+		suffix = name:sub(-#entry.name)
+	end
+	local f = facts[base] or facts[name]
+	if not f then return nil, suffix, nil, suffix ~= nil end
+	if f[1] == 2 or f[1] == 4 then
+		local loc = SAME_SLOT[f[3]] or f[3]
+		local text = _G[loc]
+		return type(text) == "string" and text ~= "" and text or loc, suffix, nil, true
+	end
+	local sub, class = C_Item and C_Item.GetItemSubClassInfo, C_Item and C_Item.GetItemClassInfo
+	local text
+	if (f[1] == 7 or f[1] == 0) and f[2] and sub then text = sub(f[1], f[2]) end
+	if not text and f[1] and class then text = class(f[1]) end
+	return nil, nil, text or L["Other"], false
+end
+
+-- One group's items { [name] = { sold, weight } } -> share (or sales an hour), and whether it is really
+-- above or below the average: the spread is taken over items, not auctions, because one item posted ten
+-- times says little about its kind.
+local function Judge(items, average)
+	local S, N, m = 0, 0, 0
+	for _, x in pairs(items) do S, N, m = S + x[1], N + x[2], m + 1 end
+	if N <= 0 then return nil end
+	local p, v = S / N, 0
+	for _, x in pairs(items) do v = v + (x[1] - p * x[2]) ^ 2 end
+	local r = { p = p, sold = S, all = N, items = m, mark = 0 }
+	if average and m >= Sells.LEAST then
+		local wide = Sells.Z * math.sqrt(v * m / (m - 1)) / N
+		r.mark = p - wide > average and 1 or p + wide < average and -1 or 0
+	end
+	return r
+end
+Sells.Judge = Judge
+
+-- mode "share": auctions sold of those that ended in the period; "hours": hours in the auction house a
+-- sale, since the history began. Returns { slot, suffix, goods } = { list = rows, average, items }.
+function Sells.Data(mode, period, now)
+	now = now or time()
+	local sum, facts = { slot = {}, suffix = {}, goods = {} }, Facts()
+	local all = { gear = {}, goods = {} }
+	local function Put(t, name, sold, weight)
+		local x = t[name]
+		if not x then
+			x = { 0, 0 }
+			t[name] = x
+		end
+		x[1], x[2] = x[1] + sold, x[2] + weight
+	end
+	local function Add(name, sold, weight)
+		local slot, suffix, goods, gear = Sells.Kind(name, facts)
+		if not (slot or suffix or goods) then return end
+		Put(all[gear and "gear" or "goods"], name, sold, weight)
+		for what, label in pairs({ slot = slot or false, suffix = suffix or false, goods = goods or false }) do
+			if label then
+				local t = sum[what]
+				t[label] = t[label] or {}
+				Put(t[label], name, sold, weight)
+			end
+		end
+	end
+	if mode == "hours" then
+		for _, h in pairs(db and type(db.sellHist) == "table" and db.sellHist or {}) do
+			if h.name and (h.air or 0) > 0 then Add(h.name, h.airSold or 0, h.air / 3600) end
+		end
+	else
+		local since = PERIODS[period] and now - PERIODS[period] * DAY or 0
+		for _, m in ipairs(ns.SoldMails and ns.SoldMails(since) or {}) do Add(m.name, m.n, m.n) end
+		for _, m in ipairs(ns.ExpiredMails and ns.ExpiredMails(since) or {}) do Add(m.name, 0, m.n) end
+	end
+	local out = { mode = mode }
+	for what, t in pairs(sum) do
+		local avg = Judge(all[what == "goods" and "goods" or "gear"])
+		local list = {}
+		for label, items in pairs(t) do
+			local r = Judge(items, avg and avg.p)
+			if r then
+				r.label, r.of = label, items
+				list[#list + 1] = r
+			end
+		end
+		out[what] = { list = list, average = avg and avg.p }
+	end
+	return out
+end
+
+-- The n groups with the most to tell, the best first.
+function Sells.Top(list, n)
+	local top = {}
+	for i, r in ipairs(list) do top[i] = r end
+	table.sort(top, function(a, b)
+		if a.all ~= b.all then return a.all > b.all end
+		return a.label < b.label
+	end)
+	for i = #top, n + 1, -1 do top[i] = nil end
+	table.sort(top, function(a, b)
+		if a.p ~= b.p then return a.p > b.p end
+		return a.label < b.label
+	end)
+	return top
+end
+
+---------------------------------------------------------------------------
 -- The page
 ---------------------------------------------------------------------------
 
@@ -222,6 +349,146 @@ local function Panel(parent)
 end
 
 local RED = { 0.85, 0.36, 0.33 }
+local GREEN, PLAIN = { 0.5, 0.77, 0.42 }, { 0.63, 0.54, 0.36 }
+
+-- The three cards of "What sells": a bar per slot, suffix or kind of goods, the average as a line.
+function Sells.Build(page)
+	page.cards = {}
+	for i, c in ipairs({ { "slot", L["Gear by slot"] }, { "suffix", L["Gear by suffix"] }, { "goods", L["Goods"] } }) do
+		local card = Panel(page)
+		card.what, card.rows = c[1], {}
+		card.title = ns.FadeTitle(card, c[2])
+		card.title:SetPoint("TOPLEFT", 0, -10)
+		card.title:SetPoint("TOPRIGHT", 0, -10)
+		card.empty = card:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+		card.empty:SetPoint("LEFT", 12, 0)
+		card.empty:SetPoint("RIGHT", -12, 0)
+		card.empty:SetText(L["Nothing ended in this period yet."])
+		card:Hide()
+		page.cards[i] = card
+	end
+end
+
+local ROW = 23
+local function CardRow(card, i)
+	local r = card.rows[i]
+	if r then return r end
+	local C = ns.C
+	r = CreateFrame("Frame", nil, card)
+	r:SetHeight(ROW)
+	r:SetPoint("TOPLEFT", 12, -36 - (i - 1) * ROW)
+	r:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+	r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.name:SetPoint("LEFT", 0, 0)
+	r.name:SetJustifyH("LEFT")
+	r.name:SetWordWrap(false)
+	r.value = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.value:SetPoint("RIGHT", 0, 0)
+	r.value:SetJustifyH("RIGHT")
+	r.track = r:CreateTexture(nil, "BACKGROUND")
+	r.track:SetHeight(8)
+	r.track:SetColorTexture(C.well[1], C.well[2], C.well[3], 1)
+	r.fill = r:CreateTexture(nil, "ARTWORK")
+	r.fill:SetHeight(8)
+	r.fill:SetPoint("LEFT", r.track, "LEFT", 0, 0)
+	r.line = r:CreateTexture(nil, "OVERLAY")
+	r.line:SetSize(1, 14)
+	r.line:SetColorTexture(C.text[1], C.text[2], C.text[3], 1)
+	r:EnableMouse(true)
+	r:SetScript("OnEnter", function(self) Sells.Tip(self) end)
+	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	card.rows[i] = r
+	return r
+end
+
+local function Shown(mode, p)
+	if mode ~= "hours" then return ("%d %%"):format(floor(p * 100 + 0.5)) end
+	if p <= 0 then return "–" end
+	return L["%s h"]:format(1 / p < 10 and ("%.1f"):format(1 / p) or tostring(floor(1 / p + 0.5)))
+end
+
+function Sells.Tip(row)
+	local r, mode = row.data, row.mode
+	if not r then return end
+	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(r.label)
+	if mode == "hours" then
+		GameTooltip:AddLine(L["%d sold in %d h"]:format(r.sold, floor(r.all + 0.5)), 1, 1, 1)
+	else
+		GameTooltip:AddLine(L["%d of %d auctions sold"]:format(r.sold, r.all), 1, 1, 1)
+	end
+	GameTooltip:AddLine(L["%d different items"]:format(r.items), 1, 1, 1)
+	GameTooltip:AddLine(r.mark > 0 and L["Sells better than your average."] or r.mark < 0 and L["Sells worse than your average."]
+		or r.items < Sells.LEAST and L["Too few items to judge."] or L["No clear difference to your average."], 1, 0.82, 0, true)
+	-- its best and its worst item, with enough behind them
+	local best, worst
+	for name, x in pairs(r.of) do
+		if x[2] >= 3 then
+			local p = x[1] / x[2]
+			if not best or p > best.p or p == best.p and name < best.name then best = { name = name, p = p } end
+			if not worst or p < worst.p or p == worst.p and name < worst.name then worst = { name = name, p = p } end
+		end
+	end
+	if best and worst and best.name ~= worst.name then
+		GameTooltip:AddDoubleLine(L["Best: %s"]:format(best.name), Shown(mode, best.p), 0.7, 0.7, 0.7, 1, 1, 1)
+		GameTooltip:AddDoubleLine(L["Worst: %s"]:format(worst.name), Shown(mode, worst.p), 0.7, 0.7, 0.7, 1, 1, 1)
+	end
+	GameTooltip:Show()
+end
+
+local function Dot(c, text)
+	return ("|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\circle:8:8:0:0:64:64:0:64:0:64:%d:%d:%d|t %s"):format(
+		floor(c[1] * 255), floor(c[2] * 255), floor(c[3] * 255), text)
+end
+
+function Sells.Legend()
+	return Dot(GREEN, L["better"]) .. "   " .. Dot(PLAIN, L["average or too little data"]) .. "   " .. Dot(RED, L["worse"])
+		.. "   |  " .. L["your average"]
+end
+
+function Sells.Draw(page)
+	local w, h = page:GetWidth() or 0, page:GetHeight() or 0
+	if w <= 0 or h <= 0 then return end
+	local mode = db.sellsMode == "hours" and "hours" or "share"
+	local key = mode .. ":" .. (mode == "share" and db.statsPeriod or "")
+	local view = Sells.view
+	if view.key ~= key or GetTime() - (view.at or 0) > Sells.CACHE then
+		view.key, view.at, view.data = key, GetTime(), Sells.Data(mode, db.statsPeriod)
+	end
+	local cw = (w - 32 - 20) / 3
+	local n = max(floor((h - 48 - 60 - 36 - 8) / ROW), 1)
+	for i, card in ipairs(page.cards) do
+		card:ClearAllPoints()
+		card:SetPoint("TOPLEFT", page, "TOPLEFT", 16 + (i - 1) * (cw + 10), -48)
+		card:SetPoint("BOTTOM", page, "BOTTOM", 0, 60)
+		card:SetWidth(cw)
+		local part = view.data[card.what]
+		local top = Sells.Top(part.list, n)
+		local most = part.average or 0
+		for _, r in ipairs(top) do most = max(most, r.p) end
+		local names = floor((cw - 24) * 0.38)
+		local room = max(cw - 24 - names - 8 - 44, 10)
+		for k, r in ipairs(top) do
+			local row = CardRow(card, k)
+			row.data, row.mode = r, mode
+			row.name:SetWidth(names)
+			ns.FitLine(row.name, r.label)
+			row.value:SetText(Shown(mode, r.p))
+			row.track:SetPoint("LEFT", names + 8, 0)
+			row.track:SetWidth(room)
+			local c = r.mark > 0 and GREEN or r.mark < 0 and RED or PLAIN
+			row.fill:SetWidth(max(most > 0 and r.p / most * room or 0, 0.01))
+			row.fill:SetShown(r.p > 0)
+			row.fill:SetColorTexture(c[1], c[2], c[3], 1)
+			row.line:ClearAllPoints()
+			row.line:SetPoint("CENTER", row.track, "LEFT", most > 0 and (part.average or 0) / most * room or 0, 0)
+			row.line:SetShown(part.average ~= nil)
+			row:Show()
+		end
+		for k = #top + 1, #card.rows do card.rows[k]:Hide() end
+		card.empty:SetShown(#top == 0)
+	end
+end
 
 function ns.BuildStats(f)
 	if f.stats then return end
@@ -255,6 +522,24 @@ function ns.BuildStats(f)
 	pill:SetPoint("TOP", page, "TOP", 0, -10)
 	pill:Fit(28)
 	page.pill = pill
+
+	-- the two views (left) and what "What sells" measures (right)
+	local function Changed() ns.RefreshStats(true) end
+	page.views = ns.Segmented(page, { { key = "gold", label = L["Gold"] }, { key = "sells", label = L["What sells"] } },
+		function() return db.statsView == "sells" and "sells" or "gold" end, function(key)
+			db.statsView = key
+			page.views:Update()
+			Changed()
+		end)
+	page.views:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -10)
+	page.mode = ns.Segmented(page, { { key = "share", label = L["Share sold"] }, { key = "hours", label = L["Hours"] } },
+		function() return db.sellsMode == "hours" and "hours" or "share" end, function(key)
+			db.sellsMode = key
+			page.mode:Update()
+			Changed()
+		end)
+	page.mode:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -10)
+	Sells.Build(page)
 
 	-- four tiles
 	page.tiles = {}
@@ -442,6 +727,25 @@ function ns.RefreshStats(force)
 	if not force and page.at and now - page.at < 2 then return end
 	page.at = now
 	local C = ns.C
+	-- the switches keep their room next to the period pill, which only counts where a period does
+	local sells = db.statsView == "sells"
+	local side = ((page:GetWidth() or 0) - (page.pill:GetWidth() or 0)) / 2 - 24
+	page.views:Fit(28, side > 60 and side or nil)
+	page.mode:Fit(28, side > 60 and side or nil)
+	page.views:Update()
+	page.mode:Update()
+	page.mode:SetShown(sells)
+	page.pill:SetShown(not (sells and db.sellsMode == "hours"))
+	for _, t in ipairs(page.tiles) do t:SetShown(not sells) end
+	page.chart:SetShown(not sells)
+	page.best:SetShown(not sells)
+	for _, card in ipairs(page.cards) do card:SetShown(sells) end
+	ns.FitLine(page.note, sells and Sells.Legend() or L["Net after the 5% auction house cut and deposits"])
+	if sells then
+		page.pill:Update()
+		Sells.Draw(page)
+		return
+	end
 	local r = Stats.Data(db.statsPeriod or "week")
 	Layout(page)
 	page.pill:Update()

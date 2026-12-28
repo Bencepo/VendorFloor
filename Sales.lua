@@ -650,6 +650,20 @@ function ns.SoldMails(since)
 	return out
 end
 
+-- Your auctions that ran out, from the mail: { name, n } as ns.SoldMails.
+function ns.ExpiredMails(since)
+	local out = {}
+	if not (EXPIRED_SUBJECT and db and type(db.seenMail) == "table") then return out end
+	for key, entry in pairs(db.seenMail) do
+		local subject, bucket = key:match("^(.*)|%d+|(%d+)$")
+		local name = subject and subject:match(EXPIRED_SUBJECT)
+		if name and tonumber(bucket) * 600 - MAIL_DAYS * 86400 >= since then
+			out[#out + 1] = { name = (name:gsub(" %(%d+%)$", "")), n = type(entry) == "table" and entry.n or 1 }
+		end
+	end
+	return out
+end
+
 -- What you sold since a time, by the item's full name: from the mail, the sale history and sales
 -- whose mail has not been read yet. The first two tell of the same sales: the larger one counts.
 function ns.SoldSince(since)

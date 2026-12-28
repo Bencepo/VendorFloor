@@ -251,6 +251,8 @@ local function UpdateScanAll()
 	local fs = b:GetFontString()
 	b:SetWidth(math.max(90, math.ceil((fs and fs:GetStringWidth() or 0) + 44)))
 	b:SetEnabled(sell.all ~= nil or (ns.ahOpen and sell.rows[1] ~= nil) or false)
+	-- "Clear all" above spans both buttons: its text fits their width of now
+	if f.clearAll and f.clearAll:IsShown() and ns.UpdateClearAll then ns.UpdateClearAll(true) end
 end
 
 function ns.ScanAllClick()
