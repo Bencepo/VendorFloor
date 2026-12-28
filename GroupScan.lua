@@ -278,7 +278,7 @@ end
 
 function O.Text(group)
 	if group.virtual == "watch" then return L["Your items, each up to its own limit."] end
-	return L["What no group covers, far below its own usual price. Filled by the full scan, the best %d."]:format(O.MOST)
+	return L["What no group covers, far below its usual lowest price. No grey items, gear only if you sold it before. Filled by the full scan, the best %d."]:format(O.MOST)
 end
 
 -- What to buy of an item (GroupsMat.lua M.Plan).
@@ -296,8 +296,40 @@ function O.Plan(group, id, ladder)
 	-- it sells below the cheapest auction left: the check of the scan again with that price
 	local value = min(e.value, plan.next or e.value)
 	if not ns.Market:JudgeFlipFast(db, { ready = true, marketValue = value, days = e.days }, plan.first) then return nil end
+	plan.days = e.lowDays or e.days
 	plan.value, plan.profit = value, floor(value * plan.units * (ns.AH_CUT or 0.95)) - plan.cost
 	return plan
+end
+
+-- What an item is really on sale for: the median of its lowest prices on the days before today (Ben, Dec 28:
+-- "wild items": the usual price of all listings counts fantasy prices too, Eternal Wraps "worth" 25g stood
+-- there for 10g every day). At least LOW_DAYS days, most of them close together; nil else.
+O.LOW_DAYS, O.STEADY = 3, 0.7
+function O.Usual(key)
+	local days = type(db.lowDays) == "table" and db.lowDays[ns.DealKey(key)]
+	if type(days) ~= "table" then return nil end
+	local today, list = floor(time() / 86400), {}
+	for day, unit in pairs(days) do
+		if type(day) == "number" and day < today and day > today - 14 and type(unit) == "number" and unit > 0 then list[#list + 1] = unit end
+	end
+	local n = #list
+	if n < O.LOW_DAYS then return nil end
+	tsort(list)
+	local mid = n % 2 == 1 and list[(n + 1) / 2] or floor((list[n / 2] + list[n / 2 + 1]) / 2)
+	local near = 0
+	for _, unit in ipairs(list) do if unit >= mid * 0.6 and unit <= mid * 1.6 then near = near + 1 end end
+	if near < n * O.STEADY then return nil end
+	return mid, n
+end
+
+-- Something people buy: never grey, weapons and armour only when you have sold that item yourself (three
+-- of four pieces of gear run out unsold, and what sells is what the groups look for).
+function O.Wanted(id)
+	local _, _, quality, _, _, _, _, _, _, _, _, classID = GetItemInfo(id)
+	if not quality or quality == 0 then return false end
+	if classID ~= 2 and classID ~= 4 then return true end
+	local h = type(db.sellHist) == "table" and db.sellHist[id]
+	return h and (h.sold or 0) > 0 or false
 end
 
 -- Does one of your groups look for this item? Its price counts then, ticked or not.
@@ -320,7 +352,12 @@ function O.Rest(group, run)
 	O.specs = scan.rest or {}
 	for id, e in pairs(O.specs) do
 		G.Step()
-		if not (db.wishlist and db.wishlist[id]) and not (db.ignore and db.ignore[id]) and not O.Covered(id, e.name, e.link) then
+		local usual, days = O.Usual(e.key)
+		if usual then
+			e.resale = e.resale or e.value -- as the scan planned it
+			e.value, e.days, e.lowDays = min(e.resale, usual), e.days, days
+		end
+		if usual and O.Wanted(id) and not (db.wishlist and db.wishlist[id]) and not (db.ignore and db.ignore[id]) and not O.Covered(id, e.name, e.link) then
 			local c = G.Mat.Candidate(group, id, e.ladder)
 			if c and c.profit >= ns.GetMin("flips", "net") then
 				c.key = e.key or c.key

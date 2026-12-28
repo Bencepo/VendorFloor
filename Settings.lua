@@ -436,7 +436,7 @@ local function BuildSettings()
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	if mcfg then
 		sec = profitPages.flips:Section("flips", L["Everything else"], 156, "chart")
-		Check(sec, 16, -8, L["Look for them in the full scan"], L["Buy > Groups > Everything else: what none of your groups covers (recipes, plain gear, bags), far below its own usual price. VendorFloor keeps a price history for it."],
+		Check(sec, 16, -8, L["Look for them in the full scan"], L["Buy > Groups > Everything else: what none of your groups covers (recipes, bags, pets), far below its usual lowest price. No grey items, gear only if you sold it before. VendorFloor keeps a price history for it."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
 		Slider(sec, 16, -36, L["Market value window (days)"], 7, 14, 1, function() return mcfg.windowDays end,
 			function(v)
@@ -452,11 +452,6 @@ local function BuildSettings()
 				mcfg.minDays = v
 				ns.RefreshWindow()
 			end, L["Days of price history an item needs before its auctions count as flips. More days keep out thin markets whose market value rests on a few readings."], 190, function(v) return v .. " d" end)
-		Check(sec, 270, -76, L["Grey items"], L["Also looks for flips among poor (grey) items. Their markets are thin and their prices erratic, so this is off by default."],
-			function() return mcfg.greyItems == true end, function(v)
-				mcfg.greyItems = v and true or false
-				ns.RefreshWindow()
-			end)
 		-- how many count: what the market takes (#95)
 		Slider(sec, 16, -116, L["Count what sells in (days)"], 1, 7, 1, function() return ns.Market:VolumeDays(db) end,
 			function(v)

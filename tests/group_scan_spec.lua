@@ -375,6 +375,13 @@ describe("groups from the full scan", function()
 			Item(803, "Heart of Fire", 5, 7, 10, "", 1)
 		end)
 
+		-- the lowest prices of the days before
+		local function Lows(id, list)
+			ns.db.lowDays = ns.db.lowDays or {}
+			local days, today = {}, math.floor(env.time() / 86400)
+			for i, unit in ipairs(list) do days[today - i] = unit end
+			ns.db.lowDays[ns.DealKey({ itemID = id, itemLevel = 7 })] = days
+		end
 		local function Plan(price, resale, units)
 			return { net = math.floor(resale * 0.95), units = units or 1, cost = price * (units or 1), maxUnit = price, resale = resale }
 		end
@@ -383,6 +390,7 @@ describe("groups from the full scan", function()
 			X.Item(803, { { 58, 3 }, { 70, 9 }, { 40, 2, true } })
 			X.Item(801, { { 900, 1 } }) -- a recipe is kept only while it is watched
 			for id, r in pairs(rest or {}) do
+				Lows(id, r.lows or { r[2], r[2], r[2] })
 				X.Flip({ id = id, key = { itemID = id, itemLevel = 7 }, name = env.items[id].name, link = r.link,
 					a = { { r[1], 1 }, { r[2], 4 } } }, Plan(r[1], r[2]), 5)
 			end
@@ -449,6 +457,28 @@ describe("groups from the full scan", function()
 			ns.SetFlips(false)
 			G.Refresh()
 			assert.is_nil(Row("rest"))
+		end)
+
+		it("only what really stands higher every day: no wild prices, grey items or gear never sold", function()
+			Item(810, "Broken Cog", 5, 15, 0, "", 0)
+			Item(811, "Blue Vest", 50, 4, 1, "INVTYPE_CHEST", 3)
+			Item(812, "Imp in a Jar", 50, 15, 0, "", 1)
+			Item(813, "Odd Toy", 50, 15, 0, "", 1)
+			Item(814, "New Toy", 50, 15, 0, "", 1)
+			local rest = { [810] = { 500, 2000 }, [811] = { 500, 2000 }, [801] = { 500, 2000, lows = { 510, 500, 490 } }, -- always there for 5s
+				[812] = { 500, 2000, lows = { 1500, 1600, 1400 } }, [813] = { 500, 2000, lows = { 300, 2000, 9000 } },
+				[814] = { 500, 2000, lows = { 2000, 2000 } } }
+			Full(rest)
+			G.ShowPage()
+			local found = G.found[O.rest]
+			assert.equal(1, #found)
+			assert.equal(812, found[1].id)
+			assert.equal(1500, found[1].value) -- the lows, not the 20s of all listings
+			ns.db.sellHist = { [811] = { id = 811, name = "Blue Vest", sold = 1 } }
+			assert.is_true(O.Wanted(811))
+			local tip = G.Tip(found[1])
+			assert.truthy(tip.link)
+			assert.equal("Usual lowest price, 3 days", tip[3][1])
 		end)
 
 		it("checks the rest again with the auctions as they are", function()

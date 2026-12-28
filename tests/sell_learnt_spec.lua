@@ -47,4 +47,17 @@ describe("the Sell price and what sells", function()
 		assert.is_nil(p.learnt)
 		assert.equal("low", p.rule)
 	end)
+
+	it("a purchase worth less than you paid: tried at the break-even while nobody else lists it", function()
+		ns.Paid.Add(7, "Gloves", 1, 1900)
+		factor = 1
+		local p = Plan()
+		assert.equal(p.breakEven, p.price)
+		assert.equal(1000, p.raised)
+		assert.is_falsy(p.hold)
+		assert.is_true(Plan(950).hold and true or false) -- somebody lists it lower: held as before
+		ns.SellHistory = function() return { limit = 1500 } end
+		ns.ResalePrice = function(price) return price end
+		assert.is_true(Plan().hold)
+	end)
 end)

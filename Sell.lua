@@ -530,6 +530,13 @@ function ns.SellPlan(row)
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 		Lower()
 	end
+	-- a purchase nobody else lists, worth less than you paid by the prices of others: tried at the break-even
+	-- instead of held (Ben, Dec 28, "Master's Vest of the Channeler"); held once yours ran out unsold there
+	p.raised = nil
+	if p.price and p.price < p.breakEven and p.basis == "flip" and not (p.low or p.ignored or p.vendor or ownFloor)
+		and p.rule ~= "yours" and not (p.history and p.history.limit and p.history.limit <= p.breakEven) then
+		p.raised, p.price = p.price, p.breakEven
+	end
 	if p.price then
 		p.price = max(p.price, COPPER)
 		p.hold = p.vendor and true or ns.SellHold(p.price, p.floor)
@@ -1805,6 +1812,9 @@ function ns.SellTip(tt, row)
 			tt:AddLine(L["Lowered hard from %s: %d hours in the auction house without a sale."]:format(Money(p.unlowered), p.staleHours), 1, 0.82, 0, true)
 		elseif p.lowered then
 			tt:AddLine(L["Lowered from %s: yours ran out unsold at %s."]:format(Money(p.unlowered), Money(p.lowered)), 1, 0.82, 0, true)
+		end
+		if p.raised then
+			tt:AddLine(L["Raised from %s to your break-even: nobody else lists it."]:format(Money(p.raised)), 1, 0.82, 0, true)
 		end
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
 		if p.vendor and p.ahPrice then Line(L["Auction house price left out"], p.ahPrice) end

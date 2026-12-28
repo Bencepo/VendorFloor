@@ -419,8 +419,12 @@ function Kit.Table(parent, cols, rowH)
 			local lines = row and row.tip and row.tip(row)
 			if not lines then return end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			-- lines.link: the item's own tooltip instead of the first line
+			local item = lines.link and pcall(GameTooltip.SetHyperlink, GameTooltip, lines.link)
 			for k, line in ipairs(lines) do
-				if type(line) == "table" then
+				if k == 1 and item then
+					GameTooltip:AddLine(" ")
+				elseif type(line) == "table" then
 					GameTooltip:AddDoubleLine(line[1], line[2], 0.8, 0.8, 0.8, 1, 1, 1)
 				elseif k == 1 then
 					GameTooltip:SetText(line, 1, 1, 1)
