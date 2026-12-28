@@ -311,6 +311,7 @@ function handlers.ADDON_LOADED(name)
 	-- the whole auction house moves by its header; one spot shared with other Bencepo addons
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if UI and UI.AHMovable then pcall(UI.AHMovable, UI, db, "ahPos") end
+	if UI and UI.AHScaleShare then pcall(UI.AHScaleShare, UI, db, "winScale") end -- and one size
 	if ns.events then pcall(ns.events.UnregisterEvent, ns.events, "ADDON_LOADED") end
 	local ok, err = pcall(RegisterSettings)
 	if not ok then Print(tostring(err)) end

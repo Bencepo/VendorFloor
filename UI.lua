@@ -994,12 +994,12 @@ end
 -- Window size (Ben, Dec 26): the grip at the bottom right scales the whole window, so every
 -- proportion, centre and alignment stays; nothing is laid out again. db.winScale, 0.7 to 1.6,
 -- double-click: 1. On its own VendorFloor's frame is scaled. In the auction house the window is
--- the auction house (header, close button, tabs below it), so the auction house frame is scaled
--- while our tab shows and gets its own scale back when it hides. A frame method only, no
--- Blizzard value is written.
+-- the auction house (header, close button, tabs below it): BencepoUI scales it while our tab
+-- shows (UI:AHScaleHold), with one size shared by every addon with a tab there (db.winScale,
+-- db.winScaleAt = time of the save).
 ---------------------------------------------------------------------------
 
-local Scale = { MIN = 0.7, MAX = 1.6, TABS = 32 } -- TABS: the auction house's tabs below its frame
+local Scale = { MIN = 0.7, MAX = 1.6 }
 ns.WinScale = Scale
 
 function Scale.Clamp(s)
@@ -1031,18 +1031,18 @@ local function Pin(frame, x, y)
 	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / e, y / e)
 end
 
--- The frame's size in screen pixels (below: room the auction house's tabs take under it).
-local function Size(frame, below)
+-- The frame's size in screen pixels.
+local function Size(frame)
 	local w, h, e = Number(frame:GetWidth()), Number(frame:GetHeight()), Number(frame:GetEffectiveScale())
-	if w and h and e and w > 0 and h > 0 then return w * e, (h + (below or 0)) * e end
+	if w and h and e and w > 0 and h > 0 then return w * e, h * e end
 end
 
 -- frame at base * s, never larger than the screen; its top left corner stays, moved only as far
 -- as it takes to keep it on the screen. base: the frame's scale before ours.
-function Scale.Resize(frame, s, base, below)
+function Scale.Resize(frame, s, base)
 	if not (frame.GetScale and frame.GetEffectiveScale) then return end
 	local now = Number(frame:GetScale()) or 1
-	local w, h = Size(frame, below)
+	local w, h = Size(frame)
 	local sw, sh = Screen()
 	if w and sw then s = min(s, max(Scale.MIN, min(sw * now / (w * base), sh * now / (h * base)))) end
 	if math.abs(now - base * s) < 0.0005 then return end
@@ -1057,22 +1057,10 @@ function Scale.Resize(frame, s, base, below)
 	Pin(frame, x, y)
 end
 
--- the auction house back at the scale it had before ours
-function Scale.RestoreAH()
-	local a, base = AuctionHouseFrame, Scale.base
-	Scale.base = nil
-	if not (a and base) then return end
-	local x, y = Corner(a)
-	a:SetScale(base)
-	if x then Pin(a, x, y) end
-end
-
-local function ScaleAH(s)
-	local a = AuctionHouseFrame
-	if not a then return end
-	if s == 1 then return Scale.RestoreAH() end
-	Scale.base = Scale.base or Number(a:GetScale()) or 1
-	Scale.Resize(a, s, Scale.base, Scale.TABS)
+-- BencepoUI scales the auction house (minor 37): one size, shared with the other addons' tabs there
+function Scale.Lib()
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	return UI and UI.AHScaleHold and UI or nil
 end
 
 -- The saved size for the window as it stands now (PlaceWindow, and when it shows or hides).
@@ -1080,32 +1068,35 @@ function Scale.Apply()
 	local f = ns.ui
 	if not f then return end
 	Scale.Raise(f)
-	if f.embedded then
-		f:SetScale(1)
-		if f:IsVisible() then ScaleAH(Scale.Saved()) else Scale.RestoreAH() end
-	else
-		Scale.RestoreAH()
-		Scale.Resize(f, Scale.Saved(), 1)
-	end
+	local UI = Scale.Lib()
+	if UI then UI:AHScaleHold("VendorFloor", f.embedded and f:IsVisible()) end
+	if f.embedded then f:SetScale(1) else Scale.Resize(f, Scale.Saved(), 1) end
 end
 
 -- The grip's drag: the top left corner stays, the window grows to the bottom right, aspect locked.
 function Scale.StartDrag()
 	local f = ns.ui
-	local target = f and (f.embedded and AuctionHouseFrame or f)
-	if not target then return end
-	if f.embedded then Scale.base = Scale.base or Number(target:GetScale()) or 1 end
-	local base = f.embedded and Scale.base or 1
-	local x, y = Corner(target)
-	local w, h = Size(target)
+	if not f then return end
+	if f.embedded then
+		local UI = Scale.Lib()
+		if UI then UI:AHScaleStart() end
+		return
+	end
+	local x, y = Corner(f)
+	local w, h = Size(f)
 	local cx, cy = GetCursorPosition()
 	if not (x and w and Number(cx)) then return end
-	Scale.drag = { target = target, base = base, x = x, y = y, w = w, h = h, cx = cx, cy = cy,
-		s = (Number(target:GetScale()) or 1) / base, below = f.embedded and Scale.TABS * h / target:GetHeight() or 0 }
-	Scale.drag.now = Scale.drag.s
+	local s = Number(f:GetScale()) or 1
+	Scale.drag = { x = x, y = y, w = w, h = h, cx = cx, cy = cy, s = s, now = s }
 end
 
 function Scale.Drag()
+	local f = ns.ui
+	if f.embedded then
+		local UI = Scale.Lib()
+		if UI then UI:AHScaleMove() end
+		return
+	end
 	local d = Scale.drag
 	if not d then return end
 	local cx, cy = GetCursorPosition()
@@ -1113,32 +1104,35 @@ function Scale.Drag()
 	local s = Scale.Clamp(d.s * (1 + (dx * d.w + dy * d.h) / (d.w * d.w + d.h * d.h)))
 	local sw = Screen()
 	-- no further than the screen's right and bottom edges
-	if sw then s = min(s, max(Scale.MIN, d.s * min((sw - d.x) / d.w, d.y / (d.h + d.below)))) end
+	if sw then s = min(s, max(Scale.MIN, d.s * min((sw - d.x) / d.w, d.y / d.h))) end
 	if math.abs(s - 1) < 0.015 then s = 1 end
 	if s == d.now then return end
 	d.now = s
-	d.target:SetScale(d.base * s)
-	Pin(d.target, d.x, d.y)
+	f:SetScale(s)
+	Pin(f, d.x, d.y)
 end
 
 local function Keep(s)
 	db.winScale = s ~= 1 and s or nil
-	local f = ns.ui
-	if not f.embedded then ns.SaveSolo(f) elseif s == 1 then Scale.base = nil end
+	local UI = Scale.Lib()
+	if UI then UI:AHScaleSave(s) end
+	ns.SaveSolo(ns.ui)
 end
 
 function Scale.StopDrag()
-	local d = Scale.drag
+	local d, UI = Scale.drag, Scale.Lib()
 	Scale.drag = nil
-	if d and d.now ~= d.s then
-		Keep(d.now)
-	elseif d and not db.winScale then
-		Scale.base = nil -- a click only: nothing of the auction house was changed
-	end
+	if d and d.now ~= d.s then Keep(d.now) end
+	if UI then UI:AHScaleStop() end
 end
 
 function Scale.Reset()
 	Scale.drag = nil
+	if ns.ui.embedded then
+		local UI = Scale.Lib()
+		if UI then UI:AHScaleReset() end
+		return
+	end
 	db.winScale = nil
 	Scale.Apply()
 	Keep(1)
@@ -1188,7 +1182,10 @@ function Scale.Grip(f)
 		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 	end)
 	f:HookScript("OnShow", Scale.Apply)
-	f:HookScript("OnHide", function() if f.embedded then Scale.RestoreAH() end end)
+	f:HookScript("OnHide", function()
+		local UI = Scale.Lib()
+		if UI then UI:AHScaleHold("VendorFloor", false) end
+	end)
 	f.grip = g
 	Scale.Raise(f)
 end

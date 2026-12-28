@@ -144,26 +144,107 @@ describe("the window's size", function()
 		assert.is_nil(ns.db.winScale)
 	end)
 
-	it("in the auction house: its frame is scaled while the tab shows, then given back", function()
-		local f = Load("logo")
-		ah = env.CreateFrame("Frame", "AuctionHouseFrame", env.UIParent)
+	-- BencepoUI alone, with an auction house of 800 x 540 on a screen of 2000 x 1100
+	local function Lib()
+		local _, e = wow.Load("VendorFloor", { "Libs/LibStub/LibStub.lua", "Libs/BencepoUI/BencepoUI.lua" }, function(e)
+			e.LibStub, e.strmatch = false, string.match
+			frames = FrameMock(e)
+			local m = frames.methods
+			function m.SetPoint(f, ...) f.pt = { ... } end
+			function m.ClearAllPoints(f) f.pt = nil end
+			function m.GetWidth(f) return f.w or 0 end
+			function m.GetHeight(f) return f.h or 0 end
+			function m.SetScale(f, s) f.scale = s end
+			function m.GetScale(f) return f.scale or 1 end
+			function m.GetEffectiveScale(f) return f.scale or 1 end
+			function m.GetLeft(f) return f.pt and f.pt[4] or 100 end
+			function m.GetTop(f) return f.pt and f.pt[5] or 900 end
+			e.UIParent.w, e.UIParent.h, e.UIParent.scale = 2000, 1100, 1
+			e.GetCursorPosition = function() return cursor[1], cursor[2] end
+		end)
+		ah = e.CreateFrame("Frame", "AuctionHouseFrame")
 		ah.w, ah.h = 800, 540
-		ah.CloseButton, ah.Tabs = false, {}
-		for _, part in ipairs({ "PortraitContainer", "portrait", "PortraitFrame", "NineSlice", "TitleContainer" }) do
-			ah[part] = {}
-		end
-		env.AuctionHouseFrame = ah
-		f.embedded, f.parent = true, ah
-		ns.db.winScale = 1.3
-		f:Show()
-		assert.equal(1.3, ah:GetScale())
-		assert.equal(1, f:GetScale())
-		f:Hide()
-		assert.equal(1, ah:GetScale())
+		e.AuctionHouseFrame = ah
+		return e.LibStub("BencepoUI-1.0"), e
+	end
+
+	it("in the auction house: its frame is scaled while a tab shows, then given back", function()
+		local UI = Lib()
+		local vf = { winScale = 1.3 }
+		UI:AHScaleShare(vf, "winScale")
+		UI:AHScaleHold("vf", true)
+		assert.equal(1.3, ah.scale)
+		UI:AHScaleHold("vf", false)
+		assert.equal(1, ah.scale)
 		-- no saved size: the auction house is never touched
-		ns.db.winScale = nil
-		ah.scale = 0.9
-		f:Show()
-		assert.equal(0.9, ah:GetScale())
+		vf.winScale, ah.scale = nil, 0.9
+		UI:AHScaleHold("vf", true)
+		assert.equal(0.9, ah.scale)
+	end)
+
+	it("two addons: one size, never applied twice, whichever tab event comes first", function()
+		local UI = Lib()
+		local vf, ts = { winScale = 1.25 }, {}
+		UI:AHScaleShare(vf, "winScale")
+		UI:AHScaleShare(ts, "winScale")
+		assert.equal(1.25, ts.winScale)
+		ah.scale = 0.8 -- its own scale before ours
+		UI:AHScaleHold("vf", true)
+		UI:AHScaleHold("ts", true) -- shows before the other one hides
+		assert.equal(1, ah.scale)
+		UI:AHScaleHold("vf", false)
+		assert.equal(1, ah.scale)
+		UI:AHScaleHold("ts", false) -- and the other way round
+		assert.equal(0.8, ah.scale)
+		UI:AHScaleHold("vf", true)
+		assert.equal(1, ah.scale)
+	end)
+
+	it("the newest size counts, also when the other addon was off; reset holds too", function()
+		local UI = Lib()
+		local vf, ts = { winScale = 1.5, winScaleAt = 10 }, { winScale = 0.8, winScaleAt = 20 }
+		UI:AHScaleShare(vf, "winScale")
+		UI:AHScaleShare(ts, "winScale")
+		assert.equal(0.8, vf.winScale)
+		UI = Lib()
+		vf, ts = { winScale = 1.5, winScaleAt = 10 }, { winScaleAt = 20 }
+		UI:AHScaleShare(vf, "winScale")
+		UI:AHScaleShare(ts, "winScale")
+		assert.is_nil(vf.winScale)
+	end)
+
+	it("the shared grip: drag saves for all, the corner stays, double-click resets", function()
+		local UI, e = Lib()
+		local vf, ts = {}, {}
+		UI:AHScaleShare(vf, "winScale")
+		UI:AHScaleShare(ts, "winScale")
+		local tab = e.CreateFrame("Frame")
+		local g = UI:AHGrip(tab, { 1, 1, 1 })
+		UI:AHScaleHold(tab, true)
+		g.scripts.OnMouseDown(g, "LeftButton")
+		cursor = { 200, -135 }
+		g.scripts.OnUpdate(g)
+		g.scripts.OnMouseUp(g)
+		assert.equal(1.25, ah.scale)
+		assert.equal(1.25, vf.winScale)
+		assert.equal(1.25, ts.winScale)
+		assert.is_true(math.abs(ah.pt[4] * 1.25 - 100) < 0.001)
+		assert.is_true(math.abs(ah.pt[5] * 1.25 - 900) < 0.001)
+		g.scripts.OnDoubleClick(g)
+		assert.equal(1, ah.scale)
+		assert.is_nil(vf.winScale)
+		assert.is_nil(ts.winScale)
+	end)
+
+	it("VendorFloor's tab hands the auction house to the library", function()
+		local f = Load("logo")
+		local calls = {}
+		env.LibStub = function() return { AHScaleHold = function(_, owner, on) calls[#calls + 1] = { owner, on } end } end
+		f.embedded, f.shown = true, true
+		ns.WinScale.Apply()
+		assert.same({ "VendorFloor", true }, calls[#calls])
+		f.shown = false
+		ns.WinScale.Apply()
+		assert.same({ "VendorFloor", false }, calls[#calls])
 	end)
 end)
