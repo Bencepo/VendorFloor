@@ -80,20 +80,19 @@ describe("learning what sells", function()
 		assert.equal(2 * 3600, H.air)
 	end)
 
-	it("an estimate leans on the suffix, and the more on the item the more is known of it", function()
-		Hist(501, "Ranger Cloak of the Beast", { { "sold", 1000, 2, 0 }, { "sold", 1000, 4, 2 }, { "sold", 1000, 6, 4 } })
+	it("an estimate rests on the item's own auctions; a little on the slot, not on the suffix", function()
+		Item(505, "Loose Belt", 4, 1, "INVTYPE_WAIST")
+		Hist(505, "Loose Belt of the Beast", { { "sold", 1000, 2, 0 }, { "sold", 1000, 4, 2 }, { "sold", 1000, 6, 4 } })
 		local log = {}
 		for i = 1, 10 do log[i] = { "expired", 1000, i * 2, i * 2 - 2 } end
 		Hist(501, "Ranger Cloak of the Bear", log)
-		local beast, why = N.Of(502, "Bandit Cloak of the Beast") -- never had one
-		assert.is_true(why.known)
-		assert.is_nil(why.item)
-		local bear = N.Of(502, "Bandit Cloak of the Bear")
-		local own = N.Of(501, "Ranger Cloak of the Bear")
-		assert.is_true(beast < bear)
-		assert.is_true(own > bear)
-		local _, new = N.Of(502, "Bandit Cloak of the Owl")
-		assert.is_false(new.known)
+		local cloak, why = N.Of(502, "Bandit Cloak of the Bear") -- never had one
+		assert.is_false(why.known)
+		assert.equal(cloak, (N.Of(502, "Bandit Cloak of the Beast"))) -- the suffix changes nothing
+		local own, mine, average = N.Of(501, "Ranger Cloak of the Bear")
+		assert.is_true(mine.known)
+		assert.is_true(own > cloak and cloak > average)
+		assert.is_true((N.Of(505, "Loose Belt of the Beast")) < average)
 		assert.equal(0, N.Dots(5, false))
 		assert.equal(3, N.Dots(5, true))
 		assert.equal(1, N.Dots(17, true))
@@ -106,9 +105,9 @@ describe("learning what sells", function()
 		Hist(501, "Ranger Cloak of the Bear", log)
 		local group = G.Save(nil, { name = "A", text = "", type = "cloak", min = 0, max = 0 })
 		local function Find(name, unit)
-			return { id = 502, name = name, unit = unit, price = 1000, full = 1000, vendor = 100, ratio = 10, group = group, deposit = 0, qty = 1 }
+			return { id = 501, name = name, unit = unit, price = 1000, full = 1000, vendor = 100, ratio = 10, group = group, deposit = 0, qty = 1 }
 		end
-		local slow, fast = Find("Bandit Cloak of the Bear", 100), Find("Bandit Cloak of the Beast", 500)
+		local slow, fast = Find("Ranger Cloak of the Bear", 100), Find("Ranger Cloak of the Beast", 500)
 		G.found[group], G.sel = { slow, fast }, group
 		assert.same({ fast, slow }, (G.View(group)))
 		local text = ""

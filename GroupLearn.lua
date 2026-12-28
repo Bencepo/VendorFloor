@@ -7,9 +7,11 @@
 -- Not the share of auctions that sold: posted for 2 hours, most gear runs out a few times before it sells
 -- (Ben's first day: 30 of the 56 items that sold had run out before). Hours do not depend on the duration.
 --
--- One item alone is rarely seen often enough, so an estimate rests on wider ones: all your gear (or
--- materials), then the slot, the suffix, the suffix on that kind of item, then the item itself. Each step
--- counts more the more sales and hours it has; little data stays close to the step before it.
+-- One item alone is rarely seen often enough, so an estimate starts from all your gear (or materials),
+-- moves a little by the slot and then by the item itself, more the more sales and hours it has. The suffix
+-- and the kind of item are counted for the tooltip only: checked on Ben's auctions (Dec 28, the hours after
+-- Dec 27 predicted from those before), the item's own history told more than the average, slot next to
+-- nothing, suffix and kind made it worse.
 
 local _, ns = ...
 local floor, max, min = math.floor, math.max, math.min
@@ -23,7 +25,7 @@ local N = {}
 G.Learn = N
 
 N.START = { gear = 10, mat = 3 } -- hours a sale takes while nothing at all is known
-N.WEIGHT = { all = 1, slot = 4, suffix = 4, kind = 3, item = 2 } -- sales the wider estimate counts as
+N.WEIGHT = { all = 1, slot = 16, item = 2 } -- sales the wider estimate counts as
 N.FAST, N.FAIR = 6, 12 -- hours: three dots below the first, two below the second
 -- Prices (Ben, Dec 28: "the sales statistics should play a part in the prices"): an item that takes longer
 -- than your average is priced lower, a quicker one a little higher. POWER softens it: twice the hours is
@@ -79,7 +81,7 @@ end
 function N.Forget() indexAt = -KEEP end
 
 -- Hours until a sale of this item, and what it rests on: { item, kind, suffix, all = { sold, hours } or nil,
--- known = your own auctions of it, or of its suffix tell something }. Third: the hours of the average.
+-- known = your own auctions of it tell something }. Third: the hours of the average.
 function N.Of(id, name)
 	local idx = Index()
 	local pool, suffix, kind, slot = Keys(id, name)
@@ -89,19 +91,14 @@ function N.Of(id, name)
 		item = idx["i:" .. tostring(key)] }
 	local rate = 1 / N.START[pool] -- sales an hour
 	local average = rate
-	for _, step in ipairs({ "all", "slot", "suffix", "kind", "item" }) do
+	for _, step in ipairs({ "all", "slot", "item" }) do
 		local e = why[step] ---@type any
 		local w = N.WEIGHT[step]
 		if step == "item" then why.before = 1 / rate end -- the hours without the item itself
-		if e and step == "suffix" then
-			-- next to the slot, not instead of it: how much quicker or slower than the average it is
-			rate = rate * (e.sold + w) / (e.hours + w / average) / average
-		elseif e then
-			rate = (e.sold + w) / (e.hours + w / rate)
-		end
+		if e then rate = (e.sold + w) / (e.hours + w / rate) end
 		if step == "all" then average = rate end
 	end
-	why.known = (why.item or why.kind or why.suffix) and true or false
+	why.known = why.item ~= nil
 	return 1 / rate, why, 1 / average
 end
 
@@ -126,8 +123,8 @@ end
 function N.FactorText(f)
 	if not f or f == 1 then return nil end
 	local pct = floor(math.abs(f - 1) * 100 + 0.5)
-	return f < 1 and L["%d%% lower: yours of this kind sell slower than your average."]:format(pct)
-		or L["%d%% higher: yours of this kind sell faster than your average."]:format(pct)
+	return f < 1 and L["%d%% lower: yours of it sell slower than your average."]:format(pct)
+		or L["%d%% higher: yours of it sell faster than your average."]:format(pct)
 end
 
 -- The estimate of a find, kept on it while the counts are.
