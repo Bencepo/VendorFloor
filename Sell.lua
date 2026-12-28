@@ -533,8 +533,10 @@ function ns.SellPlan(row)
 	-- a purchase nobody else lists, worth less than you paid by the prices of others: tried at the break-even
 	-- instead of held (Ben, Dec 28, "Master's Vest of the Channeler"); held once yours ran out unsold there
 	p.raised = nil
+	local seen = p.history ---@type any
+	local most = seen and seen.limit
 	if p.price and p.price < p.breakEven and p.basis == "flip" and not (p.low or p.ignored or p.vendor or ownFloor)
-		and p.rule ~= "yours" and not (p.history and p.history.limit and p.history.limit <= p.breakEven) then
+		and p.rule ~= "yours" and not (most and most <= p.breakEven) then
 		p.raised, p.price = p.price, p.breakEven
 	end
 	if p.price then
