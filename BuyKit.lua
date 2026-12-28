@@ -278,7 +278,7 @@ Kit.Plain = Kit.Money
 -- A table: Kit.Table(parent, cols, rowH). cols: { title, width (nil: the rest), justify, sort }.
 -- t:SetRows(rows): each row { cells = { text, ... }, subs = { small text, ... }, icon, indent,
 -- colors = { [i] = color }, subColors, tint (background), selected, onClick(row, button), tip(row),
--- wide (the first cell over the whole line), dim (paler) }.
+-- enter(frame) (draws the tooltip itself, instead of tip), wide (the first cell over the whole line), dim (paler) }.
 -- t.onSort(key) is called by a click on a column with a sort key; t:SetSort(key, desc).
 ---------------------------------------------------------------------------
 
@@ -450,6 +450,7 @@ function Kit.Table(parent, cols, rowH)
 		end)
 		r:SetScript("OnEnter", function(self)
 			local row = self.row
+			if row and row.enter then return row.enter(self) end -- a tooltip of its own
 			local lines = row and row.tip and row.tip(row)
 			if not lines then return end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")

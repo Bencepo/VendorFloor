@@ -68,6 +68,11 @@ function ns.LayoutTabs(tabs)
 		if (ns.SideOf and ns.SideOf(key) or "buy") ~= side then tab:Hide() end
 	end
 	local i, segment = 0, nil
+	-- Snipe has no tabs, Crafting shows the Buy side's (Search.lua ns.ShowCraftTabs)
+	if side == "buy" then
+		for _, mode in ipairs(ns.SIDE_TABS.buy) do if tabs[mode] then tabs[mode]:Hide() end end
+		return
+	end
 	for _, mode in ipairs(ns.SIDE_TABS[side]) do
 		local tab = tabs[mode]
 		if tab then
@@ -198,7 +203,7 @@ local function BuildSettings()
 		if db.uiTab == "sell" then db.uiTab, pages.general = "general", pages.sell end
 		pages.sell = nil
 	end
-	for _, t in ipairs({ { "general", L["General"], "gear" }, { "buy", L["Buying"], "coin" }, { "profit", L["Profit"], "chart" },
+	for _, t in ipairs({ { "general", L["General"], "gear" }, { "buy", L["Buying"], "coin" }, { "profit", L["Snipe"], "target" },
 		{ "sell", L["Selling"], "bag" }, { "share", L["Prices"], "users" }, { "hidden", L["Hidden"], "ban" } }) do
 		w:Tab(t[1], t[2], t[3])
 	end

@@ -13,10 +13,10 @@ local W = 250
 
 -- target: which part of the window; side: where the callout sits relative to it.
 local STEPS = {
-	{ target = "scan", side = "below", title = "Scan",
-		text = "Pick a list (Vendor, Disenchant, Market Flips or Crafting), then press Scan." },
+	{ target = "scan", side = "below", title = "Snipe",
+		text = "Start sniping: VendorFloor keeps looking for auctions below what a vendor pays or their materials are worth." },
 	{ target = "list", side = "below", title = "Check",
-		text = "Finds appear in this list. Click one: VendorFloor checks it against the live auctions." },
+		text = "The best find stands on top, the next ones in this list. Click one: VendorFloor checks it against the live auctions." },
 	{ target = "action", side = "above", title = "Buy",
 		text = "Click this button to buy. Purchases come by mail: Collect purchases at the mailbox, Sell purchases at a merchant." },
 	{ target = "menu", side = "belowright", title = "Share prices", share = true,
@@ -27,6 +27,8 @@ local box, step
 local paused -- the step hidden while another side is shown
 
 local function Target(ui, name)
+	local S = ns.Snipe
+	if S and S.panel and name ~= "menu" then return name == "scan" and S.go or name == "action" and S.best or S.list end
 	if name == "scan" then return ui.scan end
 	if name == "action" then return ui.action end
 	if name == "menu" then return ui.menuRound or ui.menuBtn end -- the menu look hides menuBtn

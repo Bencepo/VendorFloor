@@ -681,7 +681,7 @@ BINDING_HEADER_VENDORFLOOR = "VendorFloor"
 BINDING_NAME_VENDORFLOOR_BUYNEXT = L["Main button (buy, post, cancel)"]
 BINDING_NAME_VENDORFLOOR_SIDE = L["Next side (Buy, Profit, Sell)"]
 BINDING_NAME_VENDORFLOOR_SIDE_BUY = L["Show the Buy side"]
-BINDING_NAME_VENDORFLOOR_SIDE_PROFIT = L["Show the Profit side"]
+BINDING_NAME_VENDORFLOOR_SIDE_PROFIT = L["Show the Snipe page"]
 BINDING_NAME_VENDORFLOOR_SIDE_SELL = L["Show the Sell side"]
 
 local function Help()

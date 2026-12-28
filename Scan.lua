@@ -53,6 +53,14 @@ function ns.SearchFlip(id)
 	return true
 end
 
+-- The kind the next scan reads: scan.kind (ns.NextRound alternates while both are on), else the tab's.
+function ns.ScanKind()
+	local kind = scan.kind or ns.BuyTab and ns.BuyTab() or db.tab
+	if kind ~= "de" then kind = "vendor" end
+	if not ns.KindOn(kind) then kind = kind == "de" and "vendor" or "de" end
+	return kind
+end
+
 ns.StartScan = function()
 	if not ns.ahOpen then
 		Print(L["The auction house must be open."])
@@ -60,7 +68,7 @@ ns.StartScan = function()
 	end
 	-- the Buy side's tab, also while the Sell side is shown (#113): the Sell side has a button of
 	-- its own (Sides.lua), a scan always reads for the Buy side
-	local tab = ns.BuyTab and ns.BuyTab() or db.tab
+	local tab = ns.ScanKind()
 	if buy.state or full.active then return end
 	-- the disenchant tab values gear at the materials' prices: refresh those older than 15 minutes first
 	if tab == "de" and not craft.active and ns.StartMatCheck and ns.StartMatCheck() then return end
@@ -160,9 +168,9 @@ local function StartQuick()
 	return true
 end
 
--- Continuous mode follows the Buy side's tab, also while the Sell side is shown (#113): the
--- vendor tab alternates quick rounds and the whole item list, the disenchant tab reads gear
--- only, the crafting tab checks the prices of its items. It never starts a full scan: the
+-- Continuous mode reads what the Snipe page has switched on, also while another side is shown (#113):
+-- vendor rounds are quick ones and the whole item list in turn, every third round reads gear for
+-- disenchanting. The crafting tab has no rounds (2.1: the full scan prices it). It never starts a full scan: the
 -- auction house ignores a full scan that does not come from a click or a key, so the full scan
 -- button only lights up. A search, post or check of the Sell side goes first: the round waits.
 ns.NextRound = function()
@@ -170,13 +178,12 @@ ns.NextRound = function()
 		scan.nextAt = GetTime() + 1
 		return
 	end
-	scan.rounds = (scan.rounds or 0) + 1
-	local tab = ns.BuyTab and ns.BuyTab() or db.tab
-	if tab == "craft" then
-		if not ns.StartCraftScan() then scan.nextAt = GetTime() + db.interval end
-	elseif tab == "de" then
-		ns.StartScan()
-	elseif scan.rounds % 3 ~= 0 and ((ns.quickMiss or 0) < 2 or scan.rounds % 12 == 1) and StartQuick() then
+	scan.turn = (scan.turn or 0) + 1
+	local both = ns.KindOn("vendor") and ns.KindOn("de")
+	scan.kind = both and (scan.turn % 3 == 0 and "de" or "vendor") or nil
+	if ns.ScanKind() == "de" then return ns.StartScan() end
+	scan.rounds = (scan.rounds or 0) + 1 -- the vendor rounds
+	if scan.rounds % 3 ~= 0 and ((ns.quickMiss or 0) < 2 or scan.rounds % 12 == 1) and StartQuick() then
 		-- quick rounds cost one query per item like any check; after two quick rounds without a
 		-- find they pause and only come back every 12th round, the whole item list is read instead
 		return

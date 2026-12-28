@@ -17,8 +17,8 @@ local SIDE_OF = {}
 for side, list in pairs(ns.SIDE_TABS) do
 	for _, tab in ipairs(list) do SIDE_OF[tab] = side end
 end
--- the sides in the order of the switch and of the "Next side" key: Buy, Profit, Sell (#119)
-local ORDER = { "shop", "buy", "sell" }
+-- the sides in the order of the switch and of the "Next side" key: Snipe, Buy, Sell (2.1)
+local ORDER = { "buy", "shop", "sell" }
 local KNOWN = { shop = true, buy = true, sell = true }
 ns.SIDE_ORDER = ORDER
 local offsets = { buy = 0, sell = 0, shop = 0 } -- the scroll position each side had
@@ -33,6 +33,10 @@ function ns.Side()
 	return "buy"
 end
 
+-- The side the switch lights: Crafting is a tab of Buy (2.1), though its list is still drawn by the Profit
+-- side's code (db.tab "craft", ns.Side() "buy").
+function ns.ShownSide() return db and db.tab == "craft" and "shop" or ns.Side() end
+
 -- The Sell side's page: "sell" (your bags), "auctions" (your auctions) or "stats" (Auctions.lua:
 -- ns.SetSellPage).
 function ns.SellPage() return ns.sell and ns.sell.page or "sell" end
@@ -41,9 +45,14 @@ function ns.SellPage() return ns.sell and ns.sell.page or "sell" end
 -- read for it.
 function ns.BuyTab()
 	local tab = db and db.tab
-	if SIDE_OF[tab] ~= "buy" then tab = db and db.buyTab end
-	if SIDE_OF[tab] ~= "buy" then tab = "vendor" end
-	return tab
+	if tab == "craft" then return tab end
+	return ns.SnipeTab()
+end
+-- The kind the Snipe page was on: "vendor" or "de".
+function ns.SnipeTab()
+	local tab = db and db.tab
+	if tab ~= "vendor" and tab ~= "de" then tab = db and db.buyTab end
+	return tab == "de" and "de" or "vendor"
 end
 
 -- Something of the Profit side is under way: a scan, checks, a full scan, a price check, a
@@ -79,21 +88,22 @@ local SWITCHED = {
 -- Shows a side. Nothing is rebuilt: the other sides' controls are hidden, their state stays.
 function ns.SetSide(side)
 	if not KNOWN[side] then side = "buy" end
-	if not db or ns.Side() == side then return end
+	local crafting = db and db.tab == "craft"
+	if not db or ns.Side() == side and not (crafting and side == "buy") then return end
 	local old = ns.Side()
 	offsets[old] = ns.offset
 	if old == "buy" then
-		db.buyTab = db.tab
+		if not crafting then db.buyTab = db.tab end
 		-- a purchase waiting for its click is let go: the key buys nothing on the other sides
 		local st = buy.state
 		if st == "item_ready" or st == "commodity_ready" or st == "quote_ok" then
 			if st == "quote_ok" and ns.CancelQuote then ns.CancelQuote() end
-			ns.ResetBuy(L[SWITCHED[side]])
+			ns.ResetBuy(L[SWITCHED[side] or SWITCHED.shop])
 		end
 	elseif old == "shop" and ns.ShopLeave then
 		ns.ShopLeave() -- a quote of the Buy side waiting for its click is let go
 	end
-	db.tab = side == "buy" and ns.BuyTab() or side
+	db.tab = side == "buy" and ns.SnipeTab() or side
 	ns.offset = offsets[side] or 0
 	if charDB then charDB.side = side end
 	ns.statusText = ns.sideStatus[side] or ""
@@ -105,9 +115,24 @@ function ns.SetSide(side)
 	ns.RefreshWindow()
 end
 
--- The next side: Buy, Profit, Sell, Buy ...
+-- Buy > Crafting (2.1): from any side.
+function ns.ShowCraft()
+	if not db or db.tab == "craft" then return end
+	ns.SetSide("shop") -- lets a purchase waiting for its click go
+	if ns.ShopLeave then ns.ShopLeave() end
+	db.tab, ns.offset = "craft", 0
+	ns.statusText = ns.sideStatus.buy or ""
+	if ns.ui then
+		ns.FitStatus(ns.statusText)
+		ns.LayoutTabs()
+		ns.UpdateSideControls()
+	end
+	ns.RefreshWindow()
+end
+
+-- The next side: Snipe, Buy, Sell, Snipe ...
 function ns.ToggleSide()
-	local cur = ns.Side()
+	local cur = ns.ShownSide()
 	for i, side in ipairs(ORDER) do
 		if side == cur then return ns.SetSide(ORDER[i % #ORDER + 1]) end
 	end
@@ -120,15 +145,15 @@ function VendorFloor_SideProfit() ns.SetSide("buy") end
 function VendorFloor_SideSell() ns.SetSide("sell") end
 
 -- At ADDON_LOADED, after db.tab is checked: the side of this character. A saved "buy" is the
--- Profit side (it was called Buy in #118); a fresh install opens on Buy, the auction house search,
--- an update without a saved side on Profit (#119 2).
+-- Snipe side (it was called Buy in #118, then Profit); without a saved side it opens there too: that is
+-- what VendorFloor is about (2.1).
 function ns.InitSide()
 	if type(VendorFloorCharDB) ~= "table" then VendorFloorCharDB = {} end
 	charDB = VendorFloorCharDB
-	if SIDE_OF[db.tab] == "buy" then db.buyTab = db.tab end
+	if db.tab == "vendor" or db.tab == "de" then db.buyTab = db.tab end
 	local side = charDB.side
-	if not KNOWN[side] then side = ns.freshInstall and "shop" or "buy" end
-	db.tab = side == "buy" and ns.BuyTab() or side
+	if not KNOWN[side] then side = "buy" end
+	db.tab = side == "buy" and ns.SnipeTab() or side
 end
 
 -- Where the auction house opens (Settings > General > Auction house, "Start on", db.startTab; Ben,
@@ -136,7 +161,7 @@ end
 ns.START_TABS = {
 	{ "last", L["Last used"] },
 	{ "search", L["Buy > Search"] },
-	{ "profit", L["Profit"] },
+	{ "profit", L["Snipe"] },
 	{ "sell", L["Sell > Sell"] },
 	{ "auctions", L["Sell > Your auctions"] },
 }
@@ -220,13 +245,20 @@ end
 function ns.UpdateSideControls()
 	local f = ns.ui
 	if not f then return end
-	local onProfit = ns.Side() == "buy"
-	for _, w in ipairs({ f.scan, f.full, f.loop }) do
-		w:SetShown(onProfit)
-	end
+	local crafting = db ~= nil and db.tab == "craft"
+	-- (without Snipe.lua, loaded only after a full restart of the game: the old controls)
+	local old = ns.Snipe == nil and ns.Side() == "buy"
+	f.scan:SetShown(crafting or old)
+	f.full:SetShown(false) -- the pill in the header
+	f.loop:SetShown(old and not crafting) -- the Snipe page's Start
 	if ns.ShowMins then ns.ShowMins() end
 	if f.side then f.side:Update() end
+	-- first what goes, then what comes: each covers the window's own parts while it shows
+	local snipe = ns.Side() == "buy" and not crafting
+	if ns.ShowSnipe and not snipe then ns.ShowSnipe(false) end
 	if ns.ShowShop then ns.ShowShop(ns.Side() == "shop") end
+	if ns.ShowSnipe and snipe then ns.ShowSnipe(true) end
+	if ns.ShowCraftTabs then ns.ShowCraftTabs(crafting) end
 	ns.UpdateSellButton()
 	if ns.IntroSide then ns.IntroSide() end
 end
@@ -516,15 +548,15 @@ function ns.BuildSides(f)
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	local art = UI and UI.Art and UI:Art("VendorFloor") or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
 	local sw = ns.Segmented(f.body, {
+		{ key = "buy", label = L["Snipe"], icon = "target" },
 		{ key = "shop", label = L["Buy"], icon = "basket" },
-		{ key = "buy", label = L["Profit"], icon = "coin" },
 		{ key = "sell", label = L["Sell"], icon = "bag" },
-	}, ns.Side, ns.SetSide, function(tt)
-		tt:AddLine(L["Buy | Profit | Sell"])
-		tt:AddLine(L["Buy: the auction house, searched by category or name. Profit: the finds below vendor price, disenchant value and market value. Sell: your bags, your auctions and the statistics. Each side keeps its tab, list and status line; a Profit scan keeps running on the other sides."], 1, 1, 1, true)
+	}, ns.ShownSide, ns.SetSide, function(tt)
+		tt:AddLine(L["Snipe | Buy | Sell"])
+		tt:AddLine(L["Snipe: auctions below what a vendor pays or their materials are worth. Buy: search, groups to sell again, crafting, Waylaid. Sell: your bags, your auctions and the statistics."], 1, 1, 1, true)
 		local key = GetBindingKey and GetBindingKey("VENDORFLOOR_SIDE")
 		tt:AddLine(key and L["Next side: %s"]:format(key) or L["Keys for it: Key Bindings > AddOns > VendorFloor."], 0.7, 0.7, 0.7, true)
-		if ns.Side() ~= "buy" and ns.BuyRunning() then tt:AddLine(L["The Profit scan is running."], C.gold[1], C.gold[2], C.gold[3]) end
+		if ns.Side() ~= "buy" and ns.BuyRunning() then tt:AddLine(L["Sniping goes on."], C.gold[1], C.gold[2], C.gold[3]) end
 	end)
 	sw:SetPoint("TOPLEFT", 6, -12)
 	local pill = ns.BuildSharePill(sw, art)

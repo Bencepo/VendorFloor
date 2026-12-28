@@ -2919,10 +2919,11 @@ end
 -- Every tick: a round under way ends and is due again at once when you leave the page. What you started
 -- yourself (no continuous mode) goes on, but lets every query of this side by.
 function ns.GroupsHold()
-	if not G.OnScreen() then return false end
+	local crafting = db ~= nil and db.tab == "craft" and ns.ui ~= nil and ns.ui:IsShown() == true
+	if not crafting and not G.OnScreen() then return false end
 	if db and db.loop then
 		local scan = ns.scan
-		if ns.craft.active then
+		if ns.craft.active and not crafting then
 			ns.StopCraftScan()
 			scan.nextAt = GetTime()
 		elseif scan.active then

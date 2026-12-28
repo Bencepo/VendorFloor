@@ -223,7 +223,7 @@ describe("big finds", function()
 		visible = false
 		BigMidRound()
 		assert.equal("check", T.Buy().purpose)     -- not made ready
-		assert.is_true(Printed("Open VendorFloor's Profit side"))
+		assert.is_true(Printed("Open VendorFloor's Snipe page"))
 		assert.same({ 7102, 7101 }, sent.search)  -- straight on with the next check
 	end)
 

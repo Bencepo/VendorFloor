@@ -265,6 +265,9 @@ function ns.LayoutModern(f)
 		x = x + b:GetWidth() + 8
 	end
 	btnRow:SetWidth(x - 8)
+	-- the crafting tab has only the price check in this row
+	f.scan:ClearAllPoints()
+	f.scan:SetPoint("CENTER", btnRow, "CENTER", 0, 0)
 	-- the Sell side's button alone in the middle of the same row (#113)
 	addIcon(f.sellBtn, "search")
 	f.sellBtn:ClearAllPoints()
@@ -376,6 +379,55 @@ function ns.LayoutModern(f)
 		UI:UnskinAHTabs(AHT.tab)
 		UI:UnskinCloseButton(AuctionHouseFrame and (AuctionHouseFrame.CloseButton or AuctionHouseFrameCloseButton))
 	end)
+end
+
+-- A find's tooltip: the item, how its worth comes about, units and profit.
+function ns.DealTip(owner, d)
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:SetHyperlink(d.link or ("item:" .. d.id))
+	GameTooltip:AddLine(" ")
+	if d.mode == "de" then
+		GameTooltip:AddLine(L["Disenchanting brings about %s (estimate)"]:format(Money(d.vendor or 0)), 0.88, 0.66, 0.23)
+		ns.AddDeBreakdown(GameTooltip, d)
+		local n = ns.DeLearnedCount(d.link or d.id)
+		GameTooltip:AddLine(n and L["Disenchant table blended with your own %d disenchants of this item."]:format(n)
+			or L["Based on the general disenchant table (your own results count from 3 disenchants)."], 0.7, 0.7, 0.7, true)
+		local left, held, own = ns.DeCapLeft(d.id)
+		if left then
+			GameTooltip:AddLine(L["At most 5 in the disenchant basket until you have disenchanted 10 of this item or its kind (%d so far). In the basket: %d, may still buy: %d."]
+				:format(own, held, left), 1, 0.55, 0.4, true)
+		end
+	elseif d.mode == "flips" then
+		ns.FlipLines(d, function(text, r, g, b) GameTooltip:AddLine(text, r, g, b, true) end)
+	end
+	if d.count and (d.mode or "vendor") ~= "vendor" then
+		GameTooltip:AddLine(L["Below that: %d×, total profit %s"]:format(d.count, Money(d.profit or 0)), 0.25, 1, 0.25)
+	elseif d.count then
+		GameTooltip:AddLine(L["Below vendor price: %d×, total profit %s"]:format(d.count, Money(d.profit or 0)), 0.25, 1, 0.25)
+	else
+		GameTooltip:AddLine(L["Profit per unit %s, units not counted yet"]:format(Money(d.profit or 0)), 0.25, 1, 0.25)
+	end
+	GameTooltip:AddLine(L["Listed on the AH: %d"]:format(d.listed or 0), 0.7, 0.7, 0.7)
+	GameTooltip:AddLine(L["Click: buy. Right-click: hide or add to the watchlist. Alt+click: bug report."], 0.7, 0.7, 0.7, true)
+	GameTooltip:Show()
+end
+
+-- Right-click on a find: hide it or put it on the watchlist.
+function ns.DealMenu(owner, d)
+	-- a small menu instead of hiding at once: a stray right-click hid items for good
+	if MenuUtil and MenuUtil.CreateContextMenu then
+		MenuUtil.CreateContextMenu(owner, function(_, root)
+			root:CreateTitle(d.name or ("item:" .. d.id))
+			root:CreateButton(L["Hide this item"], function() Ignore(d) end)
+			if d.mode ~= "wish" then
+				root:CreateButton(L["Add to watchlist"], function() if ns.WishPrefill then ns.WishPrefill(d.id, d.price) end end)
+			end
+		end)
+	elseif IsShiftKeyDown() then
+		Ignore(d)
+	else
+		SetStatus(L["Shift + right-click hides an item."])
+	end
 end
 
 local function BuildUI()
@@ -748,21 +800,7 @@ local function BuildUI()
 				Select(self.deal, true)
 				return
 			end
-			local d = self.deal
-			-- a small menu instead of hiding at once: a stray right-click hid items for good
-			if MenuUtil and MenuUtil.CreateContextMenu then
-				MenuUtil.CreateContextMenu(self, function(_, root)
-					root:CreateTitle(d.name or ("item:" .. d.id))
-					root:CreateButton(L["Hide this item"], function() Ignore(d) end)
-					if d.mode ~= "wish" then
-						root:CreateButton(L["Add to watchlist"], function() if ns.WishPrefill then ns.WishPrefill(d.id, d.price) end end)
-					end
-				end)
-			elseif IsShiftKeyDown() then
-				Ignore(d)
-			else
-				SetStatus(L["Shift + right-click hides an item."])
-			end
+			ns.DealMenu(self, self.deal)
 		end)
 		row:SetScript("OnEnter", function(self)
 			if self.sell then
@@ -784,35 +822,7 @@ local function BuildUI()
 				GameTooltip:Show()
 				return
 			end
-			local d = self.deal
-			if not d then return end
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetHyperlink(d.link or ("item:" .. d.id))
-			GameTooltip:AddLine(" ")
-			if d.mode == "de" then
-				GameTooltip:AddLine(L["Disenchanting brings about %s (estimate)"]:format(Money(d.vendor or 0)), 0.88, 0.66, 0.23)
-				ns.AddDeBreakdown(GameTooltip, d)
-				local n = ns.DeLearnedCount(d.link or d.id)
-				GameTooltip:AddLine(n and L["Disenchant table blended with your own %d disenchants of this item."]:format(n)
-					or L["Based on the general disenchant table (your own results count from 3 disenchants)."], 0.7, 0.7, 0.7, true)
-				local left, held, own = ns.DeCapLeft(d.id)
-				if left then
-					GameTooltip:AddLine(L["At most 5 in the disenchant basket until you have disenchanted 10 of this item or its kind (%d so far). In the basket: %d, may still buy: %d."]
-						:format(own, held, left), 1, 0.55, 0.4, true)
-				end
-			elseif d.mode == "flips" then
-				ns.FlipLines(d, function(text, r, g, b) GameTooltip:AddLine(text, r, g, b, true) end)
-			end
-			if d.count and (d.mode or "vendor") ~= "vendor" then
-				GameTooltip:AddLine(L["Below that: %d×, total profit %s"]:format(d.count, Money(d.profit or 0)), 0.25, 1, 0.25)
-			elseif d.count then
-				GameTooltip:AddLine(L["Below vendor price: %d×, total profit %s"]:format(d.count, Money(d.profit or 0)), 0.25, 1, 0.25)
-			else
-				GameTooltip:AddLine(L["Profit per unit %s, units not counted yet"]:format(Money(d.profit or 0)), 0.25, 1, 0.25)
-			end
-			GameTooltip:AddLine(L["Listed on the AH: %d"]:format(d.listed or 0), 0.7, 0.7, 0.7)
-			GameTooltip:AddLine(L["Click: buy. Right-click: hide or add to the watchlist. Alt+click: bug report."], 0.7, 0.7, 0.7, true)
-			GameTooltip:Show()
+			if self.deal then ns.DealTip(self, self.deal) end
 		end)
 		row:SetScript("OnLeave", function(self)
 			if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
@@ -943,6 +953,7 @@ local function BuildUI()
 	ns.LayoutModern(f)
 	if ns.BuildStats then ns.BuildStats(f) end -- the Sell side's statistics page (Stats.lua)
 	if ns.BuildShop then ns.BuildShop(f) end   -- the Buy side (Search.lua)
+	if ns.Snipe then ns.Snipe.Build(f) end     -- the Snipe page (Snipe.lua)
 	f:Hide()
 	ns.ui = f
 	ns.WinScale.Grip(f) -- resize at the bottom right (UI.lua)

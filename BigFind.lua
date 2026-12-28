@@ -69,7 +69,7 @@ local function Announce(d, ready)
 	ns.Alert(d.mode == "wish" and "wish" or "find", true)
 	local what, profit = d.link or d.name or "?", Money(d.profit or 0)
 	Print(ready and L["Big find: %s, profit about %s. Ready to buy with one click."]:format(what, profit)
-		or L["Big find: %s, profit about %s. Open VendorFloor's Profit side to buy it."]:format(what, profit))
+		or L["Big find: %s, profit about %s. Open VendorFloor's Snipe page to buy it."]:format(what, profit))
 end
 
 -- FinishCheck has confirmed d (in the list already) and buy still holds its check with the fresh

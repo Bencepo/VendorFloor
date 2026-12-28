@@ -402,7 +402,7 @@ ns.Refresh = function()
 		if Shown(d) then
 			local m = d.mode or "vendor"
 			if counts[m] ~= nil then counts[m] = counts[m] + 1 end
-			if m == curTab then view[#view + 1] = d end
+			if ns.InTab(m, curTab) then view[#view + 1] = d end
 		end
 	end
 	for _, mode in ipairs(ns.SIDE_TABS.buy) do
@@ -490,6 +490,7 @@ ns.Refresh = function()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
 	ns.ReadyCue(enabled)
+	if ns.Snipe then ns.Snipe.Refresh(view, text, enabled) end
 end
 
 -- Scan button: "Stop" while a round runs, while finds are checked and while continuous
@@ -503,7 +504,7 @@ local function UpdateScanButton()
 	elseif running then
 		ns.ui.scan:SetText(L["Stop"])
 	else
-		ns.ui.scan:SetText(ns.BuyTab() == "craft" and L["Prices"] or L["Scan"])
+		ns.ui.scan:SetText(db.tab == "craft" and L["Prices"] or L["Scan"])
 	end
 	ns.ui.scan:SetEnabled(not full.active and (running or not buy.state))
 	-- while something runs the button is shown switched on

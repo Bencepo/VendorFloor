@@ -58,6 +58,7 @@ local function MakeTabs()
 		if m and name ~= "Search" and not seen[name] then
 			seen[name] = true
 			TABS[#TABS + 1] = { key = name, label = m.label or name, icon = m.icon or "list" }
+			if name == "Groups" then TABS[#TABS + 1] = { key = "Crafting", label = L["Crafting"], icon = "layers" } end
 		end
 	end
 	for _, t in ipairs(FALLBACK) do
@@ -281,7 +282,7 @@ local function Held()
 	if not ns.ahOpen then return "closed" end
 	if full.active then return L["Waiting for the full scan …"] end
 	if craft.active then ns.CraftYield() end
-	if buy.state and not ns.CheckYields() then return L["Waiting for the Profit side's check or purchase …"] end
+	if buy.state and not ns.CheckYields() then return L["Waiting for Snipe's check or purchase …"] end
 	local sell = ns.sell
 	if sell and (sell.search or sell.posting or sell.all and sell.all.quick) or (ns.OwnBusy and ns.OwnBusy() and not ns.OwnYield()) then return L["Waiting for the Sell side …"] end
 	return nil
@@ -387,7 +388,7 @@ function S.Tick(now)
 			if db.loop or ns.queue[1] then scan.nextAt = now end -- once you leave the page
 		elseif ns.ahOpen and not scan.active and not buy.state and not full.active then
 			if ns.queue[1] then
-				ns.BuyStatus(L["The checks of the Profit scan go on."])
+				ns.BuyStatus(L["Sniping goes on."])
 			elseif ns.StartScan then
 				ns.StartScan()
 			end
@@ -932,7 +933,7 @@ function S.ButtonState()
 	local r = S.sel
 	if not r then return L["Buy …"], false end
 	if S.loading or S.inflight == "listing" then return L["Searching …"], false end
-	if buy.state and not ns.CheckYields() then return L["Busy: the Profit side buys"], false end
+	if buy.state and not ns.CheckYields() then return L["Busy: a snipe is being bought"], false end
 	if r.commodity then
 		if S.buying == "quoting" then return L["Getting the price …"], false end
 		if S.buying == "confirming" then return L["Buying …"], false end
@@ -1502,31 +1503,13 @@ local LISTING_QTY_W = 76
 local COL_GAP = 6
 S.COLS = COLS
 
-function ns.BuildShop(f)
-	if f.shop then return end
+-- The Buy side's tabs: icon and text, the open one (get()) gold with a line under it. Returns the buttons and
+-- the row.
+local function TabBar(parent, get)
 	local C = ns.C
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	local art = UI and UI.Art and UI:Art("VendorFloor") or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
-	local panel = CreateFrame("Frame", nil, f.body, "BackdropTemplate")
-	if f.modern then
-		panel:SetPoint("TOPLEFT", f.body, "TOPLEFT", 1, 0)
-		panel:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -1, 1)
-	else
-		panel:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -42)
-		panel:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", 0, 0)
-	end
-	panel:SetFrameLevel(f.body:GetFrameLevel() + 40)
-	ns.Flat(panel, C.bg, { 0, 0, 0, 0 })
-	panel:EnableMouse(true)
-	panel:EnableMouseWheel(true)
-	panel:SetScript("OnMouseWheel", function() end)
-	panel:Hide()
-	f.shop = panel
-	S.panel, S.win = panel, f
-	MakeTabs()
-
-	-- tabs: icon and text, the open one gold with a line under it
-	local tabRow = CreateFrame("Frame", nil, panel)
+	local tabRow = CreateFrame("Frame", nil, parent)
 	tabRow:SetPoint("TOPLEFT", 0, 0)
 	tabRow:SetPoint("TOPRIGHT", 0, 0)
 	tabRow:SetHeight(42)
@@ -1538,7 +1521,7 @@ function ns.BuildShop(f)
 	local holder = CreateFrame("Frame", nil, tabRow)
 	holder:SetPoint("TOP", 0, 0)
 	holder:SetHeight(42)
-	S.tabButtons = {}
+	local buttons = {}
 	local x = 0
 	for _, t in ipairs(TABS) do
 		local b = CreateFrame("Button", nil, holder)
@@ -1560,7 +1543,7 @@ function ns.BuildShop(f)
 		b.under:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
 		b.key = t.key
 		function b:Paint()
-			local on = S.tab == self.key
+			local on = get() == self.key
 			local c = on and C.gold or (self:IsMouseOver() and C.text or C.muted)
 			self.text:SetTextColor(c[1], c[2], c[3])
 			self.icon:SetVertexColor(c[1], c[2], c[3], 1)
@@ -1568,10 +1551,53 @@ function ns.BuildShop(f)
 		end
 		b:SetScript("OnEnter", function(self) self:Paint() end)
 		b:SetScript("OnLeave", function(self) self:Paint() end)
-		b:SetScript("OnClick", function(self) S.SetTab(self.key) end)
-		S.tabButtons[#S.tabButtons + 1] = b
+		b:SetScript("OnClick", function(self) S.GoTab(self.key) end)
+		buttons[#buttons + 1] = b
 	end
 	holder:SetWidth(x - 6)
+	return buttons, tabRow
+end
+
+-- A click on one of them: Crafting is drawn in the window itself (ns.ShowCraft), the others in the panel.
+function S.GoTab(key)
+	if key == "Crafting" then return ns.ShowCraft() end
+	S.SetTab(key)
+	if ns.Side() ~= "shop" then ns.SetSide("shop") end
+end
+
+-- The same tabs above the crafting list.
+function ns.ShowCraftTabs(on)
+	local f = S.win
+	if not f then return end
+	if on and not S.craftBar then
+		S.craftButtons, S.craftBar = TabBar(f.body, function() return "Crafting" end)
+	end
+	if S.craftBar then S.craftBar:SetShown(on) end
+	for _, b in ipairs(on and S.craftButtons or {}) do b:Paint() end
+end
+
+function ns.BuildShop(f)
+	if f.shop then return end
+	local C = ns.C
+	local panel = CreateFrame("Frame", nil, f.body, "BackdropTemplate")
+	if f.modern then
+		panel:SetPoint("TOPLEFT", f.body, "TOPLEFT", 1, 0)
+		panel:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -1, 1)
+	else
+		panel:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -42)
+		panel:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", 0, 0)
+	end
+	panel:SetFrameLevel(f.body:GetFrameLevel() + 40)
+	ns.Flat(panel, C.bg, { 0, 0, 0, 0 })
+	panel:EnableMouse(true)
+	panel:EnableMouseWheel(true)
+	panel:SetScript("OnMouseWheel", function() end)
+	panel:Hide()
+	f.shop = panel
+	S.panel, S.win = panel, f
+	MakeTabs()
+
+	S.tabButtons = TabBar(panel, function() return S.tab end)
 
 	local content = CreateFrame("Frame", nil, panel)
 	content:SetPoint("TOPLEFT", 0, -43)
@@ -1625,8 +1651,7 @@ end
 -- while the Buy side's panel lies over them: with the window look's opacity they showed through the
 -- panel (Ben, Dec 24: a faded "Share" behind the Buy button). What the Profit side shows or hides
 -- meanwhile is kept and applied when the panel goes.
-local function Cover(on)
-	local panel = S.panel
+function ns.CoverBody(panel, on)
 	local body = panel and panel:GetParent()
 	-- only in the modern look, where the panel covers the whole body (the old look keeps tabs above it)
 	if not (body and S.win and S.win.modern) then return end
@@ -1669,7 +1694,7 @@ function ns.ShowShop(on)
 	local panel = S.panel
 	if not panel or (panel:IsShown() and true or false) == on then return end
 	panel:SetShown(on)
-	Cover(on)
+	ns.CoverBody(panel, on)
 	if on then
 		if not S.nodes[1] then S.nodes = S.ReadCategories() end
 		S.SetTab(S.tab)

@@ -51,6 +51,7 @@ describe("Buy | Sell sides (#113)", function()
 		assert.equal(5, ns.offset)
 		assert.equal("a later buy line", ns.statusText)
 		ns.ToggleSide()
+		ns.ToggleSide()
 		assert.equal("auctions", ns.SellPage())
 		assert.equal(2, ns.offset)
 		assert.equal("sell line", ns.statusText)
@@ -67,7 +68,7 @@ describe("Buy | Sell sides (#113)", function()
 		assert.same({ id = 7000 }, ns.sell.sel)
 	end)
 
-	it("leaves a running scan running, and continuous mode reads the Buy side's tab", function()
+	it("leaves a running scan running; continuous mode never checks the crafting prices", function()
 		ns.scan.active = true
 		ns.SetSide("sell")
 		assert.is_true(ns.scan.active)
@@ -77,7 +78,7 @@ describe("Buy | Sell sides (#113)", function()
 		ns.StartCraftScan = function() wish = wish + 1 return true end
 		ns.scan.active = false
 		ns.NextRound()
-		assert.equal(1, wish)
+		assert.equal(0, wish)
 	end)
 
 	it("continuous mode holds its next round while the Sell side searches", function()

@@ -155,10 +155,18 @@ local function Shown(d)
 	return ns.Worth(d.vendor, d.price, nil, d.mode)
 end
 
+-- The Snipe page (Snipe.lua) lists vendor and disenchant finds together, each kind can be switched off.
+function ns.KindOn(mode) return not (db and type(db.snipeOff) == "table" and db.snipeOff[mode]) end
+-- Does a find of this kind show with this db.tab?
+function ns.InTab(mode, tab)
+	if tab == "vendor" or tab == "de" then return (mode == "vendor" or mode == "de") and ns.KindOn(mode) end
+	return mode == tab
+end
+
 local function View()
 	local tab, list = db and db.tab or "vendor", {}
 	for _, d in ipairs(order) do
-		if (d.mode or "vendor") == tab and Shown(d) then list[#list + 1] = d end
+		if ns.InTab(d.mode or "vendor", tab) and Shown(d) then list[#list + 1] = d end
 	end
 	if ns.SortList then ns.SortList(list) end
 	return list
