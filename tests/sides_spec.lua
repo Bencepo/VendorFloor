@@ -136,7 +136,7 @@ describe("Buy | Sell sides (#113)", function()
 		ns.scan.active = true
 		assert.is_false(ns.SellSearch({ id = 7000 }))
 		assert.equal(ns.SellSearch, ns.sell.pending.fn)
-		assert.equal("The Profit scan is running: the search waits until it stops.", ns.statusText)
+		assert.equal("Sniping: the search waits until the round is done.", ns.statusText)
 		assert.is_true(ns.SellBusy())
 		local got
 		ns.SellWait(function(arg) got = arg end, 7, "waiting")
