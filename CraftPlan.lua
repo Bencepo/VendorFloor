@@ -317,6 +317,79 @@ local function CloseAsk()
 	end
 end
 
+---------------------------------------------------------------------------
+-- Crafted goods and what their materials cost (Ben, Dec 28: the balance on the statistics page)
+-- db.craftStock[product itemID] = { { units, cost, t }, ... }, oldest first, for 30 days: opened by
+-- the first reagent bought in a run (or at once when nothing has to be bought), at the calculation's
+-- reagent cost, then corrected by what the reagents really cost. Sales from the mail take from it.
+---------------------------------------------------------------------------
+
+local STOCK_LIFE = 30 * 86400
+
+local function Stock(id, now)
+	local db = DB()
+	local lots = db and db.craftStock and db.craftStock[id]
+	if not lots then return nil end
+	while lots[1] and (now - (lots[1].t or 0) > STOCK_LIFE or (lots[1].units or 0) <= 0) do table.remove(lots, 1) end
+	if not lots[1] then
+		db.craftStock[id] = nil
+		return nil
+	end
+	return lots
+end
+
+local function Arm(job)
+	local db = DB()
+	if not (db and job) or job.lot or job.units <= 0 then return end
+	local now = time()
+	db.craftStock = db.craftStock or {}
+	local lots = Stock(job.out, now) or {}
+	db.craftStock[job.out] = lots
+	job.lot = { units = job.units, cost = floor(job.unit * job.units + 0.5), t = now }
+	lots[#lots + 1] = job.lot
+end
+
+-- Search.lua: a purchase outside a group. Counts when it is the reagent the run is waiting for.
+function P.Record(id, qty, cost)
+	local e = stepper.list and stepper.list[stepper.i]
+	if not (e and e.id == id and not e.done and not e.product and cost and (qty or 0) > 0) then return end
+	if ns.RecordCraftBuy then ns.RecordCraftBuy(cost) end
+	local job = stepper.job
+	if not job then return end
+	Arm(job)
+	local price = job.price[id]
+	if job.lot and price then
+		-- the units the run needed, at the price paid instead of the calculated one
+		job.lot.cost = max(floor(job.lot.cost + (cost / qty - price) * min(qty, e.left) + 0.5), 0)
+	end
+end
+
+-- Sales.lua: qty units of itemID sold at unit copper each, posted at postedAt. Returns how many of
+-- them were crafted through a run, and books them.
+function P.Sold(id, qty, unit, postedAt)
+	qty = floor(tonumber(qty) or 0)
+	if qty <= 0 or not (unit and unit > 0) then return 0 end
+	local lots = Stock(id, time())
+	local taken, cost, i = 0, 0, 1
+	while lots and lots[i] and taken < qty do
+		local lot = lots[i]
+		-- an auction posted before the run cannot hold what the run made
+		if postedAt and postedAt < lot.t then
+			i = i + 1
+		else
+			local n = min(lot.units, qty - taken)
+			local part = floor(lot.cost / lot.units * n + 0.5)
+			lot.units, lot.cost, taken, cost = lot.units - n, max(lot.cost - part, 0), taken + n, cost + part
+			if lot.units <= 0 then table.remove(lots, i) else i = i + 1 end
+		end
+	end
+	if lots and not lots[1] then DB().craftStock[id] = nil end
+	if taken > 0 and ns.RecordCraftSale then
+		ns.RecordCraftSale(id, floor(unit * taken * (ns.AH_CUT or 0.95) + 0.5), cost)
+	end
+	return taken
+end
+
 local function Done(msg)
 	stepper.list = nil
 	CloseAsk()
@@ -375,6 +448,11 @@ function P.Skip()
 		local ah = P.Needs(c, crafts)
 		for i = #stepper.list, stepper.i + 1, -1 do stepper.list[i] = nil end
 		for _, r in ipairs(ah) do stepper.list[#stepper.list + 1] = { id = r.id, left = r.need } end
+		local job = stepper.job
+		if job then
+			job.units = floor(crafts * (c.qty or 1) + 0.5)
+			if not ah[1] then Arm(job) end
+		end
 	end
 	P.Step()
 end
@@ -402,11 +480,18 @@ function P.Start(c, n)
 	if ns.Targets and c.route == "ah" and (c.qty or 0) > 0 then
 		ns.Targets.Set(c.out, "craft", products, c.cost / c.qty, c.gross or (c.revenue / c.qty / (ns.AH_CUT or 0.95)))
 	end
+	local job
+	stepper.job = nil
+	if c.out and c.route == "ah" and (c.qty or 0) > 0 and c.cost then
+		job = { out = c.out, units = products, unit = c.cost / c.qty, price = {} }
+		for _, r in ipairs(c.parts or {}) do job.price[r.id] = r.unit end
+	end
 	local ah, merchant = P.Needs(c, n)
 	local parts = {}
 	for _, e in ipairs(merchant) do parts[#parts + 1] = ("%d× %s"):format(e.need, Name(e.id)) end
 	if parts[1] and ns.Print then ns.Print(L["Cheaper at a merchant: %s."]:format(tconcat(parts, ", "))) end
 	if not ah[1] then
+		Arm(job)
 		stepper.list = nil
 		Status(L["Everything for %d× %s is in your bags or sold by a merchant."]:format(n, c.name or "?"))
 		return ah
@@ -421,6 +506,7 @@ function P.Start(c, n)
 	CloseAsk()
 	stepper.list, stepper.i, stepper.name, stepper.c, stepper.n = {}, 0, c.name, c, n
 	stepper.compare = P.CompareText(c, n, products)
+	stepper.job = job
 	if c.out then stepper.list[1] = { id = c.out, left = products, product = true } end
 	for _, e in ipairs(ah) do stepper.list[#stepper.list + 1] = { id = e.id, left = e.need } end
 	P.Step()

@@ -440,8 +440,11 @@ local function Sold(name, unit, at, qty)
 		ns.GroupBook.Sold("rest", o.id, o.name, n, held.cost / held.units * n, unit)
 	end
 	if ns.RecordFlipSale then ns.RecordFlipSale(o.id, qty or 1, unit) end
-	-- what was not a flip comes off your other purchases (Targets.lua)
-	if ns.Paid then ns.Paid.Take(o.key or ns.HistoryKey(o.id, o.name), (qty or 1) - flips, function(group, units, cost)
+	-- then what the crafting tab's runs made (CraftPlan.lua): each unit sold counts once
+	local rest = (qty or 1) - min(qty or 1, flips)
+	if ns.CraftPlan and ns.CraftPlan.Sold then rest = rest - ns.CraftPlan.Sold(o.id, rest, unit, o.at) end
+	-- what was neither comes off your other purchases (Targets.lua)
+	if ns.Paid then ns.Paid.Take(o.key or ns.HistoryKey(o.id, o.name), rest, function(group, units, cost)
 		ns.GroupBook.Sold(group, o.id, o.name, units, cost, unit)
 	end) end
 end

@@ -1,12 +1,17 @@
--- VendorFloor: the Sell side's statistics page (#119, Ben's approved sketch): a period pill, four
--- tiles, profit per day as bars and the best items, from VendorFloor's own ledger (Trade.lua:
--- db.days, db.total, db.fliptotal).
+-- VendorFloor: the Sell side's statistics page (#119, Ben's approved sketch): a period pill, the
+-- balance per way of trading (Snipe, Groups, Crafting; Ben, Dec 28), profit per day as bars and the
+-- best items, from VendorFloor's own ledger (Trade.lua: db.days, db.total, db.fliptotal,
+-- db.crafttotal; Targets.lua: db.groupBook.log).
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 
 local _, ns = ...
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
-ns.ShareDB(function(value) db = value end)
+ns.ShareDB(function(value)
+	db = value
+	-- the first day the group and crafting books were read: the tooltips say what only counts from it
+	if type(db) == "table" then db.balanceSince = db.balanceSince or date("%Y-%m-%d") end
+end)
 local L = ns.L
 
 local DAY = 86400
@@ -20,51 +25,111 @@ ns.Stats = Stats
 
 local function Key(t) return date("%Y-%m-%d", t) end
 
+-- What came through your groups per day, read from the group book: { [day] = { spent, sold, cost,
+-- buys, sales, it = { [itemID] = { net, n } } } }. "Everything else" (group "rest") is left out: the
+-- Market Flips fields of db.days already hold it.
+local booked = {}
+local function GroupDays()
+	local log = db and type(db.groupBook) == "table" and type(db.groupBook.log) == "table" and db.groupBook.log or nil
+	if not log then return {} end
+	local n = #log
+	if booked.log == log and booked.n == n and booked.last == log[n] then return booked.days end
+	local days = {}
+	for i = 1, n do
+		local kind, t, group, id, units, cost, value = tostring(log[i]):match("^(%a+);(%d+);([^;]*);(%d+);(%d+);(%d+);(%d+)")
+		if kind and group ~= "rest" then
+			local key = date("%Y-%m-%d", tonumber(t))
+			local d = days[key]
+			if not d then
+				d = { spent = 0, sold = 0, cost = 0, buys = 0, sales = 0, it = {} }
+				days[key] = d
+			end
+			cost, value, id = tonumber(cost) or 0, tonumber(value) or 0, tonumber(id) or 0
+			if kind == "buy" then
+				d.spent, d.buys = d.spent + cost, d.buys + 1
+			elseif kind == "sold" and (tonumber(units) or 0) > 0 then
+				d.sold, d.cost, d.sales = d.sold + value, d.cost + cost, d.sales + 1
+				local e = d.it[id] or { net = 0, n = 0 }
+				d.it[id] = e
+				e.net, e.n = e.net + value - cost, e.n + 1
+			end
+		end
+	end
+	booked.log, booked.n, booked.last, booked.days = log, n, log[n], days
+	return days
+end
+
 -- Net of one day: vendor finds sold minus their cost, Market Flips sold (after the 5% cut) minus
--- their cost and lost deposits.
-local function DayNet(d)
-	if not d then return 0 end
-	return (d.sold or 0) - (d.soldCost or 0) + (d.fSold or 0) - (d.fCost or 0) - (d.fDep or 0)
+-- their cost and lost deposits, crafted goods minus their materials, and g (GroupDays) of that day.
+local function DayNet(d, g)
+	local net = g and g.sold - g.cost or 0
+	if not d then return net end
+	return net + (d.sold or 0) - (d.soldCost or 0) + (d.fSold or 0) - (d.fCost or 0) - (d.fDep or 0)
+		+ (d.cSold or 0) - (d.cCost or 0)
 end
 Stats.DayNet = DayNet
 
--- Sums the days of a list of keys into one table.
+local function Row() return { spent = 0, sold = 0, cost = 0, dep = 0, buys = 0, sales = 0 } end
+
+local function Into(row, spent, sold, cost, buys, sales, dep)
+	row.spent, row.sold, row.cost = row.spent + (spent or 0), row.sold + (sold or 0), row.cost + (cost or 0)
+	row.buys, row.sales, row.dep = row.buys + (buys or 0), row.sales + (sales or 0), row.dep + (dep or 0)
+end
+
+-- Sums the days of a list of keys into one table. snipe, groups, craft: the rows of the balance, each
+-- sale in exactly one of them (Market Flips are the group "Everything else").
 local function Sum(keys)
-	local s = { net = 0, sold = 0, sales = 0, bought = 0, fBuys = 0, vBuys = 0, fProfit = 0, fCost = 0, items = {} }
-	local days = db and db.days or {}
+	local s = { net = 0, sold = 0, sales = 0, bought = 0, fBuys = 0, vBuys = 0, fProfit = 0, fCost = 0, items = {},
+		snipe = Row(), groups = Row(), craft = Row() }
+	local days, groups = db and db.days or {}, GroupDays()
+	local function Item(id, net, n, flip)
+		local t = s.items[id]
+		if not t then
+			t = { id = id, net = 0, n = 0 }
+			s.items[id] = t
+		end
+		t.net, t.n = t.net + net, t.n + n
+		if flip then t.f = true end
+	end
 	for _, k in ipairs(keys) do
-		local d = days[k]
+		local d, g = days[k], groups[k]
+		s.net = s.net + DayNet(d, g)
 		if d then
-			s.net = s.net + DayNet(d)
-			s.sold = s.sold + (d.sold or 0) + (d.fSold or 0)
-			s.sales = s.sales + (d.sales or 0) + (d.fSales or 0)
-			s.bought = s.bought + (d.spent or 0) + (d.fSpent or 0)
+			s.sold = s.sold + (d.sold or 0) + (d.fSold or 0) + (d.cSold or 0)
+			s.sales = s.sales + (d.sales or 0) + (d.fSales or 0) + (d.cSales or 0)
+			s.bought = s.bought + (d.spent or 0) + (d.fSpent or 0) + (d.deSpent or 0) + (d.cSpent or 0)
 			s.vBuys, s.fBuys = s.vBuys + (d.buys or 0), s.fBuys + (d.fBuys or 0)
 			s.fProfit = s.fProfit + (d.fSold or 0) - (d.fCost or 0) - (d.fDep or 0)
 			s.fCost = s.fCost + (d.fCost or 0)
-			for id, e in pairs(d.it or {}) do
-				local t = s.items[id]
-				if not t then
-					t = { id = id, net = 0, n = 0 }
-					s.items[id] = t
-				end
-				t.net, t.n = t.net + (e.net or 0), t.n + (e.n or 0)
-				if e.f then t.f = true end
-			end
+			Into(s.snipe, (d.spent or 0) + (d.deSpent or 0), d.sold, d.soldCost, (d.buys or 0) + (d.deBuys or 0), d.sales)
+			Into(s.groups, d.fSpent, d.fSold, d.fCost, d.fBuys, d.fSales, d.fDep)
+			Into(s.craft, d.cSpent, d.cSold, d.cCost, d.cBuys, d.cSales)
+			for id, e in pairs(d.it or {}) do Item(id, e.net or 0, e.n or 0, e.f) end
+		end
+		if g then
+			s.sold, s.sales, s.bought = s.sold + g.sold, s.sales + g.sales, s.bought + g.spent
+			Into(s.groups, g.spent, g.sold, g.cost, g.buys, g.sales)
+			for id, e in pairs(g.it) do Item(id, e.net, e.n) end
 		end
 	end
 	return s
 end
 
+-- Every day with something booked, oldest first.
+local function AllKeys()
+	local seen, keys = {}, {}
+	for k in pairs(db and db.days or {}) do seen[k] = true end
+	for k in pairs(GroupDays()) do seen[k] = true end
+	for k in pairs(seen) do keys[#keys + 1] = k end
+	table.sort(keys)
+	return keys
+end
+
 -- The day keys of the period, ending today (offset periods back), oldest first.
 local function Keys(period, now, back)
 	local n = PERIODS[period]
+	if not n then return AllKeys() end
 	local keys = {}
-	if not n then
-		for k in pairs(db and db.days or {}) do keys[#keys + 1] = k end
-		table.sort(keys)
-		return keys
-	end
 	local last = now - (back or 0) * n * DAY
 	for i = n - 1, 0, -1 do keys[#keys + 1] = Key(last - i * DAY) end
 	return keys
@@ -75,18 +140,62 @@ local function ByNet(a, b)
 	return a.id < b.id
 end
 
+-- What one row shows: nil (the page's "–") where nothing was bought or nothing was sold. Profit is
+-- the sales minus what the pieces sold had cost, never minus the period's spending.
+local function Finish(row)
+	local sold = row.sales > 0 or row.sold > 0
+	return { spent = row.spent > 0 and row.spent or nil, sold = sold and row.sold or nil,
+		profit = (sold or row.dep > 0) and row.sold - row.cost - row.dep or nil,
+		buys = row.buys, sales = row.sales, dep = row.dep }
+end
+
+-- What is bought and not sold yet, whatever the period: units and what they cost.
+function Stats.Stock(now)
+	now = now or time()
+	local r = { snipe = { units = 0, cost = 0, de = 0 }, groups = { units = 0, cost = 0 }, craft = { units = 0, cost = 0 } }
+	local function Put(x, units, cost)
+		x.units, x.cost = x.units + (units or 0), x.cost + (cost or 0)
+	end
+	for _, b in pairs(db and db.bought or {}) do Put(r.snipe, b.units, b.cost) end
+	for _, n in pairs(db and db.deBasket or {}) do r.snipe.de = r.snipe.de + n end
+	for _, f in pairs(db and db.flipBought or {}) do Put(r.groups, f.units, f.cost) end
+	local life = ns.Paid and ns.Paid.LIFE or 30 * DAY
+	for _, lots in pairs(db and db.paid or {}) do
+		for _, lot in ipairs(lots) do
+			if lot[4] and lot[4] ~= "rest" and now - (lot[3] or 0) <= life then Put(r.groups, lot[1], lot[2]) end
+		end
+	end
+	for _, lots in pairs(db and db.craftStock or {}) do
+		for _, lot in ipairs(lots) do
+			if now - (lot.t or 0) <= life then Put(r.craft, lot.units, lot.cost) end
+		end
+	end
+	return r
+end
+
 -- Everything the page shows for a period: "today", "week", "month" or "all".
 function Stats.Data(period, now)
 	now = now or time()
 	local cur = Sum(Keys(period, now))
 	local r = { period = period, net = cur.net, sold = cur.sold, sales = cur.sales, bought = cur.bought,
-		fBuys = cur.fBuys, vBuys = cur.vBuys }
+		fBuys = cur.fBuys, vBuys = cur.vBuys, since = db and db.balanceSince }
+	local days = PERIODS[period]
+	r.partial = not days or (r.since ~= nil and Key(now - (days - 1) * DAY) < r.since)
 	if period == "all" and db then
-		-- all time: the totals, which go back further than the 120 days kept per day
-		local t, f = db.total or {}, db.fliptotal or {}
-		r.net = (t.sold or 0) - (t.soldCost or 0) + (f.sold or 0) - (f.soldCost or 0) - (f.deposits or 0)
-		r.sold = (t.sold or 0) + (f.sold or 0)
-		r.bought = (t.spent or 0) + (f.spent or 0)
+		-- all time: the totals, which go back further than the 120 days kept per day; the group book
+		-- and the numbers of purchases and sales are what the kept days give
+		local t, f, c, de = db.total or {}, db.fliptotal or {}, db.crafttotal or {}, db.detotal or {}
+		local snipe, groups, craft = Row(), Row(), Row()
+		Into(snipe, (t.spent or 0) + (de.spent or 0), t.sold, t.soldCost, cur.snipe.buys, cur.snipe.sales)
+		Into(groups, f.spent, f.sold, f.soldCost, cur.groups.buys, cur.groups.sales, f.deposits)
+		for _, g in pairs(GroupDays()) do Into(groups, g.spent, g.sold, g.cost) end
+		Into(craft, c.spent, c.sold, c.soldCost, cur.craft.buys, cur.craft.sales)
+		cur.snipe, cur.groups, cur.craft = snipe, groups, craft
+		r.net, r.sold, r.bought = 0, 0, 0
+		for _, row in ipairs({ snipe, groups, craft }) do
+			r.net = r.net + row.sold - row.cost - row.dep
+			r.sold, r.bought = r.sold + row.sold, r.bought + row.spent
+		end
 		r.vBuys, r.fBuys = t.buys or 0, f.buys or 0
 		local cost = f.soldCost or 0
 		r.margin = cost > 0 and ((f.sold or 0) - cost - (f.deposits or 0)) / cost * 100 or nil
@@ -95,12 +204,16 @@ function Stats.Data(period, now)
 		r.prev = prev.net
 		r.margin = cur.fCost > 0 and cur.fProfit / cur.fCost * 100 or nil
 	end
+	r.rows = { snipe = Finish(cur.snipe), groups = Finish(cur.groups), craft = Finish(cur.craft) }
+	for _, row in pairs(r.rows) do
+		if row.profit then r.earned = (r.earned or 0) + row.profit end
+	end
 	-- the bars: days for Today and Week (the last 7), weeks for Month, months for All
-	local bars = {}
+	local bars, booking = {}, GroupDays()
 	if period == "today" or period == "week" then
 		for i = 6, 0, -1 do
 			local t = now - i * DAY
-			bars[#bars + 1] = { label = date("%a", t), tip = date("%A, %Y-%m-%d", t), net = DayNet(db and db.days and db.days[Key(t)]), now = i == 0 }
+			bars[#bars + 1] = { label = date("%a", t), tip = date("%A, %Y-%m-%d", t), net = DayNet(db and db.days and db.days[Key(t)], booking[Key(t)]), now = i == 0 }
 		end
 	elseif period == "month" then
 		for w = 4, 0, -1 do
@@ -111,13 +224,13 @@ function Stats.Data(period, now)
 		end
 	else
 		local months, order = {}, {}
-		for k, d in pairs(db and db.days or {}) do
+		for _, k in ipairs(AllKeys()) do
 			local m = k:sub(1, 7)
 			if not months[m] then
 				months[m] = 0
 				order[#order + 1] = m
 			end
-			months[m] = months[m] + DayNet(d)
+			months[m] = months[m] + DayNet(db.days and db.days[k], booking[k])
 		end
 		table.sort(order)
 		local thisMonth = date("%Y-%m", now)
@@ -490,6 +603,134 @@ function Sells.Draw(page)
 	end
 end
 
+---------------------------------------------------------------------------
+-- The balance (Ben's approved sketch, Dec 28: "what the day brought")
+---------------------------------------------------------------------------
+
+local Balance = { ROW = 23, HEAD = 26, TOTAL = 28 }
+Balance.HEIGHT = Balance.HEAD + 3 * Balance.ROW + Balance.TOTAL - 1
+local HEADS = { today = L["Today"], week = L["Week"], month = L["Month"], all = L["All time"] }
+local EARNED = { today = L["Earned today"], week = L["Earned this week"], month = L["Earned this month"], all = L["Earned in all"] }
+local VS = { today = L["vs yesterday"], week = L["vs last week"], month = L["vs last month"] }
+
+-- An amount of the table: "–" without data, copper only below one silver, a loss with its arrow.
+local function Amount(copper)
+	if not copper then return "–" end
+	local text = math.abs(copper) < 100 and ns.Money and ns.Money(copper) or Gold(copper)
+	if copper < 0 and ns.MARK then text = text .. " " .. ns.MARK.loss end
+	return text
+end
+
+local function Icon(name)
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	return UI and UI.Art and (UI:Art("VendorFloor") .. name) or ("Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\" .. name)
+end
+
+-- The hover of a row: bought, sold, what is still there, and what the row does not count.
+function Balance.Tip(key, r, stock)
+	local row, st = r.rows[key], stock[key]
+	local name = key == "snipe" and L["Snipe"] or key == "groups" and L["Groups"] or L["Crafting"]
+	local lines = { name,
+		{ L["Purchases"], tostring(row.buys) }, { L["Sales"], tostring(row.sales) } }
+	if row.dep > 0 then lines[#lines + 1] = { L["Lost deposits"], Amount(row.dep) } end
+	if st.units > 0 then
+		lines[#lines + 1] = { L["Unsold: %d pieces, cost"]:format(st.units), Amount(floor(st.cost + 0.5)) }
+	else
+		lines[#lines + 1] = L["Nothing unsold."]
+	end
+	if key == "snipe" then
+		if st.de > 0 then lines[#lines + 1] = { L["Still to disenchant"], tostring(st.de) } end
+		lines[#lines + 1] = L["Sold: at a merchant. Disenchanting purchases count as spent; sales of their materials are not counted, their cost cannot be told."]
+	elseif key == "groups" then
+		lines[#lines + 1] = L["Purchases from your groups, the watchlist and \"Everything else\". Sales: auctions, read from the mail."]
+	else
+		lines[#lines + 1] = L["Materials bought after clicking a recipe. Sales: crafted goods you auctioned, against the materials; those you already had count at their price when you started."]
+	end
+	if r.partial and r.since then
+		if key == "snipe" then
+			lines[#lines + 1] = L["Disenchanting purchases are counted since %s."]:format(r.since)
+		else
+			lines[#lines + 1] = L["Counted from this version on (%s)."]:format(r.since)
+		end
+	end
+	if r.period == "all" then lines[#lines + 1] = L["Numbers of purchases and sales: the last 120 days."] end
+	return lines
+end
+
+local function TotalTip(self)
+	local r = self.data
+	if not r then return end
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetText(EARNED[r.period], 1, 1, 1)
+	GameTooltip:AddLine(L["Net after the 5% auction house cut and deposits"], 0.8, 0.8, 0.8, true)
+	if r.margin then GameTooltip:AddDoubleLine(L["Margin, avg. per flip"], ("%d%%"):format(floor(r.margin + 0.5)), 0.8, 0.8, 0.8, 1, 1, 1) end
+	if r.period == "all" then
+		GameTooltip:AddLine(L["Snipe and flips: all time. Groups and crafting: what has been kept since this version."], 0.8, 0.8, 0.8, true)
+	end
+	GameTooltip:Show()
+end
+
+function Balance.Build(page)
+	local Kit = ns.Kit
+	if not Kit then return end
+	local C = ns.C
+	local cols = { { title = L["Today"] }, { title = L["Spent"], width = 130, justify = "RIGHT" },
+		{ title = L["Sold"], width = 130, justify = "RIGHT" }, { title = L["Profit"], width = 130, justify = "RIGHT" } }
+	local t = Kit.Table(page, cols, Balance.ROW)
+	t:SetHeight(Balance.HEAD + 3 * Balance.ROW)
+	local total = Kit.Panel(page)
+	total:SetHeight(Balance.TOTAL)
+	total:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, 1)
+	total:SetPoint("TOPRIGHT", t, "BOTTOMRIGHT", 0, 1)
+	total.label = Kit.Text(total, { template = "GameFontNormal", color = C.text })
+	total.label:SetPoint("LEFT", 10, 0)
+	total.value = Kit.Text(total, { template = "GameFontNormalLarge", justify = "RIGHT", color = C.text })
+	total.value:SetPoint("RIGHT", -10, 0)
+	total.vs = Kit.Text(total, { template = "GameFontHighlightSmall", color = C.muted })
+	total.vs:SetPoint("LEFT", total.label, "RIGHT", 12, 0)
+	total:EnableMouse(true)
+	total:SetScript("OnEnter", TotalTip)
+	total:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	page.balance, page.total = t, total
+end
+
+function Balance.Draw(page, r)
+	local t, total = page.balance, page.total
+	if not t then return end
+	local C = ns.C
+	local width = max((page:GetWidth() or 0) - 32, 100)
+	t:ClearAllPoints()
+	t:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -46)
+	t:SetWidth(width)
+	for i = 2, 4 do t.cols[i].width = min(130, floor(width / 4.5)) end
+	t.cols[1].title = HEADS[r.period]
+	local stock = Stats.Stock()
+	local rows = {}
+	for _, e in ipairs({ { "snipe", L["Snipe"], ns.SNIPE_ICON or Icon("target") }, { "groups", L["Groups"], Icon("grid") },
+		{ "craft", L["Crafting"], Icon("layers") } }) do
+		local key, d = e[1], r.rows[e[1]]
+		rows[#rows + 1] = { key = key, icon = e[3], cells = { e[2], Amount(d.spent), Amount(d.sold), Amount(d.profit) },
+			tip = function() return Balance.Tip(key, r, stock) end }
+	end
+	t:SetRows(rows)
+	for _, line in ipairs(t.lines) do
+		if line.icon then
+			line.icon:SetSize(14, 14)
+			line.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+		end
+	end
+	total.data = r
+	total.label:SetText(EARNED[r.period])
+	total.value:SetText(Amount(r.earned))
+	local vs = ""
+	if r.earned and r.prev and r.prev ~= 0 then
+		local pct = floor((r.earned - r.prev) / abs(r.prev) * 100 + 0.5)
+		vs = ("%s%d%% %s"):format(pct >= 0 and "+" or "", pct, VS[r.period])
+	end
+	total.vs:SetText(vs)
+end
+Stats.Balance = Balance
+
 function ns.BuildStats(f)
 	if f.stats then return end
 	local C = ns.C
@@ -541,24 +782,7 @@ function ns.BuildStats(f)
 	page.mode:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -10)
 	Sells.Build(page)
 
-	-- four tiles
-	page.tiles = {}
-	local titles = { L["Net profit"], L["Sold"], L["Bought"], L["Margin"] }
-	for i = 1, 4 do
-		local t = Panel(page)
-		t:SetHeight(78)
-		t.title = t:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		t.title:SetPoint("TOP", 0, -10)
-		t.title:SetText(titles[i]:upper())
-		t.title:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-		t.value = t:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-		t.value:SetPoint("TOP", t.title, "BOTTOM", 0, -6)
-		t.sub = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		t.sub:SetPoint("TOP", t.value, "BOTTOM", 0, -5)
-		t.sub:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-		t.sub:SetWordWrap(true)
-		page.tiles[i] = t
-	end
+	Balance.Build(page)
 
 	-- profit per day (left) and best items (right)
 	local chart, best = Panel(page), Panel(page)
@@ -618,7 +842,7 @@ function ns.BuildStats(f)
 	foot:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
 	local note = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	note:SetPoint("BOTTOMLEFT", 16, 18)
-	note:SetText(L["Net after the 5% auction house cut and deposits"])
+	note:SetText(L["Profit counts what sold, against what those pieces cost. Unsold stock is listed on hover."])
 	note:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
 	local export = ns.FlatButton(page, 120, 30)
 	export:SetText(L["Export ledger"])
@@ -632,31 +856,37 @@ function ns.BuildStats(f)
 	page:SetScript("OnSizeChanged", function() ns.RefreshStats(true) end)
 end
 
--- Places tiles and panels for the page's size (texts never cut: tiles grow in height to their sub line).
+-- Places the panels under the balance for the page's size; the best items show as many rows as fit,
+-- five in a window of the usual size.
 local function Layout(page)
 	local w = page:GetWidth() or 0
 	if w <= 0 then return end
 	local pad, gap = 16, 10
-	local tw = (w - pad * 2 - gap * 3) / 4
-	local tileH = 78
-	for _, t in ipairs(page.tiles) do
-		t.sub:SetWidth(tw - 12)
-		tileH = max(tileH, 52 + (t.sub:GetStringHeight() or 12) + 12)
-	end
-	for i, t in ipairs(page.tiles) do
-		t:ClearAllPoints()
-		t:SetSize(tw, tileH)
-		t:SetPoint("TOPLEFT", page, "TOPLEFT", pad + (i - 1) * (tw + gap), -48)
-	end
-	local top = -48 - tileH - 12
+	local top = -46 - Balance.HEIGHT - 8
 	local cw = floor((w - pad * 2 - gap) * 0.56)
 	page.chart:ClearAllPoints()
 	page.chart:SetPoint("TOPLEFT", page, "TOPLEFT", pad, top)
-	page.chart:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", pad, 60)
+	page.chart:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", pad, 56)
 	page.chart:SetWidth(cw)
 	page.best:ClearAllPoints()
 	page.best:SetPoint("TOPLEFT", page.chart, "TOPRIGHT", gap, 0)
-	page.best:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -pad, 60)
+	page.best:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -pad, 56)
+end
+
+local function PlaceBest(best)
+	local room = (best:GetHeight() or 0) - 36
+	local pitch, fit = 42, #best.rows
+	if room > -36 then
+		pitch = max(34, min(42, floor(room / #best.rows)))
+		fit = max(floor(room / pitch), 0)
+	end
+	for i, row in ipairs(best.rows) do
+		row:SetHeight(pitch - 2)
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", 12, -36 - (i - 1) * pitch)
+		row:SetPoint("RIGHT", best, "RIGHT", -12, 0)
+	end
+	return fit
 end
 
 local function Bar(chart, i)
@@ -714,8 +944,6 @@ local function DrawChart(chart, bars)
 	end
 end
 
-local PREV = { today = L["vs yesterday"], week = L["vs last week"], month = L["vs last month"] }
-
 function ns.RefreshStats(force)
 	local f = ns.ui
 	local page = f and f.stats
@@ -726,7 +954,6 @@ function ns.RefreshStats(force)
 	local now = GetTime()
 	if not force and page.at and now - page.at < 2 then return end
 	page.at = now
-	local C = ns.C
 	-- the switches keep their room next to the period pill, which only counts where a period does
 	local sells = db.statsView == "sells"
 	local side = ((page:GetWidth() or 0) - (page.pill:GetWidth() or 0)) / 2 - 24
@@ -736,11 +963,14 @@ function ns.RefreshStats(force)
 	page.mode:Update()
 	page.mode:SetShown(sells)
 	page.pill:SetShown(not (sells and db.sellsMode == "hours"))
-	for _, t in ipairs(page.tiles) do t:SetShown(not sells) end
+	if page.balance then
+		page.balance:SetShown(not sells)
+		page.total:SetShown(not sells)
+	end
 	page.chart:SetShown(not sells)
 	page.best:SetShown(not sells)
 	for _, card in ipairs(page.cards) do card:SetShown(sells) end
-	ns.FitLine(page.note, sells and Sells.Legend() or L["Net after the 5% auction house cut and deposits"])
+	ns.FitLine(page.note, sells and Sells.Legend() or L["Profit counts what sold, against what those pieces cost. Unsold stock is listed on hover."])
 	if sells then
 		page.pill:Update()
 		Sells.Draw(page)
@@ -749,31 +979,12 @@ function ns.RefreshStats(force)
 	local r = Stats.Data(db.statsPeriod or "week")
 	Layout(page)
 	page.pill:Update()
-	local t = page.tiles
-	t[1].value:SetText(Signed(r.net))
-	t[1].value:SetTextColor(C.text[1], C.text[2], C.text[3])
-	if r.prev and r.prev ~= 0 then
-		local pct = floor((r.net - r.prev) / abs(r.prev) * 100 + 0.5)
-		t[1].sub:SetText(("%s%d%% %s"):format(pct >= 0 and "+" or "", pct, PREV[r.period]))
-	elseif r.prev then
-		t[1].sub:SetText(L["nothing to compare yet"])
-	else
-		t[1].sub:SetText(L["all time"])
-	end
-	t[2].value:SetText(Gold(r.sold))
-	t[2].value:SetTextColor(C.text[1], C.text[2], C.text[3])
-	t[2].sub:SetText(r.sales == 1 and L["1 sale"] or L["%d sales"]:format(r.sales))
-	t[3].value:SetText(Gold(r.bought))
-	t[3].value:SetTextColor(C.text[1], C.text[2], C.text[3])
-	t[3].sub:SetText(L["%d flips · %d vendor finds"]:format(r.fBuys, r.vBuys))
-	t[4].value:SetText(r.margin and ("%d%%"):format(floor(r.margin + 0.5)) or "–")
-	t[4].value:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
-	t[4].sub:SetText(L["avg. per flip"])
-	Layout(page) -- again: the sub lines may wrap
+	Balance.Draw(page, r)
 	DrawChart(page.chart, r.bars)
 	local best = page.best
+	local fit = PlaceBest(best)
 	for i, row in ipairs(best.rows) do
-		local e = r.best[i]
+		local e = i <= fit and r.best[i] or nil
 		row.id = e and e.id
 		if e then
 			local name = ItemName(e.id)

@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Sell > Statistics: what the day brought, per Snipe, Groups and Crafting: spent, sold and profit, and what you earned in all, for today, the week, the month or all time. Profit counts what sold, against what those pieces cost; unsold stock is shown on hover. Groups and crafting count from this version on. The four tiles above the chart made way for it." },
 	{ 1, "Groups: categories on top. Weapons, Armor, Cloaks & jewelry, Materials, Consumables and Other, each with one tick for everything in it; VendorFloor sorts your groups into them. Open a category to see its groups and folders." },
 	{ 1, "Groups: a button next to \"Select all\" closes all categories and folders at once, and opens them again." },
 	{ 1, "Groups: filled by the full scan. Open Buy > Groups after a full scan and all your groups are evaluated from it, without a search. Ticks are optional: they limit the list to what you ticked, and a click on a group or folder shows only its finds (again: all). Nothing is worked out before you open the tab. The live price is still checked before every purchase, and \"Search live\" asks the auction house as before." },
@@ -221,4 +222,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "ec0951a8"
+ns.WhatsNewSum = "d3e4cfed"
