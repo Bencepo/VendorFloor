@@ -1688,7 +1688,6 @@ function ns.CoverBody(panel, on)
 		end
 	end
 end
-S.Cover = Cover
 
 function ns.ShowShop(on)
 	local panel = S.panel
