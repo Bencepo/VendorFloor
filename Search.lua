@@ -1878,38 +1878,13 @@ function S.BuildSearch(page)
 	action:SetPoint("BOTTOMRIGHT", -12, 9)
 	action:SetScript("OnClick", function() S.Action() end)
 	S.action = ns.GoldButton(action)
-	-- The amount (Ben, Dec 28: "I cannot type anything into it"): built like the minimum fields of the header,
-	-- which take his input. A click selects the number, typing replaces it and counts at once (the button
-	-- shows the new total), a click anywhere else ends it.
-	local qty = Box(page, 56)
-	qty:SetJustifyH("CENTER")
+	local qty = Box(page, 56, true)
 	qty:SetPoint("RIGHT", action, "LEFT", -8, 0)
 	qty:SetHeight(28)
-	qty:SetScript("OnEditFocusGained", function(self)
-		ns.Flat(self, C.well, C.gold)
-		self:HighlightText()
-		self:RegisterEvent("GLOBAL_MOUSE_DOWN")
-	end)
-	qty:SetScript("OnTextChanged", function(self)
-		if not self:HasFocus() then return end
-		local text = self:GetText() or ""
-		local digits = text:gsub("%D", ""):sub(1, 5)
-		if digits ~= text then
-			self:SetText(digits) -- comes back here
-			return
-		end
-		local n = tonumber(digits)
-		if n and n >= 1 and n ~= S.qty then S.SetQty(n) end
-	end)
-	qty:SetScript("OnEvent", function(self)
-		if self:HasFocus() and not self:IsMouseOver() then self:ClearFocus() end
-	end)
-	qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() S.SetQty(self:GetText()) end)
 	qty:SetScript("OnEditFocusLost", function(self)
 		ns.Flat(self, C.well, C.line)
-		self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
-		self:HighlightText(0, 0)
-		self:SetText(tostring(S.qty)) -- left empty: the amount as it was
+		if tonumber(self:GetText()) ~= S.qty then S.SetQty(self:GetText()) end
 	end)
 	qty:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
