@@ -249,4 +249,39 @@ describe("the Snipe page", function()
 		S.Back()
 		assert.is_false(S.strip:IsShown())
 	end)
+
+	it("Back: from an item opened out of Sell to Sell again, gone after a search of your own", function()
+		local S = ns.shop
+		env.C_AuctionHouse.GetItemKeyInfo = function() return nil end
+		env.now = 100
+		ns.SetSide("sell")
+		ns.BuyOpenNamed(7000, "Runecloth")
+		assert.equal("shop", ns.Side())
+		assert.is_true(S.fromBtn:IsShown())
+		assert.truthy(S.fromBtn.text:find("Sell", 1, true) or S.fromBtn:GetFontString().text:find("Sell", 1, true))
+		-- by way of the price history it stays
+		ns.ShowPriceHistory(7000)
+		S.pages["Price history"].back.scripts.OnClick()
+		assert.is_true(S.fromBtn:IsShown())
+		S.fromBtn.scripts.OnClick()
+		assert.equal("sell", ns.Side())
+		assert.is_nil(S.from)
+		-- a search by name (gear, a random suffix) keeps it, too; one of your own does not
+		ns.BuySearchExact(7001, "Sword of the Monkey", "Sword")
+		assert.is_true(S.fromBtn:IsShown())
+		env.now = 105
+		S.Search("Silk")
+		assert.is_false(S.fromBtn:IsShown())
+		-- out of Groups it leads to Groups
+		S.GoTab("Groups")
+		ns.BuyOpenNamed(7000, "Runecloth")
+		assert.equal("Search", S.tab)
+		S.fromBtn.scripts.OnClick()
+		assert.equal("Groups", S.tab)
+		-- a click on the switch forgets it
+		ns.SetSide("sell")
+		ns.BuyOpenNamed(7000, "Runecloth")
+		ns.SetSide("sell")
+		assert.is_nil(S.from)
+	end)
 end)

@@ -1325,6 +1325,13 @@ end
 function ns.SellScanAll(fresh)
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	if sell.all then return false end
+	-- your click after you went through the whole list: a new pass over what you skipped or held. Without it
+	-- nothing was left to select after the scan (Ben, Dec 28). Skipped ones stay out while others are to do.
+	if not fresh then
+		local left = false
+		for _, r in ipairs(sell.rows) do left = left or not Done(r) end
+		if not left then wipe(sell.handled) end
+	end
 	local keys, want = {}, {}
 	for _, r in ipairs(sell.rows) do
 		if not (fresh and sell.lows[r.key]) then keys[#keys + 1], want[r.key] = r.key, true end
@@ -1344,7 +1351,11 @@ function ns.SellStopScan(quiet)
 	if not sell.all then return end
 	sell.all = nil
 	if sell.search and sell.search.auto then sell.search = nil end
-	if not quiet then ns.SellStatus(L["Scan stopped."]) end
+	if not quiet then
+		ns.SellStatus(L["Scan stopped."])
+		-- nothing selected yet: the top row, searched when it has no current low (Ben, Dec 28)
+		if not sell.sel and SelectTop() and not sell.lows[sell.sel.key] then ns.SellSearch(sell.sel) end
+	end
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 

@@ -434,6 +434,8 @@ end
 -- double-click in the category tree.
 function S.Search(text, inBatch)
 	if not inBatch then S.batch, S.maxPrice = nil, nil end
+	-- a search of the player's own: no way back any more (one opened from elsewhere runs in the same frame)
+	if not inBatch and S.fromAt ~= GetTime() then S.from = nil end
 	S.variant = nil
 	if text ~= nil then S.text = text end
 	S.text = (S.text or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -803,6 +805,7 @@ function S.Reset()
 	if S.buying == "confirming" then return end
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.picked, S.batch, S.variant, S.maxPrice = nil, {}, nil, nil, nil, nil, nil
+	S.from = nil
 	S.results, S.listOffset, S.queryAt, S.node, S.text = {}, 0, nil, nil, ""
 	S.searching, S.loading, S.full = false, false, false
 	if S.pending and S.pending.kind ~= "ext" then S.pending = nil end -- not sent yet; Waylaid's own query stays
@@ -939,6 +942,7 @@ end
 
 -- A quote of the Buy side waiting for its click is let go when the side is left.
 function ns.ShopLeave()
+	S.from = nil
 	if S.buying == "quote" or S.buying == "quoting" then
 		S.CancelQuote()
 		Status(L["Switched sides: the price waiting for its click was let go."])
@@ -1256,7 +1260,28 @@ S.events = ev
 -- Opening an item or a search from elsewhere (other tabs, the tooltip, Waylaid)
 ---------------------------------------------------------------------------
 
-function ns.ShowBuyTab(name)
+-- Where the player comes from when an item or a search opens here from somewhere else: { label, go }; nil
+-- on Search and its own pages (2.1, Ben, Dec 28: Shift-click an item on Sell, look at its prices, go back).
+function S.Origin()
+	local side = ns.Side()
+	if side == "sell" then return { label = L["Sell"], go = function() ns.SetSide("sell") end } end
+	if db and db.tab == "craft" then return { label = L["Crafting"], go = ns.ShowCraft } end
+	if side == "buy" then return { label = L["Snipe"], go = function() ns.SetSide("buy") end } end
+	for _, t in ipairs(TABS) do
+		if t.key == S.tab and t.key ~= "Search" then return { label = t.label, go = function() S.SetTab(t.key) end } end
+	end
+end
+
+-- The Back button: the same as a click on that side or tab.
+function S.GoBack()
+	local from = S.from
+	S.from = nil
+	if from then from.go() end
+end
+
+-- fresh: opened on its own, without a way back.
+function ns.ShowBuyTab(name, fresh)
+	S.from, S.fromAt = not fresh and (S.Origin() or S.from) or nil, GetTime()
 	if ns.Side() ~= "shop" then ns.SetSide("shop") end
 	S.SetTab(ALIAS[name] or name)
 end
@@ -1600,6 +1625,7 @@ end
 
 -- A click on one of them: Crafting is drawn in the window itself (ns.ShowCraft), the others in the panel.
 function S.GoTab(key)
+	S.from = nil
 	if key == "Crafting" then return ns.ShowCraft() end
 	S.SetTab(key)
 	if ns.Side() ~= "shop" then ns.SetSide("shop") end
@@ -1814,6 +1840,13 @@ function S.BuildSearch(page)
 	-- while typing the box suggests from that history first, then item names (the watchlist's index)
 	if ns.SearchSuggest then ns.SearchSuggest(box) end
 	S.row1, S.goBtn = row1, go
+	-- the way back to where the item was clicked (S.Origin), left of the search box
+	local from = ns.FlatButton(page, 80, 28)
+	from:SetPoint("TOPLEFT", 12, -12)
+	from:SetOn(true)
+	from:SetScript("OnClick", S.GoBack)
+	from:Hide()
+	S.fromBtn = from
 	-- the page has two gold buttons: Search is the one while there is nothing to buy from
 	ns.GoldButton(go, function() return not S.sel and not (S.results and S.results[1]) and box:GetText() ~= "" end)
 	-- the category selected in the tree as a small chip right of Search (Ben, Dec 25): it shows that
@@ -2604,6 +2637,16 @@ local function RowWidth()
 	local w = S.box:GetWidth() + 8 + S.goBtn:GetWidth()
 	if S.catChip and S.catChip:IsShown() then w = w + 8 + S.catChip:GetWidth() end
 	S.row1:SetWidth(w)
+	-- centred, but never over the Back button
+	local x, from = 0, S.fromBtn
+	local origin = S.from ---@type { label: string, go: function }?
+	from:SetShown(origin ~= nil)
+	if origin then
+		from:SetText("‹ " .. L["Back to %s"]:format(origin.label))
+		from:SetWidth(ceil(TW(from:GetFontString()) + 24))
+		x = max(12 + from:GetWidth() + 10 - ((S.row1:GetParent():GetWidth() or 0) - w) / 2, 0)
+	end
+	S.row1:SetPoint("TOP", x, -12)
 end
 
 -- Redraws the Search tab (ns.Refresh on the Buy side, Search.lua's own changes).

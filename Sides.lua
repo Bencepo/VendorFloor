@@ -178,7 +178,7 @@ function ns.ApplyStartTab()
 	local v = ns.StartTab()
 	if v == "last" then return end
 	if v == "search" then
-		if ns.ShowBuyTab then ns.ShowBuyTab("Search") else ns.SetSide("shop") end
+		if ns.ShowBuyTab then ns.ShowBuyTab("Search", true) else ns.SetSide("shop") end
 	elseif v == "profit" then
 		ns.SetSide("buy")
 	else

@@ -127,10 +127,17 @@ describe("sell list", function()
 
 	it("says so when nothing is left to do, also without anything to search on opening the tab", function()
 		ns.SellScan()
+		-- everything skipped or held once: a new Scan all is a new pass (Ben, Dec 28)
 		for _, r in ipairs(S.rows) do S.handled[r.key] = true end
 		ns.SellScanAll()
 		Finish()
+		assert.equal("Axe", S.sel.name)
+		-- everything posted, the bags only have not caught up: nothing to do
+		for _, r in ipairs(S.rows) do r.posted = r.count end
+		ns.SellScanAll()
+		Finish()
 		assert.is_nil(S.sel)
+		for _, r in ipairs(S.rows) do r.posted = nil end
 		assert.truthy(ns.sideStatus.sell:find("All items done", 1, true))
 		-- every row has a current low already: the tab opens on the top one
 		S.handled = {}
@@ -157,6 +164,13 @@ describe("sell list", function()
 		ns.SellStopScan()
 		assert.is_nil(S.all)
 		assert.is_nil(S.search)
+		-- stopped with nothing selected: the top row
+		S.sel = nil
+		ns.SellScanAll()
+		ns.SellStopScan()
+		assert.equal("Axe", S.sel.name)
+		S.search = nil
+		S.lows[S.rows[2].key], S.lows[S.rows[3].key] = nil, nil
 		-- only rows without a low of this session
 		assert.is_true(ns.SellScanAll(true))
 		assert.equal(902, sent[#sent])

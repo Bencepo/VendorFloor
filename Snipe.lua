@@ -320,7 +320,7 @@ function P.PaintBand()
 	Kit.Fit(P.head, full.active and L["Full scan running"] or on and L["Sniping"] or L["Buy below what the vendor pays"])
 	local done, left
 	if on and not full.active then done, left = P.Progress(GetTime()) end
-	P.track:SetShown(on and not full.active)
+	P.track:SetShown(done ~= nil) -- no empty bar while nobody knows how long it takes
 	P.fill:SetShown(done ~= nil and done > 0)
 	if done then P.fill:SetWidth(max(done * min(room, 240), 1)) end
 	Kit.Fit(P.status, P.Line(left))
@@ -420,7 +420,9 @@ function P.Refresh(view, text, enabled)
 	P.bought:SetShown(swap)
 	if swap then
 		P.bought:SetRows(bought)
-		P.bought:SetEmpty(L["Nothing bought today yet. What you buy here is listed with its profit."])
+		-- purchases of the day before the list was kept (update to 2.1): in the total only
+		P.bought:SetEmpty(P.Today() and L["Today's earlier purchases are only in the total above. New ones are listed here."]
+			or L["Nothing bought today yet. What you buy here is listed with its profit."])
 	end
 end
 

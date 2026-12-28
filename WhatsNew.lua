@@ -35,6 +35,8 @@ ns.WhatsNew = {
 	{ 1, "Snipe: the best find is larger, and the bar on top shows how long until the next round and what today brought. Without a find, the page lists what you bought today with its profit. Vendor and Disenchant sit at the bottom, each with its least profit: a click switches a kind on or off." },
 	{ 1, "The switch on top shows how many finds are waiting on Snipe, also while you are on Buy or Sell. The mark is green while the search runs." },
 	{ 1, "Buy has four tabs instead of seven: Search, Groups, Crafting and Waylaid. Your recent searches, favourites and shopping lists stand under the search box until you search; the x in the box brings them back. Right-click a list to edit it." },
+	{ 1, "Sell: \"Scan all\" selects an item again after you went through the whole list. Everything skipped or held counted as done for the session, so nothing was selected." },
+	{ 1, "Buy: an item opened from Sell, Snipe, Groups or Crafting (Shift-click) shows a Back button that takes you there again." },
 	{ 1, "Buy: above an item's auctions you see its price of the last days; a click opens the price history." },
 	{ 1, "Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it (\"Rageclaw Cloak of the Beast\": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits." },
 	{ 1, "Sell: armour and weapons without a current low no longer say \"vendor\" when the only listing was ignored as far too cheap. Similar items price them, else the \"no offers\" price." },
@@ -217,4 +219,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "7d07680e"
+ns.WhatsNewSum = "d82ccca0"
