@@ -504,7 +504,8 @@ function ns.SellPlan(row)
 			least = max(least, Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true))
 		end
 		local lead = p.low and p.low > 0 and min(ns.LeastUnder(p.low), p.price) or 0
-		p.lead = lead > least and p.history.limit and p.history.limit < lead and lead or nil
+		local h = p.history ---@type any
+		p.lead = lead > least and h.limit and h.limit < lead and lead or nil
 		local price, unsold = ns.ResalePrice(p.price, histKey, max(least, lead))
 		if unsold then p.lowered, p.unlowered, p.staleHours, p.price = unsold.failed, p.price, unsold.stale, price end
 	end
