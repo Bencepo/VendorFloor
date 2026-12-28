@@ -90,6 +90,7 @@ local tr = {
 	["%s costs %s, above your max price per purchase. Scanning goes on."] = "%s costs %s, above your max price per purchase. Scanning goes on.",
 	["%s h"] = "%s h",
 	["%s in deposits lost over %d posts: as much as a sale would still earn (%s)."] = "%s in deposits lost over %d posts: as much as a sale would still earn (%s).",
+	["%s in deposits lost over %d posts: as much as giving it up costs (%s)."] = "%s in deposits lost over %d posts: as much as giving it up costs (%s).",
 	["%s in deposits lost over %d posts: as much as your minimum profit of %s."] = "%s in deposits lost over %d posts: as much as your minimum profit of %s.",
 	["%s is switched off: Settings > General > Features."] = "%s is switched off: Settings > General > Features.",
 	["%s or better"] = "%s or better",

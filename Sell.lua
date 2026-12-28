@@ -344,15 +344,20 @@ function M.Fees(row, p, vendor, key, held)
 	p.fees, p.feePosts = lost > 0 and lost or nil, posts
 	if lost <= 0 or not p.price or p.vendor or p.rule == "yours" or p.price < p.breakEven then return end
 	local profit = max(floor(p.price * AH_CUT) - floor((p.cost or 0) + 0.5), 0)
+	-- the better way out: disenchanting only for a character who can
+	local de = ns.DisenchantValue and ns.KnowsDisenchant and ns.KnowsDisenchant() and ns.DisenchantValue(row.link or row.id) or 0
 	local limit, by, G = profit, "profit", ns.Groups
 	if not row.commodity and G and G.MinProfit then
 		local least = G.MinProfit((G.For(row.id, row.name, row.link)))
-		if least > 0 and least < profit then limit, by = least, "margin" end
+		-- giving up costs too: an expensive item may lose as much in deposits as the way out would (Ben, Dec 28:
+		-- 20s of deposits are no reason to lose 1g 85s at the merchant)
+		local loss = max(floor((p.cost or 0) + 0.5) - floor(max(de, vendor)), 0)
+		if least > 0 and max(least, loss) < profit then
+			limit, by = max(least, loss), loss > least and "loss" or "margin"
+		end
 	end
 	p.feeLimit, p.feeBy = limit, by
 	if lost < limit then return end
-	-- the better way out: disenchanting only for a character who can
-	local de = ns.DisenchantValue and ns.KnowsDisenchant and ns.KnowsDisenchant() and ns.DisenchantValue(row.link or row.id) or 0
 	if max(de, vendor) <= 0 then return end
 	p.deOut = de > vendor and floor(de) or nil
 	p.vendor, p.ahPrice, p.vendorPrice = "fees", p.price, vendor
@@ -724,6 +729,7 @@ end
 function ns.SellHoldText(p)
 	if p.vendor == "fees" then
 		local why = (p.feeBy == "margin" and L["%s in deposits lost over %d posts: as much as your minimum profit of %s."]
+			or p.feeBy == "loss" and L["%s in deposits lost over %d posts: as much as giving it up costs (%s)."]
 			or L["%s in deposits lost over %d posts: as much as a sale would still earn (%s)."]):format(Money(p.fees), p.feePosts, Money(p.feeLimit))
 		return why .. " " .. (p.deOut and L["Disenchant it: about %s."]:format(Money(p.deOut)) or L["Vendor it: %s."]:format(Money(p.vendorPrice)))
 	elseif p.vendor == "group" then

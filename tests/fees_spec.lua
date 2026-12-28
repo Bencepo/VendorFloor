@@ -69,6 +69,20 @@ describe("lost deposits", function()
 		assert.is_falsy(Plan().vendor)
 	end)
 
+	it("an expensive purchase goes on until the deposits cost as much as giving it up", function()
+		least = 200
+		ns.Paid.Add(7, "Gloves", 1, 500) -- 400 lost at the vendor, 450 earned by a sale
+		Lost(399, 4)
+		local p = Plan()
+		assert.is_falsy(p.vendor)
+		assert.same({ 400, "loss" }, { p.feeLimit, p.feeBy })
+		Lost(400, 4)
+		assert.equal("fees", Plan().vendor)
+		assert.matches("giving it up costs", ns.SellHoldText(Plan()))
+		knows = true -- disenchanting brings 300: the limit is the minimum profit again
+		assert.same({ 200, "margin" }, { Plan().feeLimit, Plan().feeBy })
+	end)
+
 	it("a price of your own stays", function()
 		least = nil
 		Lost(5000, 9)
