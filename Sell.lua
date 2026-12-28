@@ -1879,6 +1879,29 @@ function ns.SellReady(row)
 	return p.price ~= nil and not p.vendor and not p.hold
 end
 
+-- How many rows are worth posting and still to do, for the bar for the day (DayBar.lua). Away from the Sell
+-- list the bags are read again after they changed, at most every 2 seconds.
+local todoAt, todoDirty = nil, true
+function ns.SellTodo()
+	if db and db.tab ~= "sell" and todoDirty and not (sell.posting or sell.all) and GetTime() - (todoAt or -9) >= 2 then
+		todoAt, todoDirty = GetTime(), false
+		ns.SellScan()
+	end
+	local n = 0
+	for _, r in ipairs(sell.rows) do
+		if not Done(r) then
+			local p = r.plan and r.plan.post and r.plan or ns.SellPlan(r)
+			if p.price and not p.vendor and not p.hold then n = n + 1 end
+		end
+	end
+	return n
+end
+
+-- Selects the top row still to do unless one is selected (the bar's "Next").
+function ns.SellTop()
+	if not sell.sel and not sell.all and SelectTop() and not sell.lows[sell.sel.key] then ns.SellSearch(sell.sel) end
+end
+
 -- The columns of a row: price (or "hold"), current low, break-even, after cut, units.
 function ns.SellColumns(row)
 	if row.auctionID then return ns.OwnColumns(row) end
@@ -1951,6 +1974,7 @@ local function OnEvent(_, event, arg)
 	elseif event == "AUCTION_HOUSE_POST_WARNING" then
 		PostWarning()
 	elseif event == "BAG_UPDATE_DELAYED" then
+		todoDirty = true
 		if db and db.tab == "sell" then Later() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		sell.search, sell.posting, sell.pending, sell.all, sell.opened = nil, nil, nil, nil, nil

@@ -69,6 +69,7 @@ GroupsMat.lua
 GroupScan.lua
 GroupLearn.lua
 Snipe.lua
+DayBar.lua
 Shopping.lua
 History.lua
 WaylaidStatic.lua

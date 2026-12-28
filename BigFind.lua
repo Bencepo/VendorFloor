@@ -10,24 +10,21 @@
 -- clicked, or after the watchdog's 20 seconds without a click. Nothing is bought without a click.
 
 local _, ns = ...
-local floor, max = math.floor, math.max
+local max = math.max
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local L, Money, Print, buy, queue, scan = ns.L, ns.Money, ns.Print, ns.buy, ns.queue, ns.scan
 
-ns.BIG_PROFIT = 2500   -- copper: a find with at least this profit is big (default, Settings > Profit > Big finds)
-ns.BIG_PERCENT = 50    -- or a price at least this many percent below the value it is judged by (0: off)
-ns.BIG_FLOOR = 5       -- the percent trigger needs at least a fifth of the profit threshold per unit, so a
-                       -- 2-copper item listed for 1 copper never stops a round
+ns.BIG_PROFIT = 2500   -- copper: a find with at least this profit is big (default; the field on the Snipe page).
+                       -- 2.1 (Ben, Dec 28): the one rule. A price 50 % below the value made a find big, too,
+                       -- unseen on the page; that went.
 ns.BIG_AGAIN = 600     -- seconds the same find at the same price is not presented a second time
 
 function ns.BigOn() return db ~= nil and db.bigOn ~= false end
 
--- The thresholds: profit in copper and percent below the value.
-function ns.BigLimits()
-	return db and db.bigProfit or ns.BIG_PROFIT, db and db.bigPercent or ns.BIG_PERCENT
-end
+-- The threshold: profit in copper, 0: nothing is big.
+function ns.BigLimit() return db and db.bigProfit or ns.BIG_PROFIT end
 
 -- How big a find is: its profit (copper) when it counts as big, else nil.
 -- checked: after the check (the checked cheapest unit price, the profit of every unit below the
@@ -39,10 +36,8 @@ function ns.BigScore(d, checked)
 	if not price or price < 1 or d.vendor <= price then return nil end
 	local gain = d.vendor - price
 	local profit = checked and max(d.profit or 0, gain) or gain
-	local minProfit, percent = ns.BigLimits()
-	if minProfit > 0 and profit >= minProfit then return profit end
-	if percent > 0 and gain * 100 >= percent * d.vendor and profit >= minProfit / ns.BIG_FLOOR then return profit end
-	return nil
+	local least = ns.BigLimit()
+	return least > 0 and profit >= least and profit or nil
 end
 
 -- The biggest big candidate of list, taken out of it (nil when there is none).
@@ -133,6 +128,3 @@ function ns.BigTick()
 	end
 	ns.Refresh()
 end
-
--- Settings helpers: the profit threshold in silver for the slider.
-function ns.BigProfitSilver() return floor((select(1, ns.BigLimits())) / 100) end

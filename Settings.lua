@@ -216,7 +216,6 @@ local function BuildSettings()
 	local profitPages = w:Tab("profit"):SubTabs(profitTabs)
 	local sellPages = w:Tab("sell"):SubTabs({ { "sell", L["Sell tab"], "bag" }, { "bags", L["Bags"], "trash" } })
 	w:Tab("buy")
-	local function silver(v) return v .. " s" end
 	local function percent(v) return v .. " %" end
 
 	-- always visible: buying is one key press, by key binding or macro
@@ -387,17 +386,6 @@ local function BuildSettings()
 		function(v) db.maxUnits = ns.MAX_UNIT_STEPS[v + 1] or 0 end,
 		L["Buys at most this many units of stackable goods per click. Off buys every unit below the price. Single auctions are sold whole and stay as they are."], 190,
 		function(v) local n = ns.MAX_UNIT_STEPS[v + 1] or 0; return n > 0 and (n .. "×") or L["all"] end)
-
-	-- big finds (round 23, Ben, Dec 25): checked first and shown at once, the round waits (BigFind.lua)
-	sec = profitPages.mins:Section("bigfinds", L["Big finds"], 92, "target")
-	Check(sec, 16, -14, L["Show big finds at once"], L["A big find is checked before the other candidates and shown the moment its check confirms it: on top of the list, with the find sound and a chat line, the buy button ready for your click. The round waits and goes on where it stopped once you buy it, click another find, or after 20 seconds. Nothing is bought without your click."],
-		function() return db.bigOn ~= false end, function(v) db.bigOn = v and true or false end)
-	Slider(sec, 270, -8, L["Big find: profit from"], 5, 500, 5, function() return ns.BigProfitSilver() end,
-		function(v) db.bigProfit = v * 100 end, L["A find with at least this profit, all its units together, is big."], 190, silver)
-	Slider(sec, 270, -48, L["or at least this far below its value"], 0, 90, 5, function() return db.bigPercent or ns.BIG_PERCENT end,
-		function(v) db.bigPercent = v end,
-		L["A price at least this many percent below the value it is judged by (vendor price, disenchant value, market value, your limit) also makes a find big, if it brings at least a fifth of the profit above. 0 turns it off."], 190,
-		function(v) return v > 0 and (v .. " %") or L["off"] end)
 
 	-- General (menu audit, Dec 25): how VendorFloor shows up in the auction house, and in item tooltips
 	sec = genPages.ah:Section("ah", L["Auction house"], 84, "gavel")
@@ -603,7 +591,7 @@ local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
 	"marketSettings", "sellDuration", "gearDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden",
-	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit", "bigPercent" }
+	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit" }
 local function RegisterShared()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	if not (UI and UI.Register and db) then return end

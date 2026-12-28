@@ -136,6 +136,7 @@ function ns.RecordBuy(itemID, qty, cost, value, mode, link)
 	qty = max(floor(qty or 1), 1)
 	-- every purchase counts for the spending limit and the bag slots it will take
 	Add(session, "allSpent", cost or 0)
+	ns.mailWaiting = (ns.mailWaiting or 0) + qty -- in the mail until the mailbox was read (DayBar.lua)
 	ns.mailSlots = (ns.mailSlots or 0) + (ns.SlotsFor and ns.SlotsFor(itemID, qty) or 1)
 	if mode == "de" then
 		RecordOther(itemID, qty, cost, value, link)
@@ -627,6 +628,8 @@ local function SellableUnits()
 	return n
 end
 
+ns.SellableUnits = SellableUnits
+
 -- Sales are counted from the bags, not from the button: whatever sells a bought item at a
 -- merchant (this button, a junk seller addon, a right-click) lowers its count in the bags.
 -- The counts are kept up to date outside the merchant, so a sale right when the merchant
@@ -833,6 +836,7 @@ events:SetScript("OnEvent", function(_, event, _, msg)
 		end
 		if mailButton then mailButton:Show() end
 	elseif event == "MAIL_INBOX_UPDATE" then
+		ns.mailWaiting = MailCount()
 		if collecting then
 			if pendingTake then ConfirmPendingTake() end
 			return

@@ -831,6 +831,12 @@ function AHT.Embedded()
 	return AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() and AHT.Lib() ~= nil
 end
 
+-- The lower edge of the window's body in the menu look: above the bar for the day while that shows (DayBar.lua).
+function ns.PlaceBody()
+	ns.ui.body:SetPoint("BOTTOMRIGHT", 0, ns.DayBar and ns.DayBar.Room() or 0)
+end
+function ns.LayoutRows() AHT.Layout() end
+
 local function PlaceWindow()
 	ns.ui:ClearAllPoints()
 	local standalone = { ns.ui.title, ns.ui.version, ns.ui.head, ns.ui.close }
@@ -847,7 +853,7 @@ local function PlaceWindow()
 			ns.Flat(ns.ui, ns.C.bg, ns.C.line)
 			ns.ui.body:ClearAllPoints()
 			ns.ui.body:SetPoint("TOPLEFT", 0, -AHT.head)
-			ns.ui.body:SetPoint("BOTTOMRIGHT", 0, 0)
+			ns.PlaceBody()
 		else
 			ns.ui:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPLEFT", AHT.inset[1], AHT.inset[2])
 			ns.ui:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", AHT.inset[3], AHT.inset[4])
@@ -867,7 +873,7 @@ local function PlaceWindow()
 		if ns.ui.modern then
 			ns.ui:SetSize(800, AHT.head + AHT.top + AHT.bottom + 12 * ROW_HEIGHT)
 			ns.ui.body:SetPoint("TOPLEFT", 0, -AHT.head)
-			ns.ui.body:SetPoint("BOTTOMRIGHT", 0, 0)
+			ns.PlaceBody()
 		else
 			ns.ui.body:SetPoint("TOPLEFT", 12, -30)
 			ns.ui.body:SetPoint("BOTTOMRIGHT", -12, 12)

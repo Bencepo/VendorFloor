@@ -112,23 +112,41 @@ function P.Line(left)
 	return said
 end
 
+-- The switch at the bottom for big finds: they are shown at once instead of at the end of the round.
+function P.ToggleBig()
+	db.bigOn = not ns.BigOn()
+	ns.RefreshWindow()
+end
+
 local function Chip(parent, kind, label, icon)
 	local C = ns.C
 	local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
 	b:SetHeight(24)
-	b.icon = b:CreateTexture(nil, "ARTWORK")
-	b.icon:SetTexture(P.art .. icon)
-	b.icon:SetSize(14, 14)
-	b.icon:SetPoint("LEFT", 10, 0)
-	b.text = Kit.Text(b, { template = "GameFontHighlight" })
+	local big = kind == "big"
+	if big then
+		b.box = CreateFrame("Frame", nil, b, "BackdropTemplate")
+		b.box:SetSize(14, 14)
+		b.box:SetPoint("LEFT", 7, 0)
+	end
+	b.icon = (b.box or b):CreateTexture(nil, "ARTWORK")
+	b.icon:SetTexture(big and "Interface\\Buttons\\UI-CheckBox-Check" or P.art .. icon)
+	b.icon:SetSize(big and 20 or 13, big and 20 or 13)
+	b.icon:SetPoint(big and "CENTER" or "LEFT", big and 0 or 7, 0)
+	b.text = Kit.Text(b)
 	b.text:SetText(label)
-	b.text:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
-	b:SetWidth(ceil(b.text:GetStringWidth() + 42))
+	b.text:SetPoint("LEFT", 26, 0)
+	b:SetWidth(ceil(b.text:GetStringWidth() + 34))
 	function b:Paint()
-		local on = ns.KindOn(kind)
+		local on
+		if big then on = ns.BigOn() else on = ns.KindOn(kind) end
 		ns.Flat(self, on and C.panel or C.well, on and C.gold or C.line)
 		local c = on and C.gold or C.muted
-		self.icon:SetVertexColor(c[1], c[2], c[3], 1)
+		if big then
+			ns.Flat(self.box, C.well, on and C.gold or C.line)
+			self.icon:SetShown(on)
+		else
+			self.icon:SetVertexColor(c[1], c[2], c[3], 1)
+		end
 		Kit.Color(self.text, on and C.text or C.muted)
 		local box = P.mins and P.mins[kind]
 		if box then
@@ -136,10 +154,16 @@ local function Chip(parent, kind, label, icon)
 			box:SetAlpha(on and 1 or 0.5)
 		end
 	end
-	b:SetScript("OnClick", function() P.Toggle(kind) end)
+	b:SetScript("OnClick", function() if big then P.ToggleBig() else P.Toggle(kind) end end)
 	b:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(label)
+		GameTooltip:AddLine(big and L["Big finds"] or label)
+		if big then
+			GameTooltip:AddLine(L["A vendor find with at least this profit, all its units together, is checked first and shown at once, with sound, ready for your click. The round waits up to 20 seconds and goes on afterwards."], 1, 1, 1, true)
+			GameTooltip:AddLine(L["Click: on or off."], 0.7, 0.7, 0.7, true)
+			GameTooltip:Show()
+			return
+		end
 		GameTooltip:AddLine(kind == "de" and L["Gear whose materials are worth more than it costs. The value is an estimate from your disenchants and the prices of the materials."]
 			or L["Auctions below what a vendor pays: the profit is certain."], 1, 1, 1, true)
 		GameTooltip:AddLine(L["Click: on or off. The field next to it: the least profit per unit."], 0.7, 0.7, 0.7, true)
@@ -252,26 +276,42 @@ function P.Build(f)
 	foot:SetPoint("BOTTOMLEFT", 11, 11)
 	foot:SetPoint("BOTTOMRIGHT", -11, 11)
 	foot:SetHeight(P.H.foot)
-	local label = Kit.Text(foot, { template = "GameFontHighlight", color = C.muted })
+	local label = Kit.Text(foot, { color = C.muted })
 	label:SetText(L["Min. profit"])
 	label:SetPoint("LEFT", 12, 0)
 	local at = label
 	P.mins, P.chips = {}, {}
-	for _, k in ipairs(P.KINDS) do
+	-- a kind's name and its field as one control; gap: the room left of it
+	local function Control(k, gap)
 		local chip = Chip(foot, k[1], k[2], k[3])
-		chip:SetPoint("LEFT", at, "RIGHT", 12, 0)
-		local box = ns.MinBox(foot, "unit", k[1], 70)
+		chip:SetPoint("LEFT", at, "RIGHT", gap, 0)
+		local box = ns.MinBox(foot, "unit", k[1], 58)
+		box:SetFontObject("GameFontHighlightSmall")
 		box:SetHeight(24)
 		box:SetPoint("LEFT", chip, "RIGHT", -1, 0)
+		P.chips[#P.chips + 1] = chip
+		P.mins[k[1]], at = box, box
+		return box
+	end
+	for _, k in ipairs(P.KINDS) do
+		local box = Control(k, 9)
 		if k[1] == "de" then
 			box:HookScript("OnEnter", function()
 				GameTooltip:AddLine(L["The value of disenchanting is an estimate: a find always has to bring at least %d %% more than it costs."]:format(ns.DE_MARGIN), 1, 1, 1, true)
 				GameTooltip:Show()
 			end)
 		end
-		P.chips[#P.chips + 1] = chip
-		P.mins[k[1]], at = box, box
 	end
+	local line = foot:CreateTexture(nil, "ARTWORK")
+	line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
+	line:SetSize(1, 20)
+	line:SetPoint("LEFT", at, "RIGHT", 12, 0)
+	Control({ "big", L["Big finds from"] }, 24):SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Big finds from"])
+		GameTooltip:AddLine(L["The profit of a find, all its units together, from which it is shown at once. 0: none."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
 	P.gold = Kit.Text(foot, { justify = "RIGHT", color = C.muted })
 	P.gold:SetPoint("RIGHT", -12, 0)
 	P.gold:SetPoint("LEFT", at, "RIGHT", 12, 0)

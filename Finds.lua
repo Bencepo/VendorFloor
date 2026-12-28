@@ -532,6 +532,7 @@ ns.MINS = {
 	de = { unit = "deMinProfit", pct = "deMargin", net = "deMinNet" },
 	flips = { unit = "minNetProfit", pct = "minDiscountPct", net = "flipMinNet", market = true },
 	craft = { unit = "craftMinProfit", pct = "craftMinPercent", net = "craftMinNet" },
+	big = { unit = "bigProfit" }, -- from which profit a find is a big one (BigFind.lua)
 }
 
 local function MinPlace(mode, what)
@@ -980,7 +981,9 @@ function ns.SetMin(mode, what, value, typing)
 	at[key] = value
 	if mode == "craft" then ns.craftDirty = true end
 	if ns.ShowMins and not typing then ns.ShowMins() end
-	if what == "pct" then
+	if mode == "big" then
+		SetStatus(value > 0 and L["Big finds from %s profit."]:format(Money(value)) or L["Big finds: off"])
+	elseif what == "pct" then
 		SetStatus(L["Minimum profit in percent: %d%%"]:format(value))
 	elseif what == "net" then
 		SetStatus(value > 0 and L["Minimum net profit: %s"]:format(Money(value)) or L["Minimum net profit: off"])

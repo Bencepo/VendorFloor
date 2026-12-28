@@ -284,4 +284,50 @@ describe("the Snipe page", function()
 		ns.SetSide("sell")
 		assert.is_nil(S.from)
 	end)
+
+	it("big finds: a tick and one profit on the page", function()
+		assert.is_true(ns.BigOn())
+		P.ToggleBig()
+		assert.is_false(ns.BigOn())
+		P.ToggleBig()
+		ns.SetMin("big", "unit", 5000)
+		assert.equal(5000, ns.BigLimit())
+		assert.is_table(P.mins.big)
+	end)
+
+	it("the bar for the day leads to the next step and goes when there is none", function()
+		local B = ns.DayBar
+		local todo, topped = 6, false
+		ns.SellTodo = function() return todo end
+		ns.SellTop = function() topped = true end
+		ns.SellableUnits = function() return 0 end
+		ns.ui.embedded = true
+		env.now = 100
+		B.Update()
+		assert.is_true(B.bar:IsShown())
+		assert.equal(B.ROOM, B.Room())
+		assert.equal("post", B.state.next)
+		B.Go()
+		assert.equal("sell", ns.Side())
+		assert.is_true(topped)
+		-- nothing to post: on to sniping, then the bar goes
+		todo = 0
+		B.Update()
+		assert.equal("snipe", B.state.next)
+		B.Go()
+		assert.equal("buy", ns.Side())
+		assert.is_true(P.Running())
+		assert.is_false(B.bar:IsShown())
+		assert.equal(0, B.Room())
+		-- not away from the auction house
+		todo, ns.ahOpen = 3, false
+		B.Update()
+		assert.is_false(B.bar:IsShown())
+	end)
+
+	it("counts what waits in the mail until the mailbox is read", function()
+		ns.mailWaiting = nil
+		ns.RecordBuy(7000, 3, 1200, 6300, "vendor", "Hide")
+		assert.equal(3, ns.DayBar.State().mail)
+	end)
 end)

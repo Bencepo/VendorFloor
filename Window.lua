@@ -955,6 +955,7 @@ local function BuildUI()
 	if ns.BuildStats then ns.BuildStats(f) end -- the Sell side's statistics page (Stats.lua)
 	if ns.BuildShop then ns.BuildShop(f) end   -- the Buy side (Search.lua)
 	if ns.Snipe then ns.Snipe.Build(f) end     -- the Snipe page (Snipe.lua)
+	if ns.DayBar then ns.DayBar.Build(f) end   -- the bar for the day (DayBar.lua)
 	f:Hide()
 	ns.ui = f
 	ns.WinScale.Grip(f) -- resize at the bottom right (UI.lua)

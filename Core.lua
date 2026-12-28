@@ -72,7 +72,6 @@ local defaults = {
 	confirmOver = 50,
 	bigOn = true,         -- big finds shown at once, the round waits (BigFind.lua, round 23)
 	bigProfit = 2500,     -- big find: profit from 25 silver (copper)
-	bigPercent = 50,      -- or a price at least this many percent below its value (0: off)
 	groupLoopPause = 30,  -- Buy > Groups, continuous mode: seconds between two rounds
 	groupMinProfit = 0,   -- Buy > Groups: the least profit of a find, in copper; a group's own counts when it is higher
 	groupBelow = 20,      -- Buy > Groups: a row shows from this many percent below the group price     -- Buy side (#119 5a): ask first when the unit price is this many percent over the usual price (0: never)

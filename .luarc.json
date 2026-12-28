@@ -32,6 +32,7 @@
     "GetInboxNumItems",
     "GetSpellInfo",
     "HandleModifiedItemClick",
+    "HasNewMail",
     "issecretvalue",
     "ITEM_LIMIT_CATEGORY",
     "ITEM_STARTS_QUEST",
