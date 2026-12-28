@@ -140,8 +140,8 @@ end
 -- merchant). Returns units and what they cost, 0 without any.
 function P.Of(key, held, now)
 	local units, cost = 0, 0
-	local lots = Lots(key, now)
-	for i = lots and #lots or 0, 1, -1 do
+	local lots = Lots(key, now) or {}
+	for i = #lots, 1, -1 do
 		local take = min(lots[i][1], (held or 1) - units)
 		if take <= 0 then break end
 		units, cost = units + take, cost + lots[i][2] / lots[i][1] * take
