@@ -45,7 +45,7 @@ ns.SIDE_TABS = { buy = { "vendor", "de", "craft" }, sell = { "sell", "auctions",
 local defaults = {
 	minPercent = 0,       -- vendor finds: minimum profit in percent of the price (0: off). Every kind has its own
 	                      -- minimums (Finds.lua ns.MINS); the others start from these (ns.SplitMins)
-	deMargin = 20,        -- disenchant finds: minimum profit in percent of the price (0: off)
+	deMargin = 10,        -- disenchant finds: minimum profit in percent of the price (0: off)
 	minSlot = 0,          -- minimum profit per auction, i.e. per bag slot, in copper (0: off)
 	minNet = 0,           -- minimum net profit of a find, all its units together, in copper (0: off)
 	flash = true,         -- flash the taskbar icon on new finds while the game is in the background

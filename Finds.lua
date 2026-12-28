@@ -559,6 +559,18 @@ function ns.SplitMins()
 	db.craftMinProfit, db.craftMinPercent, db.craftMinNet = 0, 0, db.minProfit
 end
 
+-- Once (2.1, Ben, Dec 28: "are there still things in the background that have to go?"): the Snipe page shows
+-- one minimum per kind, the profit per unit. The others filtered on unseen: percent, net per find and profit
+-- per bag slot are off for vendor and disenchant finds. Disenchanting is an estimate and keeps a fixed margin
+-- (ns.DE_MARGIN), said in the field's tooltip. Crafting and "Everything else" keep all of theirs.
+ns.DE_MARGIN = 10
+function ns.DropHiddenMins()
+	if db.minsOne then return end
+	db.minsOne = true
+	db.minPercent, db.minNet, db.deMinNet, db.minSlot, db.minSlotSilver = 0, 0, 0, 0, 0
+	db.deMargin = ns.DE_MARGIN
+end
+
 -- Is buying at unit worth it against target (what one unit brings)? The minimum per unit,
 -- the minimum in percent of the price and, with count, the minimum for the whole auction
 -- (one auction takes one bag slot). Per unit and percent are those of the kind of find (mode).

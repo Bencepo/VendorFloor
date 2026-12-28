@@ -403,7 +403,8 @@ describe("VendorFloor", function()
 		it("needs the disenchant margin on top of the minimum profit", function()
 			db.minProfit, db.minPercent = 1, 0
 			db.deMinProfit = 1
-			assert.equal(20, db.deMargin) -- the default
+			assert.equal(10, db.deMargin) -- fixed
+			db.deMargin = 20
 			assert.is_true(T.Worth(100, 90))         -- 11%: enough for a vendor find
 			assert.is_false(T.Worth(100, 90, nil, "de")) -- not for a disenchant find
 			assert.is_true(T.Worth(120, 100, nil, "de")) -- 20%
@@ -549,7 +550,7 @@ describe("VendorFloor", function()
 			local text = table.concat(lines, "\n")
 			assert.truthy(text:find("Disenchant table at the current low", 1, true) or text:find("Materials at the current low", 1, true))
 			assert.truthy(text:find("Auction house cut (5%)", 1, true))
-			assert.truthy(text:find("Margin (minimum 20%)", 1, true))
+			assert.truthy(text:find("Margin (minimum 10%)", 1, true))
 			assert.falsy(text:find("Deposits until", 1, true)) -- steps that change nothing are left out
 		end)
 

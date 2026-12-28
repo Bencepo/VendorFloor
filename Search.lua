@@ -1555,6 +1555,14 @@ local function TabBar(parent, get)
 		buttons[#buttons + 1] = b
 	end
 	holder:SetWidth(x - 6)
+	-- wider than the window: smaller as a whole, never over its edge (Ben, Dec 28)
+	local wide = x - 6
+	local function FitBar()
+		local room = (parent:GetWidth() or 0) - 16
+		holder:SetScale(room > 0 and room < wide and room / wide or 1)
+	end
+	tabRow:SetScript("OnSizeChanged", FitBar)
+	FitBar()
 	return buttons, tabRow
 end
 

@@ -89,8 +89,10 @@ describe("minimum profit per kind", function()
 	it("starts every kind with the minimums that counted for all of them", function()
 		Load("logo")
 		local G = ns.GetMin
-		assert.same({ 500, 25, 700 }, { G("vendor", "unit"), G("vendor", "pct"), G("vendor", "net") })
-		assert.same({ 500, 25, 700 }, { G("de", "unit"), G("de", "pct"), G("de", "net") })
+		-- Snipe shows the profit per unit only, nothing filters unseen (Ben, Dec 28); disenchanting keeps its margin
+		assert.same({ 500, 0, 0 }, { G("vendor", "unit"), G("vendor", "pct"), G("vendor", "net") })
+		assert.same({ 500, 10, 0 }, { G("de", "unit"), G("de", "pct"), G("de", "net") })
+		assert.equal(0, ns.db.minSlot)
 		assert.same({ 5000, 30, 700 }, { G("flips", "unit"), G("flips", "pct"), G("flips", "net") })
 		assert.same({ 0, 0, 500 }, { G("craft", "unit"), G("craft", "pct"), G("craft", "net") })
 		-- only once
@@ -123,6 +125,7 @@ describe("minimum profit per kind", function()
 		it(style .. ": the fields show and change the tab's own values", function()
 			local f = Load(style)
 			local db = ns.db
+			db.minPercent, db.minNet = 25, 700
 			f:Show()
 			local function Tab(t)
 				db.tab, db.buyTab = t, t

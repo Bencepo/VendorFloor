@@ -1142,6 +1142,7 @@ local de = {
 	["The best find stands on top, the next ones in this list. Click one: VendorFloor checks it against the live auctions."] = "Der beste Fund steht oben, die nächsten in dieser Liste. Klick einen an: VendorFloor prüft ihn gegen die aktuellen Auktionen.",
 	["Sniping: the check waits until the round is done."] = "Snipen läuft: Die Prüfung wartet, bis die Runde fertig ist.",
 	["Sniping: the search waits until the round is done."] = "Snipen läuft: Die Suche wartet, bis die Runde fertig ist.",
+	["The value of disenchanting is an estimate: a find always has to bring at least %d %% more than it costs."] = "Der Entzauberwert ist eine Schätzung: Ein Fund muss immer mindestens %d %% mehr bringen, als er kostet.",
 	["Click again"] = "Nochmal klicken",
 	["The auction house has not answered yet. It wants the request straight from a click: click again."] = "Das Auktionshaus hat noch nicht geantwortet. Es will die Anfrage direkt aus einem Klick: Klicke nochmal.",
 	["Stopped: the full scan goes first."] = "Gestoppt: Der Vollscan geht vor.",

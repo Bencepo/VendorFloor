@@ -7,7 +7,7 @@ local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local L, Money, Print, queue = ns.L, ns.Money, ns.Print, ns.queue
-local queued, scan = ns.queued, ns.scan
+local queued = ns.queued
 -- from Finds.lua
 -- from UI.lua
 local AHT, C = ns.AHT, ns.C
@@ -311,13 +311,7 @@ local function BuildSettings()
 		end)
 
 	sec = profitPages.scanning:Section("scanning", L["Scanning"], 52, "search")
-	Check(sec, 16, -14, L["Continuous mode"], L["Scan again automatically after each round."],
-		function() return db.loop end, function(v)
-			db.loop = v
-			if not v then scan.nextAt = nil end
-			if ns.ui then ns.ui.loop:SetChecked(v and true or false) end
-		end)
-	Slider(sec, 270, -8, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
+	Slider(sec, 16, -8, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
 
@@ -346,7 +340,7 @@ local function BuildSettings()
 		function(v) return v > 0 and ("+" .. v .. "%") or L["off"] end)
 
 	-- the minimums of each kind of find (Ben, Dec 27): the same fields as in the auction house
-	sec = profitPages.mins:Section("profit", L["Minimum profit"], 224, "coin")
+	sec = profitPages.mins:Section("profit", L["Minimum profit"], 180, "coin")
 	do
 		local COLS = { { "unit", 170, L["per unit"] }, { "pct", 288, L["in percent"] }, { "net", 406, L["per find, net"] } }
 		local NAMES = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Everything else"], craft = L["Crafting"] }
@@ -360,21 +354,19 @@ local function BuildSettings()
 			name:SetFontObject("GameFontHighlight")
 			name:SetTextColor(sec.T.text[1], sec.T.text[2], sec.T.text[3])
 			for _, c in ipairs(COLS) do
-				local box = ns.MinBox(sec, c[1], kind, 108)
-				box:SetHeight(24)
-				box:SetPoint("TOPLEFT", c[2], y)
-				box:SetJustifyH("CENTER")
+				-- vendor and disenchant finds have the one minimum of the Snipe page (ns.DropHiddenMins)
+				if c[1] == "unit" or kind == "flips" or kind == "craft" then
+					local box = ns.MinBox(sec, c[1], kind, 108)
+					box:SetHeight(24)
+					box:SetPoint("TOPLEFT", c[2], y)
+					box:SetJustifyH("CENTER")
+				end
 			end
 		end
 		sec:OnRefresh(function() ns.ShowMins() end)
 	end
 	sec:Text(16, -140, L["Groups keep their own minimum, set in each group."], 480)
-	Slider(sec, 16, -162, L["Minimum profit per bag slot (silver)"], 0, 500, 5, function() return db.minSlotSilver or 0 end,
-		function(v)
-			db.minSlotSilver = v
-			db.minSlot = v * 100
-		end, L["Profit an auction must bring as a whole (one auction takes one bag slot). 0 turns it off."], 190, silver)
-	sec:Text(16, -204, L["VendorFloor never buys on its own: every purchase is your click or key."], 480)
+	sec:Text(16, -158, L["VendorFloor never buys on its own: every purchase is your click or key."], 480)
 
 	sec = profitPages.limits:Section("limits", L["Limits"], 92, "clock")
 	Slider(sec, 16, -8, L["Spending limit per session (gold)"], 0, 1000, 10, function() return db.spendLimit or 0 end,
@@ -606,7 +598,7 @@ end
 -- Report a bug, What's new and settings strings (BencepoUI 33): the options and the lists the player
 -- made (watchlist, ignore lists, hidden items); no histories, ledgers, totals or positions.
 local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "wishSoundPick", "readySoundPick",
-	"loop", "interval", "groupBelow", "groupMinProfit", "groupMatPct", "groupLoopPause", "groupLook", "groupClassChips", "minProfit", "minProfitSilver", "minPercent", "minSlot", "minSlotSilver", "minNet", "deMargin", "deMinProfit", "deMinNet",
+	"interval", "groupBelow", "groupMinProfit", "groupMatPct", "groupLoopPause", "groupLook", "groupClassChips", "minProfit", "minProfitSilver", "deMinProfit",
 	"flipMinNet", "craftMinProfit", "craftMinPercent", "craftMinNet",
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
 	"marketSettings", "sellDuration", "gearDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",

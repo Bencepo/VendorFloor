@@ -30,6 +30,7 @@
 - Sell: gear and everything else have a duration of their own, 8 hours for weapons and armour and 2 hours for the rest. Two buttons above the list change them; the deposit in every price follows.
 - Snipe: what VendorFloor is about has a page of its own now, the first one. The best find stands large on top with its buy button, vendor and disenchant finds share one list, one button starts and stops the search. Crafting is a tab of Buy.
 - Sniping rests while you are on Buy > Groups or Buy > Crafting and goes on afterwards.
+- Snipe has one minimum per kind, the profit per unit. The minimums in percent, per find and per bag slot are gone for vendor and disenchant finds, also where they were set before. Disenchant finds always need 10 % on top, as their value is an estimate.
 - Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it ("Rageclaw Cloak of the Beast": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits.
 - Sell: armour and weapons without a current low no longer say "vendor" when the only listing was ignored as far too cheap. Similar items price them, else the "no offers" price.
 - Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first.

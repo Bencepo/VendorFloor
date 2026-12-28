@@ -292,8 +292,8 @@ function handlers.ADDON_LOADED(name)
 		db.deBasket = {}
 		for itemID, n in pairs(db.debought or {}) do db.deBasket[itemID] = n end
 	end
-	db.minSlotSilver = floor((db.minSlot or 0) / 100)
 	ns.SplitMins()
+	ns.DropHiddenMins()
 	db.perf, db.fullperf = nil, nil -- timing logs of test builds
 	local known = false
 	for _, mode in ipairs(TABS) do known = known or db.tab == mode end
@@ -776,14 +776,6 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		Print(ns.TotalLine())
 	elseif cmd == "export" then
 		ns.ShowExport()
-	elseif cmd == "percent" and num then
-		local mode = ns.MinMode() or "vendor"
-		ns.SetMin(mode, "pct", num)
-		Print(L["Minimum profit in percent: %d%%"]:format(ns.GetMin(mode, "pct")))
-	elseif cmd == "slot" and money then
-		db.minSlot = max(floor(money), 0)
-		db.minSlotSilver = floor(db.minSlot / 100)
-		Print(L["Minimum profit per bag slot: %s"]:format(Money(db.minSlot)))
 	elseif cmd == "flash" then
 		db.flash = not db.flash
 		Print(L["Taskbar flash: %s"]:format(db.flash and L["on"] or L["off"]))

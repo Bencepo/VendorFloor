@@ -191,6 +191,12 @@ function P.Build(f)
 		ic:SetPoint("LEFT", at, "RIGHT", at == label and 10 or 16, 0)
 		local box = ns.MinBox(foot, "unit", k[1], 70)
 		box:SetPoint("LEFT", ic, "RIGHT", 6, 0)
+		if k[1] == "de" then
+			box:HookScript("OnEnter", function()
+				GameTooltip:AddLine(L["The value of disenchanting is an estimate: a find always has to bring at least %d %% more than it costs."]:format(ns.DE_MARGIN), 1, 1, 1, true)
+				GameTooltip:Show()
+			end)
+		end
 		P.mins[k[1]], at = box, box
 	end
 	P.today = Kit.Text(foot, { justify = "RIGHT", color = C.muted })

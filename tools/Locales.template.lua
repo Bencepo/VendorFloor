@@ -1411,6 +1411,7 @@ local tr = {
 	["the search group %s"] = "the search group %s",
 	["The side and page VendorFloor shows when you open the auction house; its tab is selected even when another addon (Auctionator) selects its own. Last used keeps the one you had open."] = "The side and page VendorFloor shows when you open the auction house; its tab is selected even when another addon (Auctionator) selects its own. Last used keeps the one you had open.",
 	["The ticked groups as one text, all of them when none is ticked."] = "The ticked groups as one text, all of them when none is ticked.",
+	["The value of disenchanting is an estimate: a find always has to bring at least %d %% more than it costs."] = "The value of disenchanting is an estimate: a find always has to bring at least %d %% more than it costs.",
 	["the vendor price"] = "the vendor price",
 	["The watchlist is empty. Add items with \"Edit watchlist\"."] = "The watchlist is empty. Add items with \"Edit watchlist\".",
 	["The whole listing sits at one price: there is no higher price level to sell at."] = "The whole listing sits at one price: there is no higher price level to sell at.",
