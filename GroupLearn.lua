@@ -164,6 +164,14 @@ function N.Text(c, always)
 	return out .. " " .. ((why.known or always) and L["~%d h"]:format(Hours(hours)) or L["new"])
 end
 
+-- Profit an hour in the auction house: at least one hour, so a guess of minutes makes no fortune.
+function N.Rate(c, profit) return floor(profit / Hours((N.Hours(c))) + 0.5) end
+
+function N.Short(c)
+	local hours, why = N.Hours(c)
+	return why.known and L["~%d h"]:format(Hours(hours)) or L["new"]
+end
+
 -- The tooltip's lines, added through pair(label, value).
 function N.Lines(c, pair)
 	local _, why = N.Hours(c)
@@ -180,4 +188,135 @@ function N.Lines(c, pair)
 		Line(L["Yours: %s"]:format(suffix), why.suffix)
 	end
 	Line(why.pool == "gear" and L["All your gear"] or L["All your materials"], why.all)
+end
+
+---------------------------------------------------------------------------
+-- What you have of a find already, and the brake (Ben, Dec 28: he bought two "Nobles Brand of Agility" for
+-- 2g each, 7 of his had run out unsold): a find is held back when S.TRIES of yours ran out since the last
+-- sale (14 days, Sales.lua h.fails) or you hold S.KEEP of the same piece in bags, mail and auction house.
+-- Never the watchlist (your own limit); goods that stack only by the tries (their group limits the units).
+---------------------------------------------------------------------------
+
+local S = { TRIES = 3, KEEP = 2, FRESH = 2 }
+G.Stock = S
+local bags, ah, held, builtAt = {}, {}, {}, -math.huge
+local sent = {} -- purchases of this session on their way: key -> { n, in the bags before, at }
+
+local function Name(link) return type(link) == "string" and link:match("|h%[(.-)%]|h") or nil end
+
+-- By "id:full name" and by id alone.
+local function Count(t, id, name, n)
+	t[id] = (t[id] or 0) + n
+	name = name or ns.GetItemInfo(id)
+	if name then t[id .. ":" .. name] = (t[id .. ":" .. name] or 0) + n end
+end
+
+local function Build()
+	if GetTime() - builtAt < S.FRESH then return end
+	builtAt = GetTime()
+	bags, ah, held = {}, {}, {}
+	local CC = C_Container
+	local slots, read = CC and CC.GetContainerNumSlots, CC and CC.GetContainerItemInfo
+	if slots and read then
+		for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do
+			for slot = 1, tonumber(slots(bag)) or 0 do
+				local info = read(bag, slot)
+				local id = type(info) == "table" and info.itemID
+				if type(id) == "number" then Count(bags, id, Name(info.hyperlink), tonumber(info.stackCount) or 1) end
+			end
+		end
+	end
+	if ns.OwnCounts then ns.OwnCounts(function(id, name, n) Count(ah, id, name, n) end) end
+end
+
+local function Key(c) return c.commodity ~= false and c.mat and c.id or c.id .. ":" .. (c.name or "") end
+
+-- Units in the bags, on their way in the mail, in the auction house.
+function S.Of(c)
+	Build()
+	local key = Key(c)
+	local here, mail, s = bags[key] or 0, 0, sent[key]
+	if s then
+		if GetTime() - s.at > 3600 then sent[key] = nil else mail = min(max(s.n - (here - s.had), 0), s.n) end
+	end
+	return here, mail, ah[key] or 0
+end
+
+function S.Bought(id, name, n)
+	builtAt = -math.huge
+	Build()
+	for _, key in ipairs({ id, id .. ":" .. (name or "") }) do
+		local s = sent[key]
+		if not s or GetTime() - s.at > 3600 then
+			s = { n = 0, had = bags[key] or 0 }
+			sent[key] = s
+		end
+		s.n, s.at = s.n + n, GetTime()
+	end
+	held = {}
+	if G.pick then G.Enough(G.pick) end
+end
+
+local function Record(c)
+	local key = ns.HistoryKey and ns.HistoryKey(c.id, c.name)
+	return key and ns.SellHistory and ns.SellHistory(key) or nil
+end
+
+-- "tries" or "stock" with the number behind it, or nil.
+function S.Held(c)
+	if not c or not c.id or c.group and c.group.virtual == "watch" then return nil end
+	Build()
+	local key = Key(c)
+	local h = held[key]
+	if h == nil then
+		h = false
+		local r = Record(c)
+		if r and (r.fails or 0) >= S.TRIES then
+			h = { "tries", r.fails }
+		elseif not c.mat or c.commodity == false then
+			local here, mail, up = S.Of(c)
+			if here + mail + up >= S.KEEP then h = { "stock", here + mail + up } end
+		end
+		held[key] = h
+	end
+	if h then return h[1], h[2] end
+	return nil
+end
+
+local STOCK_ART = "|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\%s:10:10:0:0:64:64:0:64:0:64:%d:%d:%d|t |cff%02x%02x%02x%d|r"
+local PLAIN, BAD = { 201, 189, 162 }, { 224, 112, 90 }
+
+-- Bag, gavel and hourglass with their numbers, for the line under the name.
+function S.Text(c)
+	local here, mail, up = S.Of(c)
+	local r = Record(c)
+	local fails = r and r.fails or 0
+	local out = {}
+	local function Symbol(art, n, color)
+		if n > 0 then
+			local x, y, z = color[1], color[2], color[3]
+			out[#out + 1] = STOCK_ART:format(art, x, y, z, x, y, z, n)
+		end
+	end
+	Symbol("bag", here + mail, PLAIN)
+	Symbol("gavel", up, PLAIN)
+	Symbol("hourglass", fails, fails >= S.TRIES and BAD or PLAIN)
+	return table.concat(out, "  ")
+end
+
+-- The tooltip's lines for it.
+function S.Lines(c, lines, pair, gap)
+	local why, n = S.Held(c)
+	if why then
+		lines[#lines + 1] = "|cffe0705a" .. (why == "tries" and L["Held back: %d of yours ran out unsold"] or L["Held back: you have %d already"]):format(n) .. "|r"
+	end
+	local here, mail, up = S.Of(c)
+	local r = Record(c)
+	if not (why or here + mail + up > 0) then return end
+	gap()
+	if here > 0 then pair(L["In your bags"], tostring(here)) end
+	if mail > 0 then pair(L["On its way in the mail"], tostring(mail)) end
+	if up > 0 then pair(L["Yours in the auction house"], tostring(up)) end
+	if r and (r.fails or 0) > 0 and (r.airNew or 0) > 0 then pair(L["Listed since the last sale"], L["%d h"]:format(Hours(r.airNew / 3600))) end
+	gap()
 end

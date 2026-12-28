@@ -48,6 +48,26 @@ describe("Sell tab: your auctions (#97)", function()
 		ns.ownTest.ReadNow() -- OWNED_AUCTIONS_UPDATED, read at once (the event is coalesced)
 	end
 
+	-- Ben, Dec 28: "the search for the auction takes minutes"
+	it("an item opened on the Buy side goes before the check, which goes on afterwards", function()
+		Owned(1, 7000, 20, 100)
+		Owned(2, 7002, 1, 5000)
+		Show()
+		assert.is_true(ns.OwnCheck())
+		assert.equal(1, #sent)
+		local asking = true
+		ns.shop = { Asking = function() return asking end }
+		assert.is_true(ns.OwnYield())
+		assert.is_true(ns.OwnChecking())
+		local before = #timers
+		for i = 1, before do timers[i]() end
+		assert.equal(1, #sent) -- nothing of ours while the item is asked for
+		asking = false
+		for i = before + 1, #timers do timers[i]() end
+		assert.equal(2, #sent)
+		assert.same(sent[1], sent[2]) -- the same item again, none left out
+	end)
+
 	it("colours a name by its quality when the link has no colour, once its data is there", function()
 		env.ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 }, [2] = { r = 0.12, g = 1, b = 0 } }
 		Owned(1, 7002, 1, 5000)

@@ -6,7 +6,7 @@ describe("group folders", function()
 
 	before_each(function()
 		ns, env = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua", "Trade.lua", "Sell.lua",
-			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua" }, function(e)
+			"SellRows.lua", "Search.lua", "BuyKit.lua", "GroupList.lua", "Groups.lua", "GroupsMat.lua", "GroupScan.lua", "GroupLearn.lua", "Sales.lua" }, function(e)
 			e.VendorFloorDB = {}
 			e.Enum = e.Enum or {}
 			rawset(e.Enum, "BagIndex", { ReagentBag = 5 })
@@ -290,5 +290,37 @@ describe("group folders", function()
 		assert.equal("X", G.folderSel)
 		rows[3].onClick(rows[3], "LeftButton")
 		assert.is_nil(G.folderSel)
+	end)
+
+	it("the page shows held back finds under a line of their own, closed until opened", function()
+		env.items[501] = { name = "Ranger Cloak", sell = 100, classID = 4, subclassID = 1, equipLoc = "INVTYPE_CLOAK", minLevel = 30, ilvl = 35, quality = 2 }
+		local group = New("A")
+		local function Find(name) return { id = 501, name = name, unit = 100, price = 1000, full = 1000, vendor = 100, ratio = 10, level = 35,
+			group = group, deposit = 0, qty = 1, below = 2 } end
+		local bear, owl = Find("Ranger Cloak of the Bear"), Find("Ranger Cloak of the Owl")
+		G.Stock.Held = function(c) if c == bear then return "tries", 7 end end
+		G.found[group], G.sel = { bear, owl }, group
+		G.result = { groups = { group }, list = { bear, owl }, at = env.time() }
+		local rows
+		local Make = ns.Kit.Table
+		ns.Kit.Table = function(...)
+			local t = Make(...)
+			local set = t.SetRows
+			t.SetRows = function(self, list) rows = list set(self, list) end
+			return t
+		end
+		ns.BuyTabs.Groups.Build(env.CreateFrame("Frame"))
+		ns.RefreshWindow = function() G.Refresh() end
+		G.Refresh()
+		assert.equal(2, #rows)
+		assert.equal(5, #rows[1].cells)
+		assert.truthy(rows[1].subs[5]:find("h$") or rows[1].subs[5] == "new")
+		assert.is_true(rows[2].wide)
+		assert.is_false(rows[2].open)
+		assert.truthy(rows[2].cells[1]:find("Held back (1)", 1, true))
+		rows[2].onClick(rows[2], "LeftButton")
+		assert.equal(3, #rows)
+		assert.is_true(rows[3].dim)
+		assert.is_true(rows[2].open)
 	end)
 end)

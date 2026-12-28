@@ -6,7 +6,7 @@ ns.WhatsNew = {
 	{ 1, "Groups: filled by the full scan. Open Buy > Groups after a full scan and all your groups are evaluated from it, without a search. Ticks are optional: they limit the list to what you ticked, and a click on a group or folder shows only its finds (again: all). Nothing is worked out before you open the tab. The live price is still checked before every purchase, and \"Search live\" asks the auction house as before." },
 	{ 1, "Full scan: a click on it goes before everything else. Searches under way make room, and nothing else is sent until the auction house has answered. Should the answer fail to come, the button says \"Click again\" after a few seconds instead of waiting up to 90. While it waits, it shows the seconds, on every page. The Sell scan, the check of your auctions and your own searches go on afterwards." },
 	{ 1, "Groups: the margins sit in one row under the buttons: the least profit in silver, and how far gear and materials have to be below their price in percent. They count for every group; a group's own value counts when it is higher." },
-	{ 1, "Groups learn what sells. The new column \"Sells in\" estimates the hours in the auction house until a sale, from your own auctions of the item, of its suffix and of all your gear; what sells soonest comes first. The tooltip shows what the estimate rests on." },
+	{ 1, "Groups learn what sells: they estimate the hours in the auction house until a sale, from your own auctions of the item, of its slot and of all your gear. The tooltip shows what the estimate rests on." },
 	{ 1, "Groups: \"Cheaper\" counts the other auctions below the group value, and each of them lowers it by 5 % (30 % at most, never under the cheapest of them). From the fourth on, the fourth cheapest is the start. The auction you buy does not count. The same price is used when you sell." },
 	{ 1, "Sell: an item that was in the auction house for 24 hours in all without a sale is offered 30 % below the lowest price you asked, and again after every further 24 hours, never below the break-even. The groups count with that lower price too." },
 	{ 1, "Cancelling works while the Profit scan runs in continuous mode: a cancel goes before every search, and the line stays free for the next click." },
@@ -21,6 +21,10 @@ ns.WhatsNew = {
 	{ 1, "Buy: the auctions of an item no longer show its name in the colours of the list before." },
 	{ 1, "Sell: something you crafted follows a cheaper listing as long as that covers the materials, the deposit and the cut. It used to stay at the price counted with when you made it." },
 	{ 1, "Sell: what ran out unsold no longer goes far below the others. While somebody still lists the item, yours goes at most 5 % under that price, or as far as your own undercut setting says, so you do not pull the market price down. Without another listing it still comes down step by step." },
+	{ 1, "Groups hold back what does not sell: a find of which 3 of yours ran out unsold since the last sale, or of which you already have 2, goes into \"Held back\" below the list. It is never selected on its own and makes no sound; open the line to see and buy it anyway." },
+	{ 1, "Groups: symbols under the name of a find show what you have of it: in the bags, in the auction house, run out unsold." },
+	{ 1, "Groups: the column \"Profit / hour\" sorts the finds: what brings the most gold per hour in the auction house comes first. The hours stand below it." },
+	{ 1, "Buy: opening an item no longer waits for the check of your auctions to end; the check steps back and goes on afterwards. An item without auctions is known after 4 to 8 seconds instead of up to half a minute, and the status line says what a search waits for." },
 	{ 1, "Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it (\"Rageclaw Cloak of the Beast\": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits." },
 	{ 1, "Sell: armour and weapons without a current low no longer say \"vendor\" when the only listing was ignored as far too cheap. Similar items price them, else the \"no offers\" price." },
 	{ 1, "Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first." },
@@ -202,4 +206,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "0e755870"
+ns.WhatsNewSum = "dcdf5a99"

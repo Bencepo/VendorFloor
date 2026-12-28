@@ -159,6 +159,43 @@ local function OwnByPrice(key, name)
 	return listed
 end
 
+-- Every active auction of yours: fn(id, full name or nil, units). Before the list was read this visit the
+-- posts VendorFloor remembers that can still be running.
+function ns.OwnCounts(fn)
+	local n = AH and AH.GetNumOwnedAuctions and Num(AH.GetNumOwnedAuctions()) or 0
+	if n == 0 and not own.read then
+		local db = ns.db
+		for _, o in ipairs(db and type(db.open) == "table" and db.open or {}) do
+			if o.id and not o.hit and time() < (o.at or 0) + (ns.SellHours(o.dur or 1) or 2) * 3600 then fn(o.id, o.name, o.qty or 1) end
+		end
+		return
+	end
+	local listed, names = {}, {}
+	for i = 1, n do
+		local info = AH.GetOwnedAuctionInfo(i)
+		local id = info and type(info.itemKey) == "table" and Num(info.itemKey.itemID)
+		local aid = info and Num(info.auctionID)
+		local qty = info and Num(info.quantity) or 1
+		if id and Num(info.status) ~= SOLD and not (aid and Gone(aid, qty)) then
+			local name = (Str(info.itemLink) or ""):match("|h%[(.-)%]|h")
+			local key = id .. "|" .. (name or "") .. "|" .. (Num(info.buyoutAmount) or 0)
+			listed[key], names[key] = (listed[key] or 0) + qty, { id, name }
+		end
+	end
+	-- the posts of this visit the list does not hold yet
+	local posted = {}
+	for _, p in ipairs(own.posted) do
+		local id = Num(p.key.itemID)
+		local name = p.name or id and ns.GetItemInfo(id) or nil
+		local key = (id or 0) .. "|" .. (name or "") .. "|" .. (p.buyout or 0)
+		posted[key], names[key] = (posted[key] or 0) + 1, names[key] or { id, name }
+	end
+	for key, count in pairs(posted) do listed[key] = max(listed[key] or 0, count) end
+	for key, count in pairs(listed) do
+		if names[key][1] then fn(names[key][1], names[key][2], count) end
+	end
+end
+
 local function Flagged(info)
 	if info.containsOwnerItem then return true end
 	if info.auctionID and own.ids[info.auctionID] then return true end
@@ -819,11 +856,12 @@ end
 NextSearch = function(check)
 	if own.check ~= check then return end
 	if not ns.ahOpen then return Finish(check, L["The auction house must be open."]) end
-	-- the full scan goes first: on with it afterwards
-	if ns.full and ns.full.active then
+	-- the full scan goes first, and so does an item you open on the Buy side: on with it afterwards
+	local scanning = ns.full and ns.full.active
+	if scanning or ns.shop and ns.shop.Asking and ns.shop.Asking() then
 		if check.waits or not (C_Timer and C_Timer.After) then return end
 		check.waits = true
-		ns.SellStatus(L["Waiting for the full scan …"])
+		if scanning then ns.SellStatus(L["Waiting for the full scan …"]) end
 		C_Timer.After(1, function() check.waits = nil NextSearch(check) end)
 		return
 	end
@@ -831,7 +869,8 @@ NextSearch = function(check)
 	local q = check.list[check.i]
 	if not q then return Finish(check) end
 	check.q = q
-	ns.Send(function() AH.SendSearchQuery(q.key, ns.SORTS, true) end)
+	check.fn = function() AH.SendSearchQuery(q.key, ns.SORTS, true) end
+	ns.Send(check.fn)
 	ns.SellStatus(L["Checking your auctions: %d of %d …"]:format(check.i, #check.list))
 	if C_Timer and C_Timer.After then
 		C_Timer.After(SEARCH_WAIT, function()
@@ -850,6 +889,18 @@ function ns.OwnMakeWay()
 	if not (check and check.q) then return end
 	check.q, check.i = nil, check.i - 1
 	if C_Timer and C_Timer.After then C_Timer.After(1, function() NextSearch(check) end) end
+end
+
+-- An item is opened on the Buy side while the check runs (Ben, Dec 28: "the search takes minutes"): the check
+-- steps back and goes on once that item was read. False while a cancel is on its way.
+function ns.OwnYield()
+	local check = own.check
+	if own.cancelling then return false end
+	if not check then return true end
+	if check.fn and ns.pendingSend == check.fn then ns.pendingSend = nil end
+	if check.q then check.q, check.i = nil, check.i - 1 end
+	NextSearch(check)
+	return true
 end
 
 -- Starts the check of all your auctions; a click while it runs stops it.

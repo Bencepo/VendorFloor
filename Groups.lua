@@ -31,8 +31,8 @@ local AH = C_AuctionHouse
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value)
 	db = value
-	-- the finds start with what sells soonest (2.0.2): a column clicked before that is forgotten once
-	if db and not db.groupSortNew then db.groupSort, db.groupSortNew = nil, true end
+	-- the finds start with the most profit an hour (2.0.2): a column clicked before that is forgotten once
+	if db and db.groupSortNew ~= 2 then db.groupSort, db.groupSortNew = nil, 2 end
 end)
 
 -- found: group -> its candidates of the last search; result: the last run, merged; listed: units on
@@ -2157,7 +2157,7 @@ local function Finish(run)
 	for _, c in ipairs(run.picked and merged or {}) do
 		if PickKey(c) == run.picked and G.Passes(c) then
 			local page = G.page
-			if page and page.root:IsShown() then Outside(G.Select, c) else G.pick = c end
+			if page and page.root:IsShown() then Outside(G.Select, c) else G.pick, G.byHand = c, G.Held(c) and c or nil end
 			break
 		end
 	end
@@ -2742,7 +2742,7 @@ function G.LoopFound(list)
 	local fresh, watched = false, false
 	for _, c in ipairs(list) do
 		local key = FindKey(c)
-		if not G.loop.seen[key] and G.Passes(c) then
+		if not G.loop.seen[key] and G.Counts(c) then
 			G.loop.seen[key], G.loop.new[key] = true, true
 			if c.group and c.group.virtual == "watch" then watched = true else fresh = true end
 		end
@@ -2858,10 +2858,11 @@ function G.Select(c)
 	G.LoopYield()
 	if G.run then
 		-- kept: the run ends with this find selected
-		G.pick, G.run.picked = c, PickKey(c)
+		G.pick, G.run.picked, G.byHand = c, PickKey(c), G.Held(c) and c or nil
 		return Status(L["Still searching: wait for the search to end."])
 	end
 	G.pick, G.pickDue = c, nil
+	G.byHand = G.Held(c) and c or nil -- clicked among those held back: it stays there
 	if G.page then G.page.reveal = true end -- scrolled into view with the next redraw
 	ns.shop.Open(c)
 end
@@ -2991,12 +2992,26 @@ function G.Narrow(groups)
 	return true
 end
 
--- The column the rows are sorted by (db.groupSort); what sells soonest when none was clicked (Ben,
--- Dec 27; a column clicked before there was that one is forgotten once).
+-- Held back (Ben, Dec 28: 7 tries unsold and he bought two more): the reason, or nil. GroupLearn.lua G.Stock.
+function G.Held(c) return G.Stock and G.Stock.Held(c) or nil end
+-- A find to count and to announce.
+function G.Counts(c) return G.Passes(c) and not G.Held(c) end
+-- The selected find is held back since the purchase (you have enough now): on to the next. at: its place.
+function G.Enough(c)
+	if G.pick ~= c or G.byHand == c or not G.Held(c) then return false end
+	local list, at = (G.View(G.sel)), nil
+	for i, x in ipairs(list) do if x == c then at = i end end
+	G.pick = nil
+	G.AfterPick((G.View(G.sel)), at)
+	return true
+end
+
+-- The column the rows are sorted by (db.groupSort); the most profit an hour when none was clicked (Ben,
+-- Dec 28; before that what sells soonest).
 function G.SortState()
 	local s = db and db.groupSort
 	if s then return s.key, s.desc and true or false end
-	return "sells", false
+	return "rate", true
 end
 
 local SORT = {
@@ -3005,31 +3020,31 @@ local SORT = {
 	price = function(_, now) return now end,
 	group = function(c) return c.price end,
 	below = function(c) return c.below or 0 end,
-	-- by the whole hours shown: finds that sell equally soon go by profit
-	sells = function(c)
-		if not G.Learn then return 0 end
-		return max(floor(G.Learn.Hours(c) + 0.5), 1)
+	rate = function(c, now)
+		local profit = not c.mat and now and G.Profit(c, now) or c.mat and c.profit or nil
+		return profit and (G.Learn and G.Learn.Rate(c, profit) or profit) or nil
 	end,
 	profit = function(c, now) return now and G.Profit(c, now) or nil end,
 }
 
--- The rows the table shows: those that keep the margins, sorted; second: how many it hides.
+-- The rows the table shows: those that keep the margins, sorted; second: how many it hides; third: those
+-- held back (G.Held), in the same order. The selected row keeps its place until G.Enough moves on.
 function G.View(group)
-	local shown, value, profit, hidden = {}, {}, {}, 0
+	local shown, held, value, hidden = {}, {}, {}, 0
 	local key, desc = G.SortState()
 	local get = SORT[key] or SORT.profit
 	-- by each row's own price (G.Check updates it): a purchase under way does not move the
 	-- selected row, so the next one after it is the one below it
 	for _, c in ipairs(group and G.Rows(group) or {}) do
 		if G.Passes(c) then
-			shown[#shown + 1] = c
+			local list = G.Held(c) and not (c == G.pick and G.byHand ~= c) and held or shown
+			list[#list + 1] = c
 			value[c] = get(c, c.unit)
-			profit[c] = G.Profit(c, c.unit) or 0
 		else
 			hidden = hidden + 1
 		end
 	end
-	tsort(shown, function(x, y)
+	local function Before(x, y)
 		local nx, ny = G.IsNew(x), G.IsNew(y)
 		if nx ~= ny then return nx end -- new finds of continuous mode on top until clicked
 		local wx, wy = x.group and x.group.virtual == "watch" or false, y.group and y.group.virtual == "watch" or false
@@ -3040,19 +3055,17 @@ function G.View(group)
 			if desc then return a > b end
 			return a < b
 		end
-		if key == "sells" then
-			local p, q = profit[x], profit[y]
-			if p ~= q then return p > q end
-		end
 		return x.name < y.name
-	end)
-	return shown, hidden
+	end
+	tsort(shown, Before)
+	tsort(held, Before)
+	return shown, hidden, held
 end
 
 -- A click on a column: the same one turns around, another starts as the other lists do.
 function G.SortBy(key)
 	local at, desc = G.SortState()
-	if at == key then desc = not desc else desc = key ~= "name" and key ~= "price" and key ~= "sells" and (key ~= "below" or G.sel ~= nil and G.IsMat(G.sel)) end
+	if at == key then desc = not desc else desc = key ~= "name" and key ~= "price" and (key ~= "below" or G.sel ~= nil and G.IsMat(G.sel)) end
 	db.groupSort = { key = key, desc = desc }
 	db.groupSortAsc = nil
 	if ns.RefreshWindow then ns.RefreshWindow() end
@@ -3066,6 +3079,7 @@ function G.TipFrame(c, sub)
 	local function Pair(label, value, strong) lines[#lines + 1] = { label, value, strong = strong } end
 	local function Gap() lines[#lines + 1] = " " end
 	if sub then lines[#lines + 1] = "|cff9d9180" .. sub .. "|r" end
+	if G.Stock then G.Stock.Lines(c, lines, Pair, Gap) end
 	local shift = IsShiftKeyDown and IsShiftKeyDown() == true
 	local function Foot()
 		Gap()
@@ -3142,6 +3156,7 @@ local function Advance(shown, at)
 	local page = G.page
 	if after and page and page.root:IsShown() then G.Select(after) end
 end
+G.AfterPick = Advance
 
 -- A row that is gone or used up: out of every list; the next one is selected (never bought).
 function G.Drop(c)
@@ -3201,7 +3216,10 @@ function G.Check(c)
 	c.unit, c.price, c.lowered, c.comps, c.grouped = first.unit, price, lowered, comps, grouped
 	c.below, c.more = G.Cheaper(comps, c.vendor, c.full, c.id)
 	c.profit = G.Profit(c, first.unit)
-	if G.Passes(c) then return end
+	if G.Passes(c) then
+		G.Enough(c)
+		return
+	end
 	-- still below the group price, but no longer by enough: hidden, the next one is selected
 	G.pick = nil
 	Advance((G.View(G.sel)), at)
@@ -4289,7 +4307,7 @@ local function Build(parent)
 		{ title = L["Price"], width = 74, justify = "RIGHT", sort = "price" },
 		{ title = L["Cheaper"], width = 58, justify = "RIGHT", sort = "below" },
 		{ title = L["Profit"], width = 82, justify = "RIGHT", sort = "profit" },
-		{ title = L["Sells in"], width = 78, sort = "sells" },
+		{ title = L["Profit / hour"], width = 92, justify = "RIGHT", sort = "rate" },
 	}, 34) -- the suffix on a second line under the item's name (Ben, Dec 26, sketch "VF Groups finds" B)
 	page.items.onSort = G.SortBy
 	page.items.zebra = true
@@ -4302,8 +4320,8 @@ local function Build(parent)
 		{ title = L["Price / unit"], width = 72, justify = "RIGHT", sort = "price" },
 		{ title = L["Value / unit"], width = 72, justify = "RIGHT", sort = "group" },
 		{ title = L["Profit"], width = 82, justify = "RIGHT", sort = "profit" },
-		{ title = L["Sells in"], width = 78, sort = "sells" },
-	}, 28)
+		{ title = L["Profit / hour"], width = 92, justify = "RIGHT", sort = "rate" },
+	}, 34)
 	page.mats.onSort = G.SortBy
 	page.mats.zebra = true
 	page.mats:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -48)
@@ -4506,7 +4524,7 @@ function G.Refresh()
 				own = false
 				if G.found[g] then
 					own = 0
-					for _, c in ipairs(G.found[g]) do if G.Passes(c) then own = own + 1 end end
+					for _, c in ipairs(G.found[g]) do if G.Counts(c) then own = own + 1 end end
 				end
 				counted[g] = own
 			end
@@ -4520,7 +4538,7 @@ function G.Refresh()
 	end
 	local function IsNew(g)
 		if not G.loop.on then return false end
-		for _, c in ipairs(G.found[g] or {}) do if G.IsNew(c) and G.Passes(c) then return true end end
+		for _, c in ipairs(G.found[g] or {}) do if G.IsNew(c) and G.Counts(c) then return true end end
 		return false
 	end
 	local hasFinds = (Count(groups) or 0) > 0
@@ -4671,7 +4689,7 @@ function G.Refresh()
 				if (g.ticked or not anyTicked) and G.found[g] then
 					n, seen = n or 0, seen or {}
 					for _, c in ipairs(G.found[g]) do
-						if not seen[Uid(c)] and G.Passes(c) then n, seen[Uid(c)] = n + 1, true end
+						if not seen[Uid(c)] and G.Counts(c) then n, seen[Uid(c)] = n + 1, true end
 					end
 				end
 			end
@@ -4784,12 +4802,14 @@ function G.Refresh()
 		ns.FitLine(page.info, info)
 	end
 	local items, pickAt = {}, nil
-	local view, hidden = G.View(group)
+	local view, hidden, held = G.View(group)
 	-- the material table when every row is a material find (a mixed run keeps the gear columns)
-	local mats = view[1] == nil and group ~= nil and G.IsMat(group) or view[1] ~= nil
+	local any = view[1] or held[1]
+	local mats = any == nil and group ~= nil and G.IsMat(group) or any ~= nil
 	for _, c in ipairs(view) do mats = mats and c.mat end
+	for _, c in ipairs(held) do mats = mats and c.mat end
 	local first = view[1]
-	for _, c in ipairs(view) do
+	local function Put(c, dim)
 		local now = G.Now(c)
 		local new = G.IsNew(c)
 		local name = (new and ("|cff6fdc6f" .. L["NEW"] .. "|r ") or "") .. (c.mat and G.Mat.RowName(c) or G.Coloured(c.name, c.quality))
@@ -4801,7 +4821,11 @@ function G.Refresh()
 		elseif not c.mat and c.level then
 			subs = { "|cff9d9180" .. L["Lv"] .. " " .. c.level .. "|r" }
 		end
-		local sells = G.Learn and G.Learn.Text(c) or "–"
+		local sells, hours = "–", nil
+		if G.Learn and not (c.group and c.group.virtual == "watch") then
+			local profit = c.mat and c.profit or not c.mat and now and G.Profit(c, now) or nil
+			if profit then sells, hours = ns.Gain(G.Learn.Rate(c, profit)), G.Learn.Short(c) end
+		end
 		if c.mat then
 			local value = c.value and Kit.Money(c.value) or "–"
 			local profit = c.profit and ns.Gain(c.profit) or "–"
@@ -4819,12 +4843,30 @@ function G.Refresh()
 			cells = { name, now and Kit.Money(now) or "–", c.below and c.below .. (c.more and "+" or "") or "–",
 				now and ns.Gain(G.Profit(c, now)) or L["gone"], sells }
 		end
-		items[#items + 1] = { cells = cells, subs = subs, subColors = subs and { { 0.56, 0.77, 0.56, 1 } } or nil,
+		-- what you have of it, and the hours under the profit an hour
+		local stock = G.Stock and G.Stock.Text(c) or ""
+		subs = subs or {}
+		subs[1] = (subs[1] or "") .. (stock ~= "" and (subs[1] and "   " or "") .. stock or "")
+		for i = 2, #cells - 1 do subs[i] = subs[i] or "" end
+		subs[#cells] = hours or ""
+		items[#items + 1] = { cells = cells, subs = subs, subColors = { { 0.56, 0.77, 0.56, 1 } }, dim = dim or nil,
 			icon = c.icon, link = c.link, itemID = c.id, selected = G.pick == c,
 			tint = new and { 0.3, 0.9, 0.4, 0.1 } or nil, glow = new or nil,
 			onClick = function() G.LoopSeen(c) G.Select(c) ns.RefreshWindow() end,
 			tip = function() return G.Tip(c) end }
 		if G.pick == c then pickAt = #items end
+	end
+	for _, c in ipairs(view) do Put(c) end
+	if held[1] then
+		-- closed until opened; a click selects one of them as any other find
+		local open = db.groupHeldOpen and true or false
+		items[#items + 1] = { wide = true, open = open, tint = { 0, 0, 0, 0.35 }, colors = { ns.C.gold },
+			cells = { L["Held back (%d)"]:format(#held) .. "  |cff9d9180" .. L["you have enough, or yours did not sell"] .. "|r" },
+			onClick = function()
+				db.groupHeldOpen = not db.groupHeldOpen
+				ns.RefreshWindow()
+			end }
+		if open then for _, c in ipairs(held) do Put(c, true) end end
 	end
 	Materials(mats and true or false)
 	local shownTable = mats and page.mats or page.items

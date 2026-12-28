@@ -328,6 +328,23 @@ describe("groups, round 2", function()
 		assert.is_nil(G.pick)
 	end)
 
+	it("an item without an answer is asked once more, then it has no auctions", function()
+		local asked = 0
+		env.C_AuctionHouse.SendSearchQuery = function() asked = asked + 1 end
+		local S = ns.shop
+		env.now = 100
+		S.Open({ id = 901, name = "Gladius", key = Key(901, 8) })
+		assert.equal(1, asked)
+		env.now = 105
+		S.Tick(env.now)
+		assert.equal(2, asked)
+		assert.is_true(S.loading)
+		env.now = 110
+		S.Tick(env.now)
+		assert.is_false(S.loading)
+		assert.is_nil(S.inflight)
+	end)
+
 	it("a stale row is dropped when the item's own search no longer has it below the price", function()
 		local group = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 0, max = 0 })
 		local c = Candidate(12, 1, 100)
@@ -596,7 +613,7 @@ describe("groups, round 2", function()
 		c[1].price, c[3].price = 1100, 900
 		local function By(key) if key then G.SortBy(key) end return (G.View(group)) end
 		assert.same({ c[2], c[3], c[1] }, By())
-		assert.same({ "sells", false }, { G.SortState() }) -- equally soon: by profit
+		assert.same({ "rate", true }, { G.SortState() }) -- equally soon: by profit
 		assert.same({ c[2], c[3], c[1] }, By("profit"))
 		assert.same({ c[1], c[3], c[2] }, By("profit"))
 		assert.same({ key = "profit", desc = false }, ns.db.groupSort)

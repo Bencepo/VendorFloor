@@ -17,6 +17,7 @@ local buy, craft, full, scan = ns.buy, ns.craft, ns.full, ns.scan
 local MAX_RESULTS = 500   -- browse results read at most (more pages are asked for up to this)
 local SEND_WAIT = 0.6     -- seconds after a stopped Profit scan before our query goes out
 local ANSWER_WAIT = 10    -- seconds a query may take
+local LISTING_WAIT = 4    -- an item's auctions: no answer means none (the game sends none for an empty list), asked twice
 local HELD_WAIT = 0.8     -- listings the client already holds come without an event: read after this
 local QUOTE_KEEP = 10     -- seconds a price quote of stackable goods stays valid
 local RESUME_WAIT = 2     -- seconds without a Buy query before a paused Profit scan resumes
@@ -282,9 +283,12 @@ local function Held()
 	if craft.active then return L["Waiting for the crafting price check …"] end
 	if buy.state and not ns.CheckYields() then return L["Waiting for the Profit side's check or purchase …"] end
 	local sell = ns.sell
-	if sell and (sell.search or sell.posting or sell.all and sell.all.quick) or (ns.OwnBusy and ns.OwnBusy()) then return L["Waiting for the Sell side …"] end
+	if sell and (sell.search or sell.posting or sell.all and sell.all.quick) or (ns.OwnBusy and ns.OwnBusy() and not ns.OwnYield()) then return L["Waiting for the Sell side …"] end
 	return nil
 end
+
+-- A query of ours waits or is under way: the check of your auctions lets it by (ns.OwnYield).
+function S.Asking() return ns.ahOpen and (S.pending ~= nil or S.inflight ~= nil) or false end
 
 -- An item is open on the Buy side and was read or bought a moment ago: the Profit side's rounds and
 -- checks keep still, so that continuous mode does not get between your clicks (Ben, Dec 27).
@@ -297,9 +301,7 @@ end
 local function Ask(kind, fn)
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return end
 	S.pending = { kind = kind, fn = fn }
-	S.pendingAt = GetTime()
-	local held = Held()
-	if held and held ~= "closed" then Status(held) end
+	S.pendingAt, S.heldText, S.asked = GetTime(), nil, nil
 	S.Tick(GetTime()) -- out at once when the auction house is free
 end
 
@@ -321,6 +323,16 @@ function S.Tick(now)
 	if S.inflight then
 		local age = now - (S.sentAt or now)
 		if (S.inflight == "listing") and age > HELD_WAIT and S.ReadListings(true) then return true end
+		if S.inflight == "listing" and age > LISTING_WAIT and age <= ANSWER_WAIT and not ns.pendingSend and S.sentFn then
+			-- once more (another query may have taken its place), a further key of a find at once
+			if S.asked or S.sel and S.sel.keys and S.sel.keys[2] then
+				S.ReadListings(false)
+			else
+				S.asked, S.sentAt = true, now
+				ns.Send(S.sentFn)
+			end
+			return true
+		end
 		if age > ANSWER_WAIT then
 			local kind = S.inflight
 			S.inflight, S.doneAt = nil, now
@@ -339,7 +351,15 @@ function S.Tick(now)
 	end
 	if S.pending then
 		if not ns.ahOpen then S.pending = nil return false end
-		if Held() then return false end
+		-- what it waits for stands in the status line, not a search that never ends
+		local held = Held()
+		if held then
+			if S.heldText ~= held then
+				S.heldText = held
+				Status(held)
+			end
+			return false
+		end
 		-- a check of the Profit round goes back into its queue; the checks go on afterwards
 		if ns.YieldCheck() then S.resume = true end
 		if ns.pendingSend then return false end
@@ -356,6 +376,8 @@ function S.Tick(now)
 		S.pending, S.holdUntil = nil, nil
 		S.inflight, S.sentAt = p.kind, now
 		S.sentFn = p.fn
+		if S.heldText and p.kind == "listing" and S.sel then Status(L["Searching the auctions of %s …"]:format(S.sel.name or "?")) end
+		S.heldText = nil
 		ns.Send(p.fn)
 		return true
 	end
@@ -429,8 +451,8 @@ function S.Search(text, inBatch)
 	S.results, S.listOffset, S.searching, S.full = {}, 0, true, false
 	local q = S.Query()
 	S.queryAt = GetTime()
-	Ask("browse", function() AH.SendBrowseQuery(q) end)
 	Status(L["Searching …"])
+	Ask("browse", function() AH.SendBrowseQuery(q) end)
 	ns.RefreshWindow()
 end
 
@@ -755,8 +777,8 @@ function S.Open(r)
 	S.sel, S.listings, S.pick, S.listOffset, S.loading = r, {}, nil, 0, true
 	S.qty = 1
 	local key = r.key
-	Ask("listing", function() AH.SendSearchQuery(key, ns.SORTS, true) end)
 	Status(L["Searching the auctions of %s …"]:format(r.name or "?"))
+	Ask("listing", function() AH.SendSearchQuery(key, ns.SORTS, true) end)
 	ns.RefreshWindow()
 end
 
@@ -1036,9 +1058,9 @@ end
 -- the break-even on Sell.
 function S.Record(row, id, name, qty, cost)
 	local group = ns.GroupBook and ns.GroupBook.Bought(row, id, name, qty, cost)
-	local own = ns.Groups and ns.Groups.Own
-	if own and own.Record(row, qty, cost) then return end
-	if ns.Paid then ns.Paid.Add(id, name, qty, cost, nil, group) end
+	local G = ns.Groups
+	if not (G and G.Own and G.Own.Record(row, qty, cost)) and ns.Paid then ns.Paid.Add(id, name, qty, cost, nil, group) end
+	if G and G.Stock then G.Stock.Bought(id, name, qty) end
 end
 
 local ev = {}

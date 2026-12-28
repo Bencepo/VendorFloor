@@ -109,12 +109,79 @@ describe("learning what sells", function()
 		end
 		local slow, fast = Find("Ranger Cloak of the Bear", 100), Find("Ranger Cloak of the Beast", 500)
 		G.found[group], G.sel = { slow, fast }, group
-		assert.same({ fast, slow }, (G.View(group)))
+		local shown, _, held = G.View(group)
+		assert.same({ { fast }, { slow } }, { shown, held }) -- 10 tries unsold: held back
 		local text = ""
 		env.IsShiftKeyDown = function() return true end
 		for _, l in ipairs(G.Tip(slow)) do if type(l) == "table" then text = text .. l[1] .. "=" .. l[2] .. ";" end end
 		assert.truthy(text:find("0 sold in 20 h", 1, true))
 		assert.truthy(text:find("All your gear=3 sold in 23 h", 1, true))
+	end)
+
+	-- Ben, Dec 28: "Nobles Brand of Agility", 7 tries unsold, bought twice more
+	it("holds back what ran out three times or what you have twice, never the watchlist", function()
+		local function Log(n) local log = {} for i = 1, n do log[i] = { "expired", 1000, i * 3, i * 3 - 2 } end return log end
+		Hist(501, "Ranger Cloak of the Bear", Log(3))
+		Hist(501, "Ranger Cloak of the Owl", Log(2))
+		local bags, posted = {}, {}
+		env.C_Container = { GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
+			GetContainerItemInfo = function(bag, slot) return bag == 0 and bags[slot] or nil end }
+		ns.OwnCounts = function(fn) for _, x in ipairs(posted) do fn(x[1], x[2], x[3]) end end
+		local group = G.Save(nil, { name = "A", text = "", type = "cloak", min = 0, max = 0 })
+		local function Find(name, unit)
+			return { id = 501, name = name, unit = unit, price = 1000, full = 1000, vendor = 100, ratio = 10, group = group, deposit = 0, qty = 1 }
+		end
+		local bear, owl, eagle = Find("Ranger Cloak of the Bear", 100), Find("Ranger Cloak of the Owl", 200), Find("Ranger Cloak of the Eagle", 300)
+		G.found[group], G.sel = { bear, owl, eagle }, group
+		assert.same({ "tries", 3 }, { G.Stock.Held(bear) })
+		assert.is_nil(G.Held(owl))
+		local shown, hidden, held = G.View(group)
+		assert.same({ 2, 0, 1 }, { #shown, hidden, #held })
+		assert.equal(bear, held[1])
+		assert.is_false(G.Counts(bear))
+		assert.truthy(G.Stock.Text(bear):find("hourglass.-3|r"))
+		assert.truthy(table.concat({ G.Tip(bear)[3] }):find("Held back: 3 of yours ran out unsold", 1, true) or G.Tip(bear)[2]:find("Held back", 1, true))
+		-- one in the bags, one in the auction house: enough; another suffix does not count
+		bags[1] = { itemID = 501, stackCount = 1, hyperlink = "|Hitem:501|h[Ranger Cloak of the Eagle]|h" }
+		posted[1] = { 501, "Ranger Cloak of the Monkey", 1 }
+		env.now = (env.now or 0) + 5
+		assert.is_nil(G.Held(eagle))
+		posted[2] = { 501, "Ranger Cloak of the Eagle", 1 }
+		env.now = env.now + 5
+		assert.same({ "stock", 2 }, { G.Stock.Held(eagle) })
+		-- bought: in the mail until it reaches the bags, never counted twice
+		posted, bags = {}, {}
+		env.now = env.now + 5
+		G.Stock.Bought(501, "Ranger Cloak of the Eagle", 1)
+		assert.same({ 0, 1, 0 }, { G.Stock.Of(eagle) })
+		bags[1] = { itemID = 501, stackCount = 1, hyperlink = "|Hitem:501|h[Ranger Cloak of the Eagle]|h" }
+		env.now = env.now + 5
+		assert.same({ 1, 0, 0 }, { G.Stock.Of(eagle) })
+		-- the selected find keeps its place, then the next one is taken
+		G.pick = eagle
+		local went
+		G.AfterPick = function(list, at) went = { #list, at } end
+		G.Stock.Bought(501, "Ranger Cloak of the Eagle", 1)
+		assert.is_nil(G.pick)
+		assert.is_not_nil(went)
+		-- the watchlist goes by your limit alone
+		assert.is_nil(G.Held({ id = 501, name = "Ranger Cloak of the Bear", mat = true, units = 1, group = { virtual = "watch" } }))
+	end)
+
+	it("sorts by the profit an hour in the auction house", function()
+		Hist(501, "Ranger Cloak of the Beast", { { "sold", 1000, 1, 0 }, { "sold", 1000, 2, 1 }, { "sold", 1000, 3, 2 } })
+		Hist(501, "Ranger Cloak of the Bear", { { "expired", 1000, 20, 0 }, { "expired", 1000, 45, 21 } })
+		local group = G.Save(nil, { name = "A", text = "", type = "cloak", min = 0, max = 0 })
+		local function Find(name, unit)
+			return { id = 501, name = name, unit = unit, price = 1000, full = 1000, vendor = 100, ratio = 10, group = group, deposit = 0, qty = 1 }
+		end
+		local slow, fast = Find("Ranger Cloak of the Bear", 100), Find("Ranger Cloak of the Beast", 500)
+		G.found[group], G.sel = { slow, fast }, group
+		assert.same({ "rate", true }, { G.SortState() })
+		assert.equal(fast, G.View(group)[1]) -- 450 in 4 h before 850 in over 20 h
+		assert.is_true(N.Rate(fast, 450) > N.Rate(slow, 850))
+		G.SortBy("profit")
+		assert.equal(slow, G.View(group)[1])
 	end)
 
 	it("keeps a journal of ended auctions and what the items are", function()

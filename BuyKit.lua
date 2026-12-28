@@ -277,7 +277,8 @@ Kit.Plain = Kit.Money
 ---------------------------------------------------------------------------
 -- A table: Kit.Table(parent, cols, rowH). cols: { title, width (nil: the rest), justify, sort }.
 -- t:SetRows(rows): each row { cells = { text, ... }, subs = { small text, ... }, icon, indent,
--- colors = { [i] = color }, subColors, tint (background), selected, onClick(row, button), tip(row) }.
+-- colors = { [i] = color }, subColors, tint (background), selected, onClick(row, button), tip(row),
+-- wide (the first cell over the whole line), dim (paler) }.
 -- t.onSort(key) is called by a click on a column with a sort key; t:SetSort(key, desc).
 ---------------------------------------------------------------------------
 
@@ -520,6 +521,7 @@ function Kit.Table(parent, cols, rowH)
 					r:ClearAllPoints()
 					r:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -25 - (i - 1) * rowH)
 					r:SetWidth(lineW)
+					if r.SetAlpha then r:SetAlpha(row.dim and 0.7 or 1) end
 					local tint = row.tint
 					-- t.zebra: every second data row a shade lighter
 					if not tint and self.zebra and (self.offset + i) % 2 == 0 then tint = ZEBRA end
@@ -574,6 +576,7 @@ function Kit.Table(parent, cols, rowH)
 						local fs, sub = r.cells[j], r.subs[j]
 						local x, w = pos[j].x, pos[j].w
 						if j == 1 then w, x = w - (ix - x), ix end
+						if j == 1 and row.wide then w = lineW - x - 8 end -- one text over the whole line
 						local hasSub = row.subs and row.subs[j] and row.subs[j] ~= ""
 						fs:ClearAllPoints()
 						sub:ClearAllPoints()
