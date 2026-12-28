@@ -236,7 +236,6 @@ end
 ---------------------------------------------------------------------------
 
 local merchantOpen = false
-function Cheap.MerchantOpen() return merchantOpen end
 
 -- Is the stack still where the list saw it?
 local function StillThere(it)

@@ -84,7 +84,6 @@ local function Cached(key, now, fn, ...)
 	e.v, e.at = Try(fn, ...), now
 	return e.v
 end
-function ns.TooltipCacheClear() wipe(cache) cached = 0 end
 
 -- Round 8 (Ben: "the rest only confuses"): Vendor, then Auction (only the most recent scan value,
 -- with its age), then Disenchant. The bag stack's best value and the

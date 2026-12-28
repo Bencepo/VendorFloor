@@ -48,15 +48,15 @@ local leftScratch = {}
 local inBagsScratch = {}
 local targetBuf = {}
 
--- Basket items in the bags: list of { bag, slot, id, link }, at most as many as were bought.
-local function Contents()
-	local list = {}
+-- Goes through the basket items in the bags, at most as many as were bought: fn(bag, slot, itemID, info)
+-- for each; true from fn ends it. No table per slot.
+local function Walk(fn)
 	local basket = db and db.deBasket
-	if not (basket and next(basket)) then return list end
+	if not (basket and next(basket)) then return end
 	local CC = C_Container
 	local getSlots = CC and CC.GetContainerNumSlots
 	local getInfo = CC and CC.GetContainerItemInfo
-	if not (getSlots and getInfo) then return list end
+	if not (getSlots and getInfo) then return end
 	wipe(leftScratch)
 	for itemID, n in pairs(basket) do leftScratch[itemID] = n end
 	local canDE = ns.CanDisenchant
@@ -67,62 +67,40 @@ local function Contents()
 			if itemID and (leftScratch[itemID] or 0) > 0 and not info.isLocked
 				and (not canDE or canDE(itemID)) then
 				leftScratch[itemID] = leftScratch[itemID] - 1
-				list[#list + 1] = { bag = bag, slot = slot, id = itemID, link = info.hyperlink }
+				if fn(bag, slot, itemID, info) then return end
 			end
 		end
 	end
-	wipe(leftScratch)
+end
+
+-- Basket items in the bags: list of { bag, slot, id, link }.
+local function Contents()
+	local list = {}
+	Walk(function(bag, slot, itemID, info)
+		list[#list + 1] = { bag = bag, slot = slot, id = itemID, link = info.hyperlink }
+	end)
 	return list
 end
 
--- Count basket items in the bags without allocating per-slot entry tables.
+local counted = 0
+local function CountOne() counted = counted + 1 end
 local function CountContents()
-	local basket = db and db.deBasket
-	if not (basket and next(basket)) then return 0 end
-	local CC = C_Container
-	local getSlots = CC and CC.GetContainerNumSlots
-	local getInfo = CC and CC.GetContainerItemInfo
-	if not (getSlots and getInfo) then return 0 end
-	wipe(leftScratch)
-	local n = 0
-	for itemID, count in pairs(basket) do leftScratch[itemID] = count end
-	local canDE = ns.CanDisenchant
-	for _, bag in ipairs(Bags()) do
-		for slot = 1, getSlots(bag) or 0 do
-			local info = getInfo(bag, slot)
-			local itemID = info and info.itemID
-			if itemID and (leftScratch[itemID] or 0) > 0 and not info.isLocked
-				and (not canDE or canDE(itemID)) then
-				leftScratch[itemID] = leftScratch[itemID] - 1
-				n = n + 1
-			end
-		end
-	end
-	wipe(leftScratch)
-	return n
+	counted = 0
+	Walk(CountOne)
+	return counted
 end
 
--- First basket item in the bags, returning immediately without scanning remaining slots.
+-- The first one, without looking at the remaining slots.
+local found
+local function TakeFirst(bag, slot, itemID, info)
+	targetBuf.bag, targetBuf.slot, targetBuf.id, targetBuf.link = bag, slot, itemID, info.hyperlink
+	found = targetBuf
+	return true
+end
 local function FirstContent()
-	local basket = db and db.deBasket
-	if not (basket and next(basket)) then return nil end
-	local CC = C_Container
-	local getSlots = CC and CC.GetContainerNumSlots
-	local getInfo = CC and CC.GetContainerItemInfo
-	if not (getSlots and getInfo) then return nil end
-	local canDE = ns.CanDisenchant
-	for _, bag in ipairs(Bags()) do
-		for slot = 1, getSlots(bag) or 0 do
-			local info = getInfo(bag, slot)
-			local itemID = info and info.itemID
-			if itemID and (basket[itemID] or 0) > 0 and not info.isLocked
-				and (not canDE or canDE(itemID)) then
-				targetBuf.bag, targetBuf.slot, targetBuf.id, targetBuf.link = bag, slot, itemID, info.hyperlink
-				return targetBuf
-			end
-		end
-	end
-	return nil
+	found = nil
+	Walk(TakeFirst)
+	return found
 end
 
 -- A unit leaves the basket when it is no longer in the bags or the mail: disenchanted

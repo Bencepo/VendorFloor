@@ -331,25 +331,9 @@ function S.Refresh()
 	for term in pairs(db.favSearches) do terms[#terms + 1] = term seen[term] = true end
 	table.sort(terms)
 	for _, term in ipairs(db.recentSearches) do if not seen[term] then terms[#terms + 1] = term end end
-	-- a chip is as wide as its text; one that does not fit the line is left out
-	local x, room, n = 0, ui.chipBar:GetWidth(), 0
-	for _, term in ipairs(terms) do
-		local chip = ui.chips[n + 1]
-		if not chip then break end
-		local fav = db.favSearches[term]
-		chip:SetText((fav and "|TInterface\\COMMON\\FavoritesIcon:12|t " or "") .. term)
-		local w = chip:GetFontString():GetStringWidth() + 20
-		if x + w <= room then
-			n = n + 1
-			chip.term = term
-			chip:SetWidth(w)
-			chip:ClearAllPoints()
-			chip:SetPoint("LEFT", ui.chipBar, "LEFT", x, 0)
-			x = x + w + 6
-			chip:Show()
-		end
-	end
-	for i = n + 1, #ui.chips do ui.chips[i]:Hide() end
+	Kit.LayChips(ui.chipBar, ui.chips, terms, "term", function(term)
+		return (db.favSearches[term] and "|TInterface\\COMMON\\FavoritesIcon:12|t " or "") .. term
+	end)
 	ui.noRecent:SetShown(terms[1] == nil)
 end
 

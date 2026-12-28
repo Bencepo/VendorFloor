@@ -570,17 +570,6 @@ function W.LearnAll(force)
 	return W.lastFresh
 end
 
--- How many crates and writs are known, and of the kinds switched on.
-function W.KnownCount(o)
-	local w = W.DB()
-	local all, on = 0, 0
-	for _, c in pairs(w and w.crates or {}) do
-		all = all + 1
-		if (c.kind == "crate" and o.crates) or (c.kind == "writ" and o.writs) then on = on + 1 end
-	end
-	return all, on
-end
-
 local function QuestTitle(i)
 	local Q = C_QuestLog
 	if Q and Q.GetInfo then
@@ -1092,13 +1081,6 @@ function W.CraftCostOf(id, n)
 	if not batch then return nil end
 	local crafts = math.ceil(n / max(qty or 1, 1))
 	return batch * crafts, crafts
-end
-
--- What crafting one costs (a recipe of this character, its reagents at their prices), or nil.
-function W.CraftCost(id)
-	local batch, qty = W.CraftBatch(id)
-	if not batch then return nil end
-	return batch / max(qty or 1, 1)
 end
 
 -- One craft of a recipe of this character that makes the item: reagent cost and how many it makes.
@@ -2282,6 +2264,24 @@ function W.Plan(o)
 		end
 		table.insert(cands, i, b)
 	end
+	-- counts a taken entry in and puts it back at its new price (crates repeat)
+	local function Taken(best)
+		local e = best.e
+		plan.total = plan.total + best.net
+		plan.achieved = plan.achieved + e.gives
+		left = left - e.gives
+		e.taken = (e.taken or 0) + 1
+		if e.zone and not visited[e.zone] then
+			visited[e.zone] = true
+			places = places + 1
+		end
+		if e.zone then
+			points[e.zone] = points[e.zone] or {}
+			points[e.zone][#points[e.zone] + 1] = e.pos
+		end
+		local again = Eval(e)
+		if again then Insert(again) end
+	end
 	for _ = 1, 2000 do
 		if left <= 0 or not cands[1] then break end
 		local top = table.remove(cands, 1)
@@ -2310,20 +2310,7 @@ function W.Plan(o)
 			if best.crateBags then st.fromBags = st.fromBags + 1 else st.empty[id] = (st.empty[id] or 0) + 1 end
 			st.est = st.est or best.est
 			plan.receipts = st.times
-			plan.total = plan.total + best.net
-			plan.achieved = plan.achieved + e.gives
-			left = left - e.gives
-			e.taken = (e.taken or 0) + 1
-			if e.zone and not visited[e.zone] then
-				visited[e.zone] = true
-				places = places + 1
-			end
-			if e.zone then
-				points[e.zone] = points[e.zone] or {}
-				points[e.zone][#points[e.zone] + 1] = e.pos
-			end
-			local again = Eval(e)
-			if again then Insert(again) end
+			Taken(best)
 		elseif best then
 			local e = best.e
 			local cid = e.c.id
@@ -2360,21 +2347,7 @@ function W.Plan(o)
 			st.times, st.gives, st.cost = st.times + 1, st.gives + e.gives, st.cost + best.net
 			if best.crate and best.crate > 0 then st.crateCost, st.crates = st.crateCost + best.crate, st.crates + 1 end
 			st.est = st.est or best.est
-			plan.total = plan.total + best.net
-			plan.achieved = plan.achieved + e.gives
-			left = left - e.gives
-			e.taken = (e.taken or 0) + 1
-			if e.zone and not visited[e.zone] then
-				visited[e.zone] = true
-				places = places + 1
-			end
-			if e.zone then
-				points[e.zone] = points[e.zone] or {}
-				points[e.zone][#points[e.zone] + 1] = e.pos
-			end
-			-- the entry again (crates repeat)
-			local again = Eval(e)
-			if again then Insert(again) end
+			Taken(best)
 		end
 	end
 	plan.places = places

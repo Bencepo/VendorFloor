@@ -191,25 +191,7 @@ local function Refresh()
 	local db = ns.db
 	-- recently viewed
 	local recent = type(db.historyRecent) == "table" and db.historyRecent or {}
-	-- a chip is as wide as its text; one that does not fit the line is left out
-	local x, room, n = 0, ui.chipBar:GetWidth(), 0
-	for _, id in ipairs(recent) do
-		local chip = ui.chips[n + 1]
-		if not chip then break end
-		local name = ItemName(id)
-		chip:SetText(name or ("#" .. id))
-		local w = chip:GetFontString():GetStringWidth() + 20
-		if x + w <= room then
-			n = n + 1
-			chip.id = id
-			chip:SetWidth(w)
-			chip:ClearAllPoints()
-			chip:SetPoint("LEFT", ui.chipBar, "LEFT", x, 0)
-			x = x + w + 6
-			chip:Show()
-		end
-	end
-	for i = n + 1, #ui.chips do ui.chips[i]:Hide() end
+	Kit.LayChips(ui.chipBar, ui.chips, recent, "id", function(id) return ItemName(id) or ("#" .. id) end)
 	ui.body:SetShown(current ~= nil)
 	ui.empty:SetShown(current == nil)
 	if not current then return end

@@ -1228,15 +1228,6 @@ function ns.ShopOpenItem(itemID, qty)
 	if tonumber(qty) and qty > 1 then S.qty = min(floor(qty), 99999) end
 end
 
--- Searches a name on the Search tab (exact: the exact match filter).
-function ns.ShopSearch(text, exact)
-	ns.ShowBuyTab("Search")
-	S.node = nil
-	if exact ~= nil then S.exact = exact and true or false end
-	S.Search(text)
-	if S.box then S.box:SetText(S.text or "") end
-end
-
 -- For the other tabs (BuyKit.lua, Shopping.lua, Waylaid.lua, History.lua):
 ns.BuySearchItem = ns.ShopOpenItem
 

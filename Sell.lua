@@ -990,7 +990,6 @@ function ns.SellWait(fn, arg, msg)
 	ns.SellStatus(msg)
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
-function ns.SellCancelWait() sell.pending = nil end
 -- Sends what waits once the auction house is free (every tick, VendorFloor.lua).
 function ns.SellPendingTick()
 	if ns.SellScanStep then ns.SellScanStep() end

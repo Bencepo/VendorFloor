@@ -67,7 +67,6 @@ describe("round 9 (Dec 24)", function()
 			assert.equal(800, (W.CraftCostOf(8069, 1)))
 			assert.equal(800, (W.CraftCostOf(8069, 200)))
 			assert.equal(1600, (W.CraftCostOf(8069, 201)))
-			assert.equal(4, W.CraftCost(8069)) -- per unit, for the record
 		end)
 
 		it("shows writs per 100 reputation and says where the cost comes from", function()

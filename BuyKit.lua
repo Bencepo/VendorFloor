@@ -186,6 +186,42 @@ function Kit.Tip(frame, title, lines)
 	ns.TipGone(frame)
 end
 
+-- A list row's line at the bottom (color) and its light under the mouse.
+function Kit.RowLines(r, color)
+	r.sep = r:CreateTexture(nil, "BORDER")
+	r.sep:SetTexture(WHITE)
+	r.sep:SetHeight(1)
+	r.sep:SetPoint("BOTTOMLEFT")
+	r.sep:SetPoint("BOTTOMRIGHT")
+	r.sep:SetVertexColor(color[1], color[2], color[3], 0.6)
+	r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+	r.hl:SetAllPoints()
+	r.hl:SetTexture(WHITE)
+	r.hl:SetVertexColor(1, 0.85, 0.4, 0.06)
+end
+
+-- Lays values out as chips on one line, each as wide as its text; one that does not fit is left out.
+-- text(value) is a chip's text, the value goes into chip[field].
+function Kit.LayChips(bar, chips, values, field, text)
+	local x, room, n = 0, bar:GetWidth(), 0
+	for _, v in ipairs(values) do
+		local chip = chips[n + 1]
+		if not chip then break end
+		chip:SetText(text(v))
+		local w = chip:GetFontString():GetStringWidth() + 20
+		if x + w <= room then
+			n = n + 1
+			chip[field] = v
+			chip:SetWidth(w)
+			chip:ClearAllPoints()
+			chip:SetPoint("LEFT", bar, "LEFT", x, 0)
+			x = x + w + 6
+			chip:Show()
+		end
+	end
+	for i = n + 1, #chips do chips[i]:Hide() end
+end
+
 -- A flat edit box.
 function Kit.Edit(parent, width, numeric)
 	local box = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
@@ -383,16 +419,7 @@ function Kit.Table(parent, cols, rowH)
 		r.mark = r:CreateTexture(nil, "BACKGROUND", nil, 1)
 		r.mark:SetAllPoints()
 		r.mark:Hide()
-		r.sep = r:CreateTexture(nil, "BORDER")
-		r.sep:SetTexture(WHITE)
-		r.sep:SetHeight(1)
-		r.sep:SetPoint("BOTTOMLEFT")
-		r.sep:SetPoint("BOTTOMRIGHT")
-		r.sep:SetVertexColor(lc[1], lc[2], lc[3], 0.6)
-		r.hl = r:CreateTexture(nil, "HIGHLIGHT")
-		r.hl:SetAllPoints()
-		r.hl:SetTexture(WHITE)
-		r.hl:SetVertexColor(1, 0.85, 0.4, 0.06)
+		Kit.RowLines(r, lc)
 		r.icon = r:CreateTexture(nil, "ARTWORK")
 		r.icon:SetSize(rowH - 12, rowH - 12)
 		-- a thin guide line left of an indented row (round 9: crate materials under their crate)
