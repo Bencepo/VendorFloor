@@ -417,6 +417,7 @@ function handlers.REPLICATE_ITEM_LIST_UPDATE()
 	if full.active and full.phase == "waiting" then
 		full.phase, full.count, full.stableAt = "arriving", AH.GetNumReplicateItems(), GetTime()
 		ns.FullMark("answer")
+		ns.Log("full scan: answer after %.1f s (%d auctions)", GetTime() - (full.t0 or GetTime()), full.count or 0)
 	elseif not full.active and not craft.active then
 		ns.ReadForeignFull()
 	end

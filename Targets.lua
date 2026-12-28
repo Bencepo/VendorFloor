@@ -130,6 +130,7 @@ function P.Add(id, name, units, cost, now, group)
 	local key = ns.HistoryKey and ns.HistoryKey(id, name) or id
 	units, cost = floor(tonumber(units) or 0), tonumber(cost) or 0
 	if units <= 0 or cost <= 0 then return end
+	if ns.FeesFresh then ns.FeesFresh(id, key) end
 	db.paid = type(db.paid) == "table" and db.paid or {}
 	local lots = Lots(key, now) or {}
 	db.paid[key] = lots

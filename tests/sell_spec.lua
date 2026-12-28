@@ -472,11 +472,11 @@ describe("Sell tab: post durations of WoW Forever (#96)", function()
 		assert.same({ 2, 8, 24 }, { ns.SellHours(1), ns.SellHours(2), ns.SellHours(3) })
 	end)
 
-	it("gear runs 8 hours, everything else 2, each with its own setting", function()
+	it("gear and everything else run 2 hours, each with its own setting", function()
 		local ns = Load({})
 		ns.IsGearInstant = function(id) return id == 1 end
-		assert.same({ 2, 1, 1 }, { ns.SellDuration(1), ns.SellDuration(2), ns.SellDuration() })
-		assert.equal(8, ns.SellHours(ns.SellDuration(1)))
+		assert.same({ 1, 1, 1 }, { ns.SellDuration(1), ns.SellDuration(2), ns.SellDuration() })
+		assert.equal(2, ns.SellHours(ns.SellDuration(1)))
 		ns.db.gearDuration, ns.db.sellDuration = 3, 2
 		assert.same({ 3, 2 }, { ns.SellDuration(1), ns.SellDuration(2) })
 	end)

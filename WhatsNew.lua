@@ -2,6 +2,9 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Sell: gear nobody else lists is no longer offered at the bare break-even. Its price lies between what similar items ask and what your gear of that kind really brought, and at least covers the deposits until it sells and your minimum profit." },
+	{ 1, "Full scan: a new list is read at once, even when the game does not report it, and the list of the last scan is never taken for a new one after a /reload." },
+	{ 1, "Sell: VendorFloor counts the deposits you lose on an item. Once they eat up what a sale would still earn, or reach the minimum profit you set in Buy > Groups, it tells you to disenchant the item or sell it to a merchant instead of posting it again. The tooltip shows the sum and the limit." },
 	{ 1, "Your auctions: the columns have more air between them, and headers stand exactly above their amounts." },
 	{ 1, "Small windows (Mailbox, lists, groups) show a simpler logo that stays readable at their size." },
 	{ 1, "Buy and Sell can be switched off (Settings > General > Features), for those who only want to snipe. Nothing saved is lost." },
@@ -32,7 +35,7 @@ ns.WhatsNew = {
 	{ 1, "Buy: opening an item no longer waits for the check of your auctions to end; the check steps back and goes on afterwards. An item without auctions is known after 4 to 8 seconds instead of up to half a minute, and the status line says what a search waits for." },
 	{ 1, "Continuous mode rests while Buy > Groups is on screen: no crafting price check, vendor or disenchant round gets in the way of a purchase. It goes on when you leave the page. A price check you started yourself lets every search of the Buy side go first." },
 	{ 1, "Crafting: the price check uses the full scan. It only looks up what no scan or search of the last 30 minutes priced; right after a full scan there is nothing left to do. A second click looks everything up anyway." },
-	{ 1, "Sell: gear and everything else have a duration of their own, 8 hours for weapons and armour and 2 hours for the rest. Two buttons above the list change them; the deposit in every price follows." },
+	{ 1, "Sell: gear and everything else have a duration of their own, 2 hours for both unless you change it. Two buttons above the list change them; the deposit in every price follows." },
 	{ 1, "Snipe: what VendorFloor is about has a page of its own now, the first one. The best find stands large on top with its buy button, vendor and disenchant finds share one list, one button starts and stops the search. Crafting is a tab of Buy." },
 	{ 1, "Sniping rests while you are on Buy > Groups or Buy > Crafting and goes on afterwards." },
 	{ 1, "Snipe has one minimum per kind, the profit per unit. The minimums in percent, per find and per bag slot are gone for vendor and disenchant finds, also where they were set before. Disenchant finds always need 10 % on top, as their value is an estimate." },
@@ -228,4 +231,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "a9047938"
+ns.WhatsNewSum = "552767e8"

@@ -151,9 +151,28 @@ describe("full scan", function()
 		assert.is_false(T.Full().active)
 	end)
 
-	it("reads a list already there when the auction house stays silent", function()
+	it("takes a new list at once when its event does not come", function()
+		replicated = 300
 		T.StartFull()
+		env.now = 2
+		T.FullTick(env.now)
+		assert.equal("waiting", T.Full().phase)
+		replicated, env.now = 500, 3
+		T.FullTick(env.now)
+		assert.equal("arriving", T.Full().phase)
+	end)
+
+	it("never reads its own last list again after a /reload", function()
+		db.fullRead, replicated = 500, 500
+		T.StartFull()
+		env.now = 40
+		T.FullTick(env.now)
+		assert.equal("waiting", T.Full().phase)
+	end)
+
+	it("reads a list already there when the auction house stays silent", function()
 		replicated = 500
+		T.StartFull()
 		env.now = 20
 		T.FullTick(env.now)
 		assert.equal("arriving", T.Full().phase)

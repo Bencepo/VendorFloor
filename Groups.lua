@@ -789,7 +789,7 @@ function G.Quarter(list)
 end
 
 -- A sample's quality: kept with it, for an older one asked of its item.
-local function SampleQuality(pk, s) return s.q or G.Quality(tonumber(pk:match("^(%d+)"))) end
+local function SampleQuality(pk, s) return s.q or G.Quality(tonumber(tostring(pk):match("^(%d+)"))) end
 
 -- A group's ratio and the number of samples it rests on (nil with none). quality: only the samples
 -- of that quality.

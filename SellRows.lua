@@ -240,6 +240,7 @@ function ns.SellRestock(row)
 	local p = row.plan or ns.SellPlan(row)
 	local vendor = p.vendorPrice
 	if not (p.vendor and p.hold and p.rule ~= "yours" and vendor and vendor > 0) then return nil end
+	if p.vendor == "fees" then return nil, "fees" end
 	if p.slow or p.vendor == "slow" then return nil, "slow" end
 	if p.vendor == "substitute" then return nil, "substitute" end
 	local s = ns.sell.lows[row.key]
@@ -282,6 +283,7 @@ end
 
 -- The one line of the "Skip · vendor it" tooltip that says why no purchase is offered.
 function ns.SellRestockWhy(row, why, a, b)
+	if why == "fees" then return L["No buy offer: too many deposits lost on it."] end
 	if why == "slow" then return L["No buy offer: slow seller, under a fifth of your ended auctions sold."] end
 	if why == "substitute" then return L["No buy offer: a similar item on offer is too cheap."] end
 	if why == "unsearched" then return L["No buy offer yet: click the item to search its current low."] end

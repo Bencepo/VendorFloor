@@ -502,7 +502,7 @@ local function BuildSettings()
 		end, text, 190, function(v) return ns.SellHours(v) .. " h" end)
 	end
 	Duration(16, "gearDuration", L["Post gear for (hours)"],
-		L["How long your posts of weapons and armour run: 2, 8 or 24 hours. Gear takes longer to sell; longer posts cost a higher deposit."], ns.GearDuration)
+		L["How long your posts of weapons and armour run: 2, 8 or 24 hours. Most sales come within the first hour, and the newest auction at a price sells first; longer posts cost a higher deposit."], ns.GearDuration)
 	Duration(270, "sellDuration", L["Post goods for (hours)"],
 		L["How long your posts of materials and everything else run: 2, 8 or 24 hours. Longer posts cost a higher deposit."], ns.SellDuration)
 	sec:Dropdown(270, -48, L["Undercut"], 190, {

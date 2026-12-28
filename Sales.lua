@@ -172,6 +172,51 @@ function ns.FillFacts(pass)
 	Some()
 end
 
+-- The deposits lost on what you hold (Ben, Dec 28: once they eat up the profit, posting has to end):
+-- h.fees = copper lost by posts that ran out or were cancelled, h.feeN = how many, h.feesAt = the last.
+-- A sale takes its share along; a purchase with none left of the item starts anew (ns.FeesFresh).
+-- Before this was counted: the posts in the log since the last sale, at the deposit of a 2 h post.
+local FEE_DAYS = 14
+local function Units(id, key)
+	local n, get = 0, C_Item and C_Item.GetItemCount
+	for _, x in ipairs(db.open or {}) do
+		if x.id == id and (x.key or ns.HistoryKey(x.id, x.name)) == key then n = n + (x.qty or 1) end
+	end
+	return n + (get and tonumber((get(id))) or 0)
+end
+local function Fees(h)
+	if h.fees then return end
+	local n, now = 0, time()
+	for _, x in ipairs(h.log or {}) do
+		if (x[1] == "expired" or x[1] == "cancelled") and (x[3] or 0) > (h.lastSold or 0) and now - (x[3] or 0) < 3 * 86400 then n = n + 1 end
+	end
+	local one = n > 0 and h.id and ns.UnitDeposit and ns.UnitDeposit(h.id, 1) or 0
+	h.fees, h.feeN, h.feesAt = floor(n * one + 0.5), n, now
+end
+local function Fee(kind, h, o, at)
+	Fees(h)
+	if kind == "sold" then
+		local held = max(Units(o.id, o.key or ns.HistoryKey(o.id, o.name)), o.qty or 1)
+		local stay = 1 - (o.qty or 1) / held
+		h.fees, h.feeN = floor(h.fees * stay + 0.5), floor((h.feeN or 0) * stay + 0.5)
+	elseif (kind == "expired" or kind == "cancelled") and o.deposit then
+		h.fees, h.feeN, h.feesAt = h.fees + o.deposit, (h.feeN or 0) + 1, max(h.feesAt or 0, at)
+	end
+end
+-- Lost per unit of the units held, and over how many posts; 0 without any.
+function ns.FeesLost(key, held)
+	local h = key and db and type(db.sellHist) == "table" and db.sellHist[key]
+	if not h then return 0, 0 end
+	Fees(h)
+	if time() - (h.feesAt or 0) > FEE_DAYS * 86400 then return 0, 0 end
+	return floor(h.fees / max(held or 1, 1) + 0.5), h.feeN or 0
+end
+-- A purchase of an item: with none left, what was lost on the last ones is over (sold to a merchant, disenchanted).
+function ns.FeesFresh(id, key)
+	local h = key and db and type(db.sellHist) == "table" and db.sellHist[key]
+	if h and Units(id, key) == 0 then h.fees, h.feeN = 0, 0 end
+end
+
 -- kind: "posted", "sold", "expired", "cancelled"; o: the open post (key, id, name, unit, at).
 local function Remember(kind, o, price, at)
 	local key = o.key or ns.HistoryKey(o.id, o.name)
@@ -187,6 +232,7 @@ local function Remember(kind, o, price, at)
 		end
 		db.sellHist[key] = h
 	end
+	Fee(kind, h, o, at)
 	h[kind] = (h[kind] or 0) + 1
 	h.at = max(h.at or 0, at)
 	if kind == "sold" and o.at and at >= o.at then h.took, h.tookN = (h.took or 0) + at - o.at, (h.tookN or 0) + 1 end

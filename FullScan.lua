@@ -76,7 +76,9 @@ ns.FullMark = Mark
 local function SendFull(now)
 	full.phase, full.t0, full.sends = "waiting", now, (full.sends or 0) + 1
 	if full.sends == 1 or not ns.fullTimes then Mark("sent") else Mark("sent again") end
-	ns.Log("full scan: request %d sent after %.1f s", full.sends, now - (full.began or now))
+	-- the list there before the request: the client keeps it over a /reload (Ben, Dec 28)
+	full.before = AH.GetNumReplicateItems and AH.GetNumReplicateItems() or 0
+	ns.Log("full scan: request %d sent after %.1f s, %d auctions there before", full.sends, now - (full.began or now), full.before)
 	AH.ReplicateItems()
 end
 
@@ -644,8 +646,17 @@ local function FullTick(now)
 		-- full scan within the last 15 minutes. Its list is still there: read that one.
 		local n = AH.GetNumReplicateItems()
 		-- (never the list our own scan before this one read: its prices are old)
-		if now - full.t0 > FULL_REUSE and n and n > 0 and n ~= ns.fullListRead then
+		-- (after a /reload too: db.fullRead)
+		local own = ns.fullListRead or db.fullRead
+		if n and n > 0 and full.before and n ~= full.before then
+			-- the answer came without its event: the list is another one than at the request
 			full.phase, full.count, full.stableAt = "arriving", n, now
+			ns.FullMark("answer without event")
+			ns.Log("full scan: answer without event after %.1f s (%d auctions)", now - full.t0, n)
+		elseif now - full.t0 > FULL_REUSE and n and n > 0 and n ~= own then
+			full.phase, full.count, full.stableAt = "arriving", n, now
+			ns.FullMark("list of before")
+			ns.Log("full scan: no answer, reading the list that was there (%d auctions)", n)
 		elseif now - full.t0 > FULL_WAIT then
 			FinishFull(true)
 			return
@@ -657,7 +668,7 @@ local function FullTick(now)
 			full.count, full.stableAt = n, now
 		elseif now - full.stableAt > 2 then
 			full.phase, full.index, full.uiAt = "reading", 0, 0
-			ns.fullListRead = full.count
+			ns.fullListRead, db.fullRead = full.count, full.count
 			Mark("list complete")
 			ns.Log("full scan: %d auctions there after %.1f s", full.count or 0, now - (full.began or now))
 		end
