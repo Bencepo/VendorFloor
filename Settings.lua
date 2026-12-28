@@ -260,9 +260,21 @@ local function BuildSettings()
 	-- lists and tools (what the old menu held), as tiles three per row
 	tip:Caption(2, -80, L["Lists and tools"])
 	local tiles = {}
-	for i, e in ipairs(ns.MENU_ENTRIES) do tiles[i] = { e[3], e[1], e[2] } end
+	for i, e in ipairs(ns.MENU_ENTRIES) do
+		tiles[i] = { e[3], e[1], e.feature and function()
+			if not ns.FeatureOn(e.feature) then return ns.FeatureOffLine(e.feature) end
+			e[2]()
+		end or e[2] }
+	end
 	-- the banner is as tall as all its rows of tiles, so the sections below never lie under them
-	local tilesH = tip:Tiles(0, -100, 496, 3, tiles, 54)
+	local tilesH, tileButtons = tip:Tiles(0, -100, 496, 3, tiles, 54)
+	-- what belongs to a feature switched off is greyed
+	tip:OnRefresh(function()
+		for i, e in ipairs(ns.MENU_ENTRIES) do
+			local b = tileButtons and tileButtons[i]
+			if b and e.feature then b:SetAlpha(ns.FeatureOn(e.feature) and 1 or 0.4) end
+		end
+	end)
 	tip.h = 100 + tilesH + 4
 	tip:SetHeight(tip.h)
 	w:Relayout()
@@ -392,7 +404,19 @@ local function BuildSettings()
 	-- where the auction house opens (Ben, Dec 24: Sell > Sell to sell quickly)
 	local starts = {}
 	for i, e in ipairs(ns.START_TABS or {}) do starts[i] = { e[1], e[2] } end
-	sec:Dropdown(16, -6, L["Start on"], 200, starts, function() return ns.StartTab() end,
+	-- without the pages switched off
+	local function Starts()
+		local list = {}
+		for _, e in ipairs(starts) do
+			local side = ns.START_SIDES[e[1]]
+			if not side or ns.SideOn(side) then list[#list + 1] = e end
+		end
+		return list
+	end
+	sec:Dropdown(16, -6, L["Start on"], 200, Starts, function()
+		local v = ns.StartTab()
+		return ns.START_SIDES[v] and not ns.SideOn(ns.START_SIDES[v]) and "profit" or v
+	end,
 		function(v) db.startTab = v ~= "last" and v or nil end,
 		L["The side and page VendorFloor shows when you open the auction house; its tab is selected even when another addon (Auctionator) selects its own. Last used keeps the one you had open."])
 	Check(sec, 16, -58, L["Open VendorFloor when the auction house opens"], L["Selects VendorFloor's tab whenever the auction house opens, also with Start on at Last used (then on the page you had open). A click on another tab right away is never undone."],
@@ -402,6 +426,21 @@ local function BuildSettings()
 			db.smallTab = v and true or false
 			AHT.SizeTab()
 		end)
+
+	-- Features (Ben, Dec 28): what can be switched off, at once; one line here per feature
+	local FEATURES = {
+		{ "buy", L["Buy"], L["Off: Search, Groups, Crafting and Waylaid go, with their searches, alerts and tooltip lines, and shift-click is the game's own again. Nothing saved is lost."] },
+		{ "sell", L["Sell"], L["Off: your bags, your auctions and the statistics go; bags are not read and your auctions are not checked. Sales from the mail are still recorded. Nothing saved is lost."] },
+		{ "mail", L["Mailbox"], L["Off: the game's own mail window as always, with a button that collects your purchases. Sales from the mail are still recorded."] },
+	}
+	local rows = math.ceil(#FEATURES / 2)
+	sec = genPages.ah:Section("features", L["Features"], 28 + rows * 26, "grid")
+	for i, e in ipairs(FEATURES) do
+		local key = e[1]
+		Check(sec, i % 2 == 1 and 16 or 270, -8 - floor((i - 1) / 2) * 26, e[2], e[3],
+			function() return ns.FeatureOn(key) end, function(v) ns.SetFeature(key, v) end)
+	end
+	sec:Text(16, -12 - rows * 26, L["Snipe always stays."], 480)
 
 	-- Tooltip: the master switch on top, then each line (#119 item 4; Tooltip.lua)
 	local lines = ns.TOOLTIP_LINES or {}
@@ -591,7 +630,7 @@ local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
 	"marketSettings", "sellDuration", "gearDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden",
-	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit" }
+	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit", "featureBuy", "featureSell", "featureMail" }
 local function RegisterShared()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	if not (UI and UI.Register and db) then return end

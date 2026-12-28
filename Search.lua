@@ -1283,9 +1283,17 @@ end
 
 -- fresh: opened on its own, without a way back.
 function ns.ShowBuyTab(name, fresh)
+	if not ns.FeatureOn("buy") then return end
 	S.from, S.fromAt = not fresh and (S.Origin() or S.from) or nil, GetTime()
 	if ns.Side() ~= "shop" then ns.SetSide("shop") end
 	S.SetTab(ALIAS[name] or name)
+end
+
+-- Buy switched off: what waits or goes on by itself is dropped.
+function ns.ShopOff()
+	ns.ShopLeave()
+	S.pending, S.batch, S.variant, S.holdUntil = nil, nil, nil, nil
+	S.loading, S.searching = false, false
 end
 
 -- The filters of a shopping list term (Shopping.lua S.Filters): exact, minLevel, maxLevel,
@@ -1303,7 +1311,7 @@ end
 -- Shows an item's auctions on the Search tab. qty: the amount to buy of a commodity (the Waylaid
 -- goal planner's buy list); the purchase stays the player's click.
 function ns.ShopOpenItem(itemID, qty)
-	if not itemID then return end
+	if not (itemID and ns.FeatureOn("buy")) then return end
 	ns.ShowBuyTab("Search")
 	local key = AH.MakeItemKey and AH.MakeItemKey(itemID) or { itemID = itemID }
 	local r = { key = key, id = itemID, qty = 0, unit = 0 }
@@ -1325,6 +1333,7 @@ end
 -- A plain item (or a variant whose exact item key is known): its auctions by that key, the name in
 -- the search box and the item as the result list behind them.
 function S.OpenNamed(id, name, key)
+	if not ns.FeatureOn("buy") then return end
 	ns.ShowBuyTab("Search")
 	S.node, S.batch, S.maxPrice, S.variant = nil, nil, nil, nil
 	if key then
@@ -1344,6 +1353,7 @@ end
 -- the item level): a browse search by its full name, filtered to exactly this item. base: the
 -- item's own name without suffix, searched instead when the full name finds nothing.
 function S.SearchExact(id, name, base)
+	if not ns.FeatureOn("buy") then return end
 	ns.ShowBuyTab("Search")
 	S.node = nil
 	S.usable = false -- "Usable only" would hide the item asked for
@@ -1420,7 +1430,8 @@ end
 -- Variants.lua): a variant is told by its name differing from the item's own.
 function ns.ShiftSearch(item, key)
 	local f = ns.ui
-	if not (item and ns.ahOpen and f and f.IsVisible and f:IsVisible()) then return false end
+	-- Buy switched off: the game's own shift-click stays
+	if not (item and ns.ahOpen and f and f.IsVisible and f:IsVisible() and ns.FeatureOn("buy")) then return false end
 	if not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
 	if GetMouseButtonClicked and GetMouseButtonClicked() == "RightButton" then return false end
 	if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return false end
@@ -1450,6 +1461,7 @@ if HandleModifiedItemClick and hooksecurefunc then
 end
 -- One term with a shopping list's filters.
 function ns.BuySearchTerm(term, filters)
+	if not ns.FeatureOn("buy") then return end
 	ns.ShowBuyTab("Search")
 	S.node = nil
 	S.ApplyFilters(filters)
@@ -1460,7 +1472,7 @@ function ns.BuySearchTerm(term, filters)
 end
 -- A whole list in one go ({ { term, filters }, ... }), the results grouped per term.
 function ns.BuySearchList(terms, name)
-	if type(terms) ~= "table" or not terms[1] then return end
+	if type(terms) ~= "table" or not terms[1] or not ns.FeatureOn("buy") then return end
 	ns.ShowBuyTab("Search")
 	S.node = nil
 	S.ApplyFilters(terms[1].filters)

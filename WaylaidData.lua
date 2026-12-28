@@ -412,7 +412,7 @@ end
 
 -- Tooltip.lua calls this for every item tooltip: crates and writs are learned on sight.
 function ns.WaylaidTooltip(link)
-	if type(link) ~= "string" or Secret(link) then return end
+	if type(link) ~= "string" or Secret(link) or not ns.FeatureOn("buy") then return end
 	local id = tonumber(link:match("item:(%d+)"))
 	local name = link:match("%[(.-)%]")
 	if id and W.IsCrateName(name) and ns.db then W.LearnItem(id, name) end
@@ -485,7 +485,7 @@ end
 
 -- An item seen in the Buy side's search results (Search.lua): a crate or writ is learned at once.
 function ns.WaylaidSeen(id, name)
-	if id and ns.db and W.IsCrateName(name) and not (W.DB().crates["i:" .. id]) then W.LearnItem(id, name) end
+	if id and ns.db and ns.FeatureOn("buy") and W.IsCrateName(name) and not (W.DB().crates["i:" .. id]) then W.LearnItem(id, name) end
 end
 
 -- Crate tooltips (Ben, Dec 24): the "Use: Fill the crate with any bundle ..." line is only there once
@@ -1210,7 +1210,7 @@ end
 -- Gear has one item key per item level or suffix (a writ's crafted armour too): the auctions of every
 -- key of the item in this scan are merged (round 7: writ targets that are gear got no price).
 function ns.WaylaidFullItem(id, auctions)
-	if not (id and type(auctions) == "table" and W.WatchedIds()[id]) then return end
+	if not (id and type(auctions) == "table" and ns.FeatureOn("buy") and W.WatchedIds()[id]) then return end
 	local stamp = ns.db and ns.db.lastFull
 	local l = W.listings[id]
 	local a = {}

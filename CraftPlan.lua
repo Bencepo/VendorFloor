@@ -396,6 +396,11 @@ local function Done(msg)
 	Status(msg)
 end
 
+-- A reagent run under way ends (Buy switched off).
+function P.Abort()
+	if stepper.list then Done(L["Stopped."]) end
+end
+
 -- The product step's question: skip to the reagents, or stop.
 local function AskProduct(e)
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)

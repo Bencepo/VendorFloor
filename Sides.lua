@@ -85,9 +85,71 @@ local SWITCHED = {
 	sell = "Switched to Sell: the purchase waiting for its click was let go.",
 }
 
+---------------------------------------------------------------------------
+-- Sides switched off (Settings > General > Features; Ben, Dec 28: "so that people can use only our core
+-- feature"). The switch leaves them out and nothing lands on them; nothing saved is touched.
+---------------------------------------------------------------------------
+
+local FEATURE_OF = { shop = "buy", sell = "sell" } -- side -> feature; the Snipe side ("buy") has none
+local NAMES = { buy = L["Buy"], sell = L["Sell"], mail = L["Mailbox"] }
+
+function ns.SideOn(side)
+	local key = FEATURE_OF[side]
+	return not key or ns.FeatureOn(key)
+end
+
+-- The one chat line for a command that asks for something switched off.
+function ns.FeatureOffLine(key)
+	ns.Print(L["%s is switched off: Settings > General > Features."]:format(NAMES[key] or key))
+end
+
+-- What has to stop or come back when a feature is switched: key -> function(on).
+ns.FEATURE_APPLY = {
+	mail = function() if ns.MailboxChanged then ns.MailboxChanged() end end,
+	buy = function(on)
+		if ns.CraftFeature then ns.CraftFeature(on) end
+		if on then return end
+		if ns.Groups then
+			ns.Groups.SetContinuous(false)
+			ns.Groups.StopRun()
+		end
+		if ns.ShopOff then ns.ShopOff() end
+		if ns.CraftPlan then ns.CraftPlan.Abort() end
+		if ns.craft.active then ns.StopCraftScan() end
+		if ns.Waylaid and ns.Waylaid.fast then ns.Waylaid.StopFast() end
+	end,
+	sell = function(on)
+		if ns.shop then ns.shop.from = nil end -- no Back button to Sell
+		if ns.SellOff and not on then ns.SellOff() end
+		if ns.OwnStop and not on then ns.OwnStop() end
+	end,
+}
+
+function ns.ApplyFeature(key)
+	local apply = ns.FEATURE_APPLY[key]
+	if apply then apply(ns.FeatureOn(key)) end
+	if not ns.SideOn(ns.ShownSide()) then ns.SetSide("buy") end
+	local f = ns.ui
+	if f then
+		if f.side then f.side.Relayout() end
+		ns.UpdateSideControls()
+		if ns.DayBar then ns.DayBar.Update() end
+	end
+	ns.RefreshWindow()
+end
+
+-- The one setter.
+function ns.SetFeature(key, on)
+	if not db then return end
+	local was = ns.FeatureOn(key)
+	db[ns.FeatureKey(key)] = on and true or false
+	if was ~= ns.FeatureOn(key) then ns.ApplyFeature(key) end
+end
+
 -- Shows a side. Nothing is rebuilt: the other sides' controls are hidden, their state stays.
 function ns.SetSide(side)
 	if not KNOWN[side] then side = "buy" end
+	if not ns.SideOn(side) then return end
 	local crafting = db and db.tab == "craft"
 	if not db or ns.Side() == side and not (crafting and side == "buy") then return end
 	local old = ns.Side()
@@ -117,7 +179,7 @@ end
 
 -- Buy > Crafting (2.1): from any side.
 function ns.ShowCraft()
-	if not db or db.tab == "craft" then return end
+	if not db or db.tab == "craft" or not ns.FeatureOn("buy") then return end
 	ns.SetSide("shop") -- lets a purchase waiting for its click go
 	if ns.ShopLeave then ns.ShopLeave() end
 	db.tab, ns.offset = "craft", 0
@@ -130,19 +192,32 @@ function ns.ShowCraft()
 	ns.RefreshWindow()
 end
 
--- The next side: Snipe, Buy, Sell, Snipe ...
+-- The next side: Snipe, Buy, Sell, Snipe ... (those switched on)
 function ns.ToggleSide()
 	local cur = ns.ShownSide()
 	for i, side in ipairs(ORDER) do
-		if side == cur then return ns.SetSide(ORDER[i % #ORDER + 1]) end
+		if side == cur then
+			for step = 1, #ORDER - 1 do
+				local other = ORDER[(i + step - 1) % #ORDER + 1]
+				if ns.SideOn(other) then return ns.SetSide(other) end
+			end
+		end
 	end
 end
 
+local function Bound(side)
+	if not ns.SideOn(side) then return ns.FeatureOffLine(FEATURE_OF[side]) end
+	ns.SetSide(side)
+end
+
 -- Key bindings (Bindings.xml): "Next side" and one key per side.
-function VendorFloor_ToggleSide() ns.ToggleSide() end
-function VendorFloor_SideBuy() ns.SetSide("shop") end
+function VendorFloor_ToggleSide()
+	if not (ns.SideOn("shop") or ns.SideOn("sell")) then return ns.Print(L["Buy and Sell are switched off: Settings > General > Features."]) end
+	ns.ToggleSide()
+end
+function VendorFloor_SideBuy() Bound("shop") end
 function VendorFloor_SideProfit() ns.SetSide("buy") end
-function VendorFloor_SideSell() ns.SetSide("sell") end
+function VendorFloor_SideSell() Bound("sell") end
 
 -- At ADDON_LOADED, after db.tab is checked: the side of this character. A saved "buy" is the
 -- Snipe side (it was called Buy in #118, then Profit); without a saved side it opens there too: that is
@@ -152,7 +227,8 @@ function ns.InitSide()
 	charDB = VendorFloorCharDB
 	if db.tab == "vendor" or db.tab == "de" then db.buyTab = db.tab end
 	local side = charDB.side
-	if not KNOWN[side] then side = "buy" end
+	-- a side switched off: Snipe, and the character's saved side stays for when it is on again
+	if not KNOWN[side] or not ns.SideOn(side) then side = "buy" end
 	db.tab = side == "buy" and ns.SnipeTab() or side
 end
 
@@ -165,6 +241,8 @@ ns.START_TABS = {
 	{ "sell", L["Sell > Sell"] },
 	{ "auctions", L["Sell > Your auctions"] },
 }
+-- the side each of them opens on
+ns.START_SIDES = { search = "shop", sell = "sell", auctions = "sell" }
 local START_KNOWN = {}
 for _, e in ipairs(ns.START_TABS) do START_KNOWN[e[1]] = true end
 
@@ -177,6 +255,7 @@ end
 function ns.ApplyStartTab()
 	local v = ns.StartTab()
 	if v == "last" then return end
+	if ns.START_SIDES[v] and not ns.SideOn(ns.START_SIDES[v]) then v = "profit" end
 	if v == "search" then
 		if ns.ShowBuyTab then ns.ShowBuyTab("Search", true) else ns.SetSide("shop") end
 	elseif v == "profit" then
@@ -354,6 +433,7 @@ local SLIDE = 0.12 -- seconds the gold thumb takes to the other side; the conten
 -- sizes it to its texts, :Update() moves the thumb.
 -- An item with keep = true keeps its icon in a narrow window, where the others lose theirs; with one,
 -- each segment is as wide as its own text. tex: its icon's file; live(): the icon is green while true;
+-- on(): false leaves the item out; with one item left there is no control at all (1 px wide, self.none).
 -- count(): a number behind the label, none at 0 (2.1, sketch VF-Snipe-Tab: finds seen from Buy and Sell).
 function ns.Segmented(parent, items, get, set, tip)
 	local C = ns.C
@@ -362,9 +442,9 @@ function ns.Segmented(parent, items, get, set, tip)
 	local sw = CreateFrame("Button", nil, parent)
 	sw:RegisterForClicks("LeftButtonUp")
 	local rim, track, thumb = Pill(sw, art, "BACKGROUND", 0), Pill(sw, art, "BACKGROUND", 1), Pill(sw, art, "ARTWORK", 0)
-	local segs, n, own = {}, #items, false
+	local segs, own = {}, false
 	for i, it in ipairs(items) do
-		local s = { key = it.key, keep = it.keep, live = it.live, count = it.count, x = 0, w = 0, badgeW = 0 }
+		local s = { key = it.key, on = it.on, keep = it.keep, live = it.live, count = it.count, x = 0, w = 0, badgeW = 0 }
 		own = own or it.keep == true
 		if it.icon or it.tex then
 			s.icon = sw:CreateTexture(nil, "OVERLAY")
@@ -387,10 +467,11 @@ function ns.Segmented(parent, items, get, set, tip)
 	local fitH, fitMax -- the last Fit's
 	local thumbX, thumbW, fromX, toX, slideAt = 0, 0, 0, 0, nil
 	local fromW, toW = 0, 0
+	local vis = segs -- the items shown (on)
 	local function Cur()
 		local key = get()
-		for _, s in ipairs(segs) do if s.key == key then return s end end
-		return segs[1]
+		for _, s in ipairs(vis) do if s.key == key then return s end end
+		return vis[1]
 	end
 	local function Paint()
 		local cur = get()
@@ -439,14 +520,34 @@ function ns.Segmented(parent, items, get, set, tip)
 		fitH, fitMax = height, maxW
 		h = height or h
 		Count()
-		for _, s in ipairs(segs) do s.text:SetFontObject("GameFontHighlight") end
+		vis = {}
+		for _, s in ipairs(segs) do
+			local shown = not s.on or s.on()
+			if shown then vis[#vis + 1] = s end
+		end
+		self.none = #vis < 2
+		for _, s in ipairs(segs) do
+			local shown = not self.none and (not s.on or s.on() == true)
+			s.text:SetShown(shown)
+			if s.icon then s.icon:SetShown(shown) end
+			if s.badge and not shown then s.badge:Hide() end
+		end
+		rim:Show(not self.none)
+		track:Show(not self.none)
+		thumb:Show(not self.none)
+		self:EnableMouse(not self.none)
+		if self.none then
+			self:SetSize(1, h)
+			return
+		end
+		for _, s in ipairs(vis) do s.text:SetFontObject("GameFontHighlight") end
 		local icons = "all"
 		local function HasIcon(s) return s.icon ~= nil and (icons == "all" or icons == "keep" and s.keep == true) end
 		local function Content(s) return s.text:GetStringWidth() + (HasIcon(s) and 20 or 0) + (s.badgeW > 0 and s.badgeW + 6 or 0) end
 		local function Measure()
 			local widest, total = 0, 0
-			for _, s in ipairs(segs) do widest = max(widest, Content(s)) end
-			for _, s in ipairs(segs) do
+			for _, s in ipairs(vis) do widest = max(widest, Content(s)) end
+			for _, s in ipairs(vis) do
 				s.w = ceil((own and Content(s) or widest) + 24)
 				s.x = total
 				total = total + s.w
@@ -461,13 +562,13 @@ function ns.Segmented(parent, items, get, set, tip)
 			end
 		end
 		if maxW and total > maxW then
-			for _, s in ipairs(segs) do s.text:SetFontObject("GameFontHighlightSmall") end
+			for _, s in ipairs(vis) do s.text:SetFontObject("GameFontHighlightSmall") end
 			total = Measure()
 		end
 		self:SetSize(total, h)
 		rim:Place(0, 0, total, h)
 		track:Place(1, 1, total - 2, h - 2)
-		for _, s in ipairs(segs) do
+		for _, s in ipairs(vis) do
 			local withIcon = HasIcon(s)
 			local left = s.x + (s.w - Content(s)) / 2
 			if s.icon then
@@ -498,10 +599,11 @@ function ns.Segmented(parent, items, get, set, tip)
 		toX, toW, slideAt = thumbX, thumbW, nil
 		Paint()
 	end
+	function sw:Refit() self:Fit(fitH, fitMax) end
 	local function SegAt()
 		local x = GetCursorPosition() / sw:GetEffectiveScale() - (sw:GetLeft() or 0)
-		for i = n, 2, -1 do if x >= segs[i].x then return segs[i].key end end
-		return segs[1].key
+		for i = #vis, 2, -1 do if x >= vis[i].x then return vis[i].key end end
+		return vis[1].key
 	end
 	-- runs only while the thumb slides or the mouse is over the switch (the hovered segment lights up)
 	local function OnUpdate(self)
@@ -523,6 +625,7 @@ function ns.Segmented(parent, items, get, set, tip)
 		if fitH and Count() then
 			if self.Relayout then self.Relayout() else self:Fit(fitH, fitMax) end
 		end
+		if self.none then return end
 		local cur = Cur()
 		if cur.x + 2 ~= toX then
 			fromX, fromW, toX, toW, slideAt = thumbX, thumbW, cur.x + 2, cur.w, GetTime()
@@ -627,11 +730,19 @@ function ns.BuildSides(f)
 	local sw = ns.Segmented(f.body, {
 		{ key = "buy", label = L["Snipe"], tex = ns.SNIPE_ICON, keep = true, count = ns.SnipeCount,
 			live = function() return ns.Snipe ~= nil and ns.Snipe.Running() and not ns.Snipe.Resting() end },
-		{ key = "shop", label = L["Buy"], icon = "basket" },
-		{ key = "sell", label = L["Sell"], icon = "bag" },
+		{ key = "shop", label = L["Buy"], icon = "basket", on = function() return ns.SideOn("shop") end },
+		{ key = "sell", label = L["Sell"], icon = "bag", on = function() return ns.SideOn("sell") end },
 	}, ns.ShownSide, ns.SetSide, function(tt)
-		tt:AddLine(L["Snipe | Buy | Sell"])
-		tt:AddLine(L["Snipe: auctions below what a vendor pays or their materials are worth. Buy: search, groups to sell again, crafting, Waylaid. Sell: your bags, your auctions and the statistics."], 1, 1, 1, true)
+		if ns.SideOn("shop") and ns.SideOn("sell") then
+			tt:AddLine(L["Snipe | Buy | Sell"])
+			tt:AddLine(L["Snipe: auctions below what a vendor pays or their materials are worth. Buy: search, groups to sell again, crafting, Waylaid. Sell: your bags, your auctions and the statistics."], 1, 1, 1, true)
+		else
+			local other = ns.SideOn("shop") and "shop" or "sell"
+			tt:AddLine(L["Snipe"] .. " | " .. NAMES[FEATURE_OF[other]])
+			tt:AddLine(L["Snipe: auctions below what a vendor pays or their materials are worth."], 1, 1, 1, true)
+			tt:AddLine(other == "shop" and L["Buy: search, groups to sell again, crafting, Waylaid."]
+				or L["Sell: your bags, your auctions and the statistics."], 1, 1, 1, true)
+		end
 		local key = GetBindingKey and GetBindingKey("VENDORFLOOR_SIDE")
 		tt:AddLine(key and L["Next side: %s"]:format(key) or L["Keys for it: Key Bindings > AddOns > VendorFloor."], 0.7, 0.7, 0.7, true)
 		if ns.Side() ~= "buy" and ns.BuyRunning() then tt:AddLine(L["Sniping goes on."], C.gold[1], C.gold[2], C.gold[3]) end
@@ -649,7 +760,12 @@ function ns.BuildSides(f)
 	function sw:PlaceShare(room)
 		pill:SetParent(self)
 		pill.laidOut = true
-		pill:Place(self, "LEFT", "RIGHT", 10, 0, self:ShareFits(room))
+		-- without a switch the pill takes its place
+		if self.none then
+			pill:Place(self, "LEFT", "LEFT", 0, 0, self:ShareFits(room))
+		else
+			pill:Place(self, "LEFT", "RIGHT", 10, 0, self:ShareFits(room))
+		end
 		if f.status and f.share then f.status:SetPoint("RIGHT", f.share, "LEFT", -12, 0) end
 	end
 	function sw:ShareInFooter()
@@ -658,6 +774,8 @@ function ns.BuildSides(f)
 		pill:Place(f.share, "BOTTOMRIGHT", "BOTTOMLEFT", -12, 3, true)
 		if f.status then f.status:SetPoint("RIGHT", pill, "LEFT", -12, 0) end
 	end
+	-- a segment that came or went: laid out again (the menu look puts its header's layout here)
+	sw.Relayout = function() sw:Refit() end
 	sw:Fit(24, 138) -- Blizzard's left column; the menu look fits it again in its header
 	if f.share then sw:ShareInFooter() else sw:PlaceShare(nil) end
 	f.side, f.sharePill = sw, pill

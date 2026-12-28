@@ -35,6 +35,8 @@ function B.State()
 		sniping = ns.Snipe ~= nil and ns.Snipe.Running(),
 	}
 	s.next = s.post > 0 and "post" or not s.sniping and "snipe" or nil
+	-- without Sell, "start sniping" alone on the Snipe page: the page has that button itself
+	if s.next == "snipe" and not ns.FeatureOn("sell") and ns.ShownSide() == "buy" then s.next = nil end
 	return s
 end
 
@@ -131,6 +133,9 @@ function B.Paint()
 		local x = 12
 		for i, w in ipairs(bar.steps) do
 			local key = B.STEPS[i].key
+			local shown = key ~= "post" or ns.FeatureOn("sell")
+			w:SetShown(shown)
+			w.arrow:SetShown(shown and i < #B.STEPS)
 			local text = StepText(s, key)
 			local done, now = text == nil, key == s.next
 			local c = done and Kit.GREEN or now and C.gold or C.muted
@@ -144,7 +149,7 @@ function B.Paint()
 			w:SetWidth(ceil(20 + (w.label:GetStringWidth() or 0) + (sub > 0 and sub + 6 or 0)))
 			w:ClearAllPoints()
 			w:SetPoint("LEFT", x, 0)
-			x = x + w:GetWidth() + 23
+			if shown then x = x + w:GetWidth() + 23 end
 		end
 		return x
 	end

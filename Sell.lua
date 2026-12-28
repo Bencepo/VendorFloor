@@ -93,6 +93,7 @@ local FLIP_ICON = "|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\flame
 -- handled: row keys skipped this session ("Skip · vendor it", round 21; "Hold · next", round 22):
 -- Post next passes them by
 local sell = { rows = {}, lows = {}, sel = nil, search = nil, posting = nil, handled = {} }
+local todoAt, todoDirty = nil, true -- for ns.SellTodo
 ns.sell = sell
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
@@ -561,6 +562,18 @@ function ns.SellPlan(row)
 		and p.rule ~= "yours" and not (most and most <= p.breakEven) then
 		p.raised, p.price = p.price, p.breakEven
 	end
+	-- the only listing asks a fantasy price: whoever looks for the item sees that and yours. So it is not held
+	-- (Ben, Dec 28, "Cutthroat's Cape of the Channeler": 73s listed, held at a break-even of 18s 22c), but
+	-- offered at what it is worth, at the break-even when that is higher; also after it ran out unsold there.
+	-- What a vendor would take without a loss still goes to the vendor.
+	if p.tooHigh and p.price and not (p.low or ownFloor or flip) and p.rule ~= "yours"
+		and (p.vendor and p.basis ~= "vendor" and p.vendor ~= "slow" or not p.vendor and p.price < p.breakEven) then
+		p.raised = p.raised or p.ahPrice or p.price
+		if p.vendor then p.rule = p.vendor ~= "market" and p.vendor or "market" end
+		p.price, p.vendor, p.ahPrice = max(p.raised, p.breakEven), nil, nil
+		p.floor, p.floorBy = p.breakEven, "breakeven"
+		if p.raised >= p.breakEven then p.raised = nil end
+	end
 	if p.price then
 		p.price = max(p.price, COPPER)
 		p.hold = p.vendor and true or ns.SellHold(p.price, p.floor)
@@ -834,6 +847,10 @@ end
 -- Reads the bags into sell.rows: one row per commodity, one per item (name, level, suffix) otherwise.
 function ns.SellScan()
 	local rows = sell.rows
+	if not ns.FeatureOn("sell") then -- switched off: the bags are not read
+		wipe(rows)
+		return rows
+	end
 	local C = C_Container
 	if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return rows end
 	-- the backpack always has slots: none at all is a read in the middle of a change, not empty bags
@@ -1052,6 +1069,15 @@ function ns.SellMakeWay()
 		for i, row in ipairs(q.rows) do table.insert(q.todo, i, row) end
 		q.keys, q.rows, q.ids, q.sent = nil, nil, nil, nil
 	end
+end
+
+-- Sell switched off: its scan, what waits and the rows go; your prices and history stay.
+function ns.SellOff()
+	ns.SellStopScan(true)
+	sell.search, sell.pending, sell.restock, sell.opened = nil, nil, nil, nil
+	sell.sel, sell.top, sell.auto = nil, nil, nil
+	wipe(sell.rows)
+	todoDirty, todoAt = true, nil
 end
 
 -- auto: a search of Scan all (quiet, and it never stands in your way).
@@ -1852,7 +1878,8 @@ function ns.SellTip(tt, row)
 			tt:AddLine(L["Not lower: others ask more, and a much cheaper one of yours would pull the market price down."], 1, 0.82, 0, true)
 		end
 		if p.raised then
-			tt:AddLine(L["Raised from %s to your break-even: nobody else lists it."]:format(Money(p.raised)), 1, 0.82, 0, true)
+			tt:AddLine((p.tooHigh and L["Raised from %s to your break-even: the only other price is unrealistic."]
+				or L["Raised from %s to your break-even: nobody else lists it."]):format(Money(p.raised)), 1, 0.82, 0, true)
 		end
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
 		if p.vendor and p.ahPrice then Line(L["Auction house price left out"], p.ahPrice) end
@@ -1881,8 +1908,8 @@ end
 
 -- How many rows are worth posting and still to do, for the bar for the day (DayBar.lua). Away from the Sell
 -- list the bags are read again after they changed, at most every 2 seconds.
-local todoAt, todoDirty = nil, true
 function ns.SellTodo()
+	if not ns.FeatureOn("sell") then return 0 end
 	if db and db.tab ~= "sell" and todoDirty and not (sell.posting or sell.all) and GetTime() - (todoAt or -9) >= 2 then
 		todoAt, todoDirty = GetTime(), false
 		ns.SellScan()
@@ -1902,6 +1929,11 @@ function ns.SellTop()
 	if not sell.sel and not sell.all and SelectTop() and not sell.lows[sell.sel.key] then ns.SellSearch(sell.sel) end
 end
 
+-- An amount without its coin colours, for a price that does not count.
+local function PlainCoins(copper)
+	return (Money(copper):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
 -- The columns of a row: price (or "hold"), current low, break-even, after cut, units.
 function ns.SellColumns(row)
 	if row.auctionID then return ns.OwnColumns(row) end
@@ -1909,7 +1941,10 @@ function ns.SellColumns(row)
 	local price = not p.price and "–" or p.vendor and ("|cffb0b0b0" .. L["vendor"] .. "|r")
 		or p.hold and ("|cffff5555" .. L["hold"] .. "|r")
 		or Money(p.price)
-	local low = p.low and ((p.lowOld and "~" or "") .. (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low))) or "–"
+	-- a listing left out (far too high or too low) shows in grey and brackets: it is there, but sets no price
+	local left = not p.low and (p.tooHigh or p.ignored)
+	local low = p.low and ((p.lowOld and "~" or "") .. (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low)))
+		or left and "|cff8a8272(" .. PlainCoins(left) .. ")|r" or "–"
 	-- coin colours and a small arrow (Ben, Dec 24), not the whole number in green
 	-- price x units after the 5% cut; the deposit comes back with a sale and is named in the tooltip
 	local net = p.price and not p.hold and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5)) or "–"

@@ -773,7 +773,8 @@ function Cheap.ChatLine(it)
 end
 
 function Cheap.OnUIError(msg)
-	if not (db and Cheap.ChatOn()) or msg == nil or (issecretvalue and issecretvalue(msg)) then return false end
+	-- Sell switched off: no bag reading by itself (the list still opens from its menu entry)
+	if not (db and Cheap.ChatOn() and ns.FeatureOn("sell")) or msg == nil or (issecretvalue and issecretvalue(msg)) then return false end
 	if not (ERR_INV_FULL and msg == ERR_INV_FULL) then return false end
 	local now = GetTime()
 	if lastChat and now - lastChat < CHAT_GAP then return false end

@@ -60,4 +60,32 @@ describe("the Sell price and what sells", function()
 		ns.ResalePrice = function(price) return price end
 		assert.is_true(Plan().hold)
 	end)
+
+	it("the only listing asks a fantasy price: it is shown, and yours is offered at what it is worth, not held", function()
+		-- "Cutthroat's Cape of the Channeler": listed at 73s, paid 17s, it ran out unsold before
+		ns.Paid.Add(7, "Gloves", 1, 1700)
+		factor = 1
+		local worth, asked = 1000, 7300
+		ns.RobustPrice = function() return worth, "robust", nil, worth, 9, "lows", nil, asked end
+		ns.SellHistory = function() return { limit = 1500 } end
+		ns.ResalePrice = function(price) return price end
+		local p = Plan()
+		assert.equal(7300, p.tooHigh)
+		assert.is_falsy(p.hold)
+		assert.equal(p.breakEven, p.price)
+		assert.equal(1000, p.raised)
+		local row = { id = 7, name = "Gloves", key = "k", count = 1, deposit = 10 }
+		local _, price, low = ns.SellColumns(row)
+		assert.is_nil(price:find("hold", 1, true))
+		assert.truthy(low:find("(73", 1, true), low)
+		-- worth more than the break-even: that price
+		worth, asked = 4000, 20000
+		p = Plan()
+		assert.equal(4000, p.price)
+		assert.is_nil(p.raised)
+		-- your own floor still holds it
+		worth, asked = 1000, 7300
+		ns.db.sellFloors = { [7] = 5000 }
+		assert.is_true(Plan().hold)
+	end)
 end)

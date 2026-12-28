@@ -34,7 +34,7 @@ local ICON = { sold = "coin", bought = "basket", expired = "hourglass", cancelle
 local TAKES = { sold = true, bought = true, expired = true, cancelled = true, refund = true }
 local ATTACHMENTS = type(ATTACHMENTS_MAX_RECEIVE) == "number" and ATTACHMENTS_MAX_RECEIVE or 16
 
-function ns.MailboxOn() return db ~= nil and db.featureMail ~= false end
+function ns.MailboxOn() return db ~= nil and ns.FeatureOn("mail") end
 
 -- A value the game hides from addons counts as missing.
 ---@return any

@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Buy and Sell can be switched off (Settings > General > Features), for those who only want to snipe. Nothing saved is lost." },
 	{ 1, "Sell > Statistics: what the day brought, per Snipe, Groups and Crafting: spent, sold and profit, and what you earned in all, for today, the week, the month or all time. Profit counts what sold, against what those pieces cost; unsold stock is shown on hover. Groups and crafting count from this version on. The four tiles above the chart made way for it." },
 	{ 1, "Groups: categories on top. Weapons, Armor, Cloaks & jewelry, Materials, Consumables and Other, each with one tick for everything in it; VendorFloor sorts your groups into them. Open a category to see its groups and folders." },
 	{ 1, "Groups: a button next to \"Select all\" closes all categories and folders at once, and opens them again." },
@@ -39,6 +40,7 @@ ns.WhatsNew = {
 	{ 1, "A mailbox of its own: sold, bought, expired and cancelled auctions at a glance, with the profit of every sale. One click collects all of it, or one kind, as fast as the server answers. Letters and C.O.D. are never touched, \"Blizzard mail\" shows the usual window. The settings switch it off." },
 	{ 1, "The switch on top shows how many finds are waiting on Snipe, also while you are on Buy or Sell. The mark is green while the search runs." },
 	{ 1, "Buy has four tabs instead of seven: Search, Groups, Crafting and Waylaid. Your recent searches, favourites and shopping lists stand under the search box until you search; the x in the box brings them back. Right-click a list to edit it." },
+	{ 1, "Sell: when the only listing of an item asks an unrealistic price, it shows in grey brackets as the current low, and your item gets a price it is worth, at least the break-even, instead of \"hold\"." },
 	{ 1, "Sell: \"Scan all\" selects an item again after you went through the whole list. Everything skipped or held counted as done for the session, so nothing was selected." },
 	{ 1, "Buy: an item opened from Sell, Snipe, Groups or Crafting (Shift-click) shows a Back button that takes you there again." },
 	{ 1, "Buy: above an item's auctions you see its price of the last days; a click opens the price history." },
@@ -223,4 +225,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "9be03645"
+ns.WhatsNewSum = "cc39a6cb"

@@ -346,6 +346,8 @@ function handlers.AUCTION_HOUSE_SHOW()
 	-- your faction's and the neutral auction house keep their own prices and finds (#63)
 	local switched = ns.SwitchHouse and ns.SwitchHouse(ns.HouseOfNpc())
 	pcall(RestoreFinds)
+	-- a side switched off since (imported settings): not shown
+	if not ns.SideOn(ns.ShownSide()) then ns.SetSide("buy") end
 	-- the side and page chosen in Settings > Start on, before the window is drawn
 	if ns.ApplyStartTab then ns.ApplyStartTab() end
 	if switched then
