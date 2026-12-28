@@ -576,8 +576,8 @@ ns.StartCraftScan = function()
 		SetStatus(L["Open each profession window once so VendorFloor can read your recipes."])
 		return false
 	end
-	local all, known = list, nil ---@type table, integer
-	list, known = CraftMissing(all)
+	local all, known = list, select(2, CraftMissing(list))
+	list = CraftMissing(all)
 	if not list[1] then
 		-- a second click within a few seconds looks everything up all the same (never continuous mode)
 		if db.loop or GetTime() - (ns.craftAsked or -CRAFT_AGAIN) >= CRAFT_AGAIN then
