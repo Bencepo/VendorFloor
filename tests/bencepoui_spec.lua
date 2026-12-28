@@ -28,9 +28,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 36", function()
+	it("is minor 37", function()
 		local _, minor = Load()
-		assert.are.equal(36, minor)
+		assert.are.equal(37, minor)
 	end)
 
 	it("SettingsApply fills an existing table in place, so controls bound to it keep working (minor 36)", function()
