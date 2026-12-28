@@ -1094,6 +1094,8 @@ function S.Record(row, id, name, qty, cost)
 	local G = ns.Groups
 	if not (G and G.Own and G.Own.Record(row, qty, cost)) and ns.Paid then ns.Paid.Add(id, name, qty, cost, nil, group) end
 	if G and G.Stock then G.Stock.Bought(id, name, qty) end
+	-- a reagent of the crafting tab's run, for the balance (CraftPlan.lua)
+	if not (row and row.group) and ns.CraftPlan and ns.CraftPlan.Record then ns.CraftPlan.Record(id, qty, cost) end
 end
 
 local ev = {}

@@ -260,6 +260,31 @@ function ns.RecordFlipDeposit(itemID, deposit)
 	Changed()
 end
 
+-- Materials bought for crafting (CraftPlan.lua), for the balance on the statistics page.
+function ns.RecordCraftBuy(cost)
+	if not (db and cost and cost > 0) then return end
+	db.crafttotal = db.crafttotal or {}
+	Add(db.crafttotal, "spent", cost)
+	local day = Day()
+	Add(day, "cBuys", 1)
+	Add(day, "cSpent", cost)
+	Changed()
+end
+
+-- Crafted goods sold at auction: income after the cut, cost = what their materials cost.
+function ns.RecordCraftSale(itemID, income, cost)
+	if not db then return end
+	db.crafttotal = db.crafttotal or {}
+	Add(db.crafttotal, "sold", income)
+	Add(db.crafttotal, "soldCost", cost)
+	local day = Day()
+	Add(day, "cSold", income)
+	Add(day, "cCost", cost)
+	Add(day, "cSales", 1)
+	DayItem(day, itemID, income - cost, 1)
+	Changed()
+end
+
 -- Units still to sell and what a vendor pays for them.
 function ns.Unsold()
 	local units, value = 0, 0
