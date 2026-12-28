@@ -28,6 +28,7 @@ describe("the Snipe page", function()
 			function m.GetPushedTexture(f) f.pt = f.pt or m.CreateTexture(f) return f.pt end
 			function m.GetHighlightTexture(f) f.ht = f.ht or m.CreateTexture(f) return f.ht end
 			function m.IsVisible(f) return f.shown end
+			function m.CreateLine(f) return m.CreateTexture(f) end
 			local create = e.CreateFrame
 			e.CreateFrame = function(...)
 				local f = create(...)
@@ -128,5 +129,124 @@ describe("the Snipe page", function()
 		assert.is_true(P.panel:IsShown())
 		ns.ToggleSide()
 		assert.equal("shop", ns.Side())
+	end)
+
+	it("lists today's purchases while there is no find, both kinds, the latest first", function()
+		local now = os.time()
+		env.time = function() return now end
+		ns.RecordBuy(7000, 1, 1200, 6300, "vendor", "Scouting Tunic of the Owl")
+		ns.RecordBuy(7001, 1, 3300, 5200, "de", "Dark Leather Cloak")
+		table.insert(ns.db.snipeLog, 1, { t = now - 3 * 86400, id = 1, link = "Old", n = 1, cost = 1, value = 2 })
+		ns.Refresh()
+		assert.is_true(P.bought:IsShown())
+		assert.is_false(P.list:IsShown())
+		assert.is_true(P.best.idle:IsShown())
+		assert.equal(2, #P.bought.data)
+		assert.truthy(P.bought.data[1].cells[1]:find("Dark Leather Cloak", 1, true))
+		local n, spent, gain = P.Today()
+		assert.same({ 2, 4500, 7000 }, { n, spent, gain })
+		-- two finds: the list again
+		Find("Hide", "vendor", 400, 625)
+		Find("Boots", "vendor", 100, 625)
+		ns.Refresh()
+		assert.is_true(P.list:IsShown())
+		assert.is_false(P.bought:IsShown())
+		assert.is_false(P.best.idle:IsShown())
+	end)
+
+	it("the progress: the checks of a round, then the pause until the next one", function()
+		ns.db.interval = 10
+		assert.is_nil(P.Progress(100))
+		ns.scan.nextAt = 104
+		local done, left = P.Progress(100)
+		assert.is_true(math.abs(done - 0.6) < 0.001)
+		assert.equal(4, left)
+		ns.queue[1], ns.queue[2], ns.queue[3] = {}, {}, {}
+		local a = P.Progress(100)
+		ns.queue[3], ns.queue[2] = nil, nil
+		assert.is_true(P.Progress(100) > a)
+		ns.scan.active = true
+		assert.is_nil(P.Progress(100))
+	end)
+
+	it("the switch counts the finds of the kinds switched on, also from Buy", function()
+		ns.CanDisenchant = function() return true end
+		Find("Hide", "vendor", 400, 625)
+		Find("Boots", "de", 1400, 2060)
+		ns.SetSide("shop")
+		ns.Refresh()
+		assert.equal(2, ns.SnipeCount())
+		P.Toggle("de")
+		assert.equal(1, ns.SnipeCount())
+	end)
+
+	it("Buy has four tabs; history, lists and prices are pages of Search with a way back", function()
+		local S, keys = ns.shop, {}
+		for _, t in ipairs(S.TABS) do keys[#keys + 1] = t.key end
+		assert.same({ "Search", "Groups", "Crafting", "Waylaid" }, keys)
+		for _, name in ipairs({ "Search history", "Shopping lists", "Price history" }) do
+			ns.ShowBuyTab(name)
+			assert.equal(name, S.tab)
+			assert.equal("Search", S.BarKey())
+			assert.is_true(S.pages[name]:IsShown())
+			assert.is_false(S.pages.Search:IsShown())
+			S.pages[name].back.scripts.OnClick()
+			assert.equal("Search", S.tab)
+			assert.is_false(S.pages[name]:IsShown())
+		end
+	end)
+
+	it("the start page: recent searches, favourites and lists, back to it with the x", function()
+		local S, L = ns.shop, ns.Shopping
+		ns.SetSide("shop")
+		ns.AddRecentSearch("Runecloth", {})
+		ns.AddRecentSearch("Silk", { exact = true })
+		L.ToggleFavourite("Runecloth")
+		L.Save("Alchemy", { { term = "Dreamfoil" }, { term = "Icecap" } })
+		L.Save("Empty", {})
+		ns.RefreshShop()
+		assert.is_true(S.AtHome())
+		assert.is_true(S.home:IsShown())
+		local recent = L.HomeRecent()
+		assert.equal(2, #recent) -- the favourite is not repeated
+		assert.truthy(recent[1].cells[1]:find("Runecloth", 1, true))
+		local lists = L.HomeLists()
+		assert.equal(3, #lists) -- two lists and "New list"
+		local searched, opened
+		ns.BuySearchList = function(terms) searched = #terms end
+		local open = L.Open
+		L.Open = function(l) opened = l.name end
+		lists[1].onClick(nil, "LeftButton")
+		assert.equal(2, searched)
+		lists[1].onClick(nil, "RightButton")
+		assert.equal("Alchemy", opened)
+		lists[2].onClick(nil, "LeftButton") -- nothing to search in it
+		assert.equal("Empty", opened)
+		L.Open = open
+		-- a search takes its place, the x brings it back; a late answer is dropped
+		S.Search("Silk")
+		assert.is_false(S.AtHome())
+		assert.is_false(S.home:IsShown())
+		S.Reset()
+		assert.is_true(S.home:IsShown())
+		S.inflight = "browse"
+		S.events.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.is_nil(S.inflight)
+		assert.is_true(S.AtHome())
+	end)
+
+	it("an item's auctions carry its price history, a click opens it", function()
+		local S = ns.shop
+		ns.SetSide("shop")
+		S.sel, S.listings = { id = 7000, name = "Runecloth", key = { itemID = 7000 } }, {}
+		ns.RefreshShop()
+		assert.is_true(S.strip:IsShown())
+		assert.equal(7000, S.strip.id)
+		S.strip.scripts.OnClick(S.strip)
+		assert.equal("Price history", S.tab)
+		ns.ShowBuyTab("Search")
+		assert.equal(7000, S.sel.id) -- the auctions are still open
+		S.Back()
+		assert.is_false(S.strip:IsShown())
 	end)
 end)

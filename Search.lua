@@ -36,11 +36,13 @@ ns.shop = S
 -- The Buy side's tabs: Search is built here, then the tabs of ns.BuyTabOrder (BuyKit.lua:
 -- ns.BuyTabs[name] = { label, icon, Build = fn(parent), Show = fn(), Hide = fn() }). A tab of the
 -- approved design without a module shows "Coming soon".
+-- 2.1 (Ben, Dec 28: "we have to reduce the number of entries", sketch VF-Tabs-Tagesknopf-Bilanz): four
+-- tabs, Search, Groups, Crafting, Waylaid. Modules with sub = true (Search history, Shopping lists, Price
+-- history) are pages of Search: opened from its start page (S.BuildHome) and from an item's auctions
+-- (S.PaintHistory), with a button back to Search.
 ns.BuyTabs = ns.BuyTabs or {}
 ns.BuyTabOrder = ns.BuyTabOrder or {}
 local FALLBACK = {
-	{ key = "Shopping lists", label = L["Shopping lists"], icon = "list" },
-	{ key = "Price history", label = L["Price history"], icon = "chart" },
 	{ key = "Waylaid", label = L["Waylaid"], icon = "basket" },
 }
 -- the short keys of #119's first draft
@@ -55,7 +57,7 @@ local function MakeTabs()
 	local seen = {}
 	for _, name in ipairs(ns.BuyTabOrder) do
 		local m = ns.BuyTabs[name]
-		if m and name ~= "Search" and not seen[name] then
+		if m and not m.sub and name ~= "Search" and not seen[name] then
 			seen[name] = true
 			TABS[#TABS + 1] = { key = name, label = m.label or name, icon = m.icon or "list" }
 			if name == "Groups" then TABS[#TABS + 1] = { key = "Crafting", label = L["Crafting"], icon = "layers" } end
@@ -68,6 +70,12 @@ end
 S.MakeTabs = MakeTabs
 
 local function Module(t) return ns.BuyTabs[t.key] end
+-- The tab lit in the bar: a page of Search lights Search.
+local function BarKey()
+	local m = ns.BuyTabs[S.tab]
+	return m and m.sub and "Search" or S.tab
+end
+S.BarKey = BarKey
 
 local function Status(msg)
 	ns.ShopStatus(msg)
@@ -785,6 +793,24 @@ function S.Open(r)
 	ns.RefreshWindow()
 end
 
+-- Nothing searched or opened: the start page shows (also while a category is picked, but not searched yet).
+function S.AtHome()
+	return not (S.sel or S.searching or S.loading or S.batch or S.queryAt) and S.results[1] == nil
+end
+
+-- Forgets the search shown and its category; the filters stay. A purchase under way is not touched.
+function S.Reset()
+	if S.buying == "confirming" then return end
+	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
+	S.sel, S.listings, S.pick, S.picked, S.batch, S.variant, S.maxPrice = nil, {}, nil, nil, nil, nil, nil
+	S.results, S.listOffset, S.queryAt, S.node, S.text = {}, 0, nil, nil, ""
+	S.searching, S.loading, S.full = false, false, false
+	if S.pending and S.pending.kind ~= "ext" then S.pending = nil end -- not sent yet; Waylaid's own query stays
+	if S.box then S.box:SetText("") end
+	Status("")
+	ns.RefreshWindow()
+end
+
 function S.Back()
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.listOffset = nil, {}, nil, 0
@@ -1068,7 +1094,13 @@ end
 
 local ev = {}
 function ev.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
-	if S.inflight == "browse" or S.inflight == "more" then S.ReadBrowse() end
+	if S.inflight ~= "browse" and S.inflight ~= "more" then return end
+	if not S.queryAt then
+		-- the answer of a search cleared meanwhile (S.Reset)
+		S.inflight, S.doneAt = nil, GetTime()
+		return
+	end
+	S.ReadBrowse()
 end
 ev.AUCTION_HOUSE_BROWSE_RESULTS_ADDED = ev.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED
 function ev.COMMODITY_SEARCH_RESULTS_UPDATED(id)
@@ -1605,7 +1637,7 @@ function ns.BuildShop(f)
 	S.panel, S.win = panel, f
 	MakeTabs()
 
-	S.tabButtons = TabBar(panel, function() return S.tab end)
+	S.tabButtons = TabBar(panel, BarKey)
 
 	local content = CreateFrame("Frame", nil, panel)
 	content:SetPoint("TOPLEFT", 0, -43)
@@ -1626,23 +1658,36 @@ function S.SetTab(key)
 	if not S.panel then S.tab = key or "Search" return end
 	local t
 	for _, x in ipairs(TABS) do if x.key == key then t = x end end
+	local sub = ns.BuyTabs[key]
+	if not t and sub and sub.sub then t = { key = key, label = sub.label or key, sub = true } end
 	t = t or TABS[1]
 	local old = S.tab
 	S.tab = t.key
 	if not S.panel then return end
-	for _, x in ipairs(TABS) do
-		local page = S.pages[x.key]
-		local m = Module(x)
-		if x.key ~= t.key then
-			if page then page:Hide() end
-			if m and m.Hide and page and old == x.key then pcall(m.Hide) end
+	for name, page in pairs(S.pages) do
+		if name ~= t.key then
+			page:Hide()
+			local m = ns.BuyTabs[name]
+			if m and m.Hide and old == name then pcall(m.Hide) end
 		end
 	end
 	local page = S.pages[t.key]
 	local m = Module(t)
 	if not page and m and m.Build then
 		page = CreateFrame("Frame", nil, S.content)
-		page:SetAllPoints()
+		if t.sub then
+			-- a page of Search: the way back above it
+			page:SetPoint("TOPLEFT", 0, -40)
+			page:SetPoint("BOTTOMRIGHT", 0, 0)
+			local back = ns.FlatButton(page, 90, 24)
+			back:SetText("‹ " .. L["Search"])
+			back:SetWidth(ceil(back:GetFontString():GetStringWidth() + 28))
+			back:SetPoint("BOTTOMLEFT", page, "TOPLEFT", 16, 4)
+			back:SetScript("OnClick", function() S.SetTab("Search") end)
+			page.back = back
+		else
+			page:SetAllPoints()
+		end
 		local ok, err = pcall(m.Build, page)
 		if not ok then ns.Print(tostring(err)) end
 		S.pages[t.key] = page
@@ -1727,8 +1772,34 @@ function S.BuildSearch(page)
 	glass:SetPoint("LEFT", 8, 0)
 	glass:SetTexture(ART .. "search")
 	glass:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
-	box:SetTextInsets(28, 8, 0, 0)
-	box:SetScript("OnTextChanged", function(self) hint:SetShown(self:GetText() == "") end)
+	box:SetTextInsets(28, 26, 0, 0)
+	-- the x empties the search: back to the start page with the recent searches and the lists
+	local clear = CreateFrame("Button", nil, box)
+	clear:SetSize(22, 22)
+	clear:SetPoint("RIGHT", -2, 0)
+	clear.tex = clear:CreateTexture(nil, "OVERLAY")
+	clear.tex:SetTexture(ART .. "close")
+	clear.tex:SetSize(12, 12)
+	clear.tex:SetPoint("CENTER")
+	clear.tex:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
+	clear:SetScript("OnEnter", function(self)
+		self.tex:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine(L["Clear the search"])
+		GameTooltip:AddLine(L["Shows your recent searches and lists again."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	clear:SetScript("OnLeave", function(self)
+		self.tex:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
+		GameTooltip:Hide()
+	end)
+	clear:SetScript("OnClick", function() box:ClearFocus() S.Reset() end)
+	ns.TipGone(clear)
+	S.clearBtn = clear
+	box:SetScript("OnTextChanged", function(self)
+		hint:SetShown(self:GetText() == "")
+		clear:SetShown(self:GetText() ~= "" or not S.AtHome())
+	end)
 	box:SetScript("OnEnterPressed", function(self)
 		self:ClearFocus()
 		S.Search(self:GetText())
@@ -1915,6 +1986,12 @@ function S.BuildSearch(page)
 	list.empty:SetPoint("RIGHT", -16, 0)
 	list.empty:SetJustifyH("CENTER")
 	list:SetScript("OnSizeChanged", function() if page:IsShown() then ns.RefreshShop() end end)
+	if ns.BuildSearchHome then S.home = ns.BuildSearchHome(list) end -- Shopping.lua
+	if ns.HistoryStrip then S.strip = ns.HistoryStrip(list) end       -- History.lua
+	if S.strip then
+		S.strip:SetPoint("TOPLEFT", 1, -27)
+		S.strip:SetPoint("TOPRIGHT", -1, -27)
+	end
 
 	-- footer: where you are and the status on the left, amount and Buy on the right
 	local line = page:CreateTexture(nil, "ARTWORK")
@@ -2284,6 +2361,22 @@ local function RenderListNow()
 	if w <= 0 then return end
 	local hdr = list.hdr
 	local sel = S.sel
+	-- the start page instead of an empty list
+	local home = S.home ~= nil and S.AtHome()
+	if S.home then
+		S.home:SetShown(home)
+		if home then S.home:Refresh() end
+	end
+	if S.clearBtn then S.clearBtn:SetShown(S.box:GetText() ~= "" or not S.AtHome()) end
+	-- an item's price history above its auctions
+	local down = 0
+	if S.strip then
+		S.strip:SetShown(sel ~= nil)
+		if sel then
+			S.strip:SetItem(sel.id)
+			down = S.strip:GetHeight()
+		end
+	end
 	local items = sel and S.listings or S.results
 	local cols = Columns(w, not sel and AnyDps(items), sel ~= nil)
 	local labels
@@ -2309,7 +2402,7 @@ local function RenderListNow()
 			c.sortKey = nil
 		end
 	end
-	local fit = max(floor(((list:GetHeight() or 0) - 32) / ROW_H), 1)
+	local fit = max(floor(((list:GetHeight() or 0) - 32 - down) / ROW_H), 1)
 	S.listOffset = max(min(S.listOffset, #items - fit), 0)
 	local running = 0
 	for i = 1, S.listOffset do
@@ -2329,7 +2422,7 @@ local function RenderListNow()
 			r.result, r.listing, r.inQty = nil, nil, nil
 			if e then
 				r:ClearAllPoints()
-				r:SetPoint("TOPLEFT", list, "TOPLEFT", 1, -28 - (i - 1) * ROW_H)
+				r:SetPoint("TOPLEFT", list, "TOPLEFT", 1, -28 - down - (i - 1) * ROW_H)
 				r:SetPoint("RIGHT", list, "RIGHT", -1, 0)
 				local cells = r.cells
 				local m = C.muted
@@ -2397,7 +2490,9 @@ local function RenderListNow()
 			or L["Type a name and press Enter, or pick a category on the left. Click an item for its auctions."]))
 	end
 	list.empty:SetText(empty or "")
-	list.empty:SetShown(empty and true or false)
+	list.empty:SetPoint("TOPLEFT", 16, -44 - down)
+	list.empty:SetShown(empty and not home and true or false)
+	hdr:SetShown(not home)
 	if ns.UpdateScroll then ns.UpdateScroll(ns.ROWS) end
 end
 function S.RenderList()

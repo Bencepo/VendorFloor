@@ -224,6 +224,74 @@ function ns.ShowPriceHistory(id)
 	Refresh()
 end
 
+-- The strip above an item's auctions (2.1, sketch VF-Tabs-Tagesknopf-Bilanz): its price as a small line, the
+-- usual price and the latest low; a click opens the price history. strip:SetItem(itemID).
+function ns.HistoryStrip(parent)
+	local C = ns.C
+	local W, HIGH = 150, 26
+	local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+	b:SetHeight(44)
+	ns.Flat(b, C.panel, C.line)
+	b.lines = {}
+	b.text = Kit.Text(b, { template = "GameFontHighlight" })
+	b.text:SetPoint("TOPLEFT", W + 28, -7)
+	b.text:SetPoint("RIGHT", -10, 0)
+	b.hint = Kit.Text(b, { color = C.muted })
+	b.hint:SetPoint("BOTTOMLEFT", W + 28, 7)
+	b.hint:SetPoint("RIGHT", -10, 0)
+	b:SetScript("OnEnter", function(self) ns.Flat(self, C.panel, C.gold) end)
+	b:SetScript("OnLeave", function(self) ns.Flat(self, C.panel, C.line) end)
+	b:SetScript("OnClick", function(self) ns.ShowPriceHistory(self.id) end)
+	local at -- when it was read
+	-- the days' medians, else their lows, as one line
+	local function Draw(self, series, days)
+		local low, high, points = nil, nil, {}
+		for _, day in ipairs(days) do
+			local v = series[day].median or series[day].low
+			if v then
+				points[#points + 1] = { day, v }
+				low, high = math.min(low or v, v), max(high or v, v)
+			end
+		end
+		local first, span = days[1] or 0, max((days[#days] or 0) - (days[1] or 0), 1)
+		local range = max((high or 0) - (low or 0), 1)
+		local function At(p) return 12 + (p[1] - first) / span * W, 9 + (p[2] - low) / range * HIGH end
+		for i = 1, max(#points - 1, #self.lines) do
+			local line = self.lines[i]
+			if points[i + 1] then
+				if not line and self.CreateLine then
+					line = self:CreateLine(nil, "ARTWORK")
+					line:SetThickness(1.5)
+					line:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+					self.lines[i] = line
+				end
+				if line then
+					line:SetStartPoint("BOTTOMLEFT", self, At(points[i]))
+					line:SetEndPoint("BOTTOMLEFT", self, At(points[i + 1]))
+					line:Show()
+				end
+			elseif line then
+				line:Hide()
+			end
+		end
+		return #points
+	end
+	function b:SetItem(id)
+		local now = GetTime()
+		-- the list is drawn often: the history is read again only for another item or after a while
+		if id == self.id and at and now - at < 5 then return end
+		self.id, at = id, now
+		local pk = ns.PlainKey and ns.PlainKey(id)
+		local series, days = H.Series(id)
+		local n = Draw(self, series, days)
+		Kit.Fit(self.text, L["Usual price %s · latest low %s"]:format(Kit.Money(pk and ns.MarketValue and (ns.MarketValue(pk)) or nil),
+			Kit.Money(pk and ns.LowValue and ns.LowValue(pk) or nil)))
+		Kit.Fit(self.hint, n > 0 and L["Click: the price history of the last %d days."]:format(H.DAYS) or L["No price history yet. It grows with every scan and search."])
+	end
+	b:Hide()
+	return b
+end
+
 local function Take()
 	local text = ui.box:GetText() or ""
 	local id = ns.ItemFromText and ns.ItemFromText(text) or tonumber(text:match("item:(%d+)") or text)
@@ -312,7 +380,7 @@ local function Build(parent)
 end
 
 Kit.Register("Price history", {
-	label = L["Price history"], icon = "chart",
+	label = L["Price history"], icon = "chart", sub = true, -- a page of Search (2.1)
 	Build = Build,
 	Show = function() if ui then Refresh() end end,
 	Hide = function() end,

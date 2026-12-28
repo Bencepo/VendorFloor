@@ -108,11 +108,11 @@ describe("round 13 (Dec 25)", function()
 			S, H = ns.Shopping, ns.SearchHistory
 		end)
 
-		it("comes right after Search", function()
+		it("is a page of Search, not a tab (2.1: four tabs)", function()
 			assert.equal("Search history", ns.BuyTabOrder[1])
 			ns.shop.MakeTabs()
 			assert.equal("Search", ns.shop.TABS[1].key)
-			assert.equal("Search history", ns.shop.TABS[2].key)
+			for _, t in ipairs(ns.shop.TABS) do assert.is_nil((ns.BuyTabs[t.key] or {}).sub) end
 		end)
 
 		it("keeps term, filters and time, the newest first, and the same search once", function()

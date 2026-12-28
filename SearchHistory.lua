@@ -94,12 +94,14 @@ function H.Remove(i)
 	local S = Shop()
 	if S then S.RemoveHistory(i) end
 	H.Refresh()
+	if ns.RefreshShop then ns.RefreshShop() end -- the start page of Search
 end
 
 function H.Clear()
 	local S = Shop()
 	if S then S.ClearHistory() end
 	H.Refresh()
+	if ns.RefreshShop then ns.RefreshShop() end
 end
 
 -- From Shopping.lua after each new search.
@@ -240,7 +242,7 @@ local function Build(parent)
 			H.Clear()
 		end
 	end)
-	Kit.Tip(clear, L["Clear history"], L["Removes every search of the history. Favourites on the Shopping lists tab stay."])
+	Kit.Tip(clear, L["Clear history"], L["Removes every search of the history. Favourites stay."])
 	ui.clear = clear
 	local count = Kit.Text(root, { color = ns.C and ns.C.muted })
 	count:SetPoint("BOTTOMLEFT", 2, 12)
@@ -258,7 +260,7 @@ end
 
 -- Registered before the Shopping lists tab (the .toc loads this file first): right after Search.
 Kit.Register("Search history", {
-	label = L["Search history"], icon = "clock",
+	label = L["Search history"], icon = "clock", sub = true, -- a page of Search (2.1)
 	Build = Build,
 	Show = function() H.Refresh() end,
 	Hide = function() end,
