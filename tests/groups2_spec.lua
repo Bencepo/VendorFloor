@@ -382,12 +382,20 @@ describe("groups, round 2", function()
 			assert.is_false(c.more)
 			assert.equal(math.floor(480 * 0.95) - c.deposit - c.unit, c.profit)
 		end
-		local text = {}
-		for _, line in ipairs(G.Tip(found[1])) do text[#text + 1] = type(line) == "table" and table.concat(line, ": ") or line end
-		text = table.concat(text, "\n")
-		for _, part in ipairs({ "Gladius of the Monkey", "Suffix: of the Monkey", "for the cheaper ones",
-			"Cheaper ones than the group value: 4", "Items the ratio rests on: 5", "Floor: ", "Deposit: ",
-			"Profit after 5% cut and deposit: ", "× 6.0 = " }) do
+		local function Text()
+			local text = {}
+			for _, line in ipairs(G.Tip(found[1])) do text[#text + 1] = type(line) == "table" and table.concat(line, ": ") or line end
+			return table.concat(text, "\n")
+		end
+		local short = Text()
+		for _, part in ipairs({ "Gladius of the Monkey", "Buy now: ", "Sell for: ", "Profit: ", "Vendor pays: ", "Hold Shift" }) do
+			assert.truthy(short:find(part, 1, true), part)
+		end
+		assert.is_nil(short:find("cheaper auction", 1, true))
+		env.IsShiftKeyDown = function() return true end
+		local text = Text()
+		for _, part in ipairs({ "Vendor price × 6.0, from 5 items: ", "4 cheaper auctions of its kind: −", "5% cut and deposit: −",
+			"Better than the vendor from: " }) do
 			assert.truthy(text:find(part, 1, true), part)
 		end
 		-- the item list gives one price per item: more units of it are not counted, but marked

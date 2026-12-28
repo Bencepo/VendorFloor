@@ -970,7 +970,8 @@ end
 -- Asks first in our own popup when the price is far over the usual (setting); else at once.
 local function Guarded(unit, go)
 	local pct = S.Over(unit)
-	if not pct then return go() end
+	local yes = S.overOk
+	if not pct or yes and yes.r == S.sel and unit <= yes.unit then return go() end
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if not (UI and UI.Confirm) then return go() end
 	local r = S.sel
@@ -979,7 +980,14 @@ local function Guarded(unit, go)
 		title = L["Far over the usual price"],
 		text = "|cffff5a4a" .. L["%s costs %s each: %d%% over its usual price of %s."]:format(r.name or "?", Money(unit), pct, Money(r.usual)) .. "|r",
 		accept = L["Buy anyway"], cancel = L["Cancel"],
-		onAccept = go,
+		-- the game refused a purchase started from the question's button (ADDON_ACTION_BLOCKED, Ben, Dec 28):
+		-- the yes is kept for this item up to this price, the next click on the big button buys
+		onAccept = function()
+			if S.sel ~= r then return end
+			S.overOk = { r = r, unit = unit }
+			Status(L["Allowed for this item: click the button once more to buy."])
+			ns.RefreshWindow()
+		end,
 	})
 end
 

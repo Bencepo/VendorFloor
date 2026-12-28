@@ -16,6 +16,8 @@ ns.WhatsNew = {
 	{ 1, "The break-even on Sell knows what you paid on the Buy side too (Search, Groups and the offer to buy cheaper listings): buying more at a higher price raises it. Counted from this version on." },
 	{ 1, "Watchlist and Market Flips moved into Buy > Groups; their tabs under Profit are gone. The watchlist is the first category: each item keeps its own limit, add and remove items right in the list, your entries and the alert sound stay. \"Everything else\" at the end takes what none of your groups covers (recipes, bags, pets) and lies far below its usual lowest price: no grey items, gear only if you sold it before; filled by the full scan, the best 20 finds, one per item." },
 	{ 1, "Sell: a purchase nobody else lists is offered at your break-even instead of being held when similar items are worth less." },
+	{ 1, "Groups: a find's tooltip shows what decides: buy now, sell for, profit, what a vendor pays and how soon it sells. Hold Shift to see how the price comes about and what you sold." },
+	{ 1, "Fixed: \"Buy anyway\" for a price far over the usual was blocked by the game. The yes now allows that item, the next click on the button buys it." },
 	{ 1, "Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it (\"Rageclaw Cloak of the Beast\": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits." },
 	{ 1, "Sell: armour and weapons without a current low no longer say \"vendor\" when the only listing was ignored as far too cheap. Similar items price them, else the \"no offers\" price." },
 	{ 1, "Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first." },
@@ -197,4 +199,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "283e203a"
+ns.WhatsNewSum = "7ccd91c1"

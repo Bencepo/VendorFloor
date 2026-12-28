@@ -419,13 +419,12 @@ function Kit.Table(parent, cols, rowH)
 			local lines = row and row.tip and row.tip(row)
 			if not lines then return end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			-- lines.link: the item's own tooltip instead of the first line
-			local item = lines.link and pcall(GameTooltip.SetHyperlink, GameTooltip, lines.link)
+			-- lines.shift: other lines while Shift is held (built anew when it changes)
+			if lines.shift then pcall(self.RegisterEvent, self, "MODIFIER_STATE_CHANGED") end
 			for k, line in ipairs(lines) do
-				if k == 1 and item then
-					GameTooltip:AddLine(" ")
-				elseif type(line) == "table" then
-					GameTooltip:AddDoubleLine(line[1], line[2], 0.8, 0.8, 0.8, 1, 1, 1)
+				if type(line) == "table" then
+					local label = line.strong and 1 or 0.8
+					GameTooltip:AddDoubleLine(line[1], line[2], label, label, label, 1, 1, 1)
 				elseif k == 1 then
 					GameTooltip:SetText(line, 1, 1, 1)
 				else
@@ -434,7 +433,13 @@ function Kit.Table(parent, cols, rowH)
 			end
 			GameTooltip:Show()
 		end)
-		r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		r:SetScript("OnEvent", function(self)
+			if GameTooltip:GetOwner() == self then self:GetScript("OnEnter")(self) else pcall(self.UnregisterEvent, self, "MODIFIER_STATE_CHANGED") end
+		end)
+		r:SetScript("OnLeave", function(self)
+			pcall(self.UnregisterEvent, self, "MODIFIER_STATE_CHANGED")
+			GameTooltip:Hide()
+		end)
 		ns.TipGone(r)
 		r:SetScript("OnMouseWheel", function(_, delta) t:Scroll(delta) end)
 		t.lines[i] = r

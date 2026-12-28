@@ -119,12 +119,17 @@ function N.Factor(id, name)
 	return f
 end
 
--- The tooltip's line for it, nil when it changes nothing.
-function N.FactorText(f)
+-- Where it comes from: the item's own sales, or (never one of it sold or listed) your gear of its slot.
+function N.FactorLabel(f, id, name)
+	local own = select(2, N.Of(id, name)).item ~= nil
+	if f < 1 then return own and L["Yours of it sell slower"] or L["Your gear of this slot sells slower"] end
+	return own and L["Yours of it sell faster"] or L["Your gear of this slot sells faster"]
+end
+
+-- The tooltip's line for it on the Sell tab, nil when it changes nothing.
+function N.FactorText(f, id, name)
 	if not f or f == 1 then return nil end
-	local pct = floor(math.abs(f - 1) * 100 + 0.5)
-	return f < 1 and L["%d%% lower: yours of it sell slower than your average."]:format(pct)
-		or L["%d%% higher: yours of it sell faster than your average."]:format(pct)
+	return ("%s: %s%d %%"):format(N.FactorLabel(f, id, name), f < 1 and "−" or "+", floor(math.abs(f - 1) * 100 + 0.5))
 end
 
 -- The estimate of a find, kept on it while the counts are.
@@ -146,8 +151,8 @@ local ART = "|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\%s:8:8:0:0:
 
 local function Hours(hours) return max(floor(hours + 0.5), 1) end
 
--- "●●○ ~8 h" for the table and the tooltip.
-function N.Text(c)
+-- "●●○ ~8 h" for the table ("new" for an item you never had) and, always with the hours, the tooltip.
+function N.Text(c, always)
 	local hours, why = N.Hours(c)
 	local n, gold = N.Dots(hours, why.known), ns.C and ns.C.gold or { 0.88, 0.7, 0.35 }
 	local out = ""
@@ -156,16 +161,16 @@ function N.Text(c)
 		local c1 = on and gold or { 0.45, 0.4, 0.3 }
 		out = out .. ART:format(on and "circle" or "ring", floor(c1[1] * 255), floor(c1[2] * 255), floor(c1[3] * 255))
 	end
-	return out .. " " .. (why.known and L["~%d h"]:format(Hours(hours)) or L["new"])
+	return out .. " " .. ((why.known or always) and L["~%d h"]:format(Hours(hours)) or L["new"])
 end
 
 -- The tooltip's lines, added through pair(label, value).
 function N.Lines(c, pair)
-	local hours, why = N.Hours(c)
+	local _, why = N.Hours(c)
 	local function Line(label, e)
 		if e then pair(label, L["%d sold in %d h"]:format(e.sold, Hours(e.hours))) end
 	end
-	Line(L["Yours of this item"], why.item)
+	if why.item then Line(L["Yours of this item"], why.item) else pair(L["Yours of this item"], L["never listed"]) end
 	local suffix = c.suffix and c.suffix:gsub("^ ", "") or nil
 	local sub = select(7, ns.GetItemInfo(c.id))
 	if sub == "" then sub = nil end
@@ -175,5 +180,4 @@ function N.Lines(c, pair)
 		Line(L["Yours: %s"]:format(suffix), why.suffix)
 	end
 	Line(why.pool == "gear" and L["All your gear"] or L["All your materials"], why.all)
-	pair(L["Expected to sell in"], L["about %d h in the auction house"]:format(Hours(hours)))
 end

@@ -651,45 +651,41 @@ function M.Detail(c)
 end
 
 function M.Tip(c)
-	if c.group and c.group.virtual then return M.OwnTip(c) end
-	---@type (string|string[])[]
-	local lines = { G.Coloured(c.name, c.quality) }
-	local function Pair(label, value) lines[#lines + 1] = { label, value } end
-	Pair(L["Units"], tostring(c.units))
-	Pair(L["Price / unit"], Money(c.unit))
-	Pair(L["Limit"], Money(c.limit))
-	if c.value then
-		Pair(L["Value / unit"], Money(c.value))
-		Pair(L["Profit after 5% cut"], ns.Gain(c.profit))
+	local kind = c.group and c.group.virtual
+	local many = c.units > 1
+	local shift, Pair, Gap, Foot = G.TipFrame(c, many and L["%d units, the cheapest first"]:format(c.units) or nil)
+	local function Each(v) return v and Money(v) .. (many and " |cff9d9180" .. L["each"] .. "|r" or "") or "–" end
+	if not shift then
+		Pair(L["Buy now"], Each(c.unit))
+		if kind == "watch" then
+			Pair(L["Your limit"], Each(c.limit), true)
+		else
+			Pair(L["Sell for"], Each(c.value))
+			if c.profit then Pair(L["Profit"], ns.Gain(c.profit), true) end
+		end
+		Gap()
+		Pair(L["Next auction"], c.next and Money(c.next) or L["None"])
+		if G.Learn and kind ~= "watch" then Pair(L["Sells in"], G.Learn.Text(c, true)) end
+		return Foot()
 	end
-	lines[#lines + 1] = ValueText(c)
-	lines[#lines + 1] = Steps(c)
-	if G.Learn then G.Learn.Lines(c, Pair) end
-	lines[#lines + 1] = L["Click: open its auctions; the button buys them, the cheapest first."]
-	return lines
-end
-
--- A watched item or one of "Everything else": the game's own tooltip, then only what decides.
-function M.OwnTip(c)
-	---@type table
-	local lines = { G.Coloured(c.name, c.quality), link = c.link or ("item:" .. c.id) }
-	local function Pair(label, value) lines[#lines + 1] = { label, value } end
-	local watch = c.group.virtual == "watch"
-	Pair(c.units > 1 and L["Price now, %d units"]:format(c.units) or L["Price now"], Money(c.unit))
-	if watch then
-		Pair(L["Your limit"], Money(c.limit))
+	if kind == "watch" then
+		if c.value then Pair(L["Usual lowest price"], Money(c.value)) end
+	elseif not c.value then
+		Pair(L["No price history: only the fixed price counts"], Money(c.limit))
 	else
-		Pair(L["Usual lowest price, %d days"]:format(c.days or 0), Money(c.value))
+		Pair((c.little and L["Usual price, little data (%d days)"] or L["Usual lowest price, %d days"]):format(c.days or 0), Money(c.value))
+		Pair(L["Bought up to"], Money(c.limit))
+		Pair(L["5% cut"], "−" .. Money(c.value * c.units - floor(c.value * c.units * (ns.AH_CUT or 0.95))))
 	end
-	Pair(L["Next auction"], c.next and Money(c.next) or L["None"])
-	if not watch then
-		Pair(L["Profit after 5% cut"], ns.Gain(c.profit))
-		local why = G.Learn and select(2, G.Learn.Hours(c))
-		local own = why and why.item
-		Pair(L["Yours of this item"], own and L["%d sold in %d h"]:format(own.sold, max(floor(own.hours + 0.5), 1)) or L["never listed"])
+	for i, e in ipairs(c.steps or {}) do
+		if i > 5 then break end
+		Pair(i == 1 and L["Auctions"] or " ", ("%d × %s"):format(e[2], Money(e[1])))
 	end
-	lines[#lines + 1] = L["Click: open its auctions; the button buys them, the cheapest first."]
-	return lines
+	if G.Learn then
+		Gap()
+		G.Learn.Lines(c, Pair)
+	end
+	return Foot()
 end
 
 -- The row's name: with a grey mark while there is little price history.

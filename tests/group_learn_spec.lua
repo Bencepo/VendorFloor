@@ -111,6 +111,7 @@ describe("learning what sells", function()
 		G.found[group], G.sel = { slow, fast }, group
 		assert.same({ fast, slow }, (G.View(group)))
 		local text = ""
+		env.IsShiftKeyDown = function() return true end
 		for _, l in ipairs(G.Tip(slow)) do if type(l) == "table" then text = text .. l[1] .. "=" .. l[2] .. ";" end end
 		assert.truthy(text:find("0 sold in 20 h", 1, true))
 		assert.truthy(text:find("All your gear=3 sold in 23 h", 1, true))
@@ -174,7 +175,8 @@ describe("learning what sells", function()
 		assert.is_true(other < 1)
 		assert.equal(1, N.Factor(701, "Silk Cloth"))
 		assert.is_nil(N.FactorText(1))
-		assert.truthy(N.FactorText(0.9):find("10%", 1, true))
+		assert.equal("Yours of it sell slower: −10 %", N.FactorText(0.9, 501, "Ranger Cloak of the Bear"))
+		assert.equal("Your gear of this slot sells slower: −10 %", N.FactorText(0.9, 502, "Bandit Cloak of the Owl"))
 		-- a find's group value
 		local list = { { key = { itemID = 501, itemLevel = 35, itemSuffix = 7 }, name = "Ranger Cloak of the Bear", low = 100, qty = 1 } }
 		local group = { name = "x", samples = {} }

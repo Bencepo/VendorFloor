@@ -1998,6 +1998,7 @@ function G.Candidates(group, list, ratio, samples, comps)
 			local full = floor(vendor * used)
 			local own = OwnId(id, e.name, e.key.itemLevel)
 			local price = G.Price(id, vendor, used, comps, own)
+			local grouped = price
 			local lowered = price < full and G.Under(comps, vendor, full, id) or nil
 			local suffix, cap, ref = SuffixOf(id, e.name), nil, nil
 			if suffix and e.low < price then
@@ -2013,7 +2014,7 @@ function G.Candidates(group, list, ratio, samples, comps)
 			if e.low < price then
 				local _, _, quality, _, level = GetItemInfo(id)
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
-					price = price, full = full, vendor = vendor, ratio = used, plain = ratio, learnt = learnt, group = group, samples = samples,
+					price = price, full = full, vendor = vendor, ratio = used, plain = ratio, grouped = grouped, learnt = learnt, group = group, samples = samples,
 					comps = comps, own = own, lowered = lowered,
 					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
 					unsold = unsold and unsold.failed or nil,
@@ -3057,44 +3058,60 @@ function G.SortBy(key)
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
--- The tooltip of a find: what it costs and how its group price comes about.
+-- The tooltip of a find (Ben, Dec 28, canvas board "VF Groups: tooltip of a find"): what decides the purchase;
+-- with Shift held how the price comes about and what you sold.
+function G.TipFrame(c, sub)
+	---@type table
+	local lines = { G.Coloured(c.name, c.quality), shift = true }
+	local function Pair(label, value, strong) lines[#lines + 1] = { label, value, strong = strong } end
+	local function Gap() lines[#lines + 1] = " " end
+	if sub then lines[#lines + 1] = "|cff9d9180" .. sub .. "|r" end
+	local shift = IsShiftKeyDown and IsShiftKeyDown() == true
+	local function Foot()
+		Gap()
+		lines[#lines + 1] = "|cff9d9180" .. (shift and L["Click: open its auctions"] or L["Hold Shift: how the price comes about"]) .. "|r"
+		return lines
+	end
+	return shift, Pair, Gap, Foot
+end
+
 function G.Tip(c)
 	if c.mat then return G.Mat.Tip(c) end
 	local Money = ns.Money
 	local now = G.Now(c)
-	---@type (string|string[])[]
-	local lines = { G.Coloured(c.name, c.quality) }
-	local function Pair(label, value) lines[#lines + 1] = { label, value } end
-	local suffix = c.suffix or SuffixOf(c.id, c.name)
-	Pair(L["Item"], GetItemInfo(c.id) or c.name)
-	if suffix then Pair(L["Suffix"], (suffix:gsub("^ ", ""))) end
-	local why = G.Why(c)
-	if why then lines[#lines + 1] = why end
-	Pair(L["Price"], now and Money(now) or L["gone"])
-	Pair(L["Group price"], Money(c.price))
-	Pair(L["Vendor price × ratio"], ("%s × %.1f = %s"):format(Money(c.vendor), c.plain or c.ratio,
-		Money(floor(c.vendor * (c.plain or c.ratio)))))
-	local learnt = G.Learn and G.Learn.FactorText(c.learnt)
-	if learnt then lines[#lines + 1] = learnt end
-	if c.samples then Pair(L["Items the ratio rests on"], tostring(c.samples)) end
-	if c.lowered then
-		lines[#lines + 1] = L["Lowered from %s for the cheaper ones"]:format(Money(c.full))
+	local shift, Pair, Gap, Foot = G.TipFrame(c, G.Why(c))
+	if not shift then
+		Pair(L["Buy now"], now and Money(now) or L["gone"])
+		Pair(L["Sell for"], Money(c.price))
+		if now then Pair(L["Profit"], ns.Gain(G.Profit(c, now)), true) end
+		Gap()
+		Pair(L["Vendor pays"], Money(c.vendor))
+		if G.Learn then Pair(L["Sells in"], G.Learn.Text(c, true)) end
+		return Foot()
 	end
-	if c.substitute then
-		Pair(L["Similar item cap"], Money(c.cap))
-		lines[#lines + 1] = G.SubstituteText(c.substitute)
-	elseif suffix then
-		lines[#lines + 1] = L["No cheaper similar item on offer."]
+	local plain = c.plain or c.ratio
+	local by = ("%.1f"):format(plain)
+	Pair(c.samples and L["Vendor price × %s, from %d items"]:format(by, c.samples) or L["Vendor price × %s"]:format(by), Money(floor(c.vendor * plain)))
+	if G.Learn and c.learnt and c.learnt ~= 1 then
+		Pair(G.Learn.FactorLabel(c.learnt, c.id, c.name), ("%s%d %%"):format(c.learnt < 1 and "−" or "+", floor(math.abs(c.learnt - 1) * 100 + 0.5)))
 	end
-	if c.market then Pair(L["Its own market value (daily lows, %d days)"]:format(c.marketDays), Money(c.market)) end
-	if c.unsold then lines[#lines + 1] = L["Lowered: yours ran out unsold at %s."]:format(Money(c.unsold)) end
-	if c.below then Pair(L["Cheaper ones than the group value"], c.below .. (c.more and "+" or "")) end
-	Pair(L["Floor"], Money(c.floor or G.Floor(c.id, c.vendor)))
-	Pair(L["Deposit"], Money(c.deposit or 0))
-	if now then Pair(L["Profit after 5% cut and deposit"], ns.Gain(G.Profit(c, now))) end
-	if G.Learn then G.Learn.Lines(c, Pair) end
-	lines[#lines + 1] = L["Click: open its auctions; the button buys one."]
-	return lines
+	if c.grouped and c.grouped < c.full then
+		local n = (c.below or 0) .. (c.more and "+" or "")
+		Pair(n == "1" and L["1 cheaper auction of its kind"] or L["%s cheaper auctions of its kind"]:format(n),
+			("−%d %%"):format(max(floor((1 - c.grouped / c.full) * 100 + 0.5), 1)))
+	end
+	if c.substitute then Pair(L["Similar: %s, lvl %d"]:format(c.substitute.name, c.substitute.level), Money(c.cap)) end
+	if c.market then Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market)) end
+	if c.unsold then Pair(L["Yours ran out unsold at"], Money(c.unsold)) end
+	Pair(L["Sell for"], Money(c.price), true)
+	Gap()
+	Pair(L["5% cut and deposit"], "−" .. Money(c.price - floor(c.price * CUT) + (c.deposit or 0)))
+	Pair(L["Better than the vendor from"], Money(c.floor or G.Floor(c.id, c.vendor)))
+	if G.Learn then
+		Gap()
+		G.Learn.Lines(c, Pair)
+	end
+	return Foot()
 end
 
 local function MarginStatus()
@@ -3168,6 +3185,7 @@ function G.Check(c)
 	end
 	tsort(comps, function(x, y) return x.r < y.r end)
 	local price = G.Price(c.id, c.vendor, c.ratio, comps, c.own)
+	local grouped = price
 	local lowered = price < c.full and G.Under(comps, c.vendor, c.full, c.id) or nil
 	if c.cap then price = min(price, c.cap) end
 	if c.market then price = min(price, c.market) end
@@ -3180,7 +3198,7 @@ function G.Check(c)
 	c.keys = nil
 	if not first or first.unit >= price then return G.Drop(c) end
 	local at = PlaceIn((G.View(G.sel)), c)
-	c.unit, c.price, c.lowered, c.comps = first.unit, price, lowered, comps
+	c.unit, c.price, c.lowered, c.comps, c.grouped = first.unit, price, lowered, comps, grouped
 	c.below, c.more = G.Cheaper(comps, c.vendor, c.full, c.id)
 	c.profit = G.Profit(c, first.unit)
 	if G.Passes(c) then return end

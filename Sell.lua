@@ -1764,7 +1764,7 @@ function ns.SellTip(tt, row)
 		for i = 1, math.min(#p.refs, 6) do Line(p.refs[i].name, p.refs[i].value) end
 		if #p.refs > 6 then tt:AddLine(L["and %d more"]:format(#p.refs - 6), 0.7, 0.7, 0.7) end
 	end
-	local learnt = p.learnt and p.rule ~= "yours" and p.rule ~= "substitute" and ns.Groups.Learn.FactorText(p.learnt)
+	local learnt = p.learnt and p.rule ~= "yours" and p.rule ~= "substitute" and ns.Groups.Learn.FactorText(p.learnt, row.id, row.name)
 	if learnt then tt:AddLine(learnt, 1, 0.82, 0, true) end
 	if p.slow and not p.vendor then
 		tt:AddLine(L["Slow: under %d%% of your auctions of it sold."]:format(floor(M.SLOW_RATE * 100)), 1, 0.82, 0, true)

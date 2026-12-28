@@ -477,8 +477,9 @@ describe("groups from the full scan", function()
 			ns.db.sellHist = { [811] = { id = 811, name = "Blue Vest", sold = 1 } }
 			assert.is_true(O.Wanted(811))
 			local tip = G.Tip(found[1])
-			assert.truthy(tip.link)
-			assert.equal("Usual lowest price, 3 days", tip[3][1])
+			assert.same({ "Buy now", "Sell for", "Profit" }, { tip[2][1], tip[3][1], tip[4][1] })
+			env.IsShiftKeyDown = function() return true end
+			assert.equal("Usual lowest price, 3 days", G.Tip(found[1])[2][1])
 		end)
 
 		it("checks the rest again with the auctions as they are", function()

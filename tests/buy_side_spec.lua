@@ -138,6 +138,31 @@ describe("Buy | Profit | Sell (#119)", function()
 		assert.is_nil(S.Over(5000))
 	end)
 
+	-- Ben, Dec 28: ADDON_ACTION_BLOCKED StartCommoditiesPurchase from the question's button
+	it("far over the usual price: the yes buys nothing itself, the next click does, up to that price", function()
+		Load(nil, { tab = "vendor" })
+		ns.ahOpen = true
+		env.GetMoney = function() return 1000000 end
+		local S, asked, started = ns.shop, {}, 0
+		env.LibStub = function() return { Confirm = function(_, _, o) asked[#asked + 1] = o end } end
+		env.C_AuctionHouse.StartCommoditiesPurchase = function() started = started + 1 end
+		S.sel = { id = 1, name = "Runecloth", commodity = true, usual = 1000 }
+		S.listings, S.qty = { { unit = 5000, qty = 3, own = 0 }, { unit = 9000, qty = 9, own = 0 } }, 1
+		S.loading, S.inflight, S.buying = false, nil, nil
+		S.Action()
+		assert.equal(1, #asked)
+		asked[1].onAccept()
+		assert.equal(0, started)
+		S.Action()
+		assert.equal(1, #asked)
+		assert.equal(1, started)
+		-- dearer than allowed: asked again
+		S.buying, S.qty = nil, 12
+		S.Action()
+		assert.equal(2, #asked)
+		assert.equal(1, started)
+	end)
+
 	it("statistics: net, comparison, flips and vendor finds per period", function()
 		Load(nil, { tab = "vendor" })
 		local now = os.time({ year = 2026, month = 12, day = 24, hour = 12 })
