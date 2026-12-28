@@ -2909,6 +2909,30 @@ function G.BuyNext()
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
+-- Buy > Groups is on screen (Ben, Dec 28: "Waiting for the crafting price check" while he wanted to buy a
+-- find): the Profit side's rounds of continuous mode neither start nor go on; they do once you leave.
+function G.OnScreen()
+	local root = G.page and G.page.root
+	return ns.ahOpen and root ~= nil and (root.IsVisible or root.IsShown)(root) == true
+end
+
+-- Every tick: a round under way ends and is due again at once when you leave the page. What you started
+-- yourself (no continuous mode) goes on, but lets every query of this side by.
+function ns.GroupsHold()
+	if not G.OnScreen() then return false end
+	if db and db.loop then
+		local scan = ns.scan
+		if ns.craft.active then
+			ns.StopCraftScan()
+			scan.nextAt = GetTime()
+		elseif scan.active then
+			ns.StopScan()
+			scan.nextAt = GetTime()
+		end
+	end
+	return true
+end
+
 function G.ShowPage()
 	if G.pickDue and G.pickDue == G.pick and not G.run and ns.ahOpen then G.Select(G.pick) end
 	G.Refresh()
@@ -4305,9 +4329,9 @@ local function Build(parent)
 	page.items = Kit.Table(root, {
 		{ title = L["Item"], sort = "name" },
 		{ title = L["Price"], width = 74, justify = "RIGHT", sort = "price" },
-		{ title = L["Cheaper"], width = 58, justify = "RIGHT", sort = "below" },
-		{ title = L["Profit"], width = 82, justify = "RIGHT", sort = "profit" },
-		{ title = L["Profit / hour"], width = 92, justify = "RIGHT", sort = "rate" },
+		{ title = L["Cheaper"], width = 64, justify = "RIGHT", sort = "below" },
+		{ title = L["Profit"], width = 74, justify = "RIGHT", sort = "profit" },
+		{ title = L["Per hour"], width = 82, justify = "RIGHT", sort = "rate" },
 	}, 34) -- the suffix on a second line under the item's name (Ben, Dec 26, sketch "VF Groups finds" B)
 	page.items.onSort = G.SortBy
 	page.items.zebra = true
@@ -4319,8 +4343,8 @@ local function Build(parent)
 		{ title = L["Units"], width = 48, justify = "RIGHT", sort = "below" },
 		{ title = L["Price / unit"], width = 72, justify = "RIGHT", sort = "price" },
 		{ title = L["Value / unit"], width = 72, justify = "RIGHT", sort = "group" },
-		{ title = L["Profit"], width = 82, justify = "RIGHT", sort = "profit" },
-		{ title = L["Profit / hour"], width = 92, justify = "RIGHT", sort = "rate" },
+		{ title = L["Profit"], width = 74, justify = "RIGHT", sort = "profit" },
+		{ title = L["Per hour"], width = 82, justify = "RIGHT", sort = "rate" },
 	}, 34)
 	page.mats.onSort = G.SortBy
 	page.mats.zebra = true
@@ -4824,11 +4848,11 @@ function G.Refresh()
 		local sells, hours = "–", nil
 		if G.Learn and not (c.group and c.group.virtual == "watch") then
 			local profit = c.mat and c.profit or not c.mat and now and G.Profit(c, now) or nil
-			if profit then sells, hours = ns.Gain(G.Learn.Rate(c, profit)), G.Learn.Short(c) end
+			if profit then sells, hours = Kit.Money(G.Learn.Rate(c, profit)), G.Learn.Short(c) end
 		end
 		if c.mat then
 			local value = c.value and Kit.Money(c.value) or "–"
-			local profit = c.profit and ns.Gain(c.profit) or "–"
+			local profit = c.profit and Kit.Money(c.profit) or "–"
 			if mats then
 				cells = { name, tostring(c.units), Kit.Money(c.unit), value, profit, sells }
 			else
@@ -4841,7 +4865,7 @@ function G.Refresh()
 			end
 		else
 			cells = { name, now and Kit.Money(now) or "–", c.below and c.below .. (c.more and "+" or "") or "–",
-				now and ns.Gain(G.Profit(c, now)) or L["gone"], sells }
+				now and Kit.Money(G.Profit(c, now)) or L["gone"], sells }
 		end
 		-- what you have of it, and the hours under the profit an hour
 		local stock = G.Stock and G.Stock.Text(c) or ""

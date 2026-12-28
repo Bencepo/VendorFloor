@@ -538,12 +538,20 @@ local function CraftTick(now)
 		local key = AH.MakeItemKey and AH.MakeItemKey(id)
 		if key then
 			craft.cur, craft.key, craft.t = id, key, now
-			Send(function() AH.SendSearchQuery(key, SORTS, true) end)
+			craft.sent = function() AH.SendSearchQuery(key, SORTS, true) end
+			Send(craft.sent)
 			ns.UpdateProgress()
 			break
 		end
 	end
 	ns.craftStepping = false
+end
+
+-- A query of the Buy side goes first: the item asked for now is asked again after it.
+function ns.CraftYield()
+	if not craft.active then return end
+	if craft.cur then craft.cur, craft.i = nil, craft.i - 1 end
+	if craft.sent and ns.pendingSend == craft.sent then ns.pendingSend = nil end
 end
 
 ns.StartCraftScan = function()

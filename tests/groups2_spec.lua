@@ -345,6 +345,47 @@ describe("groups, round 2", function()
 		assert.is_nil(S.inflight)
 	end)
 
+	-- Ben, Dec 28: "Waiting for the crafting price check" on Buy > Groups
+	it("the Profit side's continuous mode rests while the Groups page is on screen", function()
+		local up, rounds = true, 0
+		G.page = { root = { IsShown = function() return up end } }
+		ns.NextRound = function() rounds = rounds + 1 end
+		ns.db.loop, env.now = true, 100
+		ns.scan.nextAt = 50
+		ns.Tick()
+		assert.equal(0, rounds)
+		-- a round under way ends and is due again
+		ns.scan.nextAt = nil
+		ns.craft.active, ns.craft.list, ns.craft.i = true, { 1, 2 }, 1
+		ns.Tick()
+		assert.is_falsy(ns.craft.active)
+		assert.equal(100, ns.scan.nextAt)
+		up, env.now = false, 101
+		ns.Tick()
+		assert.equal(1, rounds)
+	end)
+
+	it("a price check of your own lets an opened item by and goes on with the same reagent", function()
+		local sent = {}
+		env.C_AuctionHouse.SendSearchQuery = function(k) sent[#sent + 1] = k.itemID end
+		env.C_AuctionHouse.MakeItemKey = function(id) return { itemID = id } end
+		ns.db.loop, env.now = false, 100
+		ns.craft.active, ns.craft.list, ns.craft.i, ns.craft.found = true, { 11, 12 }, 0, 0
+		ns.Tick()
+		assert.same({ 11 }, sent)
+		ns.shop.Open({ id = 901, name = "Gladius", key = Key(901, 8) })
+		assert.same({ 11, 901 }, sent)
+		assert.is_true(ns.craft.active)
+		env.now = 101
+		ns.Tick()
+		assert.same({ 11, 901 }, sent)
+		results = { { auctionID = 4, buyoutAmount = 100, quantity = 1, itemLink = Link(901, "Gladius") } }
+		ns.shop.events.ITEM_SEARCH_RESULTS_UPDATED({ itemID = 901 })
+		env.now = 102
+		ns.Tick()
+		assert.same({ 11, 901, 11 }, sent)
+	end)
+
 	it("a stale row is dropped when the item's own search no longer has it below the price", function()
 		local group = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 0, max = 0 })
 		local c = Candidate(12, 1, 100)

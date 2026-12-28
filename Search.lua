@@ -280,7 +280,7 @@ end
 local function Held()
 	if not ns.ahOpen then return "closed" end
 	if full.active then return L["Waiting for the full scan …"] end
-	if craft.active then return L["Waiting for the crafting price check …"] end
+	if craft.active then ns.CraftYield() end
 	if buy.state and not ns.CheckYields() then return L["Waiting for the Profit side's check or purchase …"] end
 	local sell = ns.sell
 	if sell and (sell.search or sell.posting or sell.all and sell.all.quick) or (ns.OwnBusy and ns.OwnBusy() and not ns.OwnYield()) then return L["Waiting for the Sell side …"] end
@@ -383,7 +383,9 @@ function S.Tick(now)
 	end
 	if S.resume and now - (S.doneAt or 0) > RESUME_WAIT and not S.Quiet() then
 		S.resume = nil
-		if ns.ahOpen and not scan.active and not buy.state and not full.active then
+		if ns.GroupsHold and ns.GroupsHold() then
+			if db.loop or ns.queue[1] then scan.nextAt = now end -- once you leave the page
+		elseif ns.ahOpen and not scan.active and not buy.state and not full.active then
 			if ns.queue[1] then
 				ns.BuyStatus(L["The checks of the Profit scan go on."])
 			elseif ns.StartScan then

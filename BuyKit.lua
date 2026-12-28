@@ -389,6 +389,12 @@ function Kit.Table(parent, cols, rowH)
 		for i, c in ipairs(cols) do
 			local b = self.heads[i]
 			local on = c.sort and c.sort == self.sortKey
+			-- the sorted column keeps room for its arrow: the title gets smaller, the arrow never lies on it
+			local room = on and 13 or 0
+			local right = (c.justify or "LEFT") == "RIGHT"
+			b.fs:ClearAllPoints()
+			b.fs:SetPoint(right and "RIGHT" or "LEFT", b, right and "RIGHT" or "LEFT", 0, 0)
+			b.fs:SetWidth(max((b:GetWidth() or 0) - room, 10))
 			Kit.Fit(b.fs, (c.title or ""):upper())
 			Kit.Color(b.fs, on and C().gold or C().muted)
 			b.arrow:ClearAllPoints()

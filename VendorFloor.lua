@@ -52,7 +52,8 @@ function ns.Tick()
 	end
 	-- Watchdog: checks waiting and nothing happened for 30 s. The state goes to the purchase
 	-- log, then whatever holds the queue is let go.
-	if queue[1] and not scan.active and not craft.active and now - (ns.logAt or now) > 30 and now - (ns.dogAt or 0) > 30 then
+	local groups = ns.GroupsHold and ns.GroupsHold() or false
+	if queue[1] and not groups and not scan.active and not craft.active and now - (ns.logAt or now) > 30 and now - (ns.dogAt or 0) > 30 then
 		ns.dogAt = now
 		ns.Log("watchdog: queue stuck, state=%s pendingSend=%s sentAt=%s scan=%s", tostring(buy.state),
 			tostring(ns.pendingSend ~= nil), ns.sentAt and ("%.0f"):format(now - ns.sentAt) or "-", tostring(scan.active))
@@ -66,7 +67,8 @@ function ns.Tick()
 		ns.FlushSend()
 		return
 	end
-	if craft.active then
+	-- a query of the Buy side goes before the crafting tab's price check, which goes on afterwards
+	if craft.active and not (ns.shop and ns.shop.Asking()) then
 		CraftTick(now)
 		return
 	end
@@ -108,7 +110,7 @@ function ns.Tick()
 			return
 		end
 	end
-	if not state and not scan.active and queue[1] then
+	if not state and not scan.active and queue[1] and not groups then
 		ns.PumpCheck()
 		return
 	end
@@ -160,7 +162,7 @@ function ns.Tick()
 	-- a Sell search or check that waited for the Buy scan (#113)
 	if ns.SellPendingTick then ns.SellPendingTick() end
 	if scan.nextAt and not scan.active and not buy.state and not queue[1] and now >= scan.nextAt
-		and not (ns.shop and ns.shop.Quiet()) then
+		and not groups and not (ns.shop and ns.shop.Quiet()) then
 		scan.nextAt = nil
 		ns.NextRound()
 	end
