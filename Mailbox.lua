@@ -286,7 +286,8 @@ local function Art()
 end
 
 local function Mark(icon, c, size)
-	return ("|T%s%s:%d:%d:0:0:64:64:0:64:0:64:%d:%d:%d|t"):format(M.art, icon, size or 13, size or 13, c[1] * 255, c[2] * 255, c[3] * 255)
+	return ("|T%s%s:%d:%d:0:0:64:64:0:64:0:64:%d:%d:%d|t"):format(M.art, icon, size or 13, size or 13,
+		floor(c[1] * 255), floor(c[2] * 255), floor(c[3] * 255))
 end
 
 -- The game's own window: seen (true) or invisible below ours.
