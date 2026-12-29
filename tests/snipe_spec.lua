@@ -57,9 +57,8 @@ describe("the Snipe page", function()
 		return d
 	end
 
-	it("shows the best find large and the next ones below, vendor and disenchant in one list", function()
-		ns.CanDisenchant = function() return true end
-		local a, b, c = Find("Gauntlet", "vendor", 950, 2140), Find("Boots", "de", 1400, 2060), Find("Hide", "vendor", 400, 625)
+	it("shows the best find large and the next ones below, no gear to disenchant", function()
+		local a, b, c = Find("Gauntlet", "vendor", 950, 2140), Find("Boots", "vendor", 1400, 2060), Find("Hide", "vendor", 400, 625)
 		ns.db.sort = { key = "profit", desc = true }
 		ns.Refresh()
 		assert.is_true(P.panel:IsShown())
@@ -67,18 +66,11 @@ describe("the Snipe page", function()
 		assert.equal("Certain profit", P.best.what.text)
 		assert.equal(2, #P.list.data)
 		assert.truthy(P.list.data[1].cells[1]:find("Boots", 1, true))
-		-- a click on another one makes it the large one, an estimate says so
+		-- a click on another one makes it the large one
 		ns.selected = b
 		ns.Refresh()
 		assert.equal(b, P.shown)
-		assert.equal("Estimated profit", P.best.what.text)
-		-- a kind switched off goes from the list; the last one cannot be switched off alone
-		P.Toggle("de")
-		assert.equal(a, P.shown)
-		assert.equal(1, #P.list.data)
-		P.Toggle("vendor")
-		assert.is_true(ns.KindOn("de"))
-		assert.is_false(ns.KindOn("vendor"))
+		assert.is_nil(P.mins.de) -- its minimum and big finds, nothing else
 		assert.is_not_nil(c)
 	end)
 
@@ -94,17 +86,6 @@ describe("the Snipe page", function()
 		P.go.scripts.OnClick(P.go)
 		assert.is_false(ns.db.loop)
 		assert.is_false(P.Running())
-	end)
-
-	it("continuous rounds are for vendor finds; gear to disenchant only with those switched off", function()
-		local kinds = {}
-		ns.StartScan = function() kinds[#kinds + 1] = ns.ScanKind() end
-		for _ = 1, 6 do ns.NextRound() end
-		assert.same({ "vendor", "vendor", "vendor", "vendor", "vendor", "vendor" }, kinds)
-		kinds = {}
-		P.Toggle("vendor")
-		ns.NextRound()
-		assert.same({ "de" }, kinds)
 	end)
 
 	it("Crafting is a tab of Buy: the switch lights Buy, sniping rests meanwhile", function()
@@ -131,11 +112,12 @@ describe("the Snipe page", function()
 		assert.equal("shop", ns.Side())
 	end)
 
-	it("lists today's purchases while there is no find, both kinds, the latest first", function()
+	it("lists today's purchases while there is no find, the latest first", function()
 		local now = os.time()
 		env.time = function() return now end
 		ns.RecordBuy(7000, 1, 1200, 6300, "vendor", "Scouting Tunic of the Owl")
-		ns.RecordBuy(7001, 1, 3300, 5200, "de", "Dark Leather Cloak")
+		ns.RecordBuy(7001, 1, 3300, 5200, "vendor", "Dark Leather Cloak")
+		ns.RecordBuy(7002, 1, 100, 200, "de", "Not here")
 		table.insert(ns.db.snipeLog, 1, { t = now - 3 * 86400, id = 1, link = "Old", n = 1, cost = 1, value = 2 })
 		ns.Refresh()
 		assert.is_true(P.bought:IsShown())
@@ -169,15 +151,12 @@ describe("the Snipe page", function()
 		assert.is_nil(P.Progress(100))
 	end)
 
-	it("the switch counts the finds of the kinds switched on, also from Buy", function()
-		ns.CanDisenchant = function() return true end
+	it("the switch counts the finds, also from Buy", function()
 		Find("Hide", "vendor", 400, 625)
-		Find("Boots", "de", 1400, 2060)
+		Find("Boots", "vendor", 1400, 2060)
 		ns.SetSide("shop")
 		ns.Refresh()
 		assert.equal(2, ns.SnipeCount())
-		P.Toggle("de")
-		assert.equal(1, ns.SnipeCount())
 	end)
 
 	it("Buy has four tabs; history, lists and prices are pages of Search with a way back", function()

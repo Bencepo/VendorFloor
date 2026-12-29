@@ -102,16 +102,16 @@ end
 -- The purchases of the Snipe page one by one, newest last (2.1, sketch VF-Snipe-Seite): the page lists
 -- today's while there is no find. db.snipeLog = { { t, id, link (or name), n, cost, value, de } }.
 local KEEP_LOG = 100
-local function LogSnipe(itemID, qty, cost, value, de, link)
+local function LogSnipe(itemID, qty, cost, value, link)
 	db.snipeLog = type(db.snipeLog) == "table" and db.snipeLog or {}
 	local log = db.snipeLog
-	log[#log + 1] = { t = time(), id = itemID, link = link, n = qty, cost = cost or 0, value = value or 0, de = de or nil }
+	log[#log + 1] = { t = time(), id = itemID, link = link, n = qty, cost = cost or 0, value = value or 0 }
 	while #log > KEEP_LOG do table.remove(log, 1) end
 end
 
 -- A purchase: qty units of itemID for cost copper, worth value copper at a vendor.
 -- Disenchant purchases are kept apart: they are not sold to a merchant, only the spending counts.
-local function RecordOther(itemID, qty, cost, value, link)
+local function RecordOther(itemID, qty, cost, value)
 	-- to be collected from the mail: units per item until they are taken out
 	db.debought = db.debought or {}
 	db.debought[itemID] = (db.debought[itemID] or 0) + qty
@@ -126,7 +126,6 @@ local function RecordOther(itemID, qty, cost, value, link)
 	Add(day, "deBuys", 1)
 	Add(day, "deSpent", cost or 0)
 	Add(day, "deValue", value or 0)
-	LogSnipe(itemID, qty, cost, value, true, link)
 	Changed()
 end
 
@@ -140,7 +139,7 @@ function ns.RecordBuy(itemID, qty, cost, value, mode, link)
 	ns.mailWaiting = (ns.mailWaiting or 0) + qty -- in the mail until the mailbox was read (DayBar.lua)
 	ns.mailSlots = (ns.mailSlots or 0) + (ns.SlotsFor and ns.SlotsFor(itemID, qty) or 1)
 	if mode == "de" then
-		RecordOther(itemID, qty, cost, value, link)
+		RecordOther(itemID, qty, cost, value)
 		return
 	end
 	if mode == "flips" then
@@ -191,7 +190,7 @@ function ns.RecordBuy(itemID, qty, cost, value, mode, link)
 		Add(t, "value", value or 0)
 	end
 	Add(Item(itemID), "units", qty)
-	LogSnipe(itemID, qty, cost, value, nil, link)
+	LogSnipe(itemID, qty, cost, value, link)
 	Changed()
 end
 

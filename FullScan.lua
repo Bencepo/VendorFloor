@@ -1,4 +1,4 @@
--- VendorFloor: Full scan (every auction at once), price check of the crafting tab and of disenchant materials.
+-- VendorFloor: Full scan (every auction at once), price check of the crafting tab.
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 
 local _, ns = ...
@@ -12,12 +12,10 @@ local CharKey, CommodityReady, FULL_COOLDOWN, FULL_PER_TICK, FULL_REUSE, FULL_WA
 local Print, SORTS, Send, SetStatus, buy, craft = ns.Print, ns.SORTS, ns.Send, ns.BuyStatus, ns.buy, ns.craft
 local deals, full, order, queue, queued, scan = ns.deals, ns.full, ns.order, ns.queue, ns.queued, ns.scan
 -- from Finds.lua
-local AddVariant, Alert, Confirm, DealKey, GroupKey, IsCommodity = ns.AddVariant, ns.Alert, ns.Confirm, ns.DealKey, ns.GroupKey, ns.IsCommodity
+local Alert, Confirm, DealKey, IsCommodity = ns.Alert, ns.Confirm, ns.DealKey, ns.IsCommodity
 local IsIgnored, RemoveDeal, SaveFinds, SortDeals, Watch, Worth = ns.IsIgnored, ns.RemoveDeal, ns.SaveFinds, ns.SortDeals, ns.Watch, ns.Worth
 -- from Prices.lua
 local PlainKey, StoreLow, StorePrice, matCache = ns.PlainKey, ns.StoreLow, ns.StorePrice, ns.matCache
--- from Disenchant.lua
-local DisenchantValue = ns.DisenchantValue
 
 ---------------------------------------------------------------------------
 -- Full scan: every auction of the auction house at once (allowed every 15 minutes).
@@ -299,7 +297,7 @@ end
 local function BeginFinish()
 	local total = 0
 	for _ in pairs(full.items or {}) do total = total + 1 end
-	full.phase, full.fin = "finishing", { stage = 1, found = {}, counts = { vendor = 0, de = 0 }, wish = {}, total = total, done = 0 }
+	full.phase, full.fin = "finishing", { stage = 1, found = {}, wish = {}, total = total, done = 0 }
 	full.keys = nil
 	wipe(matCache)
 	SetStatus(L["Full scan: evaluating %d auctions …"]:format(full.count or 0))
@@ -327,34 +325,17 @@ end
 
 -- 2. the finds of one item, per tab
 local function JudgeItem(fin, pk, it)
-	local found, counts = fin.found, fin.counts
-	local function add(mode, target, unit, count)
-		local k = GroupKey(it.key, mode)
+	local found = fin.found
+	local function add(target, unit, count)
+		local k = DealKey(it.key)
 		local g = found[k]
 		if not g then
 			g = { k = k, key = it.key, plainKey = it.plainKey, id = it.id, vendor = target, price = unit, count = 0,
-				profit = 0, listed = 0, name = it.name, link = it.link, icon = it.icon, mode = mode, pk = pk }
+				profit = 0, listed = 0, name = it.name, link = it.link, icon = it.icon, mode = "vendor", pk = pk }
 			found[k] = g
-			counts[mode] = counts[mode] + 1
 		end
 		g.count, g.profit, g.listed = g.count + count, g.profit + (target - unit) * count, g.listed + 1
 		if unit < g.price then g.price = unit end
-		if mode == "de" and not g.base then
-			-- the group shows the base item, not one of its variants
-			local baseName, baseLink = GetItemInfo(it.id)
-			g.name, g.link, g.base = baseName or g.name, baseLink or g.link, true
-		end
-		if mode == "de" then AddVariant(g, it.key, unit) end
-	end
-	local de = DisenchantValue(it.link or it.id, full.items)
-	if de and ns.DePlanned then
-		-- the value of as many as this buy would put in the basket: materials beyond what the market
-		-- holds near its low count for less (#84)
-		local n = 0
-		for _, x in ipairs(it.a) do
-			if not x[3] and Worth(de, x[1], x[2], "de") then n = n + x[2] end
-		end
-		if n > 1 then de = DisenchantValue(it.link or it.id, full.items, ns.DePlanned(it.id, n)) end
 	end
 	-- far below its own usual price (once the tab Market Flips): for Market Flips of Buy > Groups. The
 	-- whole listing decides which auctions count (#95, next price level); the
@@ -380,8 +361,7 @@ local function JudgeItem(fin, pk, it)
 	for _, x in ipairs(it.a) do
 		local unit, count, own = x[1], x[2], x[3]
 		if not own then
-			if it.vendor > 0 and Worth(it.vendor, unit, count) then add("vendor", it.vendor, unit, count) end
-			if de and Worth(de, unit, count, "de") then add("de", de, unit, count) end
+			if it.vendor > 0 and Worth(it.vendor, unit) then add(it.vendor, unit, count) end
 			if want and unit <= want.max and unit < (fin.wish[it.id] or math.huge) then fin.wish[it.id] = unit end
 		end
 	end
@@ -416,24 +396,23 @@ local function FinishLists()
 	Mark("done")
 	ns.FullLog("done after %.0f s (%d auctions)", GetTime() - (full.began or GetTime()), full.count or 0)
 	full.active, full.phase = false, nil
-	local found, counts, wish = full.fin.found, full.fin.counts, full.fin.wish
+	local found, wish = full.fin.found, full.fin.wish
 	full.fin = nil
-	local now, new, newAlert, newWish = GetTime(), 0, 0, 0
+	local now, n, new, newWish = GetTime(), 0, 0, 0
 	full.doneAt = now -- the Full scan pill shows "done" for a few seconds (UI.lua ns.FullRoundState)
 	for k, g in pairs(found) do
 		g.commodity = IsCommodity(g.key) == true
 		g.fullAt, g.stale = now, false
-		if g.mode == "vendor" then Watch(g.id) end
+		n = n + 1
+		Watch(g.id)
 		local d = deals[k]
 		if d then
 			d.price, d.count, d.profit, d.listed, d.fullAt, d.stale = g.price, g.count, g.profit, g.listed, now, false
 			d.vendor, d.mode, d.pk = g.vendor, g.mode, g.pk
-			if g.variants then d.variants, d.key, d.vi, d.triedPlain = g.variants, g.key, 1, nil end
 			d.plainKey = d.plainKey or g.plainKey
 		else
 			Confirm(g, true)
 			new = new + 1
-			if g.mode == "vendor" or g.mode == "de" then newAlert = newAlert + 1 end
 		end
 	end
 	-- the full list is complete: what it did not show is gone
@@ -446,7 +425,7 @@ local function FinishLists()
 	-- kept for the next visit: until the next full scan is allowed the finds come from here
 	SortDeals()
 	SaveFinds()
-	SetStatus(L["Full scan done: %d auctions. Vendor %d, disenchant %d finds."]:format(full.count or 0, counts.vendor, counts.de))
+	SetStatus(L["Full scan done: %d auctions, %d finds for Snipe."]:format(full.count or 0, n))
 	-- watched items within their limit that were not there, or dearer, at the last scan
 	local seen = {}
 	for id, unit in pairs(wish) do
@@ -459,8 +438,8 @@ local function FinishLists()
 		Alert("wish")
 	end
 	if new > 0 then
-		Print(L["%d new finds (vendor %d, disenchant %d)."]:format(new, counts.vendor, counts.de))
-		if newAlert > 0 then Alert() end
+		Print(L["%d new finds for Snipe (%d in all)."]:format(new, n))
+		Alert()
 	end
 	if db.loop then scan.nextAt = GetTime() + 5 end
 	ns.Refresh()
@@ -583,12 +562,6 @@ local function CraftTick(now)
 		if not id then
 			local found = craft.found
 			local total = #craft.list
-			if craft.purpose == "mats" then
-				StopCraftScan()
-				ns.craftStepping = false
-				ns.StartScan() -- the disenchant scan, now with fresh material prices
-				return
-			end
 			StopCraftScan(L["Price check done: %d of %d items on the auction house."]:format(found, total))
 			ns.craftDirty = true
 			if db.loop then scan.nextAt = GetTime() + db.interval end
@@ -658,22 +631,6 @@ ns.StartCraftScan = function()
 		or L["Price check: %d reagents and products …"]:format(#list))
 	ns.Refresh()
 	CraftTick(GetTime())
-	return true
-end
-
--- Price check of the stale disenchant materials before a disenchant scan (true: started).
-function ns.StartMatCheck()
-	if not ns.ahOpen or buy.state or full.active or scan.active or craft.active then return false end
-	local now = GetTime()
-	local list = ns.StaleMats(now)
-	if not list[1] then return false end
-	for _, id in ipairs(list) do ns.matSearched[id] = now end
-	wipe(craft)
-	craft.active, craft.list, craft.i, craft.found, craft.purpose = true, list, 0, 0, "mats"
-	scan.nextAt = nil
-	SetStatus(L["Disenchant materials: checking %d prices …"]:format(#list))
-	ns.Refresh()
-	CraftTick(now)
 	return true
 end
 

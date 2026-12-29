@@ -15,10 +15,10 @@
 - **Price history.** A chart of the last 21 days and a table of the days.
 - **Waylaid.** Every Waylaid Crate and Craftsman's Writ with what it asks for, gives and costs. The goal planner finds the cheapest way to an amount of favor or a reputation rank and buys the materials one click at a time.
 
-## Profit
+## Snipe
 
 - **Vendor finds.** Auctions below what a merchant pays. Buy, collect from the mail and sell, each with one button.
-- **Disenchant finds.** Green and blue gear below its disenchant value, from Forever's tables and your own results. The disenchant basket takes the bought items one click at a time.
+- **Disenchant finds.** Under Buy > Groups: green and blue gear below its disenchant value, from Forever's tables and your own results, filled by the full scan. The disenchant basket takes the bought items one click at a time.
 - **Market Flips.** Auctions far below their usual price, with the net profit after the 5% auction house cut. Falling markets and thin listings are skipped. Can be switched off.
 - **Crafting.** Which of your recipes make a profit right now, and whether buying the product ready-made is cheaper. Reagent costs and profit also show in the game's profession window.
 - **Watchlist.** A sound of its own the moment a watched item turns up within your price limit.

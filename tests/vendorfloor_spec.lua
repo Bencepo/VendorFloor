@@ -56,16 +56,12 @@ describe("VendorFloor", function()
 
 		it("hides finds below the minimum net profit, all units together", function()
 			db.minProfit, db.minPercent = 1, 0
-			ns.SetMinNet(150)
-			assert.equal(150, db.minNet)
+			db.minNet = 150
 			local a, b, c = (table.unpack or unpack)(Finds())
 			assert.is_false(T.Shown(a)) -- 50 net, though 50 per unit
 			assert.is_true(T.Shown(b))  -- 200 net from 10 per unit
 			assert.is_false(T.Shown(c))
-			-- the watchlist keeps its own price limit
-			db.wishlist = { [5000] = { max = 100 } }
-			assert.is_true(T.Shown({ id = 5000, mode = "wish", price = 99, vendor = 100, count = 1, profit = 1 }))
-			ns.SetMinNet(0)
+			db.minNet = 0
 			assert.is_true(T.Shown(a))
 		end)
 	end)
@@ -80,7 +76,7 @@ describe("VendorFloor", function()
 		end)
 		it("sorts finds without a vendor price instead of failing", function()
 			local list = {
-				{ k = "a", mode = "flips", price = 10 },
+				{ k = "a", price = 10, commodity = true },
 				{ k = "b", vendor = 90, price = 10, commodity = true },
 				{ k = "c", vendor = 90, price = 10 },
 				{ k = "d", vendor = 50, price = 10, commodity = false },
@@ -167,34 +163,6 @@ describe("VendorFloor", function()
 	end)
 
 	describe("watchlist and limits", function()
-		it("a watchlist find only needs to stay within the limit", function()
-			db.minProfit, db.minPercent = 100, 50
-			db.wishlist = { [5000] = { max = 1000 } }
-			assert.is_true(ns.Fits({ mode = "wish", id = 5000 }, 1000, 1000))
-			assert.is_false(ns.Fits({ mode = "wish", id = 5000 }, 1000, 1001))
-			assert.is_false(ns.Fits({ mode = "vendor" }, 1000, 1000))
-		end)
-		it("a watchlist find follows the watchlist entry, not the limit it was found under (#68)", function()
-			local d = { mode = "wish", id = 5000, vendor = 1000, price = 900 }
-			db.wishlist = { [5000] = { max = 1000 } }
-			assert.is_true(T.Shown(d))
-			db.wishlist[5000].max = 800 -- added again with a lower limit
-			assert.is_false(ns.Fits(d, d.vendor, 900))
-			assert.is_true(ns.Fits(d, d.vendor, 800))
-			db.wishlist[5000] = nil -- removed or complete
-			assert.is_false(ns.Fits(d, d.vendor, 800))
-			assert.is_false(T.Shown(d))
-		end)
-		it("a commodity watchlist find no longer on the watchlist offers nothing to buy (#68)", function()
-			local AH = env.C_AuctionHouse
-			AH.GetNumCommoditySearchResults = function() return 1 end
-			AH.GetCommoditySearchResultInfo = function() return { unitPrice = 500, quantity = 50, numOwnerItems = 0 } end
-			local d = { k = "5000:0:0:0", id = 5000, vendor = 1000, price = 500, mode = "wish", commodity = true }
-			db.wishlist = { [5000] = { max = 1000, qty = 5 } }
-			assert.equal(5, T.CommodityOffer(d).count)
-			db.wishlist = {}
-			assert.is_nil(T.CommodityOffer(d))
-		end)
 		it("drops the finds of an item and lets go of its purchase waiting for the click (#68)", function()
 			db.wishlist = { [5000] = { max = 1000 } }
 			local wish = { k = "5000:0:0:0", id = 5000, vendor = 1000, price = 500, mode = "wish", name = "Test Bracers" }
@@ -332,8 +300,6 @@ describe("VendorFloor", function()
 			assert.is_false(T.Shown(find)) -- 50 below the minimum: hidden
 			db.minProfit = 50
 			assert.is_true(T.Shown(find))  -- lowered: back in the list
-			db.wishlist = { [5000] = { max = 900 } }
-			assert.is_true(T.Shown({ id = 5000, price = 900, vendor = 300, mode = "wish" })) -- watchlist: own limit only
 		end)
 	end)
 
@@ -374,7 +340,6 @@ describe("VendorFloor", function()
 			assert.is_nil(ns.DisenchantValue(5002))  -- gray
 			assert.is_false(ns.CanDisenchant(11288))
 			assert.is_false(ns.CanDisenchant(249234)) -- Forever's crafted enchanter's wand
-			assert.is_false(T.Shown({ id = 11288, mode = "de", price = 1, vendor = 100 }))
 		end)
 
 		it("blends in your own results after 3 disenchants", function()
@@ -406,12 +371,12 @@ describe("VendorFloor", function()
 			assert.equal(10, db.deMargin) -- fixed
 			db.deMargin = 20
 			assert.is_true(T.Worth(100, 90))         -- 11%: enough for a vendor find
-			assert.is_false(T.Worth(100, 90, nil, "de")) -- not for a disenchant find
-			assert.is_true(T.Worth(120, 100, nil, "de")) -- 20%
+			assert.is_false(T.Worth(100, 90, "de")) -- not for a disenchant find
+			assert.is_true(T.Worth(120, 100, "de")) -- 20%
 			assert.is_false(T.Shown({ id = 5000, mode = "de", price = 90, vendor = 100 }))
 			assert.is_true(T.Shown({ id = 5000, mode = "vendor", price = 90, vendor = 100 }))
 			db.deMargin = 0
-			assert.is_true(T.Worth(100, 90, nil, "de"))
+			assert.is_true(T.Worth(100, 90, "de"))
 		end)
 
 		it("values materials at the lower of their low and usual price", function()
@@ -430,21 +395,9 @@ describe("VendorFloor", function()
 			assert.equal(3, held)
 			assert.equal(0, own)
 			assert.equal(5, ns.DePlanned(5000, 7))
-			local d = { id = 5000, mode = "de", name = "Test Bracers" }
-			assert.is_nil(ns.DeCapStop(d, 2))
-			assert.is_string(ns.DeCapStop(d, 3))
-			assert.is_nil(ns.DeCapStop({ id = 5000, mode = "vendor" }, 3))
-			-- a bid still waiting for its confirmation counts
-			ns.pendingBuys[77] = { id = 5000, qty = 2, mode = "de", at = 0 }
-			assert.is_string(ns.DeCapStop(d, 1))
-			ns.pendingBuys[77] = nil
-			-- the column shows what may still be bought
-			assert.equal("2/7×", ns.CountText({ id = 5000, mode = "de", count = 7 }))
-			assert.equal("7×", ns.CountText({ id = 5000, mode = "vendor", count = 7 }))
 			-- 10 disenchants of its kind lift the limit
 			for _ = 1, 10 do T.AddLearned("b2:4:18", { [DUST] = 2 }) end
 			assert.is_nil(ns.DeCapLeft(5000))
-			assert.is_nil(ns.DeCapStop(d, 50))
 			assert.equal(53, ns.DePlanned(5000, 50))
 		end)
 
@@ -538,20 +491,6 @@ describe("VendorFloor", function()
 			assert.near(TABLE_VALUE, b.table, 0.001)
 			for _, k in ipairs({ "own", "usual", "sold", "depth", "deposit" }) do assert.equal(0, b[k], k) end
 			assert.is_nil(b.n)
-		end)
-
-		it("writes the breakdown into the tooltip", function()
-			local lines = {}
-			local tt = {
-				AddLine = function(_, text) lines[#lines + 1] = text end,
-				AddDoubleLine = function(_, left, right) lines[#lines + 1] = left .. " = " .. right end,
-			}
-			ns.AddDeBreakdown(tt, { id = 5000, mode = "de", price = 300, count = 1 })
-			local text = table.concat(lines, "\n")
-			assert.truthy(text:find("Disenchant table at the current low", 1, true) or text:find("Materials at the current low", 1, true))
-			assert.truthy(text:find("Auction house cut (5%)", 1, true))
-			assert.truthy(text:find("Margin (minimum 10%)", 1, true))
-			assert.falsy(text:find("Deposits until", 1, true)) -- steps that change nothing are left out
 		end)
 
 		it("uses the item level, not the required level", function()
@@ -703,43 +642,20 @@ describe("VendorFloor", function()
 	end)
 
 	describe("commodity quote validation and scan scoping", function()
-		it("enforces minPercent and minSlot in COMMODITY_PRICE_UPDATED and guards nil deal", function()
+		it("enforces minPercent in COMMODITY_PRICE_UPDATED and guards nil deal", function()
 			local buy = T.Buy()
 			buy.state, buy.deal, buy.qty = "quoting", nil, 1
 			T.handlers.COMMODITY_PRICE_UPDATED(0, 100)
 			assert.is_nil(buy.state)
 
-			db.minProfit, db.minPercent, db.minSlot = 10, 50, 0
+			db.minProfit, db.minPercent = 10, 50
 			local deal = { k = "5000:0:0:0", id = 5000, vendor = 100, mode = "vendor", name = "Test" }
 			buy.state, buy.deal, buy.qty = "quoting", deal, 2
 			-- unit = 80, gain = 20 (25% < 50% minPercent): rejected
 			T.handlers.COMMODITY_PRICE_UPDATED(0, 160)
 			assert.is_nil(buy.state)
-
-			db.minPercent, db.minSlot = 0, 500
-			buy.state, buy.deal, buy.qty = "quoting", deal, 2
-			-- total gain = 2 * 100 - 100 = 100 < 500 minSlot: rejected
-			T.handlers.COMMODITY_PRICE_UPDATED(0, 100)
-			assert.is_nil(buy.state)
 		end)
 
-		it("StartScan/FinishScan only clears stale deals of the scanned tab family", function()
-			T.handlers.AUCTION_HOUSE_SHOW()
-			T.AddDeal({ k = "vendor1", id = 5000, mode = "vendor", price = 10, vendor = 100, profit = 90 })
-			T.AddDeal({ k = "de1", id = 5001, mode = "de", price = 10, vendor = 100, profit = 90 })
-			db.tab = "de"
-			-- material prices fresh: the disenchant scan starts at once (no material check first)
-			for _, id in ipairs(ns.StaleMats()) do ns.matSearched[id] = 0 end
-			T.StartScan()
-			T.FinishScan()
-			local foundVendor, foundDe = false, false
-			for _, d in ipairs(T.Deals()) do
-				if d.k == "vendor1" then foundVendor = true end
-				if d.k == "de1" then foundDe = true end
-			end
-			assert.is_true(foundVendor)
-			assert.is_false(foundDe)
-		end)
 	end)
 
 	describe("Export JSON and Trade mail safety", function()

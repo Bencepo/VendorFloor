@@ -36,19 +36,18 @@ local FULL_PER_TICK = 400      -- fallback auctions per tick when debugprofilest
 local MARKET_DAYS = 14         -- days of price history kept per item (one value per day)
 local AH_CUT = 0.95            -- what a sale on the auction house brings after the 5% cut
 local MAX_CHECKS = 150         -- checks per round at most
-local TABS = { "vendor", "de", "craft", "sell", "shop" }
+local TABS = { "vendor", "craft", "sell", "shop" }
 -- The window's three sides (#113, #119, Sides.lua). Internal keys: "shop" is the Buy side (the
 -- auction house's search, Search.lua), "buy" is the Profit side (a tab per kind of find; it was
 -- called Buy before #119, so saved data and the Buy* names keep "buy"), "sell" is Sell with your
 -- bags, your auctions and the statistics. db.tab is the tab shown; every Sell page shows as "sell",
 -- every Buy tab as "shop".
-ns.SIDE_TABS = { buy = { "vendor", "de", "craft" }, sell = { "sell", "auctions", "stats" }, shop = { "shop" } }
+ns.SIDE_TABS = { buy = { "vendor", "craft" }, sell = { "sell", "auctions", "stats" }, shop = { "shop" } }
 
 local defaults = {
 	minPercent = 0,       -- vendor finds: minimum profit in percent of the price (0: off). Every kind has its own
 	                      -- minimums (Finds.lua ns.MINS); the others start from these (ns.SplitMins)
 	deMargin = 10,        -- disenchant finds: minimum profit in percent of the price (0: off)
-	minSlot = 0,          -- minimum profit per auction, i.e. per bag slot, in copper (0: off)
 	minNet = 0,           -- minimum net profit of a find, all its units together, in copper (0: off)
 	flash = true,         -- flash the taskbar icon on new finds while the game is in the background
 	tab = "vendor",       -- the tab shown: vendor, de (disenchant), flips (Market Flips), craft or wish
@@ -113,21 +112,16 @@ ns.craftView = {}
 ns.tabCounts = { vendor = 0, de = 0 }
 ns.qScratch = {}
 ns.pScratch = {}
-ns.CmpVariantPrice = function(a, b) return a.price < b.price end
 ns.CmpDealProfit = function(a, b)
 	local pa, pb = a.profit or 0, b.profit or 0
 	if pa ~= pb then return pa > pb end
 	return a.k < b.k
 end
 ns.CmpScore = function(x, y) return x.score > y.score end
--- Vendor, disenchant and watchlist finds are checked before Market Flips: flips have the
--- larger gap to their target and would otherwise use up the round's checks first.
 -- Big finds (BigFind.lua, round 23) go before everything else, the biggest first.
 ns.CmpQueue = function(a, b)
 	local ba, bb = ns.BigScore and ns.BigScore(a) or 0, ns.BigScore and ns.BigScore(b) or 0
 	if ba ~= bb then return ba > bb end
-	local fa, fb = a.mode == "flips", b.mode == "flips"
-	if fa ~= fb then return fb end
 	-- nil and false both mean "not a commodity": compared raw, nil ~= false made both orders
 	-- true, and table.sort stops with "invalid order function for sorting"
 	local ca, cb = a.commodity and true or false, b.commodity and true or false
@@ -144,25 +138,15 @@ ns.CmpDeCount = function(a, b) return a.e.n > b.e.n end
 -- the list, so a change shows at once in both directions: raised, finds hide; lowered, they come back.
 local function Shown(d)
 	if ns.OverCap(d) then return false end -- above the max price per purchase (settings)
-	-- watchlist: your own price limit, no profit filter; gone with the item's watchlist entry
-	if d.mode == "wish" then return (db and db.wishlist and db.wishlist[d.id]) ~= nil end
 	local net = db and ns.GetMin and ns.GetMin(d.mode, "net") or 0
 	if net > 0 and d.profit and d.profit < net then return false end
-	if d.mode == "de" and ns.CanDisenchant and not ns.CanDisenchant(d.id) then return false end
-	if d.mode == "flips" then -- Market Flips: discount and net profit after the cut (Market settings)
-		return ns.FlipFast and ns.FlipFast(d.pk or d.key, d.price) and true or false
-	end
 	if not (db and ns.Worth and d.price and d.vendor) or d.price <= 0 then return true end
-	return ns.Worth(d.vendor, d.price, nil, d.mode)
+	return ns.Worth(d.vendor, d.price, d.mode)
 end
 
--- The Snipe page (Snipe.lua) lists vendor and disenchant finds together, each kind can be switched off.
-function ns.KindOn(mode) return not (db and type(db.snipeOff) == "table" and db.snipeOff[mode]) end
--- Does a find of this kind show with this db.tab?
-function ns.InTab(mode, tab)
-	if tab == "vendor" or tab == "de" then return (mode == "vendor" or mode == "de") and ns.KindOn(mode) end
-	return mode == tab
-end
+-- Does a find of this kind show with this db.tab? (Snipe has vendor finds only since Dec 29; gear to
+-- disenchant is a list of Buy > Groups, GroupScan.lua O.De.)
+function ns.InTab(mode, tab) return mode == tab end
 
 local function View()
 	local tab, list = db and db.tab or "vendor", {}
@@ -493,15 +477,11 @@ end
 
 local SORTS = { { sortOrder = PRICE_SORT, reverseSort = false } }
 
--- The item list to read. The disenchant tab reads only green and blue weapons and armor.
-local function BrowseQuery(mode)
+-- The item list to read: all of it.
+local function BrowseQuery()
 	local qualities = { "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality",
 		"EpicQuality", "LegendaryQuality", "ArtifactQuality" }
 	local classes = {}
-	if mode == "de" then
-		qualities = { "UncommonQuality", "RareQuality" }
-		classes = { { classID = 2 }, { classID = 4 } } -- weapons, armor
-	end
 	local filters = {}
 	for _, name in ipairs(qualities) do
 		local value = Enum.AuctionHouseFilter and Enum.AuctionHouseFilter[name]

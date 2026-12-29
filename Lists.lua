@@ -746,7 +746,6 @@ function ns.WishBought(itemID, qty, mode)
 	want.qty = want.qty - (qty or 1)
 	if want.qty <= 0 then
 		db.wishlist[itemID] = nil
-		if ns.DropFinds then ns.DropFinds(itemID, "wish") end
 		Print(L["Watchlist: %s complete, removed from the list."]:format(select(2, GetItemInfo(itemID)) or want.name or itemID))
 	end
 end

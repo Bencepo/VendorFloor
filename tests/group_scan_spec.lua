@@ -96,10 +96,11 @@ describe("groups from the full scan", function()
 	it("lists closed categories; one tick takes all their groups, empty ones are left out", function()
 		local a, b, c = Group("A", "cloak"), Group("B", "cloak", { folder = "F" }), Group("C", "1h")
 		G.Refresh()
-		assert.equal(4, #rows) -- with the watchlist on top and "Everything else" at the end
+		assert.equal(5, #rows) -- with the watchlist on top, Disenchant and Market Flips at the end
 		assert.equal("weapon", rows[2].cat)
 		assert.equal("watch", rows[1].cat)
-		assert.equal("rest", rows[4].cat)
+		assert.equal("de", rows[4].cat)
+		assert.equal("rest", rows[5].cat)
 		assert.equal(2, rows[3].size)
 		assert.is_false(rows[3].off) -- nothing ticked: nothing left out
 		rows[3].button.onClick()
@@ -110,9 +111,9 @@ describe("groups from the full scan", function()
 		G.Refresh()
 		assert.equal("partial", rows[3].button.check)
 		rows[3].onClick()
-		assert.equal(7, #rows) -- A, the folder F and B
+		assert.equal(8, #rows) -- A, the folder F and B
 		rows[3].onClick()
-		assert.equal(4, #rows) -- with the watchlist on top and "Everything else" at the end
+		assert.equal(5, #rows) -- with the watchlist on top, Disenchant and Market Flips at the end
 	end)
 
 	it("identical ones left cap what yours brings: three far below the value are no find (Ben, Dec 29)", function()
@@ -295,7 +296,7 @@ describe("groups from the full scan", function()
 		-- the last tick gone: everything again, nothing evaluated twice
 		Row("weapon").button.onClick()
 		assert.equal(2, #runs)
-		assert.same({ G.Own.watch, G.Own.rest }, runs[2]) -- not ticked before: only they are new
+		assert.same({ G.Own.watch, G.Own.de, G.Own.rest }, runs[2]) -- not ticked before: only they are new
 		assert.is_true(G.Whole())
 		assert.equal(2, #G.result.list)
 	end)
@@ -331,6 +332,106 @@ describe("groups from the full scan", function()
 		Find("Cloaks").onClick(nil, "LeftButton")
 		assert.is_true(G.Whole())
 		assert.equal(2, #(G.View(G.sel)))
+	end)
+
+	-- Ben, Dec 29: gear to disenchant left the Snipe page for a list of its own, filled by the full scan
+	describe("Disenchant", function()
+		local O, bought
+
+		before_each(function()
+			O, bought = G.Own, {}
+			Item(901, "Oak Bracers", 40, 4, 1, "INVTYPE_WRIST")
+			Item(902, "Blue Bracers", 40, 4, 1, "INVTYPE_WRIST")
+			env.items[901].quality, env.items[902].quality = 2, 3
+			ns.DisenchantValue = function(item)
+				local id = tonumber(item) or tonumber(tostring(item):match("item:(%d+)"))
+				return id == 901 and 1000 or id == 902 and 3000 or nil
+			end
+			ns.DeCapLeft = function() return 5, 0, 0 end
+			ns.DeBreakdown = function() return nil end
+			ns.RecordBuy = function(...) bought[#bought + 1] = { ... } end
+			ns.db.deMinProfit = 150
+			G.page.root:Show()
+		end)
+
+		local function Gear(...)
+			X.Begin()
+			for i, e in ipairs({ ... }) do
+				X.Record(e[1], { itemLevel = 20 }, Link(e[1], e[2], i), e[2], e[3], 1, e[4])
+			end
+			env.time = (function(t) return function() return t end end)(env.time() + 5)
+			X.Done()
+		end
+
+		it("fills itself: value less price, its own minimum and 10 %, nothing of yours", function()
+			Gear({ 901, "Oak Bracers of the Owl", 400 }, { 901, "Oak Bracers of the Bear", 860 }, { 901, "Oak Bracers of the Whale", 1200 },
+				{ 902, "Blue Bracers", 2800 }, { 901, "Oak Bracers of the Eagle", 100, true })
+			local list = G.found[O.de]
+			assert.equal(3, #list) -- 1200 brings nothing, one is your own
+			local shown, hidden = G.View(O.de)
+			-- 140 is under the minimum; 200 on 2800 is under 10 %
+			assert.equal(1, #shown)
+			assert.equal(2, hidden)
+			assert.same({ 400, 1000, 600 }, { shown[1].unit, shown[1].price, G.Profit(shown[1], 400) })
+			assert.equal(1, Row("de").count)
+			-- the table of its own: item, price, materials, profit; its field in place of the margins
+			assert.is_true(G.page.de:IsShown())
+			assert.is_false(G.page.items:IsShown())
+			assert.is_true(G.page.deMin[2]:IsShown())
+			assert.is_false(G.page.profit:IsShown())
+			assert.equal(4, #G.page.de.data[1].cells)
+			assert.truthy(G.page.de.data[1].tip()[1]:find("Oak Bracers", 1, true))
+			ns.SetMin("de", "unit", 100)
+			assert.equal(2, #(G.View(O.de)))
+		end)
+
+		it("next to other finds a click shows it alone, a second one all again", function()
+			local a = Group("Cloaks", "cloak")
+			X.Begin()
+			for i, price in ipairs({ 100, 900, 950, 1000, 1050 }) do
+				X.Record(501, { itemLevel = 15 + i }, Link(501, "Ranger Cloak", i), "Ranger Cloak", price, 1)
+			end
+			X.Record(901, { itemLevel = 20 }, Link(901, "Oak Bracers of the Owl", 9), "Oak Bracers", 400, 1)
+			a.ticked, O.de.ticked = true, true
+			X.Done()
+			assert.is_true(#(G.View(G.sel)) >= 2)
+			assert.is_true(G.page.items:IsShown())
+			assert.is_true(G.page.profit:IsShown())
+			Row("de").onClick()
+			assert.equal(1, #(G.View(G.sel)))
+			assert.is_true(G.page.de:IsShown())
+			Row("de").onClick()
+			assert.is_true(#(G.View(G.sel)) >= 2)
+		end)
+
+		it("the live auctions decide, a purchase goes to the basket and to no book of the groups", function()
+			Gear({ 901, "Oak Bracers of the Owl", 400 })
+			local c = G.found[O.de][1]
+			G.pick, ns.shop.sel = c, c
+			ns.shop.loading, ns.shop.inflight = false, nil
+			c.keys = nil
+			ns.shop.listings = { { auctionID = 1, unit = 450, qty = 1, buyout = 450, own = 0, link = Link(901, "Oak Bracers of the Bear", 2) } }
+			G.Check(c)
+			assert.same({ 450, 550 }, { c.unit, c.profit })
+			assert.equal(ns.shop.listings[1], G.PickFor(c)) -- another suffix gives the same materials
+			ns.shop.Record(c, 901, c.name, 1, 450)
+			assert.same({ 901, 1, 450, 1000, "de" }, { bought[1][1], bought[1][2], bought[1][3], bought[1][4], bought[1][5] })
+			assert.is_nil(next(ns.db.paid or {}))
+			assert.is_nil(next(ns.db.groupBook and ns.db.groupBook.log or {}))
+			-- too dear now: gone
+			ns.shop.listings[1].unit = 1000
+			G.Check(c)
+			assert.equal(0, #G.found[O.de])
+		end)
+
+		it("with ticks set it joins in once, afterwards your ticks count", function()
+			local a = Group("Cloaks", "cloak")
+			a.ticked, ns.db.groupTicks, ns.db.groupTickDe = true, { rest = true }, nil
+			assert.is_true(O.de.ticked)
+			O.de.ticked = nil
+			assert.is_nil(O.de.ticked)
+			assert.is_nil(O.watch.ticked)
+		end)
 	end)
 
 	it("a scan that ends while you are on the tab is evaluated at once; a newer search stays", function()
@@ -637,18 +738,18 @@ describe("groups from the full scan", function()
 			assert.is_false(O.Record({ mat = true, id = 803, group = O.watch }, 1, 50))
 		end)
 
-		it("a live search leaves the rest out; the own two are neither exported nor deleted", function()
+		it("a live search leaves the rest out; the own ones are neither exported nor deleted", function()
 			ns.db.wishlist = { [803] = { max = 65 } }
 			local a = Group("Cloaks", "cloak")
-			assert.same({ O.watch, a, O.rest }, G.Every())
+			assert.same({ O.watch, a, O.de, O.rest }, G.Every())
 			assert.same({ O.watch, a }, G.Live(G.Every()))
 			assert.is_false(G.Search(O.rest))
 			G.TickAll({ O.watch, O.rest, a })
 			assert.same({ a }, G.Ticked(true))
 			assert.equal(3, #G.Ticked())
 			assert.is_true(ns.db.groupTicks.watch)
-			ns.db.groupTicks = nil -- first start after the change, with ticks set: both join in
-			assert.is_true(O.watch.ticked and O.rest.ticked)
+			ns.db.groupTicks, ns.db.groupTickDe = nil, nil -- first start after the change, with ticks set: they join in
+			assert.is_true(O.watch.ticked and O.de.ticked and O.rest.ticked)
 			a.ticked, ns.db.groupTicks = nil, nil
 			assert.is_nil(O.watch.ticked)
 		end)

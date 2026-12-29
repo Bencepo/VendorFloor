@@ -2,7 +2,7 @@ local wow = require("tests.helpers.wow")
 local FrameMock = require("tests.helpers.frames").FrameMock
 
 -- Ben, Dec 27: the minimum profit is set for each kind of find on its own; the window's fields
--- follow the tab, a right-click on one opens all of them in the settings.
+-- follow the tab.
 describe("minimum profit per kind", function()
 	local ns, env, frames
 
@@ -89,10 +89,11 @@ describe("minimum profit per kind", function()
 	it("starts every kind with the minimums that counted for all of them", function()
 		Load("logo")
 		local G = ns.GetMin
-		-- Snipe shows the profit per unit only, nothing filters unseen (Ben, Dec 28); disenchanting keeps its margin
+		-- Snipe shows the profit per unit only, nothing filters unseen (Ben, Dec 28); disenchanting
+		-- keeps its margin and starts on its own page with 1s 50c (Dec 29)
 		assert.same({ 500, 0, 0 }, { G("vendor", "unit"), G("vendor", "pct"), G("vendor", "net") })
-		assert.same({ 500, 10, 0 }, { G("de", "unit"), G("de", "pct"), G("de", "net") })
-		assert.equal(0, ns.db.minSlot)
+		assert.same({ 150, 10, 0 }, { G("de", "unit"), G("de", "pct"), G("de", "net") })
+		assert.is_nil(ns.db.minSlot)
 		assert.same({ 5000, 30, 700 }, { G("flips", "unit"), G("flips", "pct"), G("flips", "net") })
 		assert.same({ 0, 0, 500 }, { G("craft", "unit"), G("craft", "pct"), G("craft", "net") })
 		-- only once
@@ -109,16 +110,14 @@ describe("minimum profit per kind", function()
 		end
 		ns.SetMin("de", "unit", 50)
 		assert.is_true(ns.Worth(120, 100))
-		assert.is_false(ns.Worth(120, 100, nil, "de"))
+		assert.is_false(ns.Worth(120, 100, "de"))
 		ns.SetMin("de", "unit", 0)
 		ns.SetMin("vendor", "pct", 30)
 		assert.is_false(ns.Worth(120, 100))
-		assert.is_true(ns.Worth(120, 100, nil, "de"))
+		assert.is_true(ns.Worth(120, 100, "de"))
 		ns.SetMin("vendor", "pct", 0)
 		ns.SetMin("vendor", "net", 100)
-		ns.CanDisenchant = nil
 		assert.is_false(ns.test.Shown({ price = 100, vendor = 120, profit = 60 }))
-		assert.is_true(ns.test.Shown({ price = 100, vendor = 120, profit = 60, mode = "de" }))
 	end)
 
 	for _, style in ipairs({ "logo", "slate" }) do
@@ -128,7 +127,7 @@ describe("minimum profit per kind", function()
 			db.minPercent, db.minNet = 25, 700
 			f:Show()
 			local function Tab(t)
-				db.tab, db.buyTab = t, t
+				db.tab = t
 				ns.Refresh()
 			end
 			ns.SetSide("buy")
@@ -154,20 +153,11 @@ describe("minimum profit per kind", function()
 			assert.equal(500, db.minProfit)
 			-- the other sides have none
 			assert.is_true(f.profit.shown)
-			Tab("de")
+			Tab("vendor")
 			assert.is_true(f.net.shown)
 			ns.SetSide("shop")
 			assert.is_false(f.net.shown)
 		end)
 	end
 
-	it("opens the settings with a right-click only", function()
-		local f = Load("logo")
-		local opened
-		ns.ShowSettingsTab = function(tab, section) opened = tab .. "/" .. section end
-		f.pct.scripts.OnMouseUp(f.pct, "LeftButton")
-		assert.is_nil(opened)
-		f.pct.scripts.OnMouseUp(f.pct, "RightButton")
-		assert.equal("profit/profit", opened)
-	end)
 end)

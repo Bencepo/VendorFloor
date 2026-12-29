@@ -290,9 +290,11 @@ function X.Here()
 end
 
 ---------------------------------------------------------------------------
--- Two groups of the addon's own (Ben, Dec 28: they took over the tabs Watchlist and Market Flips):
+-- Three groups of the addon's own (Ben, Dec 28: they took over the tabs Watchlist and Market Flips):
 -- "watch", first in the list: your items, each at its own limit (db.wishlist); "rest", last: what no
--- group covers, judged by the item's own price history. They are material groups to the rest of the
+-- group covers, judged by the item's own price history; "de", before it: gear cheaper than what disenchanting
+-- it brings (Ben, Dec 29: it was half of the Snipe page and is no sniping, the finds come from the full scan and
+-- wait). They are material groups to the rest of the
 -- code (c.mat), but not in db.groups: no export, no delete. Their ticks are in db.groupTicks.
 ---------------------------------------------------------------------------
 
@@ -305,6 +307,13 @@ local function Ticks()
 		local any = false
 		for _, group in ipairs(db.groups or {}) do any = any or group.ticked and true end
 		db.groupTicks = any and { watch = true, rest = true } or {}
+	end
+	if not db.groupTickDe then
+		-- once, as above: with ticks set it joins in, else its finds would stay away unseen
+		local any = next(db.groupTicks) ~= nil
+		for _, group in ipairs(db.groups or {}) do any = any or group.ticked and true end
+		db.groupTickDe = true
+		db.groupTicks.de = any or nil
 	end
 	return db.groupTicks
 end
@@ -321,6 +330,8 @@ local META = {
 O.watch = setmetatable({ virtual = "watch", kind = "mat", type = "none", name = L["Watchlist"], samples = {}, minProfit = 0 }, META)
 O.rest = setmetatable({ virtual = "rest", kind = "mat", type = "none", name = L["Market Flips"], samples = {}, minProfit = 0 }, META)
 
+O.de = setmetatable({ virtual = "de", kind = "mat", type = "none", name = L["Disenchant"], samples = {}, minProfit = 0 }, META)
+
 function O.Ids(group)
 	local ids = {}
 	if group.virtual == "watch" then
@@ -332,6 +343,9 @@ end
 
 function O.Text(group)
 	if group.virtual == "watch" then return L["Your items, each up to its own limit."] end
+	if group.virtual == "de" then
+		return L["Green and blue gear that costs less than the materials it disenchants into (an estimate after the cut and deposits). Filled by every full scan; purchases go to the disenchant basket."]
+	end
 	return L["Buy cheap, post again: what none of your groups covers (recipes, bags, pets), far below its usual lowest price. Run a full scan, buy here, then post it under Sell. The best %d finds; no grey items, gear only if you sold it before."]:format(O.MOST)
 end
 
@@ -424,6 +438,110 @@ function O.Rest(group, run)
 	return out
 end
 
+-- The value of one: with as many as would lie in the basket then, more materials than the market takes near its
+-- low count for less.
+local function Worth(id, link, units)
+	local planned = ns.DePlanned(id, units)
+	return ns.DisenchantValue(link or id, nil, planned) or link and ns.DisenchantValue(id, nil, planned) or nil
+end
+
+-- The finds of Disenchant: rows of gear (one auction a click) whose value is what disenchanting brings.
+-- All that bring anything; the least profit is applied to what is shown (O.DePasses).
+function O.De(group, run)
+	local out, scan = {}, X.Here()
+	if not (run.scan and scan and ns.DisenchantValue) then return out end
+	local numbers = O.SuffixNumbers()
+	for id, item in pairs(scan.gear) do
+		G.Step()
+		local quality = G.Quality(id)
+		if (quality == 2 or quality == 3) and not (db.ignore and db.ignore[id]) then
+			for _, e in pairs(item) do
+				G.Step()
+				local value = Worth(id, e.link, 1)
+				if value and e.low < value then
+					local n = 0
+					for i = 1, #e.ladder, 2 do if e.ladder[i] < value then n = n + e.ladder[i + 1] end end
+					if n > 1 then value = Worth(id, e.link, n) or value end
+					local row = e.low < value and O.Entry(id, e, numbers)
+					if row then
+						local c = { de = true, group = group, id = id, key = row.key, keys = row.keys, name = row.name, link = row.link,
+							icon = row.icon, quality = quality, level = select(5, GetItemInfo(id)), unit = e.low, qty = e.qty,
+							price = floor(value), vendor = select(11, GetItemInfo(id)) or 0, commodity = false,
+							own = "de:" .. id .. ":" .. row.name, suffix = row.name ~= GetItemInfo(id) and G.fit.Suffix(id, row.name) or nil }
+						c.profit = c.price - c.unit
+						out[#out + 1] = c
+					end
+				end
+			end
+		end
+	end
+	tsort(out, G.kit.ByProfit)
+	return out
+end
+
+-- The one field of its page (per item) and the margin every estimate needs.
+function O.DePasses(c, now) return ns.Worth(c.price, now or c.unit, "de") end
+
+-- Its auctions were read: any of this item will do, they all give the same materials.
+function O.DeCheck(c)
+	local S, first = ns.shop, nil
+	for _, a in ipairs(S.listings or {}) do
+		if (a.own or 0) < (a.qty or 1) then
+			if a.waitAt then return end
+			first = first or a
+		end
+	end
+	if not first and c.keys and c.keys[2] then -- the item's next key, as for other finds of the scan
+		table.remove(c.keys, 1)
+		c.key = c.keys[1]
+		return S.Open(c)
+	end
+	c.keys = nil
+	c.price = floor(Worth(c.id, c.link, 1) or 0)
+	if not first or first.unit >= c.price then return G.Drop(c, L["%s: none left below what its materials bring."]:format(c.name)) end
+	local at
+	for i, x in ipairs((G.View(G.sel))) do if x == c then at = i end end
+	c.unit, c.profit = first.unit, c.price - first.unit
+	if G.Passes(c) then
+		G.Enough(c)
+		return
+	end
+	G.pick = nil
+	G.AfterPick((G.View(G.sel)), at)
+	ns.ShopStatus(L["%s: now below the margin."]:format(c.name))
+end
+
+function O.DeTip(c)
+	local Money = ns.Money
+	local shift, Pair, Gap, Foot = G.TipFrame(c)
+	local now = G.Now(c)
+	local b = ns.DeBreakdown(c.link or c.id, nil, ns.DePlanned(c.id, 1))
+	if not shift or not b then
+		Pair(L["Buy now"], now and Money(now) or L["gone"])
+		Pair(L["Materials (estimate)"], Money(c.price))
+		if now then Pair(L["Profit"], ns.Gain(c.price - now), true) end
+		Gap()
+		Pair(L["Vendor pays"], Money(c.vendor))
+		local left, held = ns.DeCapLeft(c.id)
+		held = held or db.deBasket and db.deBasket[c.id] or 0
+		if held > 0 then Pair(L["In your disenchant basket"], left and ("%d / %d"):format(held, held + left) or tostring(held)) end
+		return Foot()
+	end
+	local function Line(label, amount, always)
+		amount = floor(amount + 0.5)
+		if amount ~= 0 or always then Pair(label, amount < 0 and "−" .. Money(-amount) or Money(amount)) end
+	end
+	Line(b.n and b.w and L["Disenchant table at the current low"] or L["Materials at the current low"], b.table, true)
+	if b.n and b.w then Line(L["Your own %d disenchants (the table counts as %d)"]:format(b.n, b.w), b.own, true) end
+	Line(L["Not above the usual price"], b.usual)
+	Line(L["Not above your own sold price"], b.sold)
+	Line(L["More than the market holds near its low (%d items)"]:format(b.planned), b.depth)
+	Line(L["Auction house cut (5%)"], b.cut, true)
+	Line(L["Deposits until the materials sell (relisting)"], b.deposit)
+	Pair(L["Materials (estimate)"], Money(c.price), true)
+	return Foot()
+end
+
 -- The lowest price known of a watched item, and whether it is within the limit.
 function O.Now(id)
 	local unit = ns.Lowest and ns.Lowest(id)
@@ -434,8 +552,12 @@ end
 -- A purchase of one of their finds, for the ledger: Market Flips is bought to post again (the Sell
 -- side proposes the price it was counted with), the watchlist to keep. True when it was counted here.
 function O.Record(c, qty, cost)
-	local kind = c and c.mat and c.group and c.group.virtual
+	local kind = c and (c.mat or c.de) and c.group and c.group.virtual
 	if not kind then return false end
+	if kind == "de" then
+		ns.RecordBuy(c.id, qty, cost, floor((c.price or 0) * qty), "de", c.link or c.name)
+		return true
+	end
 	if kind == "rest" then
 		ns.RecordBuy(c.id, qty, cost, floor((c.value or 0) * qty * (ns.AH_CUT or 0.95)), "flips")
 		return true
@@ -489,6 +611,8 @@ local function Entry(id, e, numbers)
 		drilled = suffix ~= nil and (keys[1].itemSuffix or 0) == 0 }
 end
 
+O.Entry, O.SuffixNumbers = Entry, SuffixNumbers
+
 -- Evaluates groups from the scan, in slices, as a search does with what it read.
 function X.Run(groups)
 	local scan = X.Here()
@@ -520,7 +644,7 @@ function X.Load(run)
 			if not have and (not cached or cached(id)) then have = ns.KeepItemInfo(id) end
 			if not have then
 				for _, group in ipairs(run.groups) do
-					if not G.IsMat(group) and G.TypeFits(group.type, id, group.qmin) then
+					if group.virtual == "de" or not G.IsMat(group) and G.TypeFits(group.type, id, group.qmin) then
 						list[#list + 1] = id
 						break
 					end

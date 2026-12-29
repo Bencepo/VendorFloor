@@ -104,23 +104,6 @@ for _, t in ipairs({ DUST, ESS, SHARD }) do
 end
 for id in pairs(DE_MATS) do ns.deMatKeys[PlainKey(id)] = true end
 
--- Disenchant materials whose price is older than 15 minutes and that were not searched in the
--- last 15 minutes (a material without auctions is not searched again every round).
-ns.matSearched = {}
-function ns.StaleMats(now)
-	now = now or GetTime()
-	local list, t = {}, time()
-	for _, tbl in ipairs({ DUST, ESS, SHARD }) do
-		for _, id in pairs(tbl) do
-			local l = db.lows and db.lows[PlainKey(id)]
-			local searched = ns.matSearched[id]
-			if not (l and t - l[2] < 900) and not (searched and now - searched < 900) then list[#list + 1] = id end
-		end
-	end
-	table.sort(list)
-	return list
-end
-
 local function BagCounts()
 	local counts = {}
 	local CC = C_Container

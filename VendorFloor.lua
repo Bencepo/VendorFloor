@@ -13,7 +13,7 @@ local Shown, TABS, buy, craft, deals, defaults = ns.Shown, ns.TABS, ns.buy, ns.c
 local full, noOffer, order, pendingBuys, pendingInfo, queue = ns.full, ns.noOffer, ns.order, ns.pendingBuys, ns.pendingInfo, ns.queue
 local queued, scan, triedBids = ns.queued, ns.scan, ns.triedBids
 -- from Finds.lua
-local Confirm, DeText, Evaluate, IsIgnored, NextVariant, Process = ns.Confirm, ns.DeText, ns.Evaluate, ns.IsIgnored, ns.NextVariant, ns.Process
+local Confirm, Evaluate, IsIgnored, Process = ns.Confirm, ns.Evaluate, ns.IsIgnored, ns.Process
 local RemoveDeal, SortDeals, VendorPrice, Worth = ns.RemoveDeal, ns.SortDeals, ns.VendorPrice, ns.Worth
 -- from Scan.lua
 local ContinueScan, FinishScan, StartQuick = ns.ContinueScan, ns.FinishScan, ns.StartQuick
@@ -131,8 +131,6 @@ function ns.Tick()
 			-- an empty answer is asked once more before the item counts as gone
 			d.askedAgain = true
 			ns.Log("no answer for %s, asking again", tostring(d.name))
-			ns.Verify(d, "buy")
-		elseif d and NextVariant(d) then
 			ns.Verify(d, "buy")
 		elseif d and d.plainKey and not d.triedPlain then
 			d.key, d.triedPlain = d.plainKey, true
@@ -294,6 +292,7 @@ function handlers.ADDON_LOADED(name)
 	end
 	ns.SplitMins()
 	ns.DropHiddenMins()
+	ns.StartDeMin()
 	db.perf, db.fullperf = nil, nil -- timing logs of test builds
 	local known = false
 	for _, mode in ipairs(TABS) do known = known or db.tab == mode end
@@ -326,7 +325,7 @@ local function RestoreFinds()
 	local n = 0
 	for _, g in ipairs(last.list) do
 		local refused = g.mode == "vendor" and ns.NoVendor and ns.NoVendor(g.id)
-		if not deals[g.k] and not IsIgnored(g.id) and not refused and (g.mode == "vendor" or g.mode == "de") then
+		if not deals[g.k] and not IsIgnored(g.id) and not refused and (g.mode or "vendor") == "vendor" then
 			local d = {}
 			for field, value in pairs(g) do d[field] = value end
 			d.fullAt, d.stale = GetTime() - age, false
@@ -552,11 +551,11 @@ function handlers.COMMODITY_PRICE_UPDATED(_, total)
 		return
 	end
 	local qty = buy.qty or 0
-	-- per unit as in the check; the minimum per bag slot follows the same rule as the offer
-	local ok = total and qty > 0 and ns.Fits(d, d.vendor, total / qty) and ns.SlotOK(d, qty, total, true)
+	-- per unit as in the check
+	local ok = total and qty > 0 and ns.Fits(d, d.vendor, total / qty)
 	if ok then
 		buy.state, buy.total, buy.t = "quote_ok", total, GetTime()
-		SetStatus(L[DeText(d, "Quote: %d× for %s, vendor pays %s.")]:format(qty, Money(total), Money(qty * d.vendor)))
+		SetStatus(L["Quote: %d× for %s, vendor pays %s."]:format(qty, Money(total), Money(qty * d.vendor)))
 		ns.Refresh()
 	else
 		CancelQuote()
@@ -575,7 +574,7 @@ function handlers.COMMODITY_PURCHASE_SUCCEEDED()
 		ns.ResetBuy()
 		return
 	end
-	Print(L[DeText(d, "Bought: %s ×%d for %s (vendor pays %s).")]:format(d.link or d.name, buy.qty, Money(buy.total),
+	Print(L["Bought: %s ×%d for %s (vendor pays %s)."]:format(d.link or d.name, buy.qty, Money(buy.total),
 		Money(buy.qty * d.vendor)))
 	ns.RecordBuy(d.id, buy.qty, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor", d.link or d.name)
 	ns.WishBought(d.id, buy.qty, d.mode)

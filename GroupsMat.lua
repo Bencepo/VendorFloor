@@ -237,6 +237,7 @@ M.IsInTrade = IsInTrade
 -- The finds of one group from what the run read (run.ladders), the best first.
 function M.Candidates(group, run)
 	if group.virtual == "rest" then return G.Own.Rest(group, run) end
+	if group.virtual == "de" then return G.Own.De(group, run) end
 	local out, taken = {}, {}
 	local function Add(id)
 		G.Step()

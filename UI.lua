@@ -18,7 +18,6 @@ local FullWait = ns.FullWait
 
 local TAB_HINT = {
 	vendor = "Auctions below what a merchant pays. Scan, or a full scan every 15 minutes.",
-	de = "Green and blue weapons and armor below what disenchanting them brings (WoW Forever disenchant tables and your own results, materials at the cheapest listings). \"Scan\" on this tab reads only green and blue weapons and armor; full scans fill it too. Needs Enchanting (any skill: Forever lets you disenchant everything from skill 1).",
 	craft = "Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it. \"Professions\" picks which professions are shown.",
 }
 
@@ -72,7 +71,6 @@ end
 
 ns.HEADERS = {
 	vendor = { L["Price"], L["Vendor price"], L["Per unit"], L["Net profit"], L["Qty"] },
-	de = { L["Price"], L["Disenchant value"], L["Per unit"], L["Net profit"], L["Qty"] },
 	craft = { L["Reagents"], L["Sells for"], L["Per item"], L["Profit"], L["Via"] },
 	sell = { L["Price"], L["Current low"], L["Break-even"], L["After cut"], L["Qty"] },
 	auctions = { L["Your price"], L["Lowest other"], L["Undercut by"], L["Time left"], L["Qty"] },
@@ -204,46 +202,8 @@ end
 -- A profit in the list: coin colours with a small green up arrow (a loss: a small red down arrow).
 local function Gain(copper) return ns.Gain(copper) end
 
--- The disenchant value of a find as steps (#84), into the tooltip: the materials at the current
--- low, each change with its amount, then the value, the price and the margin.
-function ns.AddDeBreakdown(tt, d)
-	local b = ns.DeBreakdown and ns.DeBreakdown(d.link or d.id, full and full.items,
-		ns.DePlanned and ns.DePlanned(d.id, d.count))
-	if not b then return end
-	local function Line(label, amount, always)
-		amount = floor(amount + 0.5)
-		if amount == 0 and not always then return end
-		tt:AddDoubleLine(label, amount > 0 and Money(amount) or ("-" .. Money(-amount)), 0.7, 0.7, 0.7, 1, 1, 1)
-	end
-	tt:AddLine(L["How the value comes about, per item:"], 0.88, 0.66, 0.23)
-	Line(b.n and b.w and L["Disenchant table at the current low"] or L["Materials at the current low"], b.table, true)
-	if b.n and b.w then
-		Line(L["Your own %d disenchants (the table counts as %d)"]:format(b.n, b.w), b.own, true)
-	end
-	Line(L["Not above the usual price"], b.usual)
-	Line(L["Not above your own sold price"], b.sold)
-	Line(L["More than the market holds near its low (%d items)"]:format(b.planned), b.depth)
-	Line(L["Auction house cut (5%)"], b.cut, true)
-	Line(L["Deposits until the materials sell (relisting)"], b.deposit)
-	tt:AddDoubleLine(L["Value"], Money(floor(b.net + 0.5)), 1, 1, 1, 1, 1, 1)
-	if d.price and d.price > 0 then
-		tt:AddDoubleLine(L["Price"], Money(d.price), 1, 1, 1, 1, 1, 1)
-		local margin = (b.net - d.price) / d.price * 100
-		local need = db.deMargin or 0
-		local ok = margin >= need
-		tt:AddDoubleLine(L["Margin (minimum %d%%)"]:format(need), ("%d%%"):format(floor(margin + 0.5)), 1, 1, 1,
-			ok and 0.25 or 1, ok and 1 or 0.35, ok and 0.25 or 0.35)
-	end
-end
-
--- The units column: "?" before a check; disenchant finds held back by the basket limit (#84)
--- show what may still be bought of them, "2/7×".
-function ns.CountText(d)
-	if not d.count then return "?" end
-	local left = d.mode == "de" and ns.DeCapLeft and ns.DeCapLeft(d.id)
-	if left and left < d.count then return ("%d/%d×"):format(left, d.count) end
-	return d.count .. "×"
-end
+-- The units column: "?" before a check.
+function ns.CountText(d) return d.count and d.count .. "×" or "?" end
 
 -- Render only the visible rows from the cached view (for mousewheel and scrollbar drag).
 local function RenderRowsNow()
@@ -298,7 +258,7 @@ local function RenderRowsNow()
 			if d then
 				row.icon:SetTexture(d.icon)
 				row.name:SetText(d.link or d.name or ("item:" .. d.id))
-				ns.RowColumns(row, Money(d.price), ((d.mode == "de" or d.mode == "flips") and "~" or "") .. Money(d.vendor),
+				ns.RowColumns(row, Money(d.price), Money(d.vendor),
 					Gain(ns.UnitProfit(d)), Gain(d.profit or 0), ns.CountText(d))
 				row.mark:SetShown(d == ns.selected)
 				row.alert:Hide()
@@ -425,9 +385,9 @@ ns.Refresh = function()
 	ns.DimAction(false) -- only Your auctions greys it (RefreshOwnAuctions)
 	local curTab = db.tab or "vendor"
 	ns.ListHeader(curTab)
-	-- Build current tab's view and count all 4 deal tabs in a single pass.
+	-- Build current tab's view and count the finds in a single pass.
 	local counts = ns.tabCounts
-	counts.vendor, counts.de = 0, 0
+	counts.vendor = 0
 	local view = ns.viewList
 	wipe(view)
 	for _, d in ipairs(order) do
@@ -495,10 +455,7 @@ ns.Refresh = function()
 		local n = d.count or 1
 		cost, profit = cost + (d.price or 0) * n, profit + (d.profit or 0)
 	end
-	-- disenchanting is a forecast: "estimated", so it is not taken for money already made
-	local estimate = curTab == "de"
-	ns.FitLine(ns.ui.summary, #view == 0 and "" or estimate and (#view == 1 and L["1 find; cost %s; estimated profit %s"]:format(Money(cost), Money(profit))
-		or L["%d finds; cost %s; estimated profit %s"]:format(#view, Money(cost), Money(profit)))
+	ns.FitLine(ns.ui.summary, #view == 0 and ""
 		or #view == 1 and L["1 find; cost %s; profit %s"]:format(Money(cost), Money(profit))
 		or L["%d finds; cost %s; profit %s"]:format(#view, Money(cost), Money(profit)))
 	ns.ui.loop:SetChecked(db.loop)

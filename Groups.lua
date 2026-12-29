@@ -65,20 +65,22 @@ function G.All()
 	return db.groups
 end
 
--- Your groups between the addon's own two (GroupScan.lua G.Own): the watchlist first.
+-- Your groups between the addon's own (GroupScan.lua G.Own): the watchlist first.
 function G.Every()
 	local own, out = G.Own, {}
 	if own and db then out[1] = own.watch end
 	for _, group in ipairs(G.All()) do out[#out + 1] = group end
+	if own and db then out[#out + 1] = own.de end
 	if own and db and ns.FlipsOn() then out[#out + 1] = own.rest end
 	return out
 end
 
--- Those of a list a live search can read: Market Flips comes from the full scan only.
+-- Those of a list a live search can read: Disenchant and Market Flips come from the full scan only.
+G.SCAN_ONLY = { de = true, rest = true }
 function G.Live(groups)
 	local out = {}
 	for _, group in ipairs(groups) do
-		if group.virtual ~= "rest" and not (group.virtual == "watch" and not group.ids[1]) then out[#out + 1] = group end
+		if not G.SCAN_ONLY[group.virtual] and not (group.virtual == "watch" and not group.ids[1]) then out[#out + 1] = group end
 	end
 	return out
 end
@@ -230,6 +232,7 @@ G.CATS = {
 	{ key = "mats", label = L["Materials"], icon = "layers" },
 	{ key = "use", label = L["Consumables"], icon = "droplet" },
 	{ key = "other", label = L["Other"], icon = "grid" },
+	{ key = "de", label = L["Disenchant"], icon = "flame" },
 	{ key = "rest", label = L["Market Flips"], icon = "chart" },
 }
 G.CAT_CLASS = { [0] = "use", [3] = "mats", [5] = "mats", [7] = "mats" } -- by item class, for material groups
@@ -1031,6 +1034,7 @@ end
 
 -- What a flip at the group price earns: after the cut, the deposit and the price paid.
 function G.Profit(c, unit)
+	if c.de then return c.price - unit end -- its value is after the cut and deposits
 	if c.mat then return c.profit end -- all units of the find; nil without a price history
 	return floor(c.price * CUT) - (c.deposit or 0) - unit
 end
@@ -2090,6 +2094,7 @@ function G.Passes(c, now)
 		return c.units > 0 and (least <= 0 or not c.profit or c.profit >= least)
 	end
 	now = now or c.unit
+	if c.de then return G.Own.DePasses(c, now) end
 	local least = G.LeastProfit(c)
 	if least > 0 and G.Profit(c, now) < least then return false end
 	return (c.price - now) * 100 >= G.Below(c.group) * c.price
@@ -3106,6 +3111,7 @@ end
 
 -- Is this auction the row's item: the same variant and, where a group tells, still a fitting one.
 local function Same(c, a)
+	if c.de then return true end -- any of them gives the same materials
 	local name = a.link and a.link:match("|h%[(.-)%]|h")
 	if c.drilled then return name == c.name end
 	if not name then return true end
@@ -3175,7 +3181,13 @@ end
 -- Out of all finds only those of these groups; nil: all again. False when the list is not that of all.
 function G.Narrow(groups)
 	local r = G.result
-	if not (r and r.all) then return false end
+	if not r then return false end
+	-- with ticks only the addon's own lists can be looked at alone, any other click ends that
+	local own = groups and #groups == 1 and G.SCAN_ONLY[groups[1].virtual] and G.found[groups[1]] ~= nil
+	if not (r.all or own) then
+		r.only = nil
+		return false
+	end
 	r.only = groups and groups[1] and groups or nil
 	return true
 end
@@ -3209,6 +3221,7 @@ local SORT = {
 	group = function(c) return c.price end,
 	below = function(c) return c.below or 0 end,
 	rate = function(c, now)
+		if c.de then return nil end -- its materials sell, not the item
 		local profit = not c.mat and now and G.Profit(c, now) or c.mat and c.profit or nil
 		return profit and (G.Learn and G.Learn.Rate(c, profit) or profit) or nil
 	end,
@@ -3252,6 +3265,7 @@ function G.ViewNow(group)
 			if desc then return a > b end
 			return a < b
 		end
+		if x.de and y.de and x.profit ~= y.profit then return x.profit > y.profit end
 		return x.name < y.name
 	end
 	tsort(shown, Before)
@@ -3287,6 +3301,7 @@ function G.TipFrame(c, sub)
 end
 
 function G.Tip(c)
+	if c.de then return G.Own.DeTip(c) end
 	if c.mat then return G.Mat.Tip(c) end
 	local Money = ns.Money
 	local now = G.Now(c)
@@ -3382,13 +3397,14 @@ function G.Check(c)
 	G.Recount()
 	if c and c.mat then return G.Mat.Check(c) end
 	local S = ns.shop
-	if not (c and S and S.sel == c and G.pick == c and c.full) or Reading() then return end
+	if not (c and S and S.sel == c and G.pick == c and (c.full or c.de)) or Reading() then return end
 	for id, b in pairs(G.bids) do
 		if b.c == c then
 			if GetTime() - b.at < 5 then return end
 			G.bids[id] = nil
 		end
 	end
+	if c.de then return G.Own.DeCheck(c) end
 	-- the other items as the search found them, this one by its auctions as they are now
 	local comps, first = {}, nil
 	for _, x in ipairs(c.comps or {}) do
@@ -3473,6 +3489,7 @@ function G.ButtonState()
 	if not a then return L["None for sale"], false end
 	if not c.commodity then S.pick = a end
 	if S.buying ~= "quote" and S.buying ~= "confirming" then
+		if c.de and a.unit >= c.price then return L["Now above what it brings"], false end
 		if a.unit >= c.price then return L["Now above the group price"], false end
 		if c.group and not G.Passes(c, a.unit) then return L["Below the margin"], false end
 	end
@@ -4002,7 +4019,7 @@ function G.FoldAll(close)
 		for _, name in ipairs(G.Folders()) do db.groupFolded[name] = true end
 	else
 		for _, cat in ipairs(G.CATS) do
-			if cat.key ~= "rest" then db.groupCatOpen[cat.key] = true end
+			if not G.SCAN_ONLY[cat.key] then db.groupCatOpen[cat.key] = true end
 		end
 	end
 	if ns.RefreshWindow then ns.RefreshWindow() end
@@ -4578,6 +4595,25 @@ local function Build(parent)
 	page.mats:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -48)
 	page.mats:SetPoint("BOTTOMRIGHT", 0, 114)
 	page.mats:Hide()
+	-- gear to disenchant, on its own: what the materials bring, and its one minimum in place of the margins
+	page.de = Kit.Table(root, {
+		{ title = L["Item"], sort = "name" },
+		{ title = L["Price"], width = 84, justify = "RIGHT", sort = "price" },
+		{ title = L["Materials"], width = 84, justify = "RIGHT", sort = "group" },
+		{ title = L["Profit"], width = 84, justify = "RIGHT", sort = "profit" },
+	}, 34)
+	page.de.onSort = G.SortBy
+	page.de.zebra = true
+	page.de:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -48)
+	page.de:SetPoint("BOTTOMRIGHT", 0, 84)
+	page.de:Hide()
+	page.deMin = { Kit.Text(root, {}), ns.MinBox(root, "unit", "de", 64), Kit.Text(root, { color = C.muted }) }
+	page.deMin[1]:SetText(L["Min. profit each"])
+	page.deMin[1]:SetPoint("LEFT", list, "BOTTOMRIGHT", 12, -48)
+	page.deMin[2]:SetPoint("LEFT", page.deMin[1], "RIGHT", 6, 0)
+	page.deMin[3]:SetText(L["and at least %d %%, it is an estimate"]:format(ns.DE_MARGIN))
+	page.deMin[3]:SetPoint("LEFT", page.deMin[2], "RIGHT", 8, 0)
+	for _, w in ipairs(page.deMin) do w:Hide() end
 	page.detail = {}
 	for i, y in ipairs({ 98, 84 }) do
 		local fs = Kit.Text(root, { color = i == 2 and C.muted or nil })
@@ -4762,6 +4798,7 @@ function G.Counting(g)
 	local list = G.found[g]
 	if not list then return nil end
 	local sig = tostring(db.groupMinProfit) .. "|" .. tostring(db.groupBelow) .. "|" .. tostring(g.minProfit) .. "|" .. tostring(g.pct)
+		.. "|" .. tostring(db.deMinProfit)
 	local e = G.counting[g]
 	if e and e.list == list and e.size == #list and e.sig == sig and GetTime() - e.at < 1 then return e.ids end
 	local ids = {}
@@ -4957,15 +4994,15 @@ function G.Draw()
 					end
 				end
 			end
-			local open = cat.key ~= "rest" and G.CatOpen(cat.key) or false ---@type boolean?
+			local open = not G.SCAN_ONLY[cat.key] and G.CatOpen(cat.key) or false ---@type boolean?
 			local size = cat.key == "watch" and #list[1].ids or #list ---@type integer|string
-			if cat.key == "rest" then open, size = nil, "" end
+			if G.SCAN_ONLY[cat.key] then open, size = nil, "" end
 			rows[#rows + 1] = { cells = { ("%s (%d)"):format(cat.label, #list), n and tostring(n) or "–", "" }, cat = cat.key,
 				icon = cat.icon, label = cat.label, size = size, count = n, open = open, off = anyTicked and ticked == 0,
 				button = { check = check, tip = { cat.label, L["Ticks or unticks everything in this category."] },
 					onClick = function() G.TickAll(list) end },
 				onClick = function()
-					if cat.key == "rest" then return ShowOnly(list[1]) end
+					if G.SCAN_ONLY[cat.key] then return ShowOnly(list[1]) end
 					G.ToggleCat(cat.key)
 					ns.RefreshWindow()
 				end,
@@ -5023,10 +5060,23 @@ function G.Draw()
 	end
 	page:PlaceMargins()
 	page.items:SetSort(G.SortState())
-	local function Materials(on)
-		page.items:SetShown(not on)
+	-- which table: materials, gear to disenchant (de), else gear
+	local function Materials(on, de)
+		page.items:SetShown(not (on or de))
 		page.mats:SetShown(on)
+		page.de:SetShown(de or false)
 		for _, fs in ipairs(page.detail) do fs:SetShown(on) end
+		for _, w in ipairs(page.deMin) do w:SetShown(de or false) end
+		if not de then return end
+		page.deMin[2]:ShowValue()
+		for _, m in ipairs(page.margins) do
+			for _, w in ipairs({ m.icon, m.label, m.unit }) do w:Hide() end
+			m.box:Hide()
+		end
+	end
+	for _, m in ipairs(page.margins) do
+		for _, w in ipairs({ m.label, m.unit }) do w:Show() end
+		m.box:Show()
 	end
 	if not group then
 		Materials(false)
@@ -5075,9 +5125,10 @@ function G.Draw()
 	local view, hidden, held = G.View(group)
 	-- the material table when every row is a material find (a mixed run keeps the gear columns)
 	local any = view[1] or held[1]
-	local mats = any == nil and group ~= nil and G.IsMat(group) or any ~= nil
-	for _, c in ipairs(view) do mats = mats and c.mat end
-	for _, c in ipairs(held) do mats = mats and c.mat end
+	local deOnly = any == nil and group ~= nil and group.virtual == "de" or any ~= nil and any.de == true
+	local mats = any == nil and group ~= nil and G.IsMat(group) and not deOnly or any ~= nil
+	for _, c in ipairs(view) do mats, deOnly = mats and c.mat, deOnly and c.de end
+	for _, c in ipairs(held) do mats, deOnly = mats and c.mat, deOnly and c.de end
 	local first = view[1]
 	-- a row is written out once the table shows it: hundreds of finds, a dozen on screen
 	local function Fill(row, c, dim)
@@ -5093,7 +5144,7 @@ function G.Draw()
 			subs = { "|cff9d9180" .. L["Lv"] .. " " .. c.level .. "|r" }
 		end
 		local sells, hours = "–", nil
-		if G.Learn and not (c.group and c.group.virtual == "watch") then
+		if G.Learn and not c.de and not (c.group and c.group.virtual == "watch") then
 			local profit = c.mat and c.profit or not c.mat and now and G.Profit(c, now) or nil
 			if profit then sells, hours = Kit.Money(G.Learn.Rate(c, profit)), G.Learn.Short(c) end
 		end
@@ -5110,12 +5161,15 @@ function G.Draw()
 				if kind and c.units > 1 then name = name .. " ×" .. c.units end
 				cells = { name, Kit.Money(c.unit), "–", profit, sells }
 			end
+		elseif deOnly then
+			cells = { name, now and Kit.Money(now) or "–", Kit.Money(c.price), now and Kit.Money(G.Profit(c, now)) or L["gone"] }
 		else
+			if c.de then subs = { L["to disenchant"] } end
 			cells = { name, now and Kit.Money(now) or "–", c.below and c.below .. (c.more and "+" or "") or "–",
 				now and Kit.Money(G.Profit(c, now)) or L["gone"], sells }
 		end
 		-- what you have of it, and the hours under the profit an hour
-		local stock = G.Stock and G.Stock.Text(c) or ""
+		local stock = not c.de and G.Stock and G.Stock.Text(c) or ""
 		subs = subs or {}
 		subs[1] = (subs[1] or "") .. (stock ~= "" and (subs[1] and "   " or "") .. stock or "")
 		for i = 2, #cells - 1 do subs[i] = subs[i] or "" end
@@ -5146,16 +5200,18 @@ function G.Draw()
 			end }
 		if open then for _, c in ipairs(held) do Put(c, true) end end
 	end
-	Materials(mats and true or false)
-	local shownTable = mats and page.mats or page.items
-	if mats then page.mats:SetSort(G.SortState()) end
+	Materials(mats and true or false, deOnly and true or false)
+	local shownTable = deOnly and page.de or mats and page.mats or page.items
+	if shownTable ~= page.items then shownTable:SetSort(G.SortState()) end
 	shownTable:SetRows(items)
 	-- only once per selection: the player's own scrolling stays
 	if page.reveal and pickAt then
 		page.reveal = nil
 		shownTable:ShowRow(pickAt)
 	end
-	shownTable:SetEmpty(not (group and G.Rows(group)) and (#G.Ticked() > 0 and L["Run a full scan or click \"Search live\"."]
+	shownTable:SetEmpty(deOnly and hidden == 0 and (not group.ticked and G.Ticked()[1] and L["Tick Disenchant to fill it from the full scan."]
+		or not G.found[group] and L["Run a full scan: it fills by itself."] or L["Nothing below what its materials bring."])
+		or not (group and G.Rows(group)) and (#G.Ticked() > 0 and L["Run a full scan or click \"Search live\"."]
 		or L["Click Search group."]) or hidden > 0
 		and L["%d shown, %d below the margin"]:format(0, hidden)
 		or mats and L["Nothing below the limit."] or L["Nothing below the group price."])

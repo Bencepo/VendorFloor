@@ -1,7 +1,8 @@
 -- VendorFloor: the Snipe page (2.1; Ben, Dec 28: "that is our actual core feature, it should be shown
--- prominently"; sketch VF-Snipe-Skizze). It replaces the Profit side's list for vendor and disenchant finds:
+-- prominently"; sketch VF-Snipe-Skizze). It replaces the Profit side's list: auctions below what a vendor pays,
+-- nothing else (Ben, Dec 29: gear to disenchant moved to Buy > Groups). Top to bottom:
 -- a band that says whether it watches and what the day brought, the best find large with its buy button, the
--- next finds below (today's purchases while there are none), the kinds with their least profit at the bottom
+-- next finds below (today's purchases while there are none), the least profit and big finds at the bottom
 -- (sketch VF-Snipe-Seite, Dec 28). Heights: P.H; in a larger window only the list grows. Scanning, checking and buying are the Profit side's own (Scan.lua, Buy.lua);
 -- the page only draws ns.Refresh's view. Crafting moved to the Buy side's tabs (ns.ShowCraft).
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
@@ -17,21 +18,9 @@ ns.ShareDB(function(value) db = value end)
 local P = {}
 ns.Snipe = P
 P.H = { band = 60, best = 104, foot = 38 }
-P.KINDS = { { "vendor", L["Vendor"], "coin" }, { "de", L["Disenchant"], "sparkle" } }
-
--- A kind switched off is neither scanned nor listed; one of them stays on.
-function P.Toggle(kind)
-	local off = type(db.snipeOff) == "table" and db.snipeOff or {}
-	db.snipeOff = off
-	local other = kind == "vendor" and "de" or "vendor"
-	if not off[kind] and off[other] then off[other] = nil end
-	off[kind] = not off[kind] or nil
-	if ns.selected and not ns.KindOn(ns.selected.mode or "vendor") then ns.selected = nil end
-	ns.RefreshWindow()
-end
 
 function P.Running()
-	return (scan.active or scan.nextAt or queue[1] or buy.purpose == "check" or craft.active and craft.purpose == "mats") and true or false
+	return (scan.active or scan.nextAt or queue[1] or buy.purpose == "check") and true or false
 end
 
 function P.Start()
@@ -50,25 +39,19 @@ function P.Stop()
 	ns.RefreshWindow()
 end
 
--- What a find is worth and whether that is certain (a vendor's price) or an estimate (disenchanting).
-function P.Worth(d)
-	local de = d.mode == "de"
-	return d.vendor, de and L["Disenchants into about"] or L["Vendor pays"], de and L["Estimated profit"] or L["Certain profit"]
-end
-
 -- Sniping is on, but rests while Buy > Groups or Buy > Crafting is on screen (ns.GroupsHold).
 function P.Resting()
 	local G = ns.Groups
 	return (db ~= nil and db.tab == "craft") or (G ~= nil and G.OnScreen ~= nil and G.OnScreen()) or false
 end
 
--- Today's purchases of both kinds: how many, what they cost, what they bring (disenchanting: estimated).
+-- Today's purchases: how many, what they cost, what they bring.
 function P.Today()
 	local day = type(db.days) == "table" and db.days[date("%Y-%m-%d")] or nil
 	if type(day) ~= "table" then return nil end
-	local n, spent = (day.buys or 0) + (day.deBuys or 0), (day.spent or 0) + (day.deSpent or 0)
+	local n, spent = day.buys or 0, day.spent or 0
 	if n == 0 then return nil end
-	return n, spent, (day.value or 0) + (day.deValue or 0) - spent
+	return n, spent, (day.value or 0) - spent
 end
 
 -- Today's purchases one by one, the latest first (Trade.lua writes db.snipeLog).
@@ -77,7 +60,7 @@ function P.Bought()
 	local log = type(db.snipeLog) == "table" and db.snipeLog or {}
 	for i = #log, 1, -1 do
 		if date("%Y-%m-%d", log[i].t) ~= today then break end
-		out[#out + 1] = log[i]
+		if not log[i].de then out[#out + 1] = log[i] end -- (disenchant purchases until Dec 29)
 	end
 	return out
 end
@@ -118,55 +101,40 @@ function P.ToggleBig()
 	ns.RefreshWindow()
 end
 
-local function Chip(parent, kind, label, icon)
+-- The switch with a tick for big finds.
+local function Chip(parent)
 	local C = ns.C
 	local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
 	b:SetHeight(24)
-	local big = kind == "big"
-	if big then
-		b.box = CreateFrame("Frame", nil, b, "BackdropTemplate")
-		b.box:SetSize(14, 14)
-		b.box:SetPoint("LEFT", 7, 0)
-	end
-	b.icon = (b.box or b):CreateTexture(nil, "ARTWORK")
-	b.icon:SetTexture(big and "Interface\\Buttons\\UI-CheckBox-Check" or P.art .. icon)
-	b.icon:SetSize(big and 20 or 13, big and 20 or 13)
-	b.icon:SetPoint(big and "CENTER" or "LEFT", big and 0 or 7, 0)
+	b.box = CreateFrame("Frame", nil, b, "BackdropTemplate")
+	b.box:SetSize(14, 14)
+	b.box:SetPoint("LEFT", 7, 0)
+	b.icon = b.box:CreateTexture(nil, "ARTWORK")
+	b.icon:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+	b.icon:SetSize(20, 20)
+	b.icon:SetPoint("CENTER")
 	b.text = Kit.Text(b)
-	b.text:SetText(label)
+	b.text:SetText(L["Big finds from"])
 	b.text:SetPoint("LEFT", 26, 0)
 	b:SetWidth(ceil(b.text:GetStringWidth() + 34))
 	function b:Paint()
-		local on
-		if big then on = ns.BigOn() else on = ns.KindOn(kind) end
+		local on = ns.BigOn()
 		ns.Flat(self, on and C.panel or C.well, on and C.gold or C.line)
-		local c = on and C.gold or C.muted
-		if big then
-			ns.Flat(self.box, C.well, on and C.gold or C.line)
-			self.icon:SetShown(on)
-		else
-			self.icon:SetVertexColor(c[1], c[2], c[3], 1)
-		end
+		ns.Flat(self.box, C.well, on and C.gold or C.line)
+		self.icon:SetShown(on)
 		Kit.Color(self.text, on and C.text or C.muted)
-		local box = P.mins and P.mins[kind]
+		local box = P.mins and P.mins.big
 		if box then
 			ns.Flat(box, C.well, on and C.gold or C.line)
 			box:SetAlpha(on and 1 or 0.5)
 		end
 	end
-	b:SetScript("OnClick", function() if big then P.ToggleBig() else P.Toggle(kind) end end)
+	b:SetScript("OnClick", P.ToggleBig)
 	b:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(big and L["Big finds"] or label)
-		if big then
-			GameTooltip:AddLine(L["A vendor find with at least this profit, all its units together, is checked first and shown at once, with sound, ready for your click. The round waits up to 20 seconds and goes on afterwards."], 1, 1, 1, true)
-			GameTooltip:AddLine(L["Click: on or off."], 0.7, 0.7, 0.7, true)
-			GameTooltip:Show()
-			return
-		end
-		GameTooltip:AddLine(kind == "de" and L["Gear whose materials are worth more than it costs. The value is an estimate from your disenchants and the prices of the materials."]
-			or L["Auctions below what a vendor pays: the profit is certain."], 1, 1, 1, true)
-		GameTooltip:AddLine(L["Click: on or off. The field next to it: the least profit per unit."], 0.7, 0.7, 0.7, true)
+		GameTooltip:AddLine(L["Big finds"])
+		GameTooltip:AddLine(L["A vendor find with at least this profit, all its units together, is checked first and shown at once, with sound, ready for your click. The round waits up to 20 seconds and goes on afterwards."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Click: on or off."], 0.7, 0.7, 0.7, true)
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -271,7 +239,7 @@ function P.Build(f)
 	idle.text:SetPoint("TOPLEFT", idle.ring, "RIGHT", 20, -3)
 	best.idle = idle
 
-	-- the bottom row: each kind with its least profit, a click on the name switches it on or off
+	-- the bottom row: the least profit and big finds
 	local foot = Kit.Panel(panel, C.panel)
 	foot:SetPoint("BOTTOMLEFT", 11, 11)
 	foot:SetPoint("BOTTOMRIGHT", -11, 11)
@@ -279,34 +247,24 @@ function P.Build(f)
 	local label = Kit.Text(foot, { color = C.muted })
 	label:SetText(L["Min. profit"])
 	label:SetPoint("LEFT", 12, 0)
-	local at = label
-	P.mins, P.chips = {}, {}
-	-- a kind's name and its field as one control; gap: the room left of it
-	local function Control(k, gap)
-		local chip = Chip(foot, k[1], k[2], k[3])
-		chip:SetPoint("LEFT", at, "RIGHT", gap, 0)
-		local box = ns.MinBox(foot, "unit", k[1], 58)
+	P.mins = {}
+	local function Box(kind, left, gap)
+		local box = ns.MinBox(foot, "unit", kind, 58)
 		box:SetFontObject("GameFontHighlightSmall")
 		box:SetHeight(24)
-		box:SetPoint("LEFT", chip, "RIGHT", -1, 0)
-		P.chips[#P.chips + 1] = chip
-		P.mins[k[1]], at = box, box
+		box:SetPoint("LEFT", left, "RIGHT", gap, 0)
+		P.mins[kind] = box
 		return box
 	end
-	for _, k in ipairs(P.KINDS) do
-		local box = Control(k, 9)
-		if k[1] == "de" then
-			box:HookScript("OnEnter", function()
-				GameTooltip:AddLine(L["The value of disenchanting is an estimate: a find always has to bring at least %d %% more than it costs."]:format(ns.DE_MARGIN), 1, 1, 1, true)
-				GameTooltip:Show()
-			end)
-		end
-	end
+	local at = Box("vendor", label, 9)
 	local line = foot:CreateTexture(nil, "ARTWORK")
 	line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
 	line:SetSize(1, 20)
 	line:SetPoint("LEFT", at, "RIGHT", 12, 0)
-	Control({ "big", L["Big finds from"] }, 24):SetScript("OnEnter", function(self)
+	P.chip = Chip(foot)
+	P.chip:SetPoint("LEFT", at, "RIGHT", 24, 0)
+	at = Box("big", P.chip, -1)
+	at:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Big finds from"])
 		GameTooltip:AddLine(L["The profit of a find, all its units together, from which it is shown at once. 0: none."], 1, 1, 1, true)
@@ -367,15 +325,8 @@ function P.PaintBand()
 	P.go:SetText(on and L["Stop"] or L["Start sniping"])
 	if ns.FitButton then ns.FitButton(P.go, 120) end
 	P.go:SetEnabled(not full.active and ns.ahOpen and true or false)
-	for _, chip in ipairs(P.chips) do chip:Paint() end
+	P.chip:Paint()
 	Kit.Fit(P.gold, L["Your gold: %s"]:format(ns.Money(GetMoney and GetMoney() or 0)))
-end
-
--- A name with the symbol of its kind in front.
-local function Named(de, link, name, id)
-	local g = ns.C.gold
-	return ("|T%s%s:12:12:0:0:64:64:0:64:0:64:%d:%d:%d|t "):format(P.art, de and "sparkle" or "coin", g[1] * 255, g[2] * 255, g[3] * 255)
-		.. (ns.ColouredName(link, name, id) or "?")
 end
 
 local function BoughtRows()
@@ -383,14 +334,13 @@ local function BoughtRows()
 	for _, e in ipairs(P.Bought()) do
 		local link = type(e.link) == "string" and e.link:find("|H", 1, true) and e.link or nil
 		local name = not link and e.link or ns.GetItemInfo(e.id) or ("item:" .. tostring(e.id))
-		local de = e.de == true
 		rows[#rows + 1] = { icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(e.id) or 134400, link = link, itemID = e.id,
-			cells = { Named(de, link, name, e.id) .. ((e.n or 1) > 1 and " |cff9d9180×" .. e.n .. "|r" or ""), date("%H:%M", e.t),
+			cells = { (ns.ColouredName(link, name, e.id) or "?") .. ((e.n or 1) > 1 and " |cff9d9180×" .. e.n .. "|r" or ""), date("%H:%M", e.t),
 				ns.Money(e.cost or 0), ns.Money(e.value or 0), ns.Money((e.value or 0) - (e.cost or 0)) },
 			enter = function(frame)
 				GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
 				if not (link and pcall(GameTooltip.SetHyperlink, GameTooltip, link)) then pcall(GameTooltip.SetItemByID, GameTooltip, e.id) end
-				GameTooltip:AddLine(de and L["Bought to disenchant: worth and profit are estimates."] or L["Bought to sell to a vendor."], 1, 1, 1, true)
+				GameTooltip:AddLine(L["Bought to sell to a vendor."], 1, 1, 1, true)
 				GameTooltip:Show()
 			end }
 	end
@@ -418,9 +368,8 @@ function P.Refresh(view, text, enabled)
 	best.idle:SetShown(d == nil)
 	ns.Flat(best, ns.C.panel, d and ns.C.gold or ns.C.line)
 	if d then
-		local worth, says, sure = P.Worth(d)
 		best.icon:SetTexture(d.icon or 134400)
-		best.what:SetText(sure)
+		best.what:SetText(L["Certain profit"])
 		best.profit:SetText(ns.Money(d.profit or 0))
 		P.action:SetText(text)
 		if ns.FitButton then ns.FitButton(P.action, 190) end
@@ -431,7 +380,7 @@ function P.Refresh(view, text, enabled)
 		best.deal:SetWidth(room)
 		local n = d.count or 1
 		Kit.Fit(best.name, ns.ColouredName(d.link, d.name, d.id) .. (n > 1 and " |cff9d9180×" .. n .. "|r" or ""))
-		Kit.Fit(best.deal, "|cff9d9180" .. L["Buy"] .. "|r " .. ns.Money(d.price or 0) .. "   |cff9d9180" .. says .. "|r " .. ns.Money(worth or 0))
+		Kit.Fit(best.deal, "|cff9d9180" .. L["Buy"] .. "|r " .. ns.Money(d.price or 0) .. "   |cff9d9180" .. L["Vendor pays"] .. "|r " .. ns.Money(d.vendor or 0))
 	else
 		local idle = best.idle
 		idle.title:SetText(P.Running() and L["Watching the auction house"] or L["No find right now"])
@@ -442,7 +391,7 @@ function P.Refresh(view, text, enabled)
 	for _, x in ipairs(view) do
 		if x ~= d then
 			rows[#rows + 1] = { icon = x.icon or 134400, link = x.link, itemID = x.id,
-				cells = { Named(x.mode == "de", x.link, x.name, x.id),
+				cells = { ns.ColouredName(x.link, x.name, x.id) or "?",
 					ns.CountText(x), ns.Money(x.price or 0), ns.Money(x.vendor or 0), ns.Money(x.profit or 0) },
 				onClick = function(_, button) P.Click(P.list, x, button) end,
 				dim = x.stale or nil,

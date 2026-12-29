@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Snipe: continuous mode only looks for auctions below the vendor price, which makes half as many rounds again for them. Finds for disenchanting come from the full scan.
+- Snipe is about one thing: auctions below what a vendor pays. Every round looks for them, half as many again as before.
+- Gear to disenchant has a list of its own, Buy > Groups > Disenchant. Every full scan fills it: price, what the materials bring, profit, with a minimum profit of its own next to it (it starts at 1s 50c). The live price is checked before you buy, and purchases go to the disenchant basket.
+- Sell > Statistics shows disenchanting in a row of its own: what you spent and what the materials were worth, as an estimate that is not part of the sum.
+- Settings: tidied up. A minimum profit stands only where its finds are (Snipe, Groups, Crafting), Market Flips with its own minimums is a page of Buying, and watchlist, statistics and your auctions are no longer listed a second time under "Lists and tools".
 - Groups: a find is valued with the identical ones left after you bought one. A buyer takes the cheapest of them, so yours counts with no more than the next one's price: with three of a kind far below their value none is a find any more, unless the next one is dear enough. The tooltip shows how many there are and from which price.
 - Groups: a full scan fills them completely again. The game forgets the data of many items seconds after a scan, and those were left out; VendorFloor now keeps what it read.
 - Sell: of a piece of gear one goes up at a time (Settings > Sell). The others wait until it sold or ran out: more at once do not sell faster and only cost their deposits. A price of your own still posts them all.
@@ -49,13 +52,13 @@
 - Groups: symbols under the name of a find show what you have of it: in the bags, in the auction house, run out unsold.
 - Groups: the column "Per hour" (the profit per hour in the auction house) sorts the finds: what brings the most gold per hour in the auction house comes first. The hours stand below it.
 - Buy: opening an item no longer waits for the check of your auctions to end; the check steps back and goes on afterwards. An item without auctions is known after 4 to 8 seconds instead of up to half a minute, and the status line says what a search waits for.
-- Continuous mode rests while Buy > Groups is on screen: no crafting price check, vendor or disenchant round gets in the way of a purchase. It goes on when you leave the page. A price check you started yourself lets every search of the Buy side go first.
+- Continuous mode rests while Buy > Groups is on screen: no crafting price check or round gets in the way of a purchase. It goes on when you leave the page. A price check you started yourself lets every search of the Buy side go first.
 - Crafting: the price check uses the full scan. It only looks up what no scan or search of the last 30 minutes priced; right after a full scan there is nothing left to do. A second click looks everything up anyway.
 - Sell: gear and everything else have a duration of their own, 2 hours for both unless you change it. Two buttons above the list change them; the deposit in every price follows.
-- Snipe: what VendorFloor is about has a page of its own now, the first one. The best find stands large on top with its buy button, vendor and disenchant finds share one list, one button starts and stops the search. Crafting is a tab of Buy.
+- Snipe: what VendorFloor is about has a page of its own now, the first one. The best find stands large on top with its buy button, one button starts and stops the search. Crafting is a tab of Buy.
 - Sniping rests while you are on Buy > Groups or Buy > Crafting and goes on afterwards.
-- Snipe has one minimum per kind, the profit per unit. The minimums in percent, per find and per bag slot are gone for vendor and disenchant finds, also where they were set before. Disenchant finds always need 10 % on top, as their value is an estimate.
-- Snipe: the best find is larger, and the bar on top shows how long until the next round and what today brought. Without a find, the page lists what you bought today with its profit. Vendor and Disenchant sit at the bottom, each with its least profit: a click switches a kind on or off.
+- Snipe has one minimum, the profit per unit. The minimums in percent, per find and per bag slot are gone, also where they were set before. Gear to disenchant always needs 10 % on top, as its value is an estimate.
+- Snipe: the best find is larger, and the bar on top shows how long until the next round and what today brought. Without a find, the page lists what you bought today with its profit. The least profit sits at the bottom.
 - Big finds moved to the Snipe page: a tick and the profit from which a find is shown at once, right where you snipe. Only that profit counts now; the second rule, "50 % below its value", is gone.
 - A bar at the bottom of the window shows the steps of your day, Mail, Vendor, Post and Snipe, with one button for the next one. It goes away while you snipe and nothing is left to post.
 - A mailbox of its own: sold, bought, expired and cancelled auctions at a glance, with the profit of every sale. One click collects all of it, or one kind, as fast as the server answers. Letters and C.O.D. are never touched, "Blizzard mail" shows the usual window. The settings switch it off.

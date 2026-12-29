@@ -76,11 +76,11 @@ local function Into(row, spent, sold, cost, buys, sales, dep)
 	row.buys, row.sales, row.dep = row.buys + (buys or 0), row.sales + (sales or 0), row.dep + (dep or 0)
 end
 
--- Sums the days of a list of keys into one table. snipe, groups, craft: the rows of the balance, each
+-- Sums the days of a list of keys into one table. snipe, groups, craft, de: the rows of the balance, each
 -- sale in exactly one of them (Market Flips are the group Market Flips).
 local function Sum(keys)
 	local s = { net = 0, sold = 0, sales = 0, bought = 0, fBuys = 0, vBuys = 0, fProfit = 0, fCost = 0, items = {},
-		snipe = Row(), groups = Row(), craft = Row() }
+		snipe = Row(), groups = Row(), craft = Row(), de = Row() }
 	local days, groups = db and db.days or {}, GroupDays()
 	local function Item(id, net, n, flip)
 		local t = s.items[id]
@@ -101,7 +101,10 @@ local function Sum(keys)
 			s.vBuys, s.fBuys = s.vBuys + (d.buys or 0), s.fBuys + (d.fBuys or 0)
 			s.fProfit = s.fProfit + (d.fSold or 0) - (d.fCost or 0) - (d.fDep or 0)
 			s.fCost = s.fCost + (d.fCost or 0)
-			Into(s.snipe, (d.spent or 0) + (d.deSpent or 0), d.sold, d.soldCost, (d.buys or 0) + (d.deBuys or 0), d.sales)
+			Into(s.snipe, d.spent, d.sold, d.soldCost, d.buys, d.sales)
+			-- to disenchant: no sales (nobody can tell which dust came from where), only the estimate
+			Into(s.de, d.deSpent, nil, nil, d.deBuys)
+			s.de.value = (s.de.value or 0) + (d.deValue or 0)
 			Into(s.groups, d.fSpent, d.fSold, d.fCost, d.fBuys, d.fSales, d.fDep)
 			Into(s.craft, d.cSpent, d.cSold, d.cCost, d.cBuys, d.cSales)
 			for id, e in pairs(d.it or {}) do Item(id, e.net or 0, e.n or 0, e.f) end
@@ -146,18 +149,18 @@ local function Finish(row)
 	local sold = row.sales > 0 or row.sold > 0
 	return { spent = row.spent > 0 and row.spent or nil, sold = sold and row.sold or nil,
 		profit = (sold or row.dep > 0) and row.sold - row.cost - row.dep or nil,
-		buys = row.buys, sales = row.sales, dep = row.dep }
+		buys = row.buys, sales = row.sales, dep = row.dep, value = row.spent > 0 and row.value or nil }
 end
 
 -- What is bought and not sold yet, whatever the period: units and what they cost.
 function Stats.Stock(now)
 	now = now or time()
-	local r = { snipe = { units = 0, cost = 0, de = 0 }, groups = { units = 0, cost = 0 }, craft = { units = 0, cost = 0 } }
+	local r = { snipe = { units = 0, cost = 0 }, de = { units = 0, cost = 0 }, groups = { units = 0, cost = 0 }, craft = { units = 0, cost = 0 } }
 	local function Put(x, units, cost)
 		x.units, x.cost = x.units + (units or 0), x.cost + (cost or 0)
 	end
 	for _, b in pairs(db and db.bought or {}) do Put(r.snipe, b.units, b.cost) end
-	for _, n in pairs(db and db.deBasket or {}) do r.snipe.de = r.snipe.de + n end
+	for _, n in pairs(db and db.deBasket or {}) do Put(r.de, n, 0) end
 	for _, f in pairs(db and db.flipBought or {}) do Put(r.groups, f.units, f.cost) end
 	local life = ns.Paid and ns.Paid.LIFE or 30 * DAY
 	for _, lots in pairs(db and db.paid or {}) do
@@ -186,16 +189,20 @@ function Stats.Data(period, now)
 		-- and the numbers of purchases and sales are what the kept days give
 		local t, f, c, de = db.total or {}, db.fliptotal or {}, db.crafttotal or {}, db.detotal or {}
 		local snipe, groups, craft = Row(), Row(), Row()
-		Into(snipe, (t.spent or 0) + (de.spent or 0), t.sold, t.soldCost, cur.snipe.buys, cur.snipe.sales)
+		Into(snipe, t.spent, t.sold, t.soldCost, cur.snipe.buys, cur.snipe.sales)
 		Into(groups, f.spent, f.sold, f.soldCost, cur.groups.buys, cur.groups.sales, f.deposits)
 		for _, g in pairs(GroupDays()) do Into(groups, g.spent, g.sold, g.cost) end
 		Into(craft, c.spent, c.sold, c.soldCost, cur.craft.buys, cur.craft.sales)
 		cur.snipe, cur.groups, cur.craft = snipe, groups, craft
+		-- older purchases have no estimate: the value only when the days kept hold all of them
+		if (de.spent or 0) > cur.de.spent then cur.de.value = nil end
+		cur.de.spent = max(de.spent or 0, cur.de.spent)
 		r.net, r.sold, r.bought = 0, 0, 0
 		for _, row in ipairs({ snipe, groups, craft }) do
 			r.net = r.net + row.sold - row.cost - row.dep
 			r.sold, r.bought = r.sold + row.sold, r.bought + row.spent
 		end
+		r.bought = r.bought + cur.de.spent
 		r.vBuys, r.fBuys = t.buys or 0, f.buys or 0
 		local cost = f.soldCost or 0
 		r.margin = cost > 0 and ((f.sold or 0) - cost - (f.deposits or 0)) / cost * 100 or nil
@@ -204,7 +211,7 @@ function Stats.Data(period, now)
 		r.prev = prev.net
 		r.margin = cur.fCost > 0 and cur.fProfit / cur.fCost * 100 or nil
 	end
-	r.rows = { snipe = Finish(cur.snipe), groups = Finish(cur.groups), craft = Finish(cur.craft) }
+	r.rows = { snipe = Finish(cur.snipe), groups = Finish(cur.groups), craft = Finish(cur.craft), de = Finish(cur.de) }
 	for _, row in pairs(r.rows) do
 		if row.profit then r.earned = (r.earned or 0) + row.profit end
 	end
@@ -608,7 +615,7 @@ end
 ---------------------------------------------------------------------------
 
 local Balance = { ROW = 23, HEAD = 26, TOTAL = 28 }
-Balance.HEIGHT = Balance.HEAD + 3 * Balance.ROW + Balance.TOTAL - 1
+Balance.HEIGHT = Balance.HEAD + 4 * Balance.ROW + Balance.TOTAL - 1
 local HEADS = { today = L["Today"], week = L["Week"], month = L["Month"], all = L["All time"] }
 local EARNED = { today = L["Earned today"], week = L["Earned this week"], month = L["Earned this month"], all = L["Earned in all"] }
 local VS = { today = L["vs yesterday"], week = L["vs last week"], month = L["vs last month"] }
@@ -629,6 +636,13 @@ end
 -- The hover of a row: bought, sold, what is still there, and what the row does not count.
 function Balance.Tip(key, r, stock)
 	local row, st = r.rows[key], stock[key]
+	if key == "de" then
+		local lines = { L["Disenchant"], { L["Purchases"], tostring(row.buys) },
+			{ L["Materials (estimate)"], Amount(row.value) }, { L["Still to disenchant"], tostring(st.units) } }
+		lines[#lines + 1] = L["Bought under Buy > Groups > Disenchant. The materials are an estimate from the day of the purchase and not part of the sum below: which sale came from which item cannot be told."]
+		if r.partial and r.since then lines[#lines + 1] = L["Counted from this version on (%s)."]:format(r.since) end
+		return lines
+	end
 	local name = key == "snipe" and L["Snipe"] or key == "groups" and L["Groups"] or L["Crafting"]
 	local lines = { name,
 		{ L["Purchases"], tostring(row.buys) }, { L["Sales"], tostring(row.sales) } }
@@ -639,20 +653,13 @@ function Balance.Tip(key, r, stock)
 		lines[#lines + 1] = L["Nothing unsold."]
 	end
 	if key == "snipe" then
-		if st.de > 0 then lines[#lines + 1] = { L["Still to disenchant"], tostring(st.de) } end
-		lines[#lines + 1] = L["Sold: at a merchant. Disenchanting purchases count as spent; sales of their materials are not counted, their cost cannot be told."]
+		lines[#lines + 1] = L["Sold: at a merchant."]
 	elseif key == "groups" then
 		lines[#lines + 1] = L["Purchases from your groups, the watchlist and Market Flips. Sales: auctions, read from the mail."]
 	else
 		lines[#lines + 1] = L["Materials bought after clicking a recipe. Sales: crafted goods you auctioned, against the materials; those you already had count at their price when you started."]
 	end
-	if r.partial and r.since then
-		if key == "snipe" then
-			lines[#lines + 1] = L["Disenchanting purchases are counted since %s."]:format(r.since)
-		else
-			lines[#lines + 1] = L["Counted from this version on (%s)."]:format(r.since)
-		end
-	end
+	if r.partial and r.since and key ~= "snipe" then lines[#lines + 1] = L["Counted from this version on (%s)."]:format(r.since) end
 	if r.period == "all" then lines[#lines + 1] = L["Numbers of purchases and sales: the last 120 days."] end
 	return lines
 end
@@ -677,7 +684,7 @@ function Balance.Build(page)
 	local cols = { { title = L["Today"] }, { title = L["Spent"], width = 130, justify = "RIGHT" },
 		{ title = L["Sold"], width = 130, justify = "RIGHT" }, { title = L["Profit"], width = 130, justify = "RIGHT" } }
 	local t = Kit.Table(page, cols, Balance.ROW)
-	t:SetHeight(Balance.HEAD + 3 * Balance.ROW)
+	t:SetHeight(Balance.HEAD + 4 * Balance.ROW)
 	local total = Kit.Panel(page)
 	total:SetHeight(Balance.TOTAL)
 	total:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, 1)
@@ -707,9 +714,11 @@ function Balance.Draw(page, r)
 	local stock = Stats.Stock()
 	local rows = {}
 	for _, e in ipairs({ { "snipe", L["Snipe"], ns.SNIPE_ICON or Icon("target") }, { "groups", L["Groups"], Icon("grid") },
-		{ "craft", L["Crafting"], Icon("layers") } }) do
+		{ "craft", L["Crafting"], Icon("layers") }, { "de", L["Disenchant"], Icon("flame") } }) do
 		local key, d = e[1], r.rows[e[1]]
-		rows[#rows + 1] = { key = key, icon = e[3], cells = { e[2], Amount(d.spent), Amount(d.sold), Amount(d.profit) },
+		local sold = Amount(d.sold)
+		if d.value then sold = "|cff9d9180~|r " .. Amount(d.value) end
+		rows[#rows + 1] = { key = key, icon = e[3], cells = { e[2], Amount(d.spent), sold, Amount(d.profit) },
 			tip = function() return Balance.Tip(key, r, stock) end }
 	end
 	t:SetRows(rows)

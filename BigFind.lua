@@ -31,7 +31,7 @@ function ns.BigLimit() return db and db.bigProfit or ns.BIG_PROFIT end
 -- value); otherwise the browse candidate (cheapest price, profit per unit).
 function ns.BigScore(d, checked)
 	-- vendor finds only (Ben, Dec 25): disenchant, flips, crafting and the watchlist wait for the round
-	if not (d and ns.BigOn() and (d.mode or "vendor") == "vendor" and d.vendor and not d.dropped and not d.search) then return nil end
+	if not (d and ns.BigOn() and (d.mode or "vendor") == "vendor" and d.vendor and not d.dropped) then return nil end
 	local price = checked and d.price or d.browsePrice or d.price
 	if not price or price < 1 or d.vendor <= price then return nil end
 	local gain = d.vendor - price
@@ -61,7 +61,7 @@ end
 
 -- Sound, taskbar flash and a chat line, at once (not the round's once-a-minute alert).
 local function Announce(d, ready)
-	ns.Alert(d.mode == "wish" and "wish" or "find", true)
+	ns.Alert("find", true)
 	local what, profit = d.link or d.name or "?", Money(d.profit or 0)
 	Print(ready and L["Big find: %s, profit about %s. Ready to buy with one click."]:format(what, profit)
 		or L["Big find: %s, profit about %s. Open VendorFloor's Snipe page to buy it."]:format(what, profit))
@@ -121,8 +121,6 @@ function ns.BigTick()
 		local tab = b.d.mode or "vendor"
 		if db.tab == tab then
 			db.tab, ns.offset = b.tab, 0
-		elseif db.buyTab == tab then
-			db.buyTab = b.tab
 		end
 		if ns.selected == b.d then ns.selected = nil end
 	end

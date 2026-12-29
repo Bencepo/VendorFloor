@@ -43,17 +43,7 @@ function ns.SellPage() return ns.sell and ns.sell.page or "sell" end
 
 -- The Profit side's tab, also while another side is shown: a scan and continuous mode always
 -- read for it.
-function ns.BuyTab()
-	local tab = db and db.tab
-	if tab == "craft" then return tab end
-	return ns.SnipeTab()
-end
--- The kind the Snipe page was on: "vendor" or "de".
-function ns.SnipeTab()
-	local tab = db and db.tab
-	if tab ~= "vendor" and tab ~= "de" then tab = db and db.buyTab end
-	return tab == "de" and "de" or "vendor"
-end
+function ns.BuyTab() return db and db.tab == "craft" and "craft" or "vendor" end
 
 -- Something of the Profit side is under way: a scan, checks, a full scan, a price check, a
 -- purchase, or continuous mode waiting for its next round.
@@ -155,7 +145,6 @@ function ns.SetSide(side)
 	local old = ns.Side()
 	offsets[old] = ns.offset
 	if old == "buy" then
-		if not crafting then db.buyTab = db.tab end
 		-- a purchase waiting for its click is let go: the key buys nothing on the other sides
 		local st = buy.state
 		if st == "item_ready" or st == "commodity_ready" or st == "quote_ok" then
@@ -165,7 +154,7 @@ function ns.SetSide(side)
 	elseif old == "shop" and ns.ShopLeave then
 		ns.ShopLeave() -- a quote of the Buy side waiting for its click is let go
 	end
-	db.tab = side == "buy" and ns.SnipeTab() or side
+	db.tab = side == "buy" and "vendor" or side
 	ns.offset = offsets[side] or 0
 	if charDB then charDB.side = side end
 	ns.statusText = ns.sideStatus[side] or ""
@@ -225,11 +214,10 @@ function VendorFloor_SideSell() Bound("sell") end
 function ns.InitSide()
 	if type(VendorFloorCharDB) ~= "table" then VendorFloorCharDB = {} end
 	charDB = VendorFloorCharDB
-	if db.tab == "vendor" or db.tab == "de" then db.buyTab = db.tab end
 	local side = charDB.side
 	-- a side switched off: Snipe, and the character's saved side stays for when it is on again
 	if not KNOWN[side] or not ns.SideOn(side) then side = "buy" end
-	db.tab = side == "buy" and ns.SnipeTab() or side
+	db.tab = side == "buy" and "vendor" or side
 end
 
 -- Where the auction house opens (Settings > General > Auction house, "Start on", db.startTab; Ben,
@@ -423,7 +411,7 @@ ns.SNIPE_ICON = "Interface\\AddOns\\VendorFloor\\Icons\\snipe"
 -- The finds of the Snipe page, whichever side shows (ns.Refresh counts them).
 function ns.SnipeCount()
 	local c = ns.tabCounts or {}
-	return (ns.KindOn("vendor") and c.vendor or 0) + (ns.KindOn("de") and c.de or 0)
+	return c.vendor or 0
 end
 
 local SLIDE = 0.12 -- seconds the gold thumb takes to the other side; the content switches at once
@@ -735,11 +723,11 @@ function ns.BuildSides(f)
 	}, ns.ShownSide, ns.SetSide, function(tt)
 		if ns.SideOn("shop") and ns.SideOn("sell") then
 			tt:AddLine(L["Snipe | Buy | Sell"])
-			tt:AddLine(L["Snipe: auctions below what a vendor pays or their materials are worth. Buy: search, groups to sell again, crafting, Waylaid. Sell: your bags, your auctions and the statistics."], 1, 1, 1, true)
+			tt:AddLine(L["Snipe: auctions below what a vendor pays. Buy: search, groups to sell again, crafting, Waylaid. Sell: your bags, your auctions and the statistics."], 1, 1, 1, true)
 		else
 			local other = ns.SideOn("shop") and "shop" or "sell"
 			tt:AddLine(L["Snipe"] .. " | " .. NAMES[FEATURE_OF[other]])
-			tt:AddLine(L["Snipe: auctions below what a vendor pays or their materials are worth."], 1, 1, 1, true)
+			tt:AddLine(L["Snipe: auctions below what a vendor pays."], 1, 1, 1, true)
 			tt:AddLine(other == "shop" and L["Buy: search, groups to sell again, crafting, Waylaid."]
 				or L["Sell: your bags, your auctions and the statistics."], 1, 1, 1, true)
 		end

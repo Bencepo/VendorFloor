@@ -19,12 +19,10 @@ local FullTick, StopCraftScan = ns.FullTick, ns.StopCraftScan
 local AHT, C, Flat, FlatButton, FlatToggle, PlaceWindow = ns.AHT, ns.C, ns.Flat, ns.FlatButton, ns.FlatToggle, ns.PlaceWindow
 local StopAll = ns.StopAll
 
--- Lists and tools, shown in the menu window (Settings.lua) next to the settings: { label, open, icon }.
+-- Lists and tools, shown in the menu window (Settings.lua) next to the settings: { label, open, icon }. Only
+-- what has no page of its own (Ben, Dec 29: watchlist, statistics and your auctions were there twice).
 ns.MENU_ENTRIES = {
-	{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end, "eye", feature = "buy" },
 	{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end, "basket" },
-	{ L["Statistics"], function() ns.ShowInfo(L["Statistics"], ns.StatsLines()) end, "chart", feature = "sell" },
-	{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end, "gavel", feature = "sell" },
 	{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end, "sparkle" },
 	{ L["Export for the website"], function() ns.ShowExport() end, "export" },
 	{ L["Purchase log"], function() if ns.ShowCopy then ns.ShowCopy(L["VendorFloor: purchase log"], ns.Diagnose(buy.deal)) end end, "file" },
@@ -390,23 +388,7 @@ function ns.DealTip(owner, d)
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:SetHyperlink(d.link or ("item:" .. d.id))
 	GameTooltip:AddLine(" ")
-	if d.mode == "de" then
-		GameTooltip:AddLine(L["Disenchanting brings about %s (estimate)"]:format(Money(d.vendor or 0)), 0.88, 0.66, 0.23)
-		ns.AddDeBreakdown(GameTooltip, d)
-		local n = ns.DeLearnedCount(d.link or d.id)
-		GameTooltip:AddLine(n and L["Disenchant table blended with your own %d disenchants of this item."]:format(n)
-			or L["Based on the general disenchant table (your own results count from 3 disenchants)."], 0.7, 0.7, 0.7, true)
-		local left, held, own = ns.DeCapLeft(d.id)
-		if left then
-			GameTooltip:AddLine(L["At most 5 in the disenchant basket until you have disenchanted 10 of this item or its kind (%d so far). In the basket: %d, may still buy: %d."]
-				:format(own, held, left), 1, 0.55, 0.4, true)
-		end
-	elseif d.mode == "flips" then
-		ns.FlipLines(d, function(text, r, g, b) GameTooltip:AddLine(text, r, g, b, true) end)
-	end
-	if d.count and (d.mode or "vendor") ~= "vendor" then
-		GameTooltip:AddLine(L["Below that: %d×, total profit %s"]:format(d.count, Money(d.profit or 0)), 0.25, 1, 0.25)
-	elseif d.count then
+	if d.count then
 		GameTooltip:AddLine(L["Below vendor price: %d×, total profit %s"]:format(d.count, Money(d.profit or 0)), 0.25, 1, 0.25)
 	else
 		GameTooltip:AddLine(L["Profit per unit %s, units not counted yet"]:format(Money(d.profit or 0)), 0.25, 1, 0.25)
@@ -423,7 +405,7 @@ function ns.DealMenu(owner, d)
 		MenuUtil.CreateContextMenu(owner, function(_, root)
 			root:CreateTitle(d.name or ("item:" .. d.id))
 			root:CreateButton(L["Hide this item"], function() Ignore(d) end)
-			if d.mode ~= "wish" and ns.FeatureOn("buy") then
+			if ns.FeatureOn("buy") then
 				root:CreateButton(L["Add to watchlist"], function() if ns.WishPrefill then ns.WishPrefill(d.id, d.price) end end)
 			end
 		end)
@@ -625,7 +607,7 @@ local function BuildUI()
 
 	-- tabs: one list per kind of find, never mixed
 	f.tabs = {}
-	local labels = { vendor = L["Vendor"], de = L["Disenchant"], sell = L["Sell"], craft = L["Crafting"],
+	local labels = { vendor = L["Vendor"], sell = L["Sell"], craft = L["Crafting"],
 		auctions = L["Your auctions"], stats = L["Statistics"] }
 	local function NavButton() return FlatButton(body, LEFT_W - 12, 22) end
 	-- the Sell side's pages (#113): your bags, your auctions, the statistics
@@ -1122,14 +1104,6 @@ function ns.MinBox(parent, what, mode, width)
 		self:HighlightText(0, 0)
 		ns.ShowMins()
 	end)
-	if not mode then
-		box:SetScript("OnMouseUp", function(self, button)
-			if button ~= "RightButton" then return end
-			self:ClearFocus()
-			GameTooltip:Hide()
-			ns.ShowSettingsTab("profit", "profit")
-		end)
-	end
 	box:SetScript("OnEnter", function(self)
 		local kind = Mode()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -1138,7 +1112,6 @@ function ns.MinBox(parent, what, mode, width)
 		if what ~= "pct" then
 			GameTooltip:AddLine(L["Examples: 50%s, 5%s, 1%s 20%s. The list follows as you type."]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER), 0.7, 0.7, 0.7, true)
 		end
-		if not mode then GameTooltip:AddLine(L["Right-click: the minimums of every tab."], 0.7, 0.7, 0.7, true) end
 		GameTooltip:Show()
 	end)
 	box:SetScript("OnLeave", function(self)

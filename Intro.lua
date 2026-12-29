@@ -14,7 +14,7 @@ local W = 250
 -- target: which part of the window; side: where the callout sits relative to it.
 local STEPS = {
 	{ target = "scan", side = "below", title = "Snipe",
-		text = "Start sniping: VendorFloor keeps looking for auctions below what a vendor pays or their materials are worth." },
+		text = "Start sniping: VendorFloor keeps looking for auctions below what a vendor pays." },
 	{ target = "list", side = "below", title = "Check",
 		text = "The best find stands on top, the next ones in this list. Click one: VendorFloor checks it against the live auctions." },
 	{ target = "action", side = "above", title = "Buy",

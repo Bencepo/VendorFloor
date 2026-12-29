@@ -53,7 +53,7 @@ describe("settings window", function()
 			end
 		end
 		assert.are.equal(6, #win.tabs)
-		assert.are.equal(10, paged)
+		assert.are.equal(8, paged)
 		-- menu audit (Dec 25): General (Auction house, Tooltip) first, Selling keeps Sell tab and Bags
 		assert.are.equal("general", win.tabs[1].key)
 		assert.truthy(win.tabs[1].pages.ah and win.tabs[1].pages.tooltip)
@@ -81,7 +81,7 @@ describe("settings window", function()
 		env.VendorFloorDB.uiTab = "flips"
 		assert.is_true(pcall(ns.ToggleSettings))
 		local win = frames.VendorFloorSettingsFrame
-		assert.are.equal("profit", win.shownTab.key)
+		assert.are.equal("buy", win.shownTab.key)
 		assert.are.equal("flips", win.shownTab.shownPage.key)
 	end)
 

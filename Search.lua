@@ -1090,8 +1090,9 @@ end
 -- A purchase, for the books: the finds of the addon's own groups (GroupScan.lua), else what you paid, for
 -- the break-even on Sell.
 function S.Record(row, id, name, qty, cost)
-	local group = ns.GroupBook and ns.GroupBook.Bought(row, id, name, qty, cost)
 	local G = ns.Groups
+	-- to disenchant: never sold as it is, so not in the books of the groups
+	local group = not (row and row.de) and ns.GroupBook and ns.GroupBook.Bought(row, id, name, qty, cost) or nil
 	if not (G and G.Own and G.Own.Record(row, qty, cost)) and ns.Paid then ns.Paid.Add(id, name, qty, cost, nil, group) end
 	if G and G.Stock then G.Stock.Bought(id, name, qty) end
 	-- a reagent of the crafting tab's run, for the balance (CraftPlan.lua)

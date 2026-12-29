@@ -185,6 +185,12 @@ describe("learning what sells", function()
 		assert.is_nil(G.pick)
 		assert.is_not_nil(went)
 		-- the watchlist goes by your limit alone
+		-- to disenchant: only the basket's limit counts, not what you hold or failed to sell
+		local de = { id = 501, name = "Ranger Cloak of the Bear", de = true }
+		ns.DeCapLeft = function() return 2, 3, 0 end
+		assert.is_nil(G.Held(de))
+		ns.DeCapLeft = function() return 0, 5, 0 end
+		assert.same({ "basket", 5 }, { G.Held(de), (select(2, G.Stock.Held(de))) })
 		assert.is_nil(G.Held({ id = 501, name = "Ranger Cloak of the Bear", mat = true, units = 1, group = { virtual = "watch" } }))
 	end)
 

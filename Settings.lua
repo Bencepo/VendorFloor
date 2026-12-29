@@ -6,8 +6,7 @@ local floor = math.floor
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
-local L, Money, Print, queue = ns.L, ns.Money, ns.Print, ns.queue
-local queued = ns.queued
+local L, Money, Print = ns.L, ns.Money, ns.Print
 -- from Finds.lua
 -- from UI.lua
 local AHT, C = ns.AHT, ns.C
@@ -39,21 +38,9 @@ local function AskForget()
 		Print(L["Tracked purchases cleared."])
 	end)
 end
--- The flip finds leave the list and the check queue; a flip waiting for its buy click is let go.
-local function DropFlips()
-	ns.DropFinds(nil, "flips")
-	for k, d in pairs(queued) do
-		if d.mode == "flips" then queued[k] = nil end
-	end
-	for i = #queue, 1, -1 do
-		if queue[i].mode == "flips" then table.remove(queue, i) end
-	end
-end
-
 local function AskResetFlips()
 	Ask("resetFlips", L["Clear the Market Flips price history? Flips need 3 new days of prices afterwards."], function()
 		if ns.Market then ns.Market:Reset(db) end
-		DropFlips()
 		Print(L["Market Flips price history cleared."])
 		ns.RefreshWindow()
 	end)
@@ -99,10 +86,6 @@ end
 function ns.SetFlips(on)
 	if not (db and ns.Market) then return end
 	ns.Market:EnsureDB(db).marketSettings.enabled = on and true or false
-	if not on then
-		DropFlips()
-		if ns.selected and ns.selected.mode == "flips" then ns.selected = nil end
-	end
 	ns.LayoutTabs()
 	ns.RefreshWindow()
 end
@@ -191,11 +174,12 @@ local function BuildSettings()
 		tabs = true, site = "https://bencepo.github.io/vendorfloor/",
 	})
 	local w = settingsWin
-	-- Six tabs (Ben, Dec 27, sketch "VF: Today, item card, settings order"): Flips and Scanning are pages
-	-- of Profit, Look and Alerts pages of General, the ignore lists have a tab of their own. A tab or page
+	-- Six tabs (Ben, Dec 27, sketch "VF: Today, item card, settings order"): Look and Alerts are pages of
+	-- General, Market Flips one of Buying (Dec 29), the ignore lists have a tab of their own. A minimum stands
+	-- where its finds are (Snipe, Buy > Groups, Crafting), not here a second time. A tab or page
 	-- saved with the old order opens its new place (the key "share" stays, its label is Prices).
 	local pages = type(db.uiPage) == "table" and db.uiPage or nil
-	local moved = { flips = "profit", alerts = "general", look = "general" }
+	local moved = { flips = "buy", alerts = "general", look = "general" }
 	if moved[db.uiTab] then
 		db.uiPage = pages or {}
 		db.uiPage[moved[db.uiTab]], db.uiTab = db.uiTab, moved[db.uiTab]
@@ -211,11 +195,10 @@ local function BuildSettings()
 	local mcfg = ns.Market and ns.Market:EnsureDB(db).marketSettings
 	local genPages = w:Tab("general"):SubTabs({ { "ah", L["Auction house"], "gavel" }, { "tooltip", L["Tooltip"], "eye" },
 		{ "look", L["Look"], "palette" }, { "alerts", L["Alerts"], "bell" } })
-	local profitTabs = { { "mins", L["Minimum profit"], "coin" }, { "scanning", L["Scanning"], "search" }, { "limits", L["Limits"], "clock" } }
-	if mcfg then table.insert(profitTabs, 3, { "flips", L["Market Flips"], "chart" }) end
-	local profitPages = w:Tab("profit"):SubTabs(profitTabs)
+	local buyTabs = { { "groups", L["Groups"], "grid" } }
+	if mcfg then buyTabs[2] = { "flips", L["Market Flips"], "chart" } end
+	local buyPages = w:Tab("buy"):SubTabs(buyTabs)
 	local sellPages = w:Tab("sell"):SubTabs({ { "sell", L["Sell tab"], "bag" }, { "bags", L["Bags"], "trash" } })
-	w:Tab("buy")
 	local function percent(v) return v .. " %" end
 
 	-- always visible: buying is one key press, by key binding or macro
@@ -289,7 +272,7 @@ local function BuildSettings()
 		end, soundTip)
 	end
 	local sec = genPages.alerts:Section("alerts", L["Alerts"], 146, "bell")
-	Check(sec, 16, -8, L["Alert sound"], L["Play a sound when a new vendor or disenchant find appears."],
+	Check(sec, 16, -8, L["Alert sound"], L["Play a sound when Snipe has a new find."],
 		function() return db.sound end, function(v) db.sound = v end)
 	-- each alert switch next to its sound (menu audit); the taskbar flash under the find alert it goes with
 	Check(sec, 16, -54, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
@@ -321,13 +304,13 @@ local function BuildSettings()
 			if v == (db.minimap and db.minimap.hide or false) then ns.ToggleMinimap() end
 		end)
 
-	sec = profitPages.scanning:Section("scanning", L["Scanning"], 52, "search")
+	w:Tab("profit")
+	sec = w:Section("scanning", L["Scanning"], 52, "search")
 	Slider(sec, 16, -8, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
 
-	w:Tab("buy")
-	sec = w:Section("groups", L["Groups"], 96, "grid")
+	sec = buyPages.groups:Section("groups", L["Groups"], 96, "grid")
 	Slider(sec, 270, -8, L["Group search: pause (seconds)"], 5, 300, 5, function() return ns.Groups.LoopPause() end,
 		function(v) db.groupLoopPause = v end, L["How long Buy > Groups waits between two rounds of its continuous mode."], 190,
 		function(v) return v .. " s" end)
@@ -350,36 +333,8 @@ local function BuildSettings()
 		L["On the Buy side a purchase asks first, with a red warning, when the price per unit is this many percent over VendorFloor's usual price. Every other purchase stays one click. 0 never asks."], 190,
 		function(v) return v > 0 and ("+" .. v .. "%") or L["off"] end)
 
-	-- the minimums of each kind of find (Ben, Dec 27): the same fields as in the auction house
-	sec = profitPages.mins:Section("profit", L["Minimum profit"], 180, "coin")
-	do
-		local COLS = { { "unit", 170, L["per unit"] }, { "pct", 288, L["in percent"] }, { "net", 406, L["per find, net"] } }
-		local NAMES = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], craft = L["Crafting"] }
-		local ICONS = { vendor = "coin", de = "sparkle", flips = "chart", craft = "layers" }
-		for _, c in ipairs(COLS) do sec:Text(c[2], -4, c[3], 108):SetJustifyH("CENTER") end
-		for i, kind in ipairs(ns.MIN_ORDER) do
-			local y = -22 - (i - 1) * 28
-			local icon = UI and UI.ArtTex and UI:ArtTex(sec, UI:Art("VendorFloor"), ICONS[kind], "ARTWORK", 16, sec.T.accent)
-			if icon then icon:SetPoint("TOPLEFT", 16, y - 4) end
-			local name = sec:Text(40, y - 5, NAMES[kind])
-			name:SetFontObject("GameFontHighlight")
-			name:SetTextColor(sec.T.text[1], sec.T.text[2], sec.T.text[3])
-			for _, c in ipairs(COLS) do
-				-- vendor and disenchant finds have the one minimum of the Snipe page (ns.DropHiddenMins)
-				if c[1] == "unit" or kind == "flips" or kind == "craft" then
-					local box = ns.MinBox(sec, c[1], kind, 108)
-					box:SetHeight(24)
-					box:SetPoint("TOPLEFT", c[2], y)
-					box:SetJustifyH("CENTER")
-				end
-			end
-		end
-		sec:OnRefresh(function() ns.ShowMins() end)
-	end
-	sec:Text(16, -140, L["Groups keep their own minimum, set in each group."], 480)
-	sec:Text(16, -158, L["VendorFloor never buys on its own: every purchase is your click or key."], 480)
-
-	sec = profitPages.limits:Section("limits", L["Limits"], 92, "clock")
+	w:Tab("profit")
+	sec = w:Section("limits", L["Limits"], 92, "clock")
 	Slider(sec, 16, -8, L["Spending limit per session (gold)"], 0, 1000, 10, function() return db.spendLimit or 0 end,
 		function(v) db.spendLimit = v end, L["VendorFloor stops buying once this session's purchases reach it. 0 turns it off."], 190,
 		function(v) return v > 0 and (v .. " g") or L["off"] end)
@@ -459,7 +414,17 @@ local function BuildSettings()
 
 	-- Market Flips: auctions far below their market value (MarketHistory.lua)
 	if mcfg then
-		sec = profitPages.flips:Section("flips", L["Market Flips"], 156, "chart")
+		sec = buyPages.flips:Section("flips", L["Market Flips"], 206, "chart")
+		-- its minimums stand nowhere else
+		for i, c in ipairs({ { "unit", L["Min. profit/unit"] }, { "pct", L["Min. profit in %"] }, { "net", L["Min. net profit"] } }) do
+			local x = 16 + (i - 1) * 166
+			sec:Text(x, -156, c[2], 150)
+			local box = ns.MinBox(sec, c[1], "flips", 108)
+			box:SetHeight(24)
+			box:SetPoint("TOPLEFT", x, -172)
+			box:SetJustifyH("CENTER")
+		end
+		sec:OnRefresh(function() ns.ShowMins() end)
 		Check(sec, 16, -8, L["Look for them in the full scan"], L["Buy > Groups > Market Flips: what none of your groups covers (recipes, bags, pets), far below its usual lowest price. No grey items, gear only if you sold it before. VendorFloor keeps a price history for it."],
 			function() return mcfg.enabled ~= false end, function(v) ns.SetFlips(v) end)
 		Slider(sec, 16, -36, L["Market value window (days)"], 7, 14, 1, function() return mcfg.windowDays end,

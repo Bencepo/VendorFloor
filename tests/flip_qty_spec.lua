@@ -124,12 +124,6 @@ describe("Market Flips: Pattern: Living Breastplate (Ben's data, Dec 25)", funct
 		return Flips(ns, function() T.FinishFull(false) end)
 	end
 
-	local function lines(d)
-		local out = {}
-		ns.FlipLines(d, function(text) out[#out + 1] = text end)
-		return table.concat(out, "\n")
-	end
-
 	local function listing(cheap, dear)
 		local a = {}
 		for i = 1, cheap do a[#a + 1] = { 9790 + i, 1 } end
@@ -150,20 +144,14 @@ describe("Market Flips: Pattern: Living Breastplate (Ben's data, Dec 25)", funct
 		assert.equal(1, d.count)
 		assert.equal(1, d.flipUnits)
 		assert.equal("recipe", d.flipQty.rule)
-		local all = lines(d)
-		assert.truthy(all:find("Buy 1 of 9: recipes rarely sell more than one.", 1, true))
-		assert.is_nil(all:find("Thin market", 1, true))
+		assert.is_nil(d.flipQty.thin)
 	end)
 
 	it("is no flip when 9 of 11 listed lie below the market value", function()
 		assert.is_nil(scanIt(listing(9, 2)))
-		local plan = ns.FlipPlan(pk, listing(9, 2))
+		local plan = ns.FlipPlanWith(pk, ns.FlipStats(pk), listing(9, 2))
 		assert.is_false(plan.ok)
 		assert.equal("stale", plan.why)
-		local out = {}
-		ns.FlipQtyLines(plan.qty, function(text) out[#out + 1] = text end)
-		assert.truthy(table.concat(out, "\n"):find("Cheap units 9 of 11 listed", 1, true))
-		assert.truthy(ns.FlipWhyText("stale"):find("out of date", 1, true))
 	end)
 
 	it("half the cheap units, lower confidence: one recipe stays one, the tooltip says so", function()
@@ -171,9 +159,7 @@ describe("Market Flips: Pattern: Living Breastplate (Ben's data, Dec 25)", funct
 		assert.is_not_nil(d)
 		assert.equal(1, d.count)
 		assert.equal("half", d.flipQty.stale)
-		local all = lines(d)
-		assert.truthy(all:find("Cheap units 9 of 16 listed", 1, true))
-		assert.truthy(all:find("confidence is one step lower", 1, true))
+		assert.same({ 9, 16 }, { d.flipQty.cheap, d.flipQty.supply })
 	end)
 end)
 
@@ -197,46 +183,34 @@ describe("Market Flips: commodities and thin markets (round 20)", function()
 	end)
 
 	local function offer(rows)
-		local AH = env.C_AuctionHouse
-		AH.GetNumCommoditySearchResults = function() return #rows end
-		AH.GetCommoditySearchResultInfo = function(_, i) return rows[i] end
-		local d = { k = "flips|" .. pk, pk = pk, id = 7000, vendor = 9500, price = 3000, mode = "flips", commodity = true }
-		return T.CommodityOffer(d), d
+		local list = {}
+		for i, r in ipairs(rows) do list[i] = { r.unitPrice, r.quantity } end
+		return ns.FlipPlanWith(pk, ns.FlipStats(pk), list)
 	end
 
 	it("caps a commodity at its sell-through", function()
 		db.marketHistory[pk] = { days = { [19997] = 10000, [19998] = 10000, [19999] = 10000 }, scans = 3, lastDay = 19999,
 			units = { [19997] = 40, [19998] = 40, [19999] = 40 } }
-		local o, d = offer({ { unitPrice = 3000, quantity = 30, numOwnerItems = 0 }, { unitPrice = 9000, quantity = 100, numOwnerItems = 0 } })
-		assert.equal(12, o.count) -- 4 a day (10 % of 40), 3 days, of 30 cheap
-		assert.equal(12, d.flipUnits)
-		assert.equal("sells", d.flipQty.rule)
-		local out = {}
-		ns.FlipLines({ pk = pk, price = 3000, mode = "flips", flipQty = d.flipQty }, function(text) out[#out + 1] = text end)
-		assert.truthy(table.concat(out, "\n"):find("Buy 12 of 30: the market takes about 4.0 a day", 1, true))
+		local o = offer({ { unitPrice = 3000, quantity = 30, numOwnerItems = 0 }, { unitPrice = 9000, quantity = 100, numOwnerItems = 0 } })
+		assert.equal(12, o.units) -- 4 a day (10 % of 40), 3 days, of 30 cheap
+		assert.equal("sells", o.qty.rule)
 	end)
 
 	it("takes 1 in a thin market", function()
 		db.marketHistory[pk] = { days = { [19997] = 10000, [19998] = 10000, [19999] = 10000 }, scans = 3, lastDay = 19999,
 			units = { [19997] = 3, [19998] = 2, [19999] = 4 } }
-		local o, d = offer({ { unitPrice = 3000, quantity = 2, numOwnerItems = 0 }, { unitPrice = 9000, quantity = 3, numOwnerItems = 0 } })
-		assert.equal(1, o.count)
-		assert.equal("listed", d.flipQty.thin)
-		local out = {}
-		ns.FlipQtyLines(d.flipQty, function(text) out[#out + 1] = text end)
-		assert.truthy(table.concat(out, "\n"):find("Thin market: about 3 units listed a day, so at most 1.", 1, true))
+		local o = offer({ { unitPrice = 3000, quantity = 2, numOwnerItems = 0 }, { unitPrice = 9000, quantity = 3, numOwnerItems = 0 } })
+		assert.equal(1, o.units)
+		assert.equal("listed", o.qty.thin)
 	end)
 
 	it("lowers the confidence when most of the listing is cheap", function()
 		db.marketHistory[pk] = { days = { [19994] = 10000, [19995] = 10000, [19996] = 10000, [19997] = 10000, [19998] = 10000,
 			[19999] = 10000, [19993] = 10000 }, scans = 12, lastDay = 19999,
 			units = { [19997] = 100, [19998] = 100, [19999] = 100 } }
-		local o, d = offer({ { unitPrice = 3000, quantity = 30, numOwnerItems = 0 }, { unitPrice = 9000, quantity = 20, numOwnerItems = 0 } })
-		assert.equal(15, o.count) -- 30 a day x 3 = 90, 30 cheap; 60 % cheap: half of 30
-		assert.equal("half", d.flipQty.stale)
-		assert.equal("Medium", d.flipQty.confidence)
-		local out = {}
-		ns.FlipLines({ pk = pk, price = 3000, mode = "flips", flipQty = d.flipQty }, function(text) out[#out + 1] = text end)
-		assert.truthy(table.concat(out, "\n"):find("(confidence: Medium)", 1, true))
+		local o = offer({ { unitPrice = 3000, quantity = 30, numOwnerItems = 0 }, { unitPrice = 9000, quantity = 20, numOwnerItems = 0 } })
+		assert.equal(15, o.units) -- 30 a day x 3 = 90, 30 cheap; 60 % cheap: half of 30
+		assert.equal("half", o.qty.stale)
+		assert.equal("Medium", o.qty.confidence)
 	end)
 end)

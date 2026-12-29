@@ -280,6 +280,11 @@ end
 -- "tries" or "stock" with the number behind it, or nil.
 function S.Held(c)
 	if not c or not c.id or c.group and c.group.virtual == "watch" then return nil end
+	if c.de then -- to disenchant: only the basket's limit counts
+		local left, basket = ns.DeCapLeft(c.id)
+		if left == 0 then return "basket", basket end
+		return nil
+	end
 	Build()
 	local key = Key(c)
 	local h = held[key]
@@ -323,8 +328,10 @@ end
 function S.Lines(c, lines, pair, gap)
 	local why, n = S.Held(c)
 	if why then
-		lines[#lines + 1] = "|cffe0705a" .. (why == "tries" and L["Held back: %d of yours ran out unsold"] or L["Held back: you have %d already"]):format(n) .. "|r"
+		lines[#lines + 1] = "|cffe0705a" .. (why == "tries" and L["Held back: %d of yours ran out unsold"]
+			or why == "basket" and L["Held back: %d in the basket, disenchant some first to see what they bring"] or L["Held back: you have %d already"]):format(n) .. "|r"
 	end
+	if c.de then return why and gap() end
 	local here, mail, up = S.Of(c)
 	local r = Record(c)
 	if not (why or here + mail + up > 0) then return end

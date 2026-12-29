@@ -111,14 +111,6 @@ describe("several auctions at the same price", function()
 			assert.same({ 21 }, sent.bids)            -- nothing bought without the click
 		end)
 
-		it("a flip buys no more auctions than its plan", function()
-			d.mode, d.flipUnits, d.flipMax = "flips", 2, 150
-			ns.FlipPlan = function() return { ok = true, maxUnit = 150, net = 300, units = 2 } end
-			rows = { { auctionID = 31, buyoutAmount = 100, quantity = 5 } }
-			ns.Verify(d, "buy")
-			Answer()
-			assert.equal(2, d.count)
-		end)
 	end)
 
 	it("Profit side, stackable goods: every unit at or below the price, over several rows", function()

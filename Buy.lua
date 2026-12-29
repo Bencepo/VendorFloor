@@ -12,7 +12,7 @@ local SetStatus, Shown, View, buy, craft, deals = ns.BuyStatus, ns.Shown, ns.Vie
 local full, keyStyle, noOffer, pendingBuys, queue, queued = ns.full, ns.keyStyle, ns.noOffer, ns.pendingBuys, ns.queue, ns.queued
 local order, scan, triedBids = ns.order, ns.scan, ns.triedBids
 -- from Finds.lua
-local Confirm, DeText, DealKey, NextVariant, RemoveDeal, SaveFinds = ns.Confirm, ns.DeText, ns.DealKey, ns.NextVariant, ns.RemoveDeal, ns.SaveFinds
+local Confirm, DealKey, RemoveDeal, SaveFinds = ns.Confirm, ns.DealKey, ns.RemoveDeal, ns.SaveFinds
 local SortDeals, VendorPrice = ns.SortDeals, ns.VendorPrice
 -- from Scan.lua
 local RoundDone = ns.RoundDone
@@ -66,10 +66,9 @@ ns.Verify = function(d, purpose)
 	end
 end
 
--- A check the round makes by itself, under way: it gives way to the player. Not a purchase, not a
--- check the player asked for (Check an item).
+-- A check the round makes by itself, under way: it gives way to the player. Not a purchase.
 function ns.CheckYields()
-	return buy.state == "verifying" and buy.purpose == "check" and buy.deal ~= nil and not buy.deal.search
+	return buy.state == "verifying" and buy.purpose == "check" and buy.deal ~= nil
 end
 
 -- Puts that check back in front of the queue, so the auction house is free at once.
@@ -106,17 +105,6 @@ function ns.PumpCheck()
 	return started
 end
 
--- The end of an item check (ns.SearchFlip): its result to the check window and the status
--- line. true when d was such a check (no round summary then).
-local function SearchDone(d, kind)
-	if not d.search then return false end
-	d.search = nil
-	local lines = ns.FlipSearchLines(d, kind)
-	if lines[1] then SetStatus(lines[1][1]) end
-	if ns.OnFlipSearch then ns.OnFlipSearch(d, lines) end
-	return true
-end
-
 -- Result of a check: with real offers into the list, without them out of it.
 -- offer: { unit = cheapest unit price, count = units below vendor price, profit = total profit }
 local function FinishCheck(d, offer)
@@ -125,14 +113,12 @@ local function FinishCheck(d, offer)
 		-- An item search without any auctions left sends no answer at all; after the second
 		-- silent check the find counts as gone and is skipped like one without a buyout.
 		d.retries = (d.retries or 0) + 1
-		local searched = false
 		if d.retries <= 1 then
 			queue[#queue + 1] = d
 		else
 			d.retries = nil
 			if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
 			queued[d.k] = nil
-			searched = SearchDone(d, "empty")
 		end
 		wipe(buy)
 		if scan.paused then
@@ -140,7 +126,7 @@ local function FinishCheck(d, offer)
 			return
 		end
 		if not queue[1] and not scan.active then
-			if not searched then RoundDone() end
+			RoundDone()
 			ns.Refresh()
 		else
 			ns.UpdateProgress()
@@ -155,26 +141,23 @@ local function FinishCheck(d, offer)
 		d.checkedAt = GetTime()
 		if scan.quick == 1 then scan.quickHits = (scan.quickHits or 0) + 1 end
 		d.price, d.count, d.profit = offer.unit, offer.count, offer.profit
-		Confirm(d, d.search) -- an item check counts in no round summary
+		Confirm(d)
 		SortDeals()
 		SaveFinds()
 		changed = true
 		-- a big find is shown at once and the round waits for the player (BigFind.lua)
-		if not d.search and ns.PresentBig and ns.PresentBig(d) then
+		if ns.PresentBig and ns.PresentBig(d) then
 			queued[d.k] = nil
 			return
 		end
 	else
 		if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
 		if deals[d.k] then
-			if d.mode == "flips" and d.flipWhy then ns.Log("%s: no flip any more (%s)", tostring(d.name), ns.FlipWhyText(d.flipWhy) or d.flipWhy) end
 			ns.LearnFind(d, "gone")
 			RemoveDeal(d)
 			changed = true
 		end
-		if d.search then d.price = d.flipLow or d.price end
 	end
-	local searched = SearchDone(d, offer and "flip" or d.flipLow and "none" or "empty")
 	queued[d.k] = nil
 	wipe(buy)
 	if scan.paused then
@@ -185,7 +168,7 @@ local function FinishCheck(d, offer)
 		return
 	end
 	if not queue[1] and not scan.active then
-		if not searched then RoundDone() end
+		RoundDone()
 		ns.Refresh()
 	else
 		if changed then ns.Refresh() else ns.UpdateProgress() end
@@ -193,56 +176,15 @@ local function FinishCheck(d, offer)
 	end
 end
 
--- Market Flips: the whole listing decides how many auctions count (#95, next price level).
--- Sets the find's dearest unit price to buy (flipMax), its value per unit after the cut (vendor),
--- the next price level and the resale price; false when the listing holds no flip.
-local function PlanFlipFind(d, list)
-	-- the cheapest auction of others, for the item check (ns.SearchFlip)
-	local low
-	for _, row in ipairs(list) do
-		if not row[3] and (not low or row[1] < low) then low = row[1] end
-	end
-	d.flipLow = low
-	local plan = ns.FlipPlan and ns.FlipPlan(d.pk or d.key, list)
-	if not (plan and plan.ok) then
-		d.flipMax, d.flipCap, d.flipUnits, d.flipWhy, d.flipFlat = nil, nil, nil, plan and plan.why, plan and plan.flat
-		d.flipQty = plan and plan.qty -- a listing mostly below the market value says so (round 20)
-		return false
-	end
-	d.flipMax, d.vendor, d.flipNext, d.flipResale, d.flipWhy, d.flipFlat = plan.maxUnit, plan.net, plan.next, plan.resale, nil, nil
-	d.flipCap = plan.cap -- a limited item: the units you may still carry (#95)
-	-- the units that count and may be bought: what the market takes in a few days (#95)
-	d.flipUnits, d.flipPerDay, d.flipVolumeSource = plan.units, plan.perDay, plan.volumeSource
-	d.flipQty = plan.qty -- how many and why (round 20, Market:FlipQty)
-	return true
-end
-ns.PlanFlipFind = PlanFlipFind
-
-local function CommodityList(id)
-	local a = {}
-	for i = 1, (AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(id) or 0) do
-		local info = AH.GetCommoditySearchResultInfo(id, i)
-		if info and info.unitPrice and info.quantity then
-			local others = info.quantity - (info.numOwnerItems or 0)
-			if others > 0 then a[#a + 1] = { info.unitPrice, others } end
-		end
-	end
-	return a
-end
-
 -- Stackable goods (one price per unit): how many units lie below the vendor price?
 -- limit: the gold that may be spent (nil: no limit, for the check).
 local function CommodityOffer(d, limit)
-	if d.mode == "flips" and not PlanFlipFind(d, CommodityList(d.id)) then return nil end
 	local count, cost, first = 0, 0, nil
 	for i = 1, (AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(d.id) or 0) do
 		local info = AH.GetCommoditySearchResultInfo(d.id, i)
 		if not info or not info.unitPrice or not ns.Fits(d, d.vendor, info.unitPrice) then break end
 		local n = (info.quantity or 0) - (info.numOwnerItems or 0)
 		if limit then n = min(n, floor((limit - cost) / info.unitPrice)) end
-		local want = d.mode == "wish" and db.wishlist and db.wishlist[d.id]
-		if want and (want.qty or 0) > 0 then n = min(n, want.qty - count) end
-		if d.mode == "flips" and d.flipUnits then n = min(n, d.flipUnits - count) end
 		-- units per purchase (settings): only when buying, the check counts everything there
 		if limit and (db.maxUnits or 0) > 0 then n = min(n, db.maxUnits - count) end
 		if n > 0 then
@@ -250,51 +192,15 @@ local function CommodityOffer(d, limit)
 			count, cost = count + n, cost + n * info.unitPrice
 		end
 	end
-	if count <= 0 or not ns.SlotOK(d, count, cost, limit ~= nil) then return nil end
+	if count <= 0 then return nil end
 	return { unit = first, count = count, cost = cost, profit = count * d.vendor - cost }
 end
 
--- Minimum profit per bag slot (settings) for a purchase of count units at cost. Fewer units by
--- your own choice (units per purchase) are not held to it; the quote uses the same rule.
-function ns.SlotOK(d, count, cost, buying)
-	if d.mode == "wish" or d.mode == "flips" or (db.minSlot or 0) <= 0 then return true end
-	if buying and (db.maxUnits or 0) > 0 and count >= db.maxUnits then return true end
-	return count * d.vendor - cost >= db.minSlot
-end
-
--- Disenchant finds of an item with fewer than 10 own disenchants of it or its kind: at most 5 in
--- the basket (#84). nil when qty more may be bought, else the reason; bids still waiting count.
-local function DeCapStop(d, qty)
-	if not (d and d.mode == "de" and ns.DeCapLeft) then return nil end
-	local left, held, own = ns.DeCapLeft(d.id)
-	if not left then return nil end
-	for _, p in pairs(pendingBuys) do
-		if p.id == d.id and p.mode == "de" then
-			left, held = left - (p.qty or 1), held + (p.qty or 1)
-		end
-	end
-	if (qty or 1) <= left then return nil end
-	return L["%s: %d bought for disenchanting and not yet disenchanted. At most 5 until you have disenchanted 10 of it or its kind (%d so far). Scanning goes on."]
-		:format(d.link or d.name or "?", held, own)
-end
-ns.DeCapStop = DeCapStop
-
 -- Single items: all auctions with a buyout below the vendor price.
 -- Bid-only auctions (buyoutAmount 0) are left out. best: the cheapest of them per unit.
-local function ItemOffer(d, again)
+local function ItemOffer(d)
 	local best, count, profit = nil, 0, 0
 	local cap = ns.PriceCap()
-	if d.mode == "flips" then
-		local a = {}
-		for i = 1, AH.GetNumItemSearchResults(d.key) do
-			local info = AH.GetItemSearchResultInfo(d.key, i)
-			if info and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem then
-				local unit, q = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)
-				a[#a + 1] = { unit, q }
-			end
-		end
-		if not PlanFlipFind(d, a) then return nil end
-	end
 	for i = 1, AH.GetNumItemSearchResults(d.key) do
 		local info = AH.GetItemSearchResultInfo(d.key, i)
 		if info and info.auctionID and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem
@@ -304,13 +210,10 @@ local function ItemOffer(d, again)
 			-- after a purchase the find stays and the next click buys the next one (Ben, Dec 25: it
 			-- bought one of several at the same price and moved on).
 			local unit, listed, quantity = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)
-			-- vendor finds compare each auction with its own vendor price, the other tabs with the find's value
-			local vendor = (d.mode or "vendor") == "vendor" and info.itemLink and VendorPrice(info.itemLink) or d.vendor
-			-- flips: no more units than the plan counts (#95, carry limit and volume)
-			local n = listed
-			if d.mode == "flips" and d.flipUnits then n = min(n, d.flipUnits - count) n = n - n % quantity end
-			if vendor and n > 0 and ns.Fits(d, vendor, unit, quantity) then
-				count, profit = count + n, profit + (vendor - unit) * n
+			-- each auction against its own vendor price
+			local vendor = info.itemLink and VendorPrice(info.itemLink) or d.vendor
+			if vendor and listed > 0 and ns.Fits(d, vendor, unit) then
+				count, profit = count + listed, profit + (vendor - unit) * listed
 				-- with a max price per purchase, an auction within it beats a cheaper one above it
 				local within = not cap or info.buyoutAmount <= cap
 				local bestWithin = best and (not cap or best.buyout <= cap)
@@ -322,14 +225,6 @@ local function ItemOffer(d, again)
 		end
 	end
 	if not best then return nil end
-	-- disenchant finds: the value of as many as this would put in the basket (#84), then once more
-	if d.mode == "de" and not again and count > 1 and ns.DisenchantValue and ns.DePlanned then
-		local value = ns.DisenchantValue(d.link or d.id, nil, ns.DePlanned(d.id, count))
-		if value and value < d.vendor then
-			d.vendor = value
-			return ItemOffer(d, true)
-		end
-	end
 	return { unit = best.unit, count = count, profit = profit, best = best }
 end
 
@@ -408,10 +303,6 @@ local function ReadItem()
 		return
 	end
 	if not offer then
-		if NextVariant(d) then
-			ns.Verify(d, "buy")
-			return
-		end
 		if d.plainKey and not d.triedPlain then
 			-- the full scan built this key from the item link; the plain item key may be the one in use
 			d.key, d.triedPlain = d.plainKey, true
@@ -438,15 +329,10 @@ local function ReadItem()
 		ns.ResetBuy(L["%s costs %s, above your max price per purchase. Scanning goes on."]:format(best.link or d.link or d.name, Money(best.buyout)))
 		return
 	end
-	local capped = DeCapStop(d, best.quantity)
-	if capped then
-		ns.ResetBuy(capped)
-		return
-	end
 	buy.state = "item_ready"
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = best.auctionID, best.buyout, best.quantity, best.vendor, best.link
 	buy.grouped = best.grouped
-	SetStatus(L[DeText(d, "%s ×%d for %s, vendor pays %s.")]:format(best.link or d.link or d.name, best.quantity,
+	SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(best.link or d.link or d.name, best.quantity,
 		Money(best.buyout), Money(best.vendor * best.quantity)))
 	ns.Refresh()
 end
@@ -478,7 +364,7 @@ local function Action()
 			ns.ResetBuy(L["Not enough gold."])
 			return
 		end
-		local stop = DeCapStop(d, buy.qty) or ns.Guard(buy.buyout, 1)
+		local stop = ns.Guard(buy.buyout, 1)
 		if stop then
 			ns.ResetBuy(stop)
 			return
@@ -495,11 +381,11 @@ local function Action()
 		end
 		pendingBuys[buy.auctionID] = { id = d.id, link = buy.link or d.link or d.name, qty = buy.qty, cost = buy.buyout, value = buy.vendor * buy.qty,
 			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key }
-		Print(L[DeText(d, "Purchase sent: %s ×%d for %s (vendor pays %s).")]:format(buy.link or d.link or d.name, buy.qty,
+		Print(L["Purchase sent: %s ×%d for %s (vendor pays %s)."]:format(buy.link or d.link or d.name, buy.qty,
 			Money(buy.buyout), Money(buy.vendor * buy.qty)))
 		buy.state, buy.t, buy.chain, buy.confirmed, buy.dbErrorAt = "bought", GetTime(), true, nil, nil
 	elseif state == "commodity_ready" then
-		local stop = DeCapStop(d, buy.qty) or ns.Guard(buy.cost or 0, ns.SlotsFor(d.id, buy.qty))
+		local stop = ns.Guard(buy.cost or 0, ns.SlotsFor(d.id, buy.qty))
 		if stop then
 			ns.ResetBuy(stop)
 			return
@@ -539,7 +425,7 @@ local function BuyNow(d, prepareOnly)
 	if prepareOnly then
 		-- ready to buy: the next click places the bid without another search
 		ns.Log("ready at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
-		SetStatus(L[DeText(d, "%s ×%d for %s, vendor pays %s.")]:format(b.link or d.link or d.name, b.quantity,
+		SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(b.link or d.link or d.name, b.quantity,
 			Money(b.buyout), Money(b.vendor * b.quantity)))
 		ns.Refresh()
 		return true

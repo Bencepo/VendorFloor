@@ -21,8 +21,8 @@ describe("Buy | Sell sides (#113)", function()
 
 	it("opens on Buy on first use, on the tab the account had", function()
 		assert.equal("buy", ns.Side())
-		assert.equal("de", db.tab)
-		assert.equal("de", ns.BuyTab())
+		assert.equal("vendor", db.tab) -- (Snipe had a tab "de" until Dec 29)
+		assert.equal("vendor", ns.BuyTab())
 	end)
 
 	it("remembers the side per character", function()
@@ -31,7 +31,7 @@ describe("Buy | Sell sides (#113)", function()
 		Load("sell")
 		assert.equal("sell", ns.Side())
 		assert.equal("sell", db.tab)
-		assert.equal("de", ns.BuyTab()) -- the Buy side keeps its tab meanwhile
+		assert.equal("vendor", ns.BuyTab()) -- the Buy side keeps its tab meanwhile
 	end)
 
 	it("keeps each side's tab, scroll position and status line across switches", function()
@@ -47,7 +47,7 @@ describe("Buy | Sell sides (#113)", function()
 		ns.BuyStatus("a later buy line") -- waits on the Buy side
 		assert.equal("sell line", ns.statusText)
 		ns.SetSide("buy")
-		assert.equal("de", db.tab)
+		assert.equal("vendor", db.tab) -- (Snipe had a tab "de" until Dec 29)
 		assert.equal(5, ns.offset)
 		assert.equal("a later buy line", ns.statusText)
 		ns.ToggleSide()
@@ -192,7 +192,7 @@ describe("Buy | Sell sides (#113)", function()
 			db.startTab = "profit"
 			ns.test.handlers.AUCTION_HOUSE_SHOW()
 			assert.equal("buy", ns.Side())
-			assert.equal("de", db.tab)
+			assert.equal("vendor", db.tab) -- (Snipe had a tab "de" until Dec 29)
 			db.startTab = "search"
 			ns.ApplyStartTab()
 			assert.equal("shop", ns.Side())
