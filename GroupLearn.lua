@@ -213,7 +213,7 @@ end
 
 local S = { TRIES = 3, KEEP = 1, FRESH = 2 } -- KEEP: 2 until Dec 29 (one at a time is posted, ns.SellWaits)
 G.Stock = S
-local bags, ah, held, builtAt = {}, {}, {}, -math.huge
+local bags, ah, held, tied, builtAt = {}, {}, {}, nil, -math.huge
 local sent = {} -- purchases of this session on their way: key -> { n, in the bags before, at }
 
 local function Name(link) return type(link) == "string" and link:match("|h%[(.-)%]|h") or nil end
@@ -228,7 +228,7 @@ end
 local function Build()
 	if GetTime() - builtAt < S.FRESH then return end
 	builtAt = GetTime()
-	bags, ah, held = {}, {}, {}
+	bags, ah, held, tied = {}, {}, {}, nil
 	local CC = C_Container
 	local slots, read = CC and CC.GetContainerNumSlots, CC and CC.GetContainerItemInfo
 	if slots and read then
@@ -268,7 +268,7 @@ function S.Bought(id, name, n)
 		end
 		s.n, s.at = s.n + n, GetTime()
 	end
-	held = {}
+	held, tied = {}, nil
 	if G.pick then G.Enough(G.pick) end
 end
 
@@ -277,7 +277,51 @@ local function Record(c)
 	return key and ns.SellHistory and ns.SellHistory(key) or nil
 end
 
--- "tries" or "stock" with the number behind it, or nil.
+-- What you paid for unsold gear, per suffix (Ben, Dec 29: 52g in 7 pieces of Shadow Wrath after a day). A
+-- purchase of the last day counts in full (it may still be in the mail), an older one while you hold it: the
+-- books do not see what went to a merchant or was disenchanted.
+S.TIED_FRESH = 86400
+function S.Tied(suffix)
+	Build()
+	if not tied then
+		tied = {}
+		local now = time()
+		if ns.Paid then
+			ns.Paid.Each(function(name, units, cost, at, id)
+				if units <= 0 then return end
+				local count = units
+				if now - at > S.TIED_FRESH then
+					local key = id .. ":" .. name
+					local here, mail, up = S.Of({ id = id, name = name })
+					tied[key] = tied[key] or here + mail + up -- left for older purchases of it
+					count = min(units, tied[key])
+					tied[key] = tied[key] - count
+				end
+				tied[#tied + 1] = { name, cost / units * count }
+			end)
+		end
+	end
+	local sum = tied[suffix]
+	if not sum then
+		sum = 0
+		for _, x in ipairs(tied) do if x[1]:sub(-#suffix) == suffix then sum = sum + x[2] end end
+		tied[suffix] = sum
+	end
+	return sum
+end
+
+-- The limit in copper (db.groupTied, gold; 0 = off) and what is tied up, when this find would go over it.
+function S.Over(c)
+	local limit = (db and tonumber(db.groupTied) or 0) * 10000
+	if limit <= 0 or c.mat or c.de then return nil end
+	local suffix = G.fit.Suffix(c.id, c.name)
+	if not suffix then return nil end
+	local sum = S.Tied(suffix)
+	if sum + (c.unit or 0) <= limit then return nil end
+	return limit, sum
+end
+
+-- "tries", "stock", "basket" or "tied" with the number behind it, or nil.
 function S.Held(c)
 	if not c or not c.id or c.group and c.group.virtual == "watch" then return nil end
 	if c.de then -- to disenchant: only the basket's limit counts
@@ -300,6 +344,8 @@ function S.Held(c)
 		held[key] = h
 	end
 	if h then return h[1], h[2] end
+	local limit, sum = S.Over(c)
+	if limit then return "tied", sum, limit end
 	return nil
 end
 
@@ -326,8 +372,10 @@ end
 
 -- The tooltip's lines for it.
 function S.Lines(c, lines, pair, gap)
-	local why, n = S.Held(c)
-	if why then
+	local why, n, limit = S.Held(c)
+	if why == "tied" then
+		lines[#lines + 1] = "|cffe0705a" .. L["Held back: with this one more than %s would be tied up in this suffix (now %s)"]:format(ns.Money(limit or 0), ns.Money(floor(n or 0))) .. "|r"
+	elseif why then
 		lines[#lines + 1] = "|cffe0705a" .. (why == "tries" and L["Held back: %d of yours ran out unsold"]
 			or why == "basket" and L["Held back: %d in the basket, disenchant some first to see what they bring"] or L["Held back: you have %d already"]):format(n) .. "|r"
 	end

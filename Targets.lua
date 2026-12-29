@@ -150,6 +150,16 @@ function P.Of(key, held, now)
 	return units, cost
 end
 
+-- fn(name, units, cost, time) for each purchase of a variant ("id:name") still in the books.
+function P.Each(fn)
+	for key, lots in pairs(db and type(db.paid) == "table" and db.paid or {}) do
+		local id, name = tostring(key):match("^(%d+):(.+)$")
+		if name and type(lots) == "table" then
+			for _, lot in ipairs(lots) do fn(name, lot[1] or 0, lot[2] or 0, lot[3] or 0, tonumber(id)) end
+		end
+	end
+end
+
 -- units sold: off the oldest purchases. sold(group, units, cost): told of each part bought through a group.
 function P.Take(key, units, sold)
 	local lots = Lots(key)

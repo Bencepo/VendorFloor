@@ -75,6 +75,7 @@ local defaults = {
 	bigProfit = 2500,     -- big find: profit from 25 silver (copper)
 	groupLoopPause = 30,  -- Buy > Groups, continuous mode: seconds between two rounds
 	groupMinProfit = 0,   -- Buy > Groups: the least profit of a find, in copper; a group's own counts when it is higher
+	groupTied = 0,        -- Buy > Groups: the most gold in unsold gear of one suffix (0: no limit)
 	groupBelow = 20,      -- Buy > Groups: a row shows from this many percent below the group price     -- Buy side (#119 5a): ask first when the unit price is this many percent over the usual price (0: never)
 	groupLook = "compact", -- Buy > Groups, the list: "compact" or "classic"
 	groupClassChips = false, -- Buy > Groups: the class filter chips of the compact list

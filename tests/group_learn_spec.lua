@@ -136,6 +136,30 @@ describe("learning what sells", function()
 		assert.is_true(G.Passes(slow))
 	end)
 
+	it("holds back a find that would tie up more gold in its suffix than the limit", function()
+		ns.OwnCounts = function() end
+		local group = G.Save(nil, { name = "A", text = "", type = "cloak", min = 0, max = 0 })
+		local function Find(name, unit) return { id = 501, name = name, unit = unit, price = 90000, full = 90000, vendor = 100, group = group, deposit = 0, qty = 1 } end
+		local bear, owl = Find("Ranger Cloak of the Bear", 30000), Find("Ranger Cloak of the Owl", 30000)
+		ns.Paid.Add(502, "Bandit Cloak of the Bear", 1, 80000)
+		assert.is_nil(G.Held(bear)) -- off
+		ns.db.groupTied = 10
+		assert.same({ "tied", 80000, 100000 }, { G.Stock.Held(bear) })
+		assert.is_nil(G.Held(owl))
+		G.SetTied(11)
+		assert.is_nil(G.Held(bear)) -- 11g are allowed
+		G.SetTied(10)
+		local said = false
+		for _, line in ipairs(G.Tip(bear)) do said = said or type(line) == "string" and line:find("tied up in this suffix", 1, true) ~= nil end
+		assert.is_true(said)
+		-- a day old and no longer there (a merchant took it): not tied up; sold: neither
+		ns.db.paid["502:Bandit Cloak of the Bear"][1][3] = env.time() - 90000
+		env.now = (env.now or 0) + 5
+		assert.is_nil(G.Held(bear))
+		G.SetTied("")
+		assert.equal(0, ns.db.groupTied)
+	end)
+
 	-- Ben, Dec 28: "Nobles Brand of Agility", 7 tries unsold, bought twice more
 	it("holds back what ran out three times or what you have already, never the watchlist", function()
 		local function Log(n) local log = {} for i = 1, n do log[i] = { "expired", 1000, i * 3, i * 3 - 2 } end return log end

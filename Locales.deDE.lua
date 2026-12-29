@@ -1010,7 +1010,6 @@ local de = {
 	["Not lower: others ask more, and a much cheaper one of yours would pull the market price down."] = "Nicht tiefer: andere verlangen mehr, und ein viel billigeres Angebot von dir würde den Marktpreis drücken.",
 	["Per hour"] = "Je Stunde",
 	["Held back (%d)"] = "Zurückgehalten (%d)",
-	["you have enough, or yours did not sell"] = "du hast genug davon, oder deine gingen nicht weg",
 	["Held back: %d of yours ran out unsold"] = "Zurückgehalten: %d von deinen liefen unverkauft ab",
 	["Held back: you have %d already"] = "Zurückgehalten: du hast schon %d",
 	["On its way in the mail"] = "In der Post unterwegs",
@@ -1636,6 +1635,11 @@ local de = {
 	["Show all %d finds"] = "Alle %d Funde zeigen",
 	["Show only the first %d"] = "Nur die ersten %d zeigen",
 	["%d of %d finds"] = "%d von %d Funden",
+	["Max. per suffix"] = "Max. je Suffix",
+	["%dg tied up, limit %dg"] = "%dg gebunden, Grenze %dg",
+	["enough of them, unsold, or limit reached"] = "genug davon, unverkauft oder Grenze erreicht",
+	["Held back: with this one more than %s would be tied up in this suffix (now %s)"] = "Zurückgehalten: Damit wären mehr als %s in diesem Suffix gebunden (jetzt %s)",
+	["The most gold to tie up in unsold gear of one suffix, over all groups. Finds that would go over it wait under Held back until something sells. 0: no limit."] = "So viel Gold darf höchstens in unverkaufter Ausrüstung eines Suffixes stecken, über alle Gruppen. Funde darüber warten unter Zurückgehalten, bis etwas verkauft ist. 0: keine Grenze.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

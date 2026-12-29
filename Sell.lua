@@ -394,12 +394,13 @@ function M.Fees(row, p, vendor, key, held)
 		-- giving up costs too: an expensive item may lose as much in deposits as the way out would (Ben, Dec 28:
 		-- 20s of deposits are no reason to lose 1g 85s at the merchant)
 		local loss = max(floor((p.cost or 0) + 0.5) - floor(max(de, vendor)), 0)
-		local most = max(profit - least, least, loss)
+		local most = max(profit - least, least)
 		if least > 0 and most < profit then
-			limit = most
-			by = most == loss and loss > least and "loss" or most > least and "left" or "margin"
-			p.feeLeast = least
+			limit, by, p.feeLeast = most, most > least and "left" or "margin", least
 		end
+		-- also when next to no profit is left (Ben, Dec 29, "Duskwoven Turban of Shadow Wrath": paid 11g 78s, up at
+		-- its break-even, to be disenchanted for 91s because of 7s 66c of deposits)
+		if loss > limit then limit, by = loss, "loss" end
 	end
 	p.feeLimit, p.feeBy = limit, by
 	if lost < limit then return end

@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Snipe: today's purchases are one line with their number and profit. A click opens the last five, the rest scrolls. The room goes to the find.
+- Groups: a limit for the gold tied up in unsold gear of one suffix ("Max. per suffix", off until you set it). Finds that would go over it wait under Held back until something sells.
+- Sell: lost deposits no longer send an expensive item to the merchant or to be disenchanted when that would cost far more than the deposits did.
 - Groups: a long list shows its first 30 finds, in the order you sort by. A line below them opens all.
 - Snipe: the find at the top is always the one with the highest profit, however you sort the list below it.
 - Snipe is about one thing: auctions below what a vendor pays. Every round looks for them, half as many again as before.

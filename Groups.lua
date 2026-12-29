@@ -2077,6 +2077,14 @@ function G.SetMinProfit(silver)
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
+-- gold: the most to tie up in unsold gear of one suffix (GroupLearn.lua G.Stock.Over); empty or 0 is no limit.
+function G.SetTied(gold)
+	if not db then return end
+	db.groupTied = max(floor(tonumber(gold) or 0), 0)
+	G.Recount()
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
 -- The least profit of one find: more for a slot that sells slowly for you (GroupLearn.lua N.SlotFactor), which is
 -- returned second.
 function G.LeastProfit(c)
@@ -3681,7 +3689,7 @@ local function Build(parent)
 	-- the margins (Ben, Dec 27): one row under the buttons. They count for every group; a group's own
 	-- value when it is higher.
 	page.margins = {}
-	local function Margin(icon, label, unit, letters, get, set, tip)
+	local function Margin(icon, label, unit, letters, get, set, tip, all)
 		local m = { icon = root:CreateTexture(nil, "ARTWORK"), label = Kit.Text(root, {}), unit = Kit.Text(root, { color = C.muted }),
 			box = Kit.Edit(root, 38, true), get = get, text = label }
 		m.icon:SetTexture("Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\" .. icon)
@@ -3693,7 +3701,7 @@ local function Build(parent)
 		m.box:SetScript("OnTextChanged", function(self, user) if user then set(self:GetText()) end end)
 		m.box:SetScript("OnEnterPressed", m.box.ClearFocus)
 		m.box:HookScript("OnEditFocusLost", function(self) G.edit.ShowNumber(self, get()) end)
-		Kit.Tip(m.box, label, { tip, L["A group's own value counts when it is higher."] })
+		Kit.Tip(m.box, label, { tip, not all and L["A group's own value counts when it is higher."] or nil })
 		page.margins[#page.margins + 1] = m
 		return m.box
 	end
@@ -3704,6 +3712,8 @@ local function Build(parent)
 	page.matBelow = Margin("layers", L["Materials below"], "%", 2, function() return G.Mat and G.Mat.Below() or 0 end,
 		function(v) G.Mat.SetBelow(v) end,
 		L["Units less than this far below the market value are not bought."])
+	page.tied = Margin("bag", L["Max. per suffix"], ns.GOLD or "g", 4, function() return db.groupTied or 0 end, G.SetTied,
+		L["The most gold to tie up in unsold gear of one suffix, over all groups. Finds that would go over it wait under Held back until something sells. 0: no limit."], true)
 	-- spread over the room right of the list; too narrow: without the icons, then smaller (never cut)
 	function page:PlaceMargins()
 		local room = self.items:GetWidth() or 0
@@ -3853,7 +3863,7 @@ function G.Counting(g)
 	local list = G.found[g]
 	if not list then return nil end
 	local sig = tostring(db.groupMinProfit) .. "|" .. tostring(db.groupBelow) .. "|" .. tostring(g.minProfit) .. "|" .. tostring(g.pct)
-		.. "|" .. tostring(db.deMinProfit)
+		.. "|" .. tostring(db.deMinProfit) .. "|" .. tostring(db.groupTied)
 	local e = G.counting[g]
 	if e and e.list == list and e.size == #list and e.sig == sig and GetTime() - e.at < 1 then return e.ids end
 	local ids = {}
@@ -4228,6 +4238,13 @@ function G.Draw()
 		-- what you have of it, and the hours under the profit an hour
 		local stock = not c.de and G.Stock and G.Stock.Text(c) or ""
 		subs = subs or {}
+		if dim and suffix and G.Stock then
+			local limit, sum = G.Stock.Over(c)
+			if limit then
+				subs[1] = suffix:gsub("^ ", "") .. "  |cffe0b45a" .. L["%dg tied up, limit %dg"]:format(floor(sum / 10000 + 0.5), limit / 10000) .. "|r"
+				stock = ""
+			end
+		end
 		subs[1] = (subs[1] or "") .. (stock ~= "" and (subs[1] and "   " or "") .. stock or "")
 		for i = 2, #cells - 1 do subs[i] = subs[i] or "" end
 		subs[#cells] = hours or ""
@@ -4261,7 +4278,7 @@ function G.Draw()
 		-- closed until opened; a click selects one of them as any other find
 		local open = db.groupHeldOpen and true or false
 		items[#items + 1] = { wide = true, open = open, tint = { 0, 0, 0, 0.35 }, colors = { ns.C.gold },
-			cells = { L["Held back (%d)"]:format(#held) .. "  |cff9d9180" .. L["you have enough, or yours did not sell"] .. "|r" },
+			cells = { L["Held back (%d)"]:format(#held) .. "  |cff9d9180" .. L["enough of them, unsold, or limit reached"] .. "|r" },
 			onClick = function()
 				db.groupHeldOpen = not db.groupHeldOpen
 				ns.RefreshWindow()

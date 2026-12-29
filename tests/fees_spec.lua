@@ -57,6 +57,16 @@ describe("lost deposits", function()
 		assert.matches("Vendor it", ns.SellHoldText(p))
 	end)
 
+	-- Ben, Dec 29: "Duskwoven Turban of Shadow Wrath", up at its break-even
+	it("an expensive purchase with no profit left is not thrown out for a few deposits", function()
+		least = nil
+		ns.Paid.Add(7, "Gloves", 1, 930) -- a sale earns 20, giving it up loses 830
+		Lost(20, 2)
+		local p = Plan()
+		assert.is_falsy(p.vendor)
+		assert.same({ 830, "loss" }, { p.feeLimit, p.feeBy })
+	end)
+
 	it("a good profit goes on until less than the minimum profit would be left", function()
 		least = 200 -- a sale earns 850
 		Lost(649, 3)
