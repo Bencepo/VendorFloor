@@ -27,6 +27,7 @@ ns.StartScan = function()
 	scan.active, scan.seen, scan.nextAt, scan.lastAt = true, 0, nil, GetTime()
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial, scan.checked = false, nil, nil, false, 0
 	scan.round = scan.round + 1
+	if db.loop and ns.Snipe then ns.Snipe.on = true end
 	ns.tries = 0
 	wipe(queue)
 	wipe(queued)

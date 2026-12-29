@@ -26,7 +26,7 @@ end
 
 function P.Start()
 	if not ns.ahOpen then return ns.BuyStatus(L["The auction house must be open."]) end
-	db.loop = true
+	db.loop, P.on, P.offAt = true, true, nil
 	P.Mini.Reset()
 	scan.nextAt = GetTime() -- ns.Tick starts the round as soon as nothing else is under way
 	ns.BuyStatus(L["Looking for auctions below what a vendor pays …"])
@@ -34,11 +34,45 @@ function P.Start()
 end
 
 function P.Stop()
-	db.loop = false
+	db.loop, P.on = false, nil
 	if craft.active then ns.StopCraftScan() end
 	ns.StopAll(L["Sniping stopped."])
 	scan.nextAt = nil
 	ns.RefreshWindow()
+end
+
+-- Sniping goes on until you stop it or the auction house closes (P.on; Ben, Dec 29: it stopped when the window was
+-- resized). Hiding the window ends the round under way; whatever else ended one without setting the next is
+-- noticed by P.KeepOn (ns.Tick) after P.GAP seconds.
+P.GAP = 8
+function P.Hidden()
+	if P.on and db.loop and ns.ahOpen then
+		P.back = true
+		ns.FullLog("sniping: the window was hidden")
+	end
+end
+
+function P.Shown()
+	if not P.back then return end
+	P.back = nil
+	if not (P.on and db.loop and ns.ahOpen) or P.Running() or full.active then return end
+	scan.nextAt = GetTime() + 1
+	ns.FullLog("sniping: the window is back, it goes on")
+end
+
+-- never with the window hidden: another tab of the auction house (Blizzard's, Auctionator's) needs the line
+function P.KeepOn(now)
+	if not (P.on and db.loop and ns.ahOpen and ns.ui and ns.ui:IsVisible()) or P.Running() or full.active or craft.active or buy.state then
+		P.offAt = nil
+		return
+	end
+	P.offAt = P.offAt or now
+	if now - P.offAt < P.GAP then return end
+	P.offAt = nil
+	P.again = (P.again or 0) + 1
+	-- a silent auction house ends every round: three lines a session are enough
+	if P.again <= 3 then ns.FullLog("sniping had stopped by itself (%s), it goes on", tostring(ns.sideStatus.buy)) end
+	scan.nextAt = now
 end
 
 -- Sniping is on, but rests while Buy > Groups or Buy > Crafting is on screen (ns.GroupsHold).

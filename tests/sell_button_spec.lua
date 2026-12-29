@@ -50,6 +50,30 @@ describe("sell button at merchants", function()
 		end }
 	end)
 
+	it("a purchase of the Buy side handed to the merchant leaves its books, bought back it returns", function()
+		local lots, out, back = { [7000] = true }, 0, 0
+		ns.HistoryKey = function(id) return id end
+		ns.Paid = {
+			Keeps = function() return false end,
+			InBags = function() return { [7000] = 2 } end,
+			Out = function(key, n) out = out + n return lots[key] and { units = n, cost = 100 * n } end,
+			Back = function(_, gone, n) back = back + n gone.units = gone.units - n end,
+		}
+		fire("MERCHANT_SHOW")
+		bags[2], bags[1] = bags[1], nil -- moved, not sold
+		fire("BAG_UPDATE_DELAYED")
+		assert.equal(0, out)
+		env.C_Container.UseContainerItem(0, 2)
+		bags[2] = nil
+		fire("BAG_UPDATE_DELAYED")
+		assert.equal(2, out)
+		bags[1] = { itemID = 7000, stackCount = 2 }
+		fire("BAG_UPDATE_DELAYED")
+		assert.equal(2, back)
+		fire("BAG_UPDATE_DELAYED")
+		assert.same({ 2, 2 }, { out, back })
+	end)
+
 	it("shows by default, also for settings saved before the option existed", function()
 		fire("MERCHANT_SHOW")
 		assert.is_true(ns.tradeTest.SellButton():IsShown())

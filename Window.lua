@@ -409,10 +409,12 @@ local function BuildUI()
 	end)
 	f:SetScript("OnHide", function()
 		if buy.state == "quoting" or buy.state == "quote_ok" then CancelQuote() end
+		if ns.Snipe then ns.Snipe.Hidden() end
 		StopAll(L["Scan stopped."])
 		wipe(buy)
 		scan.nextAt = nil
 	end)
+	f:HookScript("OnShow", function() if ns.Snipe then ns.Snipe.Shown() end end)
 
 	-- body: everything but the title row of the detached window. Inside the auction house
 	-- it fills the window like Blizzard's own tabs: buttons on top, categories on the
@@ -510,6 +512,7 @@ local function BuildUI()
 			scan.nextAt = nil
 			ns.Refresh()
 		elseif scan.active or scan.nextAt or buy.purpose == "check" or (queue[1] and not buy.state) then
+			if ns.Snipe then ns.Snipe.on = nil end -- your click
 			StopAll(L["Scan stopped."])
 		elseif db.tab == "craft" then
 			ns.StartCraftScan()

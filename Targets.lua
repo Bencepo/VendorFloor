@@ -105,10 +105,11 @@ end
 ---------------------------------------------------------------------------
 -- What you paid on the Buy side (Ben, Dec 28: "buying more of an item at a higher price should raise its
 -- break-even"): Search, Groups and the buy offer of the Sell tab. Market Flips keep their own book.
--- db.paid[history key] = { { units, cost, time }, ... }, oldest first, for 30 days.
+-- db.paid[history key] = { { units, cost, time }, ... }, oldest first, for 90 days (30 until Dec 29:
+-- what does not sell for a month must not lose its cost, or a merchant would get it at a loss).
 ---------------------------------------------------------------------------
 
-local P = { LIFE = 30 * 86400, MOST = 30 }
+local P = { LIFE = 90 * 86400, MOST = 30 }
 ns.Paid = P
 
 local function Lots(key, now)
@@ -188,6 +189,57 @@ function P.Take(key, units, sold)
 		if lot[1] <= 0 then tremove(lots, 1) end
 	end
 	if lots and not lots[1] then db.paid[key] = nil end
+end
+
+-- What of your purchases is in the bags: [key] = units. nil without purchases (or without bags to read).
+function P.InBags()
+	local CC = C_Container
+	if not (db and type(db.paid) == "table" and next(db.paid) and CC and CC.GetContainerNumSlots and CC.GetContainerItemInfo) then return nil end
+	local have = {}
+	for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do
+		for slot = 1, CC.GetContainerNumSlots(bag) or 0 do
+			local info = CC.GetContainerItemInfo(bag, slot)
+			local key = info and info.itemID and P.KeyOf(info.itemID, info.hyperlink)
+			if key then have[key] = (have[key] or 0) + (info.stackCount or 1) end
+		end
+	end
+	return have
+end
+
+-- The key of an item in the bags when it is in the books; a name that is not there yet: nil.
+function P.KeyOf(id, link)
+	local name = type(link) == "string" and link:match("|h%[(.-)%]|h") or nil
+	local key = ns.HistoryKey and ns.HistoryKey(id, name ~= "" and name or nil)
+	return key and db and type(db.paid) == "table" and db.paid[key] and key or nil
+end
+
+-- Units that went to a merchant or were disenchanted leave the books, else they would count as gold tied up and
+-- as the cost of the next one (Ben, Dec 29). Returns what P.Back needs when it is bought back.
+function P.Out(key, units)
+	local lots = Lots(key)
+	units = floor(tonumber(units) or 0)
+	if not lots or units <= 0 then return nil end
+	local had, first = 0, lots[1]
+	for _, lot in ipairs(lots) do had = had + lot[1] end
+	units = min(units, had)
+	local gone, cost, left = { units = units, time = first[3], group = first[4] }, 0, units
+	for _, lot in ipairs(lots) do
+		local take = min(lot[1], left)
+		cost, left = cost + lot[2] / lot[1] * take, left - take
+	end
+	gone.cost = cost
+	P.Take(key, units)
+	return gone
+end
+
+function P.Back(key, gone, units)
+	units = min(units, gone.units)
+	if units <= 0 then return end
+	local cost = gone.cost / gone.units * units
+	db.paid = type(db.paid) == "table" and db.paid or {}
+	db.paid[key] = db.paid[key] or {}
+	tinsert(db.paid[key], 1, { units, cost, gone.time, gone.group })
+	gone.units, gone.cost = gone.units - units, gone.cost - cost
 end
 
 function P.Prune(now)

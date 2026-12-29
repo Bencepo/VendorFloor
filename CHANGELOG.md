@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Sniping goes on by itself when something interrupts it, such as changing the window's size. Only Stop, the pause button or leaving the auction house ends it.
+- What you bought to sell and then gave to a merchant or disenchanted no longer counts as gold tied up in unsold gear. Bought back, it counts again with what you paid. What you paid is kept for 90 days instead of 30.
 - Snipe: today's purchases are one line with their number and profit. A click opens the last five, the rest scrolls. The room goes to the find.
 - Groups: a limit for the gold tied up in unsold gear of one suffix ("Max. per suffix", off until you set it). Finds that would go over it wait under Held back until something sells.
 - Sell: something you paid for is no longer given up to a merchant or to be disenchanted at a loss, unless the deposits it lost are already as much, or it ran out three times and even its usual price would not bring more.

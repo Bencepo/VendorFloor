@@ -149,7 +149,9 @@ local function FindTarget(before, mats)
 	for bag = 0, 4 do
 		for slot = 1, (CC and CC.GetContainerNumSlots and CC.GetContainerNumSlots(bag) or 0) do
 			local info = CC.GetContainerItemInfo(bag, slot)
-			if info and info.isLocked and info.itemID and DeGear(info.itemID) then return info.itemID, "locked" end
+			if info and info.isLocked and info.itemID and DeGear(info.itemID) then
+				return info.itemID, "locked", info.hyperlink
+			end
 		end
 	end
 	if not before then return nil end
@@ -161,7 +163,23 @@ end
 
 local deLoot -- loot of a disenchant whose item is not known yet: { mats, before, at }
 
-local function Learn(id, mats, how)
+-- One you had bought to sell leaves the books of the Buy side (Targets.lua): by its link, else the variant that
+-- is missing from the bags since the cast.
+local function BookOut(id, link, before)
+	local P = ns.Paid
+	if not P then return end
+	local key = link and P.KeyOf(id, link)
+	if not link and before then
+		local now = P.InBags() or {}
+		for k, n in pairs(before) do
+			if tonumber(tostring(k):match("^%d+")) == id and (now[k] or 0) < n then key = k break end
+		end
+	end
+	if key then P.Out(key, 1) end
+end
+
+local function Learn(id, mats, how, link, paid)
+	BookOut(id, link, paid)
 	local itemKey, kindKey = LearnKeys(id)
 	AddLearned(itemKey, mats)
 	AddLearned(kindKey, mats)
@@ -171,7 +189,7 @@ local function Learn(id, mats, how)
 end
 
 local function RecordDisenchant()
-	local before = deCast and deCast.bags
+	local before, paid = deCast and deCast.bags, deCast and deCast.paid
 	deCast = nil
 	local n = GetNumLootItems and GetNumLootItems() or 0
 	local mats, any = {}, false
@@ -191,11 +209,11 @@ local function RecordDisenchant()
 		DeDebug("loot window without items (%d slots)", n)
 		return
 	end
-	local id, how = FindTarget(before, mats)
+	local id, how, link = FindTarget(before, mats)
 	if id then
-		Learn(id, mats, how)
+		Learn(id, mats, how, link, paid)
 	else
-		deLoot = { mats = mats, before = before, at = GetTime() }
+		deLoot = { mats = mats, before = before, paid = paid, at = GetTime() }
 		if ns.SetDeLootWatch then ns.SetDeLootWatch(true) end
 		DeDebug("materials seen, waiting for the item to leave the bags (snapshot %s)", before and "yes" or "no")
 	end
@@ -210,8 +228,8 @@ local function RetryPending()
 		if ns.SetDeLootWatch then ns.SetDeLootWatch(false) end
 		return
 	end
-	local id, how = FindTarget(deLoot.before, deLoot.mats)
-	if id then Learn(id, deLoot.mats, how) end
+	local id, how, link = FindTarget(deLoot.before, deLoot.mats)
+	if id then Learn(id, deLoot.mats, how, link, deLoot.paid) end
 end
 
 local deEvents = CreateFrame("Frame")
@@ -261,7 +279,7 @@ deEvents:SetScript("OnEvent", function(_, event, unit, _, a3, a4)
 	elseif unit == "player" then
 		if event == "UNIT_SPELLCAST_SENT" then
 			if IsDisenchantCast(a4) then
-				deCast = { at = GetTime(), bags = BagCounts(), spell = a4 }
+				deCast = { at = GetTime(), bags = BagCounts(), spell = a4, paid = ns.Paid and ns.Paid.InBags() or nil }
 			end
 		elseif deCast then
 			local secret = issecretvalue and (issecretvalue(a3) or issecretvalue(deCast.spell))

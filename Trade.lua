@@ -747,9 +747,43 @@ local function CountBought()
 	return c
 end
 
+-- Purchases of the Buy side sold to the merchant leave their books; bought back, they return (Targets.lua).
+local paidBags, paidGone = nil, {}
+local function TrackPaid(t)
+	local P = ns.Paid
+	if not (merchantOpen and paidBags and P) then return end
+	local now = {}
+	for _, bag in ipairs(BAGS) do
+		for slot = 1, NumSlots(bag) do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			local name = info and type(info.hyperlink) == "string" and info.hyperlink:match("|h%[(.-)%]|h")
+			local key = info and info.itemID and ns.HistoryKey and ns.HistoryKey(info.itemID, name)
+			if key and (paidBags[key] or paidGone[key]) then now[key] = (now[key] or 0) + (info.stackCount or 1) end
+		end
+	end
+	for key, before in pairs(paidBags) do
+		local gone, id = before - (now[key] or 0), tonumber(tostring(key):match("^%d+"))
+		if gone > 0 and handed[id] and handed[id] >= t then
+			local out, old = P.Out(key, gone), paidGone[key]
+			if out and old then
+				old.units, old.cost = old.units + out.units, old.cost + out.cost
+			elseif out then
+				paidGone[key] = out
+			end
+		end
+	end
+	for key, old in pairs(paidGone) do
+		local more = (now[key] or 0) - (paidBags[key] or 0)
+		if more > 0 then P.Back(key, old, more) end
+		if old.units <= 0 then paidGone[key] = nil end
+	end
+	paidBags = now
+end
+
 local function TrackBags()
 	local now = CountBought()
 	local t = GetTime()
+	TrackPaid(t)
 	if merchantOpen and bagCounts then
 		local sold = false
 		for itemID, before in pairs(bagCounts) do
@@ -898,10 +932,12 @@ events:SetScript("OnEvent", function(_, event, _, msg)
 	elseif event == "MERCHANT_SHOW" then
 		-- the bags as they are when the merchant opens are the starting point for sales
 		bagCounts = CountBought()
+		paidBags, paidGone = ns.Paid and ns.Paid.InBags() or nil, {}
 		merchantOpen, visitSold = true, 0
 		ShowSellButton()
 	elseif event == "MERCHANT_CLOSED" then
 		TrackBags()
+		paidBags, paidGone = nil, {}
 		wipe(handed)
 		cursorItem = nil
 		merchantOpen = false
