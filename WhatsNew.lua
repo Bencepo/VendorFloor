@@ -2,6 +2,9 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Sell: \"vendor it\" and \"disenchant it\" now also come when posting again no longer pays: yours ran out at least 3 times, and the deposits until a sale would cost more than a sale brings on top. That includes items held back because you paid more for them." },
+	{ 1, "Sell: every \"vendor it\" is checked against disenchanting, and an item is never posted when disenchanting brings more than a sale. For characters with Enchanting; this check did not work before." },
+	{ 1, "Sell: an item is no longer held for being below 80 % of its market value when yours sold lately at about that price." },
 	{ 1, "Groups: the list of a live search follows the ticks. Untick a category and its finds leave the list, tick it again and they are back, without a new search." },
 	{ 1, "Groups: weapons are found again. A live search asks for weapons and armor separately (asked together, the auction house left the weapons out), and the evaluation of a full scan waits for items the game has to load first instead of leaving them out. Suffixes missing from an item's name are told by its link." },
 	{ 1, "Groups: a group with many suffixes or items shows finds again. Every suffix with at least 5 known prices has a value of its own, and only auctions a buyer would take instead (the same suffix, the same kind of item, at most 5 item levels apart) lower a find's price. Before, all auctions of the group counted, and in a large group there were always dozens of cheaper ones." },
@@ -237,4 +240,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "c939afe9"
+ns.WhatsNewSum = "7fa67970"

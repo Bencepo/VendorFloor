@@ -94,6 +94,64 @@ describe("lost deposits", function()
 		assert.same({ 250, "left" }, { Plan().feeLimit, Plan().feeBy })
 	end)
 
+	describe("giving up", function()
+		local low, hours
+		local function Give(o)
+			ns.Groups = { IsGear = function() return false end, Similar = function() end, For = function() end, Describes = function() end,
+				MinProfit = function() return 0 end, Learn = { Of = function() return hours end, Factor = function() return 1 end } }
+			ns.db.sellPrices = o.own and { [7] = o.own } or nil
+			local log = {}
+			for i = 1, o.fails or 0 do log[i] = { "expired", low, env.time() - i * 9000, env.time() - i * 9000 - 7200 } end
+			ns.db.sellHist = { [7] = { id = 7, name = "Gloves", log = log, expired = o.fails or 0, sold = 0, fees = 0, feeN = 0, feesAt = env.time(),
+				price = o.sold, lastSold = o.sold and env.time() - 90000 } }
+			ns.sell.lows.k = { low = low, list = { { low, 1 } } }
+			return ns.SellPlan({ id = 7, name = "Gloves", key = "k", count = o.count or 1, deposit = 10, depositDur = 1 })
+		end
+		before_each(function() low, hours = 1000, 20 end)
+
+		it("compares the deposits until a sale with what a sale brings on top", function()
+			assert.is_falsy(Give({ fails = 5 }).vendor) -- 90 in deposits against 850
+			hours = 200 -- 100 posts: 990
+			assert.is_falsy(Give({ fails = 2 }).vendor)
+			local p = Give({ fails = 3 })
+			assert.same({ "odds", 100, 990 }, { p.vendor, p.price, p.odds })
+			assert.matches("Vendor it", ns.SellHoldText(p))
+			hours = 120 -- 60 posts: 590 for one, 890 for the average of two
+			assert.is_falsy(Give({ fails = 3 }).vendor)
+			assert.equal("odds", Give({ fails = 3, count = 2 }).vendor)
+			assert.equal(900, Give({ fails = 3, count = 2, own = 900 }).price)
+		end)
+
+		it("disenchants instead when that brings more, only with Enchanting", function()
+			hours, knows = 200, true
+			local p = Give({ fails = 3 })
+			assert.same({ "odds", 300, 300 }, { p.vendor, p.price, p.deOut })
+			assert.matches("Disenchant it", ns.SellHoldText(p))
+			ns.DisenchantValue = function() return 960 end
+			p = Give({})
+			assert.same({ "de", 960 }, { p.vendor, p.price })
+			knows = false
+			assert.is_falsy(Give({}).vendor)
+		end)
+
+		it("a held purchase too: what was paid does not count", function()
+			ns.Paid.Add(7, "Gloves", 1, 5000)
+			local p = Give({ fails = 3 })
+			assert.is_true(p.hold)
+			assert.is_falsy(p.vendor)
+			hours = 200
+			assert.equal("odds", Give({ fails = 3 }).vendor)
+		end)
+
+		it("no 80 % floor near your own last sale", function()
+			ns.RobustPrice = function(_, o) return o.low, "listing", nil, 2000, 9, "lows" end
+			ns.FlipStats = nil
+			assert.is_true(ns.SellMarket.SoldNear({ price = 950, history = { price = 1000, lastSold = env.time() } }))
+			assert.is_falsy(ns.SellMarket.SoldNear({ price = 890, history = { price = 1000, lastSold = env.time() } }))
+			assert.is_falsy(ns.SellMarket.SoldNear({ price = 950, history = { price = 1000, lastSold = env.time() - 15 * 86400 } }))
+		end)
+	end)
+
 	it("a price of your own stays", function()
 		least = nil
 		Lost(5000, 9)

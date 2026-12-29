@@ -402,6 +402,7 @@ local function OnEvent(_, event)
 	ns.UpdateBasket()
 end
 events:SetScript("OnEvent", OnEvent)
+ns.KnowsDisenchant = KnowsDisenchant -- Sell.lua (Dec 29: it was never shared, so Sell never said "disenchant")
 ns.basketTest = { OnEvent = OnEvent } -- for the tests; unused in the game
 
 _G["BINDING_NAME_" .. BINDING_CLICK] = L["Disenchant next basket item"]

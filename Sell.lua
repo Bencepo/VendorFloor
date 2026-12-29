@@ -172,6 +172,8 @@ end
 local R = ns.Robust
 local M = { DAYS = R.DAYS, OUTLIER = R.OUTLIER, VENDOR_SHARE = R.VENDOR_SHARE, PROOF_SALES = 5, PROOF_RATE = 2 / 3, SLOW_RATE = 0.2 }
 ns.SellMarket = M
+M.TRIES = 3 -- so many of yours ran out since the last sale before M.GiveUp weighs the deposits still to come
+M.SOLD_NEAR, M.SOLD_DAYS = 0.9, 14 -- a price this near your own last sale is not held for the market value
 M.FLOOR_DAYS = 3 -- the market value holds an item back only when it rests on daily lows of this many days
 M.NEW_RATIO = 3 -- gear nobody offers and nothing compares with: at least this many times the vendor price
 M.NEW_RATIOS = { [3] = 5, [4] = 10, [5] = 10 } -- blue and epic gear: more than green
@@ -335,6 +337,45 @@ function M.Worthwhile(row, p)
 	return max(min(least, p.tooHigh and Coin(floor(p.tooHigh * 0.9)) or least), p.breakEven)
 end
 
+-- Yours sold lately at about this price: the 80 % floor does not hold it back (Ben, Dec 29, "Defender Cloak of
+-- Intellect": two sold at 10s 93c, held at 10s 38c).
+function M.SoldNear(p)
+	local h = p.history
+	return h and p.price and h.price and time() - (h.lastSold or 0) < M.SOLD_DAYS * 86400 and p.price >= h.price * M.SOLD_NEAR
+end
+
+-- What disenchanting one brings (after the cut), 0 for a character who cannot.
+function M.Disenchant(row)
+	if row.commodity or not (ns.DisenchantValue and ns.KnowsDisenchant and ns.KnowsDisenchant()) then return 0 end
+	return floor(ns.DisenchantValue(row.link or row.id) or 0)
+end
+
+-- Give it up for what a merchant or disenchanting brings, whichever is more (Ben, Dec 29). Not with a price or
+-- a floor of your own. What you paid plays no part: it is spent either way.
+-- "de": disenchanting brings at least what a sale leaves after the cut.
+-- "odds": yours ran out M.TRIES times since the last sale, and the deposits until a sale (the hours yours take,
+-- GroupLearn.lua) cost more than a sale brings over giving it up. Copies wait for each other: of n the average
+-- one pays (n + 1) / 2 times as many deposits ("Hacking Cleaver of the Bear": 3 held, 18 ran out, none sold;
+-- "Formidable Shoulder Pads of the Bandit": held below the price paid, 88c over the merchant's 96s a sale).
+function M.GiveUp(row, p, vendor, held)
+	if row.commodity or not p.price or p.vendor or p.rule == "yours" or p.floorBy == "yours" then return end
+	local de = M.Disenchant(row)
+	local out, net = max(de, vendor), floor(p.price * AH_CUT)
+	if out <= 0 then return end
+	local why = de > vendor and de >= net and "de" or nil
+	local learn = ns.Groups and ns.Groups.Learn
+	if not why and p.history and (p.history.fails or 0) >= M.TRIES and learn and learn.Of then
+		local posts = max(learn.Of(row.id, row.name) / ns.SellHours(ns.SellDuration(row.id)), 1)
+		local cost = floor((p.deposit or 0) * (posts * (max(held, 1) + 1) / 2 - 1) + 0.5)
+		if cost >= net - out then why, p.odds, p.oddsFails = "odds", cost, p.history.fails end
+	end
+	if not why then return end
+	p.deOut = de > vendor and de or nil
+	p.vendor, p.ahPrice, p.vendorPrice = why, p.price, vendor
+	p.price, p.rule = out, why
+	p.lowered, p.lead, p.raised, p.worked, p.other, p.learnt, p.below = nil, nil, nil, nil, nil, nil, nil
+end
+
 -- The deposits lost so far end the posting (Ben, Dec 28): once they reach what a sale would earn, or leave less
 -- of it than the minimum profit you set in Buy > Groups (its field, a group's own when it is higher), the item
 -- is better disenchanted or sold to a merchant. An item whose profit is small to begin with may lose the minimum
@@ -346,8 +387,7 @@ function M.Fees(row, p, vendor, key, held)
 	p.fees, p.feePosts = lost > 0 and lost or nil, posts
 	if lost <= 0 or not p.price or p.vendor or p.rule == "yours" or p.price < p.breakEven then return end
 	local profit = max(floor(p.price * AH_CUT) - floor((p.cost or 0) + 0.5), 0)
-	-- the better way out: disenchanting only for a character who can
-	local de = ns.DisenchantValue and ns.KnowsDisenchant and ns.KnowsDisenchant() and ns.DisenchantValue(row.link or row.id) or 0
+	local de = M.Disenchant(row)
 	local limit, by, G = profit, "profit", ns.Groups
 	if not row.commodity and G and G.MinProfit then
 		local least = G.MinProfit((G.For(row.id, row.name, row.link)))
@@ -616,7 +656,7 @@ function ns.SellPlan(row)
 		if p.price < p.floor and p.basis == "vendor" then p.vendor, p.ahPrice, p.price = p.rule, p.price, vendor end
 	elseif target then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
-	elseif share and share > p.breakEven then
+	elseif share and share > p.breakEven and not M.SoldNear(p) then
 		p.floor, p.floorBy = share, "market"
 	else
 		p.floor, p.floorBy = p.breakEven, "breakeven"
@@ -664,6 +704,12 @@ function ns.SellPlan(row)
 		end
 	end
 	M.Fees(row, p, vendor, histKey, (row.count or 1) + (upCount or 0))
+	M.GiveUp(row, p, vendor, (row.count or 1) + (upCount or 0))
+	-- every vendor verdict: disenchanted when that brings more (Ben, Dec 29)
+	if p.vendor and not p.deOut then
+		local de = M.Disenchant(row)
+		if de > vendor then p.deOut, p.price = de, de end
+	end
 	if p.price then
 		p.price = max(p.price, COPPER)
 		p.hold = p.vendor and true or ns.SellHold(p.price, p.floor)
@@ -687,6 +733,8 @@ local RULE_TEXT = {
 	new = L["no offers yet"],
 	same = L["the same as your auction that is up"],
 	fees = L["the deposits lost so far"],
+	odds = L["the deposits until a sale"],
+	de = L["the disenchant value"],
 }
 
 function ns.SellRuleText(p)
@@ -732,12 +780,20 @@ end
 
 -- Why a row is held: the reason for the tooltip and the status line.
 function ns.SellHoldText(p)
-	if p.vendor == "fees" then
+	local function Out()
+		return p.deOut and L["Disenchant it: about %s."]:format(Money(p.deOut)) or L["Vendor it: %s."]:format(Money(p.vendorPrice))
+	end
+	if p.vendor == "odds" then
+		return L["Yours ran out %d times without a sale. At that rate the deposits until one sells (about %s) cost more than a sale brings on top."]
+			:format(p.oddsFails, Money(p.odds)) .. " " .. Out()
+	elseif p.vendor == "de" or p.deOut and p.vendor ~= "fees" then
+		return L["Disenchanting brings more than a sale after the cut or a vendor."] .. " " .. Out()
+	elseif p.vendor == "fees" then
 		local why = (p.feeBy == "margin" and L["%s in deposits lost over %d posts: as much as your minimum profit of %s."]
 			or p.feeBy == "left" and L["%s in deposits lost over %d posts: a sale would leave less than your minimum profit of %s."]
 			or p.feeBy == "loss" and L["%s in deposits lost over %d posts: as much as giving it up costs (%s)."]
 			or L["%s in deposits lost over %d posts: as much as a sale would still earn (%s)."]):format(Money(p.fees), p.feePosts, Money(p.feeBy == "left" and p.feeLeast or p.feeLimit))
-		return why .. " " .. (p.deOut and L["Disenchant it: about %s."]:format(Money(p.deOut)) or L["Vendor it: %s."]:format(Money(p.vendorPrice)))
+		return why .. " " .. Out()
 	elseif p.vendor == "group" then
 		return L["Vendor it: the price of the group %s (%s) is below the floor %s. A vendor pays %s."]:format(p.group or "?",
 			Money(p.ahPrice), Money(p.floor), Money(p.vendorPrice))
