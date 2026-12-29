@@ -135,6 +135,7 @@ local de = {
 	["Full scan: reading %d of %d auctions …"] = "Vollscan: lese %d von %d Auktionen …",
 	["Full scan: the auction house did not answer. Click \"Full scan\" to try again."] = "Vollscan: Das Auktionshaus hat nicht geantwortet. Klick erneut auf \"Vollscan\".",
 	["Full scan: waiting for the auction house, one click is enough. This can take up to a minute."] = "Vollscan: Warte auf das Auktionshaus, ein Klick reicht. Das kann bis zu einer Minute dauern.",
+	["Full scan: waiting for the auction house …"] = "Vollscan: warte auf das Auktionshaus …",
 	["Full scan: waiting for the auction house"] = "Vollscan: warte auf das Auktionshaus",
 	["Get quote: %d× (about %s)"] = "Preis abfragen: %d× (etwa %s)",
 	["Getting quote …"] = "Frage Preis ab …",
