@@ -93,7 +93,7 @@ local FLIP_ICON = "|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\flame
 -- handled: row keys skipped this session ("Skip · vendor it", round 21; "Hold · next", round 22):
 -- Post next passes them by
 local sell = { rows = {}, lows = {}, sel = nil, search = nil, posting = nil, handled = {} }
-local todoAt, todoDirty = nil, true -- for ns.SellTodo
+local todoAt, todoDirty, todoCount = nil, true, 0 -- for ns.SellTodo
 ns.sell = sell
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
@@ -1044,7 +1044,9 @@ local function Rename(r, key)
 end
 
 -- Reads the bags into sell.rows: one row per commodity, one per item (name, level, suffix) otherwise.
-function ns.SellScan()
+-- reuse: rows that have a plan are sorted by it (only their number is asked for, ns.SellTodo).
+---@param reuse boolean?
+function ns.SellScan(reuse)
 	local rows = sell.rows
 	if not ns.FeatureOn("sell") then -- switched off: the bags are not read
 		wipe(rows)
@@ -1159,7 +1161,7 @@ function ns.SellScan()
 	end
 	-- the bags changed since the post: what is there now is still to do
 	for _, r in ipairs(rows) do if r.posted and r.count ~= r.posted then r.posted = nil end end
-	SortRows(rows)
+	SortRows(rows, reuse)
 	if sell.sel then
 		local found = seen[sell.sel.key]
 		if not found and at then
@@ -2159,8 +2161,12 @@ end
 function ns.SellTodo()
 	if not ns.FeatureOn("sell") then return 0 end
 	if db and (db.tab ~= "sell" or not ns.ahOpen) and todoDirty and not (sell.posting or sell.all) and GetTime() - (todoAt or -9) >= 2 then
+		-- the similar items behind the prices are read in slices first (178 ms at once, when the auction
+		-- house opened on the Snipe page); until then the number of before counts
+		local G = ns.Groups
+		if G and G.stale and not G.stale.Ready() then return todoCount end
 		todoAt, todoDirty = GetTime(), false
-		ns.SellScan()
+		ns.SellScan(true)
 	end
 	local n = 0
 	for _, r in ipairs(sell.rows) do
@@ -2169,6 +2175,7 @@ function ns.SellTodo()
 			if p.price and not p.vendor and not p.hold then n = n + 1 end
 		end
 	end
+	todoCount = n
 	return n
 end
 

@@ -371,10 +371,30 @@ local function RefreshOwnAuctions()
 	ns.DimAction(ns.OwnHeld() ~= nil)
 end
 
+-- The frames counted, to know a second redraw in the same one (stays 0 in the automated tests).
+local frameNo, sellDrawn, sellAgain = 0, nil, false
+if CreateFrame then
+	CreateFrame("Frame"):SetScript("OnUpdate", function() frameNo = frameNo + 1 end)
+end
+
 function ns.RefreshSellTab()
 	local page = ns.SellPage()
 	if page == "stats" then return ns.RefreshStats() end
 	if page == "auctions" then return RefreshOwnAuctions() end
+	if frameNo > 0 and sellDrawn == frameNo then
+		-- a post draws the list two or three times in one frame, each time with every price worked out anew
+		-- (up to 144 ms, Ben, Dec 29): the first one shows, the last state follows in the next frame
+		ns.cachedView, ns.cachedCraft, ns.cachedSell = ns.sell.rows, false, true
+		if not sellAgain then
+			sellAgain = true
+			C_Timer.After(0, function()
+				sellAgain = false
+				if db.tab == "sell" and ns.SellPage() == "sell" then ns.RefreshWindow() end
+			end)
+		end
+		return
+	end
+	sellDrawn = frameNo
 	local rows, flips = ns.SellRefresh()
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
 	ns.ui.empty:SetShown(#rows == 0)
@@ -388,6 +408,25 @@ function ns.RefreshSellTab()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
 	ns.UpdateSellButton() -- "Scan all" goes by the rows just read
+end
+
+-- Something about Snipe's finds, its round or its purchase changed. With the Sell side on screen only the
+-- small window, the number at the switch and the progress show it: drawing the whole window worked out the
+-- price of every item in the bags again for each find (40 to 60 ms each, Ben, Dec 29).
+function ns.FindsChanged()
+	if not ns.ui then return end
+	if ns.Side() ~= "sell" then return ns.Refresh() end
+	if ns.Snipe then ns.Snipe.Mini.Update() end
+	local counts = ns.tabCounts
+	counts.vendor = 0
+	for _, d in ipairs(order) do
+		if Shown(d) then
+			local m = d.mode or "vendor"
+			if counts[m] ~= nil then counts[m] = counts[m] + 1 end
+		end
+	end
+	if ns.ui.side then ns.ui.side:Update() end
+	ns.UpdateProgress()
 end
 
 ns.Refresh = function()

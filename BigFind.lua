@@ -120,12 +120,13 @@ function ns.BigTick()
 	local b = ns.big
 	if not b or (buy.big and buy.deal == b.d) then return end
 	ns.big = nil
-	if b.tab and db then
+	local back = b.tab
+	if back and db then
 		local tab = b.d.mode or "vendor"
 		if db.tab == tab then
 			db.tab, ns.offset = b.tab, 0
 		end
 		if ns.selected == b.d then ns.selected = nil end
 	end
-	ns.Refresh()
+	if back then ns.Refresh() else ns.FindsChanged() end
 end

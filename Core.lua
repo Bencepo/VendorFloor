@@ -107,6 +107,7 @@ ns.offset = 0
 ns.statusText = ""
 ns.sideStatus = { buy = "", sell = "", shop = "" } -- the status line of each side (#113, Sides.lua)
 ns.refreshSoon = false -- the window is refreshed on the next tick
+ns.findsSoon = false -- the same for what shows Snipe's finds (ns.FindsChanged)
 
 -- Scratch tables and hoisted comparators (kept in ns to stay under Lua 5.1's 200-local limit).
 ns.viewList = {}

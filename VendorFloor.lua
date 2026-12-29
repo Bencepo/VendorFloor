@@ -41,8 +41,12 @@ function ns.Tick()
 	if ns.findsDirty and now - (ns.findsAt or 0) >= 2 then ns.FlushFinds() end
 	-- at most every 0.2 s: item data during a scan sets it hundreds of times a second (round 11)
 	if ns.refreshSoon and now - (ns.refreshAt or -1) >= 0.2 then
-		ns.refreshSoon, ns.refreshAt = false, now
+		ns.refreshSoon, ns.findsSoon, ns.refreshAt = false, false, now
 		ns.Refresh()
+	end
+	if ns.findsSoon and now - (ns.refreshAt or -1) >= 0.2 then
+		ns.findsSoon, ns.refreshAt = false, now
+		ns.FindsChanged()
 	end
 	if ns.big then ns.BigTick() end -- a big find shown at once: done? (BigFind.lua)
 	if full.active then
@@ -107,7 +111,7 @@ function ns.Tick()
 			wipe(buy)
 			ns.pendingSend, ns.sentAt = nil, nil
 			if db.loop and not queue[1] then scan.nextAt = now + 1 end
-			ns.Refresh()
+			ns.FindsChanged()
 			return
 		end
 	end
@@ -478,7 +482,7 @@ function handlers.GET_ITEM_INFO_RECEIVED(id, success)
 	if success and VendorPrice(id) ~= nil then
 		local before = #queue
 		for _, result in ipairs(results) do Evaluate(result) end
-		ns.refreshSoon = true -- hundreds of items can arrive during a scan: one refresh per tick
+		ns.findsSoon = true -- hundreds of items can arrive during a scan: one refresh per tick
 		-- new candidates while the browse waits for nothing: check strong ones now. With a
 		-- request in flight, the ContinueScan of its answer picks them up.
 		if #queue > before and scan.active and not scan.paused and not ns.pendingSend and not ns.sentAt then
@@ -561,7 +565,7 @@ function handlers.COMMODITY_PRICE_UPDATED(_, total)
 	if ok then
 		buy.state, buy.total, buy.t = "quote_ok", total, GetTime()
 		SetStatus(L["Quote: %d× for %s, vendor pays %s."]:format(qty, Money(total), Money(qty * d.vendor)))
-		ns.Refresh()
+		ns.FindsChanged()
 	else
 		CancelQuote()
 		ns.ResetBuy(L["The price has risen meanwhile. Not bought."])

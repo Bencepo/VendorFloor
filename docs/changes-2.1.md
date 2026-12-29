@@ -100,6 +100,7 @@ Collected while it was built (the unreleased 2.0.1 and 2.0.2 included), newest f
 - Profit: the minimum profit is set for each kind on its own (Vendor, Disenchant, Market Flips, Crafting): per unit, in percent and net per find. The fields in the window belong to the open tab, a right-click on one opens all of them under Settings > Profit. Your values so far are kept.
 - Groups: a blue or epic item is worth no more than its own usual price (daily lows of at least 2 days), so items that always sit cheap in the auction house are no longer shown as finds. New item type for rings, necklaces, trinkets and off-hand items.
 - Performance: opening the auction house on the Sell tab and searching there stalls the game much less (similar items are looked up faster, and old values are computed anew over several frames).
+- Performance: sniping while Sell is open no longer redraws the whole Sell list with every find, and posting draws it less often. Opening the auction house on Snipe stalls less.
 - Buy: "Available" is no longer cut, recent chips are as wide as their text and no longer overlap, the price history shows item names instead of numbers, and Shopping lists, Price history and Waylaid keep the same side margin as the other tabs.
 - Tooltips no longer stay on screen after their row is gone (another page, the window or the auction house closed).
 - Shopping lists: Delete removes the list the question names, also when another list was clicked meanwhile.

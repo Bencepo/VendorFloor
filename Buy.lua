@@ -30,7 +30,7 @@ ns.ResetBuy = function(msg)
 	if msg then SetStatus(msg) end
 	-- after buying, scanning goes on almost at once
 	if db.loop and ns.ahOpen and ns.ui and ns.ui:IsShown() and not queue[1] then scan.nextAt = GetTime() + 1 end
-	ns.Refresh()
+	ns.FindsChanged()
 end
 
 -- purpose "buy": the find was clicked and is to be bought.
@@ -62,7 +62,7 @@ ns.Verify = function(d, purpose)
 		ns.UpdateProgress()
 	else
 		SetStatus(L["Checking %s …"]:format(d.link or d.name or "?"))
-		ns.Refresh()
+		ns.FindsChanged()
 	end
 end
 
@@ -100,7 +100,7 @@ function ns.PumpCheck()
 	ns.pumpingCheck = false
 	if popped and not started and not queue[1] and not scan.active then
 		RoundDone()
-		ns.Refresh()
+		ns.FindsChanged()
 	end
 	return started
 end
@@ -127,7 +127,7 @@ local function FinishCheck(d, offer)
 		end
 		if not queue[1] and not scan.active then
 			RoundDone()
-			ns.Refresh()
+			ns.FindsChanged()
 		else
 			ns.UpdateProgress()
 			ns.PumpCheck()
@@ -163,15 +163,15 @@ local function FinishCheck(d, offer)
 	if scan.paused then
 		-- urgent check while the browse is paused: a real find is buyable now (the refresh
 		-- enables the button and plays the ready sound), then the next urgent check or resume
-		if changed then ns.Refresh() end
+		if changed then ns.FindsChanged() end
 		ns.UrgentNext()
 		return
 	end
 	if not queue[1] and not scan.active then
 		RoundDone()
-		ns.Refresh()
+		ns.FindsChanged()
 	else
-		if changed then ns.Refresh() else ns.UpdateProgress() end
+		if changed then ns.FindsChanged() else ns.UpdateProgress() end
 		ns.PumpCheck()
 	end
 end
@@ -289,7 +289,7 @@ local function ReadCommodity()
 	buy.left = all and all.count > offer.count and { count = all.count - offer.count, profit = all.profit - offer.profit } or nil
 	buy.state, buy.qty, buy.cost = "commodity_ready", offer.count, offer.cost
 	SetStatus(L["%d× %s below vendor price, profit about %s."]:format(offer.count, d.link or d.name, Money(offer.profit)))
-	ns.Refresh()
+	ns.FindsChanged()
 end
 
 local function ReadItem()
@@ -334,7 +334,7 @@ local function ReadItem()
 	buy.grouped = best.grouped
 	SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(best.link or d.link or d.name, best.quantity,
 		Money(best.buyout), Money(best.vendor * best.quantity)))
-	ns.Refresh()
+	ns.FindsChanged()
 end
 
 -- Does the auction house already hold the results of the last query for this find?
@@ -407,7 +407,7 @@ local function Action()
 		if AH.ConfirmCommoditiesPurchase then AH.ConfirmCommoditiesPurchase(d.id, buy.qty) end
 		buy.state, buy.t = "confirming", GetTime()
 	end
-	ns.Refresh()
+	ns.FindsChanged()
 end
 
 local BUSY = { quoting = true, confirming = true, bought = true, failed = true }
@@ -427,7 +427,7 @@ local function BuyNow(d, prepareOnly)
 		ns.Log("ready at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
 		SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(b.link or d.link or d.name, b.quantity,
 			Money(b.buyout), Money(b.vendor * b.quantity)))
-		ns.Refresh()
+		ns.FindsChanged()
 		return true
 	end
 	ns.Log("buy at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
@@ -570,7 +570,7 @@ function ns.PurchaseFailed(msg)
 	wipe(buy)
 	buy.state, buy.deal, buy.t, buy.chain = "failed", d, GetTime(), true
 	SetStatus(L["Purchase failed (%s). Trying the next auction …"]:format(msg or "?"))
-	ns.Refresh()
+	ns.FindsChanged()
 	C_Timer.After(0.5, function()
 		if buy.state == "failed" and buy.deal == d then
 			if deals[d.k] then ns.Verify(d, "buy") else ns.Gone() end

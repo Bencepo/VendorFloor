@@ -41,7 +41,7 @@ ns.StartScan = function()
 	scan.quick = 0
 	Send(function() AH.SendBrowseQuery(BrowseQuery()) end)
 	SetStatus(L["Scanning …"])
-	ns.Refresh()
+	ns.FindsChanged()
 end
 
 ns.StopScan = function(msg)
@@ -49,7 +49,7 @@ ns.StopScan = function(msg)
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	ns.pendingSend, ns.sentAt = nil, nil
 	if msg then SetStatus(msg) end
-	ns.Refresh()
+	ns.FindsChanged()
 end
 
 -- Quick round: the items found below vendor price most often, one search each, instead of
@@ -109,7 +109,7 @@ local function StartQuick()
 	scan.checkTotal, scan.seen, scan.checked = #queue, 0, 0
 	scan.quick = 1
 	SetStatus(L["Quick round: checking %d items, %d of them paid off before …"]:format(#queue, hot))
-	ns.Refresh()
+	ns.FindsChanged()
 	ns.PumpCheck()
 	return true
 end
@@ -175,11 +175,11 @@ local function FinishScan()
 	scan.checkTotal, scan.checked = #queue, 0
 	if queue[1] then
 		SetStatus(L["%d items read. Checking %d candidates …"]:format(scan.seen, #queue))
-		ns.Refresh()
+		ns.FindsChanged()
 		ns.PumpCheck()
 	else
 		RoundDone()
-		ns.Refresh()
+		ns.FindsChanged()
 	end
 end
 

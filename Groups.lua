@@ -1174,6 +1174,16 @@ end
 
 G.stale.Index = Index
 
+-- Is the index there (and young enough to be used)? If not it is built over the next frames, for those who can wait for it.
+function G.stale.Ready()
+	if simIndex and GetTime() - simIndexAt < 900 or not G.stale.Sliced() then return true end
+	if not G.stale.building then
+		G.stale.building = coroutine.create(G.stale.Build)
+		C_Timer.After(0, G.stale.BuildStep)
+	end
+	return false
+end
+
 function G.stale.BuildStep()
 	local co = G.stale.building
 	if not co then return end
