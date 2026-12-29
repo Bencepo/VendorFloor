@@ -39,12 +39,18 @@ end
 
 local function Finds()
 	local G = ns.Groups
-	if not (G and G.View and ns.FeatureOn("buy") and G.result) then return nil end
+	if not (G and G.Counts and ns.FeatureOn("buy")) then return nil end
+	-- a scan the groups were not evaluated for yet (that happens when their page opens): the way there, no number
+	local r, scan = G.result, G.Scan and G.Scan.Here()
+	if scan and not (r and (r.scan == scan.time or not r.scan and (r.at or 0) >= scan.time)) then return { key = "groups", n = 0 } end
 	local n, gold, top, best = 0, 0, nil, 0
-	for _, c in ipairs((G.View(G.sel))) do
-		local gain = max(G.Profit(c, c.unit) or 0, 0) * (c.de and 1 or Day(Hours(c.id, c.name)))
-		n, gold = n + 1, gold + gain
-		if gain > best then top, best = c.name, gain end
+	-- all finds of the list, whichever group is clicked on the page
+	for _, c in ipairs(r and r.list or {}) do
+		if G.Counts(c) then
+			local gain = max(G.Profit(c, c.unit) or 0, 0) * (c.de and 1 or Day(Hours(c.id, c.name)))
+			n, gold = n + 1, gold + gain
+			if gain > best then top, best = c.name, gain end
+		end
 	end
 	return n > 0 and { key = "groups", n = n, gold = gold, top = top } or nil
 end

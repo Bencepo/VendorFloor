@@ -99,6 +99,29 @@ describe("item card, Today and stock", function()
 		assert.equal(0, #ns.Today.Data())
 	end)
 
+	it("Today counts all finds of the list, whichever group is clicked", function()
+		local G = ns.Groups
+		local a, b, held = { id = 1, name = "A", unit = 1 }, { id = 2, name = "B", unit = 1 }, { id = 3, name = "C", unit = 1 }
+		G.Counts = function(c) return c ~= held end
+		G.Profit = function() return 700 end
+		G.Learn.Of = function() return 1 end
+		G.Scan.Here = function() return nil end
+		assert.equal(0, #ns.Today.Data()) -- no search yet
+		G.result = { groups = {}, list = { a, b, held }, at = 100 }
+		G.sel = { name = "not in the search" }
+		local list, sum = ns.Today.Data()
+		assert.same({ "groups", 2, 1400, 1400 }, { list[1].key, list[1].n, list[1].gold, sum })
+		-- a newer full scan the groups were not evaluated for: the way there, never the old number
+		G.Scan.Here = function() return { time = 200 } end
+		list, sum = ns.Today.Data()
+		assert.same({ "groups", 0, 0 }, { list[1].key, list[1].n, sum })
+		assert.is_nil(list[1].gold)
+		ns.ToggleToday()
+		-- evaluated
+		G.result.scan = 200
+		assert.equal(2, ns.Today.Data()[1].n)
+	end)
+
 	it("what was given up counts with its loss in the statistics", function()
 		local group = { name = "Swords" }
 		ns.GroupBook.Of({ group = group })
