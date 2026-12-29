@@ -1493,6 +1493,7 @@ local de = {
 	["Auction house, about %d h"] = "Auktionshaus, etwa %d Std.",
 	["Disenchanting brings %s more"] = "Entzaubern bringt %s mehr",
 	["The auction house brings %s more, in about %d h"] = "Das Auktionshaus bringt %s mehr, in etwa %d Std.",
+	["Nobody else lists it: %d%% less after each try, never without a margin."] = "Niemand sonst bietet es an: nach jedem Versuch %d%% weniger, nie ohne Marge.",
 	["%d more follow"] = "%d weitere folgen",
 	["Off: the game's own mail window as always, with a button that collects your purchases. Sales from the mail are still recorded."] = "Aus: das normale Postfenster wie immer, mit einem Knopf, der deine Käufe abholt. Verkäufe aus der Post werden weiter erfasst.",
 	["the same as your auction that is up"] = "wie deine laufende Auktion",

@@ -77,6 +77,45 @@ describe("sale history", function()
 		assert.equal(0, ns.db.total.sold)
 	end)
 
+	it("nobody else lists it: 25 % less after each try, down to a margin, and anew after a sale", function()
+		local function Alone()
+			local row = { key = "staff", id = 3185, count = 1, deposit = 404, name = NAME, variant = true,
+				itemKey = { itemID = 3185, itemLevel = 34, itemSuffix = 14331, battlePetSpeciesID = 0 } }
+			ns.sell.lows[row.key] = { list = {}, units = 0, auctions = 0, at = 0 }
+			return ns.SellPlan(row)
+		end
+		ns.RobustPrice = function(_, o)
+			if o.low then return o.low, "listing", nil, 60000, 9, "lows" end
+			return 60000, "robust", nil, 60000, 9, "lows"
+		end
+		ns.Paid.Add(3185, NAME, 1, 20000)
+		local first = Alone().price
+		assert.is_true(first > 50000)
+		local margin = math.ceil((20000 * 1.1 + 404) / 0.95)
+		local want, asked = first, {}
+		for i = 1, 6 do
+			local p = Alone()
+			asked[i] = p.price
+			assert.is_true(math.abs(p.price - math.max(want, margin)) <= 2, i .. ": " .. p.price .. " / " .. want)
+			assert.is_falsy(p.hold)
+			assert.is_nil(p.vendor)
+			assert.equal(i > 1, p.stepped or false)
+			Fail(p.price)
+			want = math.floor(p.price * 0.75)
+		end
+		assert.is_true(math.abs(asked[6] - margin) <= 2) -- a margin is left
+		assert.is_true(math.floor(asked[6] * 0.95) - 404 - 20000 >= 1990)
+		-- somebody lists it: as before, by the market
+		assert.is_nil(Plan(55000).stepped)
+		-- what ran out below the margin already is not asked more for
+		Fail(21500)
+		assert.is_true(Alone().price <= 21500)
+		-- sold: from the start again
+		Sale(asked[6])
+		ns.Paid.Add(3185, NAME, 1, 20000)
+		assert.is_nil(Alone().stepped)
+	end)
+
 	it("a sale mail counts once, also after its gold was taken", function()
 		env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
 		Post(20000)
@@ -215,7 +254,7 @@ describe("sale history", function()
 		end
 		local first = New().price
 		Fail(first) Fail(first)
-		assert.equal(math.floor(first * 0.95), New().price)
+		assert.equal(math.floor(first * 0.75), New().price)
 	end)
 
 	it("cancels an undercut sooner where yours ran out before", function()

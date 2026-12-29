@@ -320,6 +320,19 @@ function M.Alone(row, ratio, refs)
 	return both, asked, sold
 end
 
+-- Nobody else lists it and yours ran out: M.STEP less than the lowest price that did, after every try, until it sells
+-- (then it starts anew). Never without a margin: M.MARGIN of what you paid is left after the cut and the deposit; one
+-- that ran out below that already stays there. least: the break-even, the vendor level, your own floor.
+-- Ben, Dec 29; his gear without a competitor, tried again: at the same price 12 of 115 sold, 5 to 20 % lower 7 of 50,
+-- over 20 % lower 10 of 24.
+M.STEP, M.MARGIN = 0.25, 0.1
+function M.Descend(row, p, h, least)
+	if row.commodity or p.ignored or not (h and h.lowest) then return nil end
+	local paid = p.basis ~= "vendor" and p.cost or 0
+	local margin = min(Coin(ceil(p.breakEven + paid * M.MARGIN / AH_CUT), true), h.lowest)
+	return max(Coin(floor(h.lowest * (1 - M.STEP))), margin, least)
+end
+
 -- The least a purchase is offered at while nobody competes: the break-even, the deposits until it sells (from
 -- the hours your gear takes, GroupLearn.lua, at most 6 posts) and the minimum profit of Buy > Groups.
 function M.Worthwhile(row, p)
@@ -662,6 +675,11 @@ function ns.SellPlan(row)
 		p.lead = lead > least and h.limit and h.limit < lead and lead or nil
 		local price, unsold = ns.ResalePrice(p.price, histKey, max(least, lead))
 		if unsold then p.lowered, p.unlowered, p.staleHours, p.price = unsold.failed, p.price, unsold.stale, price end
+		-- nobody else lists it: a big step down after each try, down to a margin (M.Descend)
+		local ask = not p.low and M.Descend(row, p, h, least)
+		if ask and ask < p.price then
+			p.unlowered, p.lowered, p.staleHours, p.price, p.stepped = p.unlowered or p.price, h.lowest, nil, ask, true
+		end
 	end
 	Lower()
 	if own then p.suggested, p.price, p.rule, p.vendor, p.lowered = p.price, own, "yours", nil, nil p.lead = nil end
@@ -2113,6 +2131,9 @@ function ns.SellTip(tt, row)
 			tt:AddLine(L["Lowered hard from %s: %d hours in the auction house without a sale."]:format(Money(p.unlowered), p.staleHours), 1, 0.82, 0, true)
 		elseif p.lowered then
 			tt:AddLine(L["Lowered from %s: yours ran out unsold at %s."]:format(Money(p.unlowered), Money(p.lowered)), 1, 0.82, 0, true)
+			if p.stepped then
+				tt:AddLine(L["Nobody else lists it: %d%% less after each try, never without a margin."]:format(floor(M.STEP * 100 + 0.5)), 0.8, 0.8, 0.8, true)
+			end
 		end
 		if p.lead then
 			tt:AddLine(L["Not lower: others ask more, and a much cheaper one of yours would pull the market price down."], 1, 0.82, 0, true)

@@ -263,14 +263,14 @@ end
 
 -- The history of an item: its record with rate (share of the ended auctions that sold, from 3 on),
 -- fails (tries that ran out since the last sale), failed (the price that was too high twice) and
--- limit (the most to ask now), or nil. key: ns.HistoryKey.
+-- limit (the most to ask now), lowest (the lowest price that ran out since then), or nil. key: ns.HistoryKey.
 function ns.SellHistory(key, now)
 	local h = key and db and type(db.sellHist) == "table" and db.sellHist[key]
 	if not h then return nil end
 	now = now or time()
 	local ended = (h.sold or 0) + (h.expired or 0)
 	h.rate = ended >= MIN_ENDED and h.sold / ended or nil
-	h.fails, h.failed, h.limit, h.stale = 0, nil, nil, nil
+	h.fails, h.failed, h.limit, h.stale, h.lowest = 0, nil, nil, nil, nil
 	-- a day in the auction house without a sale: the price comes down hard
 	local function Stale()
 		if h.airLimit and h.airLimit < (h.limit or math.huge) and now - (h.airAt or h.airTo or 0) < FAIL_DAYS * 86400 then
@@ -290,6 +290,7 @@ function ns.SellHistory(key, now)
 		end
 	end
 	h.fails = #tries
+	for _, t in ipairs(tries) do h.lowest = min(h.lowest or t[1], t[1]) end
 	if #tries >= FAILS then
 		tsort(tries, function(a, b) return a[1] < b[1] end)
 		h.failed = tries[FAILS][1]

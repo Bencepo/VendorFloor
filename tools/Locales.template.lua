@@ -978,6 +978,7 @@ local tr = {
 	["No Waylaid crates or Craftsman's Writs on sale right now, none in your bags and no delivery quest in your log."] = "No Waylaid crates or Craftsman's Writs on sale right now, none in your bags and no delivery quest in your log.",
 	["No writs known yet. VendorFloor learns them from the game: have a Craftsman's Writ in your bags, accept its quest, or search \"Writ\" on the Search tab."] = "No writs known yet. VendorFloor learns them from the game: have a Craftsman's Writ in your bags, accept its quest, or search \"Writ\" on the Search tab.",
 	["Nobody asks less than you."] = "Nobody asks less than you.",
+	["Nobody else lists it: %d%% less after each try, never without a margin."] = "Nobody else lists it: %d%% less after each try, never without a margin.",
 	["None for sale"] = "None for sale",
 	["None of them newer: yours sells first at this price."] = "None of them newer: yours sells first at this price.",
 	["none on sale"] = "none on sale",
