@@ -977,6 +977,23 @@ function G.Cheaper(comps, vendor, full, id)
 	return max(n - 1, 0), more
 end
 
+-- The same item once more (Ben, Dec 29: "with 3 below our price I would not buy 3"): of 17 items he bought twice
+-- in the groups, 56g in second copies, 3 pieces had sold. You buy one and post one at a time; a buyer takes the
+-- cheapest of identical ones, so yours brings no more than the next one left. own: the find; bought: its cheapest
+-- auction. Returns that price and how many are left below limit; nil when none is known.
+function G.fit.Twin(comps, vendor, own, limit)
+	local bought, price, n = false, nil, 0
+	for _, x in ipairs(comps or {}) do -- cheapest first
+		if x.of == own then
+			local units = x.n
+			if not bought then bought, units = true, units - 1 end
+			local at = Scaled(vendor, x.r)
+			if units > 0 and at < limit then price, n = price or at, n + units end
+		end
+	end
+	return price, n
+end
+
 -- The lowest a group price goes: vendor price and deposit after the cut.
 function G.Floor(id, vendor)
 	local deposit = ns.UnitDeposit and ns.UnitDeposit(id) or 0
@@ -2123,11 +2140,13 @@ function G.Candidates(group, list, ratio, samples, comps)
 			-- yours ran out unsold at that price: it is not what you get (Sales.lua)
 			local unsold
 			if ns.ResalePrice then price, unsold = ns.ResalePrice(price, ns.HistoryKey(id, e.name), G.Floor(id, vendor)) end
+			local twin, twins = G.fit.Twin(rivals, vendor, own, price)
+			if twin then price = twin end
 			if e.low < price then
 				local _, _, quality, _, level = GetItemInfo(id)
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
 					price = price, full = full, vendor = vendor, ratio = used, plain = ratio, grouped = grouped, learnt = learnt, group = group, samples = samples,
-					comps = rivals, own = own, lowered = lowered,
+					comps = rivals, own = own, lowered = lowered, twin = twin, twins = twins,
 					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
 					unsold = unsold and unsold.failed or nil,
 					keys = e.keys, cap = cap, substitute = ref, market = market, marketDays = market and days, quality = e.quality or quality, link = e.link, drilled = e.drilled,
@@ -3270,6 +3289,7 @@ function G.Tip(c)
 		Pair(L["Buy now"], now and Money(now) or L["gone"])
 		Pair(L["Sell for"], Money(c.price))
 		if now then Pair(L["Profit"], ns.Gain(G.Profit(c, now)), true) end
+		if c.twin then Pair(L["The same once more, %d× from"]:format(c.twins), Money(c.twin)) end
 		Gap()
 		Pair(L["Vendor pays"], Money(c.vendor))
 		if G.Learn then Pair(L["Sells in"], G.Learn.Text(c, true)) end
@@ -3291,6 +3311,7 @@ function G.Tip(c)
 	if c.substitute then Pair(L["Similar: %s, lvl %d"]:format(c.substitute.name, c.substitute.level), Money(c.cap)) end
 	if c.market then Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market)) end
 	if c.unsold then Pair(L["Yours ran out unsold at"], Money(c.unsold)) end
+	if c.twin then Pair(L["The same once more, %d× from"]:format(c.twins), Money(c.twin)) end
 	Pair(L["Sell for"], Money(c.price), true)
 	Gap()
 	Pair(L["5% cut and deposit"], "−" .. Money(c.price - floor(c.price * CUT) + (c.deposit or 0)))
@@ -3333,7 +3354,7 @@ end
 G.AfterPick = Advance
 
 -- A row that is gone or used up: out of every list; the next one is selected (never bought).
-function G.Drop(c)
+function G.Drop(c, why)
 	G.Recount()
 	local at = PlaceIn((G.View(G.sel)), c)
 	local lists = {}
@@ -3347,7 +3368,7 @@ function G.Drop(c)
 	if G.pick ~= c then return end
 	G.pick = nil
 	Advance((G.View(G.sel)), at)
-	Status((c.mat and L["%s: nothing more to buy under the limit."] or L["%s: none left below the group price."]):format(c.name))
+	Status(why or (c.mat and L["%s: nothing more to buy under the limit."] or L["%s: none left below the group price."]):format(c.name))
 end
 
 -- The fresh auctions against the selected row: its price, units and group price as they are now.
@@ -3380,6 +3401,9 @@ function G.Check(c)
 	local lowered = price < c.full and G.Under(comps, c.vendor, c.full, c.id) or nil
 	if c.cap then price = min(price, c.cap) end
 	if c.market then price = min(price, c.market) end
+	if ns.ResalePrice then price = ns.ResalePrice(price, ns.HistoryKey(c.id, c.name), G.Floor(c.id, c.vendor)) end
+	local twin, twins = G.fit.Twin(comps, c.vendor, c.own, price)
+	if twin then price = twin end
 	-- a find of the full scan: none of its auctions under this key, the item's next one is tried
 	if not first and c.keys and c.keys[2] then
 		tremove(c.keys, 1)
@@ -3387,10 +3411,13 @@ function G.Check(c)
 		return S.Open(c)
 	end
 	c.keys = nil
-	if not first or first.unit >= price then return G.Drop(c) end
+	if not first or first.unit >= price then
+		return G.Drop(c, first and twin and L["%s: %d more of the same from %s on, yours would not sell for more."]:format(c.name, twins, ns.Money(twin)))
+	end
 	local at = PlaceIn((G.View(G.sel)), c)
 	c.unit, c.price, c.lowered, c.comps, c.grouped = first.unit, price, lowered, comps, grouped
 	c.below, c.more = G.Cheaper(comps, c.vendor, c.full, c.id)
+	c.twin, c.twins = twin, twins
 	c.profit = G.Profit(c, first.unit)
 	if G.Passes(c) then
 		G.Enough(c)
@@ -3399,7 +3426,8 @@ function G.Check(c)
 	-- still below the group price, but no longer by enough: hidden, the next one is selected
 	G.pick = nil
 	Advance((G.View(G.sel)), at)
-	Status(L["%s: now below the margin."]:format(c.name))
+	Status(twin and L["%s: %d more of the same from %s on, yours would not sell for more."]:format(c.name, twins, ns.Money(twin))
+		or L["%s: now below the margin."]:format(c.name))
 end
 
 -- Search.lua: the auctions of an item were read.

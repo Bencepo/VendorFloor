@@ -115,6 +115,42 @@ describe("groups from the full scan", function()
 		assert.equal(4, #rows) -- with the watchlist on top and "Everything else" at the end
 	end)
 
+	it("identical ones left cap what yours brings: three far below the value are no find (Ben, Dec 29)", function()
+		local cloaks = Group("Cloaks", "cloak")
+		G.page.root:Show()
+		local function With(...)
+			X.Begin()
+			for _, price in ipairs({ ... }) do
+				X.Record(501, { itemLevel = 15 }, Link(501, "Ranger Cloak of the Owl", 1), "Ranger Cloak", price, 1)
+			end
+			for i, price in ipairs({ 900, 950, 1000, 1050 }) do
+				local name = "Ranger Cloak of the " .. ({ "Bear", "Tiger", "Monkey", "Eagle" })[i]
+				X.Record(501, { itemLevel = 15 }, Link(501, name, i + 1), "Ranger Cloak", price, 1)
+			end
+			env.time = (function(t) return function() return t end end)(env.time() + 5)
+			X.Done()
+			for _, c in ipairs(G.found[cloaks]) do if c.name:find("Owl") then return c end end
+		end
+		local alone = With(100)
+		assert.is_nil(alone.twin)
+		local three = With(100, 110, 120)
+		assert.same({ 110, 110, 2 }, { three.price, three.twin, three.twins })
+		assert.is_false(G.Passes(three))
+		local dear = With(100, 600)
+		assert.same({ 600, 1 }, { dear.price, dear.twins })
+		assert.truthy(dear.price < alone.price)
+		-- the live auctions say it as well
+		G.pick, ns.shop.sel = dear, dear
+		ns.shop.loading, ns.shop.inflight = false, nil
+		ns.shop.listings = { { auctionID = 1, unit = 100, qty = 1, own = 0, link = Link(501, "Ranger Cloak of the Owl", 1) },
+			{ auctionID = 2, unit = 300, qty = 1, own = 0, link = Link(501, "Ranger Cloak of the Owl", 1) } }
+		G.Check(dear)
+		assert.same({ 300, 1 }, { dear.price, dear.twins })
+		ns.shop.listings[2].unit = 100
+		G.Check(dear)
+		for _, c in ipairs(G.found[cloaks]) do assert.are_not.equal(dear, c) end
+	end)
+
 	it("a link without its suffix in the name is told by its bonus ID", function()
 		local cloaks = Group("Cloaks", "cloak", { text = "of the Tiger" })
 		G.page.root:Show()

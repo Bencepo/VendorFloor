@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Groups: a find is valued with the identical ones left after you bought one. A buyer takes the cheapest of them, so yours counts with no more than the next one's price: with three of a kind far below their value none is a find any more, unless the next one is dear enough. The tooltip shows how many there are and from which price." },
 	{ 1, "Full scan: the suffix of an item is also taken from the auction house's own list when the item's link does not tell it." },
 	{ 1, "Sell: of a piece of gear one goes up at a time (Settings > Sell). The others wait until it sold or ran out: more at once do not sell faster and only cost their deposits. A price of your own still posts them all." },
 	{ 1, "Sell: an auction cancelled near its end counts as one that did not sell, and whether giving up pays is checked from the second one on." },
@@ -245,4 +246,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "b489b892"
+ns.WhatsNewSum = "a1f42f06"
