@@ -48,10 +48,10 @@ local defaults = {
 	minPercent = 0,       -- vendor finds: minimum profit in percent of the price (0: off). Every kind has its own
 	                      -- minimums (Finds.lua ns.MINS); the others start from these (ns.SplitMins)
 	deMargin = 10,        -- disenchant finds: minimum profit in percent of the price (0: off)
-	minNet = 0,           -- minimum net profit of a find, all its units together, in copper (0: off)
+	minNet = 0,           -- old: once the net minimum of every kind (Finds.lua ns.SplitMins still reads it)
 	flash = true,         -- flash the taskbar icon on new finds while the game is in the background
 	tab = "vendor",       -- the tab shown: vendor, de (disenchant), flips (Market Flips), craft or wish
-	minProfit = 100,      -- minimum profit per unit in copper (distance to the vendor price): 1 silver
+	minProfit = 100,      -- Snipe: least profit of a find, all its units together, in copper: 1 silver
 	minProfitSilver = 1,  -- the same in silver, for the slider in the settings
 	sound = true,         -- sound on a new find
 	style = "logo",       -- colours of the window and the settings (UI.lua ns.STYLES); applied at login
@@ -135,12 +135,13 @@ ns.CmpListingPrice = function(p, q) return p[1] < q[1] end
 ns.CmpDeCount = function(a, b) return a.e.n > b.e.n end
 
 -- The finds of the tab shown, in list order.
--- A find passes the minimum profit per unit, in percent and net (all units). These are filters on
+-- A find passes the minimums of its kind (per unit, in percent, net: all units; Snipe: net only). These are filters on
 -- the list, so a change shows at once in both directions: raised, finds hide; lowered, they come back.
 local function Shown(d)
 	if ns.OverCap(d) then return false end -- above the max price per purchase (settings)
 	local net = db and ns.GetMin and ns.GetMin(d.mode, "net") or 0
-	if net > 0 and d.profit and d.profit < net then return false end
+	local gain = d.profit or d.vendor and d.price and d.vendor - d.price
+	if net > 0 and gain and gain < net then return false end
 	if not (db and ns.Worth and d.price and d.vendor) or d.price <= 0 then return true end
 	return ns.Worth(d.vendor, d.price, d.mode)
 end

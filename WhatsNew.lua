@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Snipe: \"Min. profit per find\" counts the whole find instead of one unit, because one click buys all of it. 40 leather at 15c each are a find worth 6s. Finds of several units show the profit of each below their total." },
 	{ 1, "Item card: right-click an item on Snipe, Sell, Groups, Crafting or in a search. It shows what is left of it at the auction house, disenchanted or at a merchant, the best way first, next to what you paid, deposits lost, prices and your own sales." },
 	{ 1, "Today (Settings > General > Lists and tools, or /vf today): what is worth doing now, the most gold first: posting, finds, crafting for your stock, merchant, disenchanting. A click leads there." },
 	{ 1, "Crafting: keep a stock. Right-click a recipe and set how many you always want to have. The list shows \"2 / 10\", and the prompt suggests what is missing." },
@@ -266,4 +267,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "c4a9415e"
+ns.WhatsNewSum = "3bdd8cd2"

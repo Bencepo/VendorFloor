@@ -328,7 +328,7 @@ end
 -- settings (pct: the discount below the market value). A craft's find is one craft, its unit one of
 -- the items it makes.
 ns.MINS = {
-	vendor = { unit = "minProfit", pct = "minPercent", net = "minNet" },
+	vendor = { pct = "minPercent", net = "minProfit" }, -- Snipe: one minimum, for the whole find (Ben, Dec 29)
 	de = { unit = "deMinProfit", pct = "deMargin", net = "deMinNet" },
 	flips = { unit = "minNetProfit", pct = "minDiscountPct", net = "flipMinNet", market = true },
 	craft = { unit = "craftMinProfit", pct = "craftMinPercent", net = "craftMinNet" },
@@ -345,7 +345,12 @@ end
 
 function ns.GetMin(mode, what)
 	local at, key = MinPlace(mode, what)
-	return at and tonumber(at[key]) or 0
+	return at and key and tonumber(at[key]) or 0
+end
+
+-- Can a find that brings gain per unit reach its kind's net minimum with this many units?
+function ns.Reaches(mode, gain, units)
+	return gain * max(units or 1, 1) >= ns.GetMin(mode, "net")
 end
 
 -- Once: the minimums that counted for every kind become the start values of each kind, so the
@@ -629,10 +634,15 @@ end
 local newFinds = {} -- new finds per tab since the last round summary
 
 local function Confirm(d, quiet)
-	if d.dropped or deals[d.k] then return end
-	deals[d.k] = d
-	order[#order + 1] = d
-	if quiet then return end
+	if d.dropped then return end
+	if not deals[d.k] then
+		deals[d.k] = d
+		order[#order + 1] = d
+		d.told = quiet or nil
+	end
+	-- what the minimum hides is no news; stackable goods may reach it once their units are counted
+	if quiet or d.told or not ns.Shown(d) then return end
+	d.told = true
 	-- No chat line per find: the round ends with one line of counts (and the window lists them).
 	local mode = d.mode or "vendor"
 	if mode == "vendor" then Watch(d.id) end
@@ -707,7 +717,7 @@ local function Evaluate(result)
 		if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
 		return
 	end
-	if vendor > 0 and Worth(vendor, price) then AddCandidate(result, "vendor", vendor, id, name, link, icon) end
+	if vendor > 0 and Worth(vendor, price) and ns.Reaches("vendor", vendor - price, result.totalQuantity) then AddCandidate(result, "vendor", vendor, id, name, link, icon) end
 end
 
 local function Process(results)
@@ -721,21 +731,21 @@ local function Process(results)
 	end
 end
 
--- Set the minimum distance to the vendor price (copper per unit). The list follows at once
+-- Set the least profit of a Snipe find, all its units together (copper). The list follows at once
 -- (Shown filters it); finds below the minimum stay known and come back when it is lowered.
 -- typing: true while the value comes from the input field, whose text is left alone.
 local function SetMinProfit(copper, typing)
-	db.minProfit = max(floor(copper), 1)
+	db.minProfit = max(floor(copper), 0)
 	db.minProfitSilver = floor(db.minProfit / 100)
 	if ns.ShowMins and not typing then ns.ShowMins() end
-	SetStatus(L["Minimum profit per unit: %s"]:format(Money(db.minProfit)))
+	SetStatus(L["Minimum profit per find: %s"]:format(Money(db.minProfit)))
 	ns.Refresh()
 end
 
 function ns.SetMin(mode, what, value, typing)
 	value = max(floor(value), 0)
 	if what == "pct" then value = min(value, mode == "flips" and 95 or 999) end
-	if (mode or "vendor") == "vendor" and what == "unit" then return SetMinProfit(value, typing) end
+	if (mode or "vendor") == "vendor" and what ~= "pct" then return SetMinProfit(value, typing) end
 	local at, key = MinPlace(mode, what)
 	if not at then return end
 	at[key] = value

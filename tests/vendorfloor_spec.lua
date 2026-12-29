@@ -55,13 +55,12 @@ describe("VendorFloor", function()
 		end)
 
 		it("hides finds below the minimum net profit, all units together", function()
-			db.minProfit, db.minPercent = 1, 0
-			db.minNet = 150
+			db.minProfit, db.minPercent = 150, 0
 			local a, b, c = (table.unpack or unpack)(Finds())
 			assert.is_false(T.Shown(a)) -- 50 net, though 50 per unit
 			assert.is_true(T.Shown(b))  -- 200 net from 10 per unit
 			assert.is_false(T.Shown(c))
-			db.minNet = 0
+			db.minProfit = 0
 			assert.is_true(T.Shown(a))
 		end)
 	end)
@@ -275,10 +274,10 @@ describe("VendorFloor", function()
 	end)
 
 	describe("minimum profit", function()
-		it("needs the minimum profit per unit", function()
+		it("one unit only has to pay at all, the minimum is for the whole find", function()
 			db.minProfit, db.minPercent = 5, 0
-			assert.is_true(T.Worth(300, 250))
-			assert.is_false(T.Worth(300, 296))
+			assert.is_true(T.Worth(300, 296))
+			assert.is_false(T.Worth(300, 300))
 		end)
 		it("needs the minimum percent", function()
 			db.minProfit, db.minPercent = 1, 15
@@ -294,7 +293,7 @@ describe("VendorFloor", function()
 			db.minPercent = 0
 			assert.is_true(T.Shown(find))
 		end)
-		it("the minimum per unit filters listed finds both ways", function()
+		it("the minimum filters finds not counted yet both ways", function()
 			local find = { price = 250, vendor = 300, mode = "vendor" }
 			db.minProfit, db.minPercent = 100, 0
 			assert.is_false(T.Shown(find)) -- 50 below the minimum: hidden

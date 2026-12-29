@@ -768,7 +768,11 @@ SlashCmdList.VENDORFLOOR = function(msg)
 	if cmd == "profit" and money then
 		local mode = ns.MinMode() or "vendor"
 		ns.SetMin(mode, "unit", money)
-		Print(L["Minimum profit per unit: %s"]:format(Money(ns.GetMin(mode, "unit"))))
+		if mode == "vendor" then
+			Print(L["Minimum profit per find: %s"]:format(Money(ns.GetMin(mode, "net"))))
+		else
+			Print(L["Minimum profit per unit: %s"]:format(Money(ns.GetMin(mode, "unit"))))
+		end
 	elseif cmd == "interval" and num then
 		db.interval = max(floor(num), 1)
 		Print(L["Pause between rounds: %d seconds"]:format(db.interval))

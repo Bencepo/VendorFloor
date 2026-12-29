@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Snipe: "Min. profit per find" counts the whole find instead of one unit, because one click buys all of it. 40 leather at 15c each are a find worth 6s. Finds of several units show the profit of each below their total.
 - Item card: right-click an item on Snipe, Sell, Groups, Crafting or in a search. It shows what is left of it at the auction house, disenchanted or at a merchant, the best way first, next to what you paid, deposits lost, prices and your own sales.
 - Today (Settings > General > Lists and tools, or /vf today): what is worth doing now, the most gold first: posting, finds, crafting for your stock, merchant, disenchanting. A click leads there.
 - Crafting: keep a stock. Right-click a recipe and set how many you always want to have. The list shows "2 / 10", and the prompt suggests what is missing.

@@ -99,7 +99,6 @@ local ru = {
     ["Hide this item"] = "Скрыть этот предмет",
     ["Hides finds whose cheapest purchase costs more, and buys stackable goods only up to it. 0 turns it off."] = "Скрывает лоты, если даже самый дешёвый выкуп выше лимита. Для складируемых вещей ограничивает сумму за покупку. 0 снимает лимит.",
     ["High"] = "высокая",
-    ["How far below the vendor price an auction must be."] = "На сколько цена лота должна быть ниже выплаты торговца.",
     ["How it works"] = "Как это работает",
     ["How long continuous mode waits before the next round."] = "Задержка до следующей проверки в режиме автоповтора.",
     ["Ignore list"] = "Скрытые предметы",

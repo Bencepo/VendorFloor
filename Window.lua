@@ -960,15 +960,15 @@ ns.ShowWindow = ShowWindow
 local minBoxes = {}
 local MIN_TITLE = { unit = L["Minimum profit per unit"], pct = L["Minimum profit in percent"], net = L["Minimum net profit"] }
 local MIN_TIP = {
-	unit = { vendor = L["How far below the vendor price an auction must be."],
-		de = L["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."],
+	unit = { de = L["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."],
 		flips = L["What one unit must bring after the 5% auction house cut, minus its price."],
 		craft = L["Profit of one item the recipe makes. 0 turns it off."] },
 	pct = { vendor = L["Profit in percent of the price. 0 turns it off."],
 		de = L["Profit in percent of the price. The value of disenchanted materials is an estimate, so leave some room. 0 turns it off."],
 		flips = L["How far below its market value (median of the market value window) an auction must be to count as a flip."],
 		craft = L["Profit in percent of what the materials cost. 0 turns it off."] },
-	net = { craft = L["Profit of one whole craft. 0 turns it off."] },
+	net = { vendor = L["What one click must bring: the profit of a find, all its units together. 0 shows every find below the vendor price."],
+		craft = L["Profit of one whole craft. 0 turns it off."] },
 }
 
 -- The kind of find whose minimums the window shows: its tab; nil on the watchlist, which goes by

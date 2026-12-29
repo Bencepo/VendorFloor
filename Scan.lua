@@ -216,7 +216,7 @@ function ns.UrgentPause()
 	for _, d in ipairs(queue) do
 		-- each candidate is looked at once per round
 		if d.urgentRound ~= scan.round and not d.dropped and d.vendor
-			and d.vendor - (d.browsePrice or d.price or d.vendor) >= ns.GetMin(d.mode, "unit") then
+			and ns.Reaches(d.mode, d.vendor - (d.browsePrice or d.price or d.vendor), d.listed) then
 			d.urgentRound = scan.round
 			list = list or {}
 			list[#list + 1] = d

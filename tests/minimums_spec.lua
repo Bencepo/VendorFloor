@@ -89,9 +89,9 @@ describe("minimum profit per kind", function()
 	it("starts every kind with the minimums that counted for all of them", function()
 		Load("logo")
 		local G = ns.GetMin
-		-- Snipe shows the profit per unit only, nothing filters unseen (Ben, Dec 28); disenchanting
+		-- Snipe shows one minimum, for the whole find (Ben, Dec 29); disenchanting
 		-- keeps its margin and starts on its own page with 1s 50c (Dec 29)
-		assert.same({ 500, 0, 0 }, { G("vendor", "unit"), G("vendor", "pct"), G("vendor", "net") })
+		assert.same({ 0, 0, 500 }, { G("vendor", "unit"), G("vendor", "pct"), G("vendor", "net") })
 		assert.same({ 150, 10, 0 }, { G("de", "unit"), G("de", "pct"), G("de", "net") })
 		assert.is_nil(ns.db.minSlot)
 		assert.same({ 5000, 30, 700 }, { G("flips", "unit"), G("flips", "pct"), G("flips", "net") })
@@ -117,6 +117,12 @@ describe("minimum profit per kind", function()
 		assert.is_true(ns.Worth(120, 100, "de"))
 		ns.SetMin("vendor", "pct", 0)
 		ns.SetMin("vendor", "net", 100)
+		assert.is_true(ns.test.Shown({ price = 100, vendor = 120, profit = 200 })) -- 10 units
+		assert.is_false(ns.Reaches("vendor", 20, 4))
+		assert.is_true(ns.Reaches("vendor", 20, 5))
+		ns.SetMin("vendor", "unit", 90) -- the old name of the field
+		assert.equal(90, ns.GetMin("vendor", "net"))
+		ns.SetMin("vendor", "net", 100)
 		assert.is_false(ns.test.Shown({ price = 100, vendor = 120, profit = 60 }))
 	end)
 
@@ -132,7 +138,7 @@ describe("minimum profit per kind", function()
 			end
 			ns.SetSide("buy")
 			Tab("vendor")
-			assert.same({ "5s", "25%", "7s" }, { f.profit.text, f.pct.text, f.net.text })
+			assert.same({ "off", "25%", "5s" }, { f.profit.text, f.pct.text, f.net.text })
 			Tab("craft")
 			assert.same({ "off", "off", "5s" }, { f.profit.text, f.pct.text, f.net.text })
 			f.pct:Focus()
@@ -146,10 +152,10 @@ describe("minimum profit per kind", function()
 			assert.equal(25, db.minPercent)
 			assert.equal("25%", f.pct.text)
 			-- unreadable: back to the value from before
-			f.profit:Focus()
-			f.profit:Type("9")
-			f.profit:Type("9x")
-			f.profit:ClearFocus()
+			f.net:Focus()
+			f.net:Type("9")
+			f.net:Type("9x")
+			f.net:ClearFocus()
 			assert.equal(500, db.minProfit)
 			-- the other sides have none
 			assert.is_true(f.profit.shown)

@@ -270,11 +270,11 @@ function P.Build(f)
 	foot:SetPoint("BOTTOMRIGHT", -11, 11)
 	foot:SetHeight(P.H.foot)
 	local label = Kit.Text(foot, { color = C.muted })
-	label:SetText(L["Min. profit"])
+	label:SetText(L["Min. profit per find"])
 	label:SetPoint("LEFT", 12, 0)
 	P.mins = {}
 	local function Box(kind, left, gap)
-		local box = ns.MinBox(foot, "unit", kind, 58)
+		local box = ns.MinBox(foot, kind == "big" and "unit" or "net", kind, 58)
 		box:SetFontObject("GameFontHighlightSmall")
 		box:SetHeight(24)
 		box:SetPoint("LEFT", left, "RIGHT", gap, 0)
@@ -306,7 +306,7 @@ function P.Build(f)
 		{ title = L["Price"], width = 92, justify = "RIGHT", sort = "price" },
 		{ title = L["Worth"], width = 92, justify = "RIGHT", sort = "value" },
 		{ title = L["Profit"], width = 92, justify = "RIGHT", sort = "profit" },
-	}, 30)
+	}, 34)
 	P.list.zebra = true
 	P.list.onSort = ns.SortBy
 
@@ -348,6 +348,11 @@ function P.Build(f)
 		P.wait = 0
 		P.PaintBand()
 	end)
+end
+
+-- "15c each" for a find of several units (Ben, Dec 29: a column of its own would nearly always say the same twice).
+local function Each(d)
+	return (d.count or 0) > 1 and L["%s each"]:format(ns.Money(ns.UnitProfit(d))) or nil
 end
 
 function P.PaintBand()
@@ -476,7 +481,7 @@ function P.Refresh(view, text, enabled)
 	ns.Flat(best, ns.C.panel, d and ns.C.gold or ns.C.line)
 	if d then
 		best.icon:SetTexture(d.icon or 134400)
-		best.what:SetText(L["Certain profit"])
+		best.what:SetText(L["Certain profit"] .. (Each(d) and ", " .. Each(d) or ""))
 		best.profit:SetText(ns.Money(d.profit or 0))
 		P.action:SetText(text)
 		if ns.FitButton then ns.FitButton(P.action, 190) end
@@ -500,6 +505,7 @@ function P.Refresh(view, text, enabled)
 			rows[#rows + 1] = { icon = x.icon or 134400, link = x.link, itemID = x.id,
 				cells = { ns.ColouredName(x.link, x.name, x.id) or "?",
 					ns.CountText(x), ns.Money(x.price or 0), ns.Money(x.vendor or 0), ns.Money(x.profit or 0) },
+				subs = Each(x) and { "", "", "", "", Each(x) } or nil,
 				onClick = function(_, button) P.Click(P.list, x, button) end,
 				dim = x.stale or nil,
 				enter = function(frame) ns.DealTip(frame, x) end }

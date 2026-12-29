@@ -403,7 +403,8 @@ local function FinishLists()
 	for k, g in pairs(found) do
 		g.commodity = IsCommodity(g.key) == true
 		g.fullAt, g.stale = now, false
-		n = n + 1
+		local shows = ns.Shown(g) -- what the minimum hides is not counted
+		if shows then n = n + 1 end
 		Watch(g.id)
 		local d = deals[k]
 		if d then
@@ -412,7 +413,7 @@ local function FinishLists()
 			d.plainKey = d.plainKey or g.plainKey
 		else
 			Confirm(g, true)
-			new = new + 1
+			if shows then new = new + 1 end
 		end
 	end
 	-- the full list is complete: what it did not show is gone
