@@ -13,7 +13,7 @@ ns.WhatsNew = {
 	{ 1, "Groups: categories on top. Weapons, Armor, Cloaks & jewelry, Materials, Consumables and Other, each with one tick for everything in it; VendorFloor sorts your groups into them. Open a category to see its groups and folders." },
 	{ 1, "Groups: a button next to \"Select all\" closes all categories and folders at once, and opens them again." },
 	{ 1, "Groups: filled by the full scan. Open Buy > Groups after a full scan and all your groups are evaluated from it, without a search. Ticks are optional: they limit the list to what you ticked, and a click on a group or folder shows only its finds (again: all). Nothing is worked out before you open the tab. The live price is still checked before every purchase, and \"Search live\" asks the auction house as before." },
-	{ 1, "Full scan: a click on it goes before everything else. Searches under way make room, and nothing else is sent until the auction house has answered. The request only goes out straight from a click, because the auction house ignores a later one; the mouse on the button already holds other searches back. Should the answer fail to come, the chat says so, and the button says \"Click again\" after a few seconds instead of waiting up to 90. While it waits, it shows the seconds, on every page. The Sell scan, the check of your auctions and your own searches go on afterwards." },
+	{ 1, "Full scan: a click on it goes before everything else. Searches under way make room, and nothing else is sent until the auction house has answered. The request only goes out straight from a click, because the auction house ignores a later one; the mouse on the button already holds other searches back. Should the answer fail to come, the chat says so, and the button says \"Click again\" after 45 seconds. While it waits, it shows the seconds, on every page. The Sell scan, the check of your auctions and your own searches go on afterwards." },
 	{ 1, "Groups: the margins sit in one row under the buttons: the least profit in silver, and how far gear and materials have to be below their price in percent. They count for every group; a group's own value counts when it is higher." },
 	{ 1, "Groups learn what sells: they estimate the hours in the auction house until a sale, from your own auctions of the item, of its slot and of all your gear. The tooltip shows what the estimate rests on." },
 	{ 1, "Groups: \"Cheaper\" counts the other auctions below the group value, and each of them lowers it by 5 % (30 % at most, never under the cheapest of them). From the fourth on, the fourth cheapest is the start. The auction you buy does not count. The same price is used when you sell." },
@@ -232,4 +232,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "34300e5e"
+ns.WhatsNewSum = "c9c10363"

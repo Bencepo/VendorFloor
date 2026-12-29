@@ -651,6 +651,7 @@ local tr = {
 	["Full scan: the auction house did not answer. Click \"Full scan\" to try again."] = "Full scan: the auction house did not answer. Click \"Full scan\" to try again.",
 	["Full scan: waiting for the auction house …"] = "Full scan: waiting for the auction house …",
 	["Full scan: waiting for the auction house"] = "Full scan: waiting for the auction house",
+	["Full scan: waiting for the auction house, one click is enough. This can take up to a minute."] = "Full scan: waiting for the auction house, one click is enough. This can take up to a minute.",
 	["Gain over selling to the vendor"] = "Gain over selling to the vendor",
 	["Game sounds, or your own: sounds of SharedMedia addons appear here too. The mouse wheel scrolls long lists."] = "Game sounds, or your own: sounds of SharedMedia addons appear here too. The mouse wheel scrolls long lists.",
 	["Gear below"] = "Gear below",

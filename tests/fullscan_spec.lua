@@ -101,9 +101,9 @@ describe("full scan", function()
 
 	it("asks for another click when no answer comes", function()
 		T.StartFull()
-		env.now = 7
+		env.now = 44
 		assert.equal("run", (ns.FullRoundState()))
-		env.now = 9
+		env.now = 46
 		assert.equal("again", (ns.FullRoundState()))
 		T.StartFull()
 		assert.equal(2, requests)

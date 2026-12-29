@@ -121,7 +121,7 @@ ns.StartFull = function()
 		if ns.FullAgain() then
 			full.sends, full.began = 0, GetTime()
 			SendFull(full.began)
-			SetStatus(L["Full scan: waiting for the auction house …"])
+			SetStatus(L["Full scan: waiting for the auction house, one click is enough. This can take up to a minute."])
 			ns.UpdateFullButton()
 		end
 		return
@@ -152,7 +152,7 @@ ns.StartFull = function()
 	BeginFull("sending")
 	if AH.IsThrottledMessageSystemReady() then
 		SendFull(GetTime())
-		SetStatus(L["Full scan: waiting for the auction house …"])
+		SetStatus(L["Full scan: waiting for the auction house, one click is enough. This can take up to a minute."])
 	else
 		ns.Log("full scan: a search was still under way at the click")
 		SetStatus(L["Full scan: a search was still under way. Click again."])
@@ -167,7 +167,7 @@ function ns.ReadForeignFull()
 	if not ns.FullReady() then return end -- the list of our own scan, arriving late
 	BeginFull("arriving")
 	full.count, full.stableAt = AH.GetNumReplicateItems(), GetTime()
-	SetStatus(L["Full scan: waiting for the auction house …"])
+	SetStatus(L["Full scan: waiting for the auction house, one click is enough. This can take up to a minute."])
 	ns.Refresh()
 end
 
