@@ -1728,6 +1728,8 @@ local de = {
 	["While you are on Buy or Sell, sniping goes on in a small window with the best find and its buy button. Drag it anywhere, the corner at the bottom right changes its size. It rests on Buy > Groups and Buy > Crafting."] = "Während du auf Kaufen oder Verkaufen bist, läuft das Snipen in einem kleinen Fenster mit dem besten Fund und Kaufknopf weiter. Frei verschiebbar, die Ecke unten rechts ändert die Größe. Unter Kaufen > Gruppen und Herstellen ruht es.",
 	["Steps of the day"] = "Schritte des Tages",
 	["The bar at the bottom of the Snipe page while you have something to post."] = "Die Leiste unten auf der Snipen-Seite, solange du etwas einzustellen hast.",
+	["It goes on a few seconds after you are done."] = "Geht ein paar Sekunden, nachdem du fertig bist, weiter.",
+	["It goes on when you leave this page."] = "Geht weiter, sobald du diese Seite verlässt.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

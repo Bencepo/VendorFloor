@@ -316,7 +316,9 @@ end
 local function SearchKey(row)
 	if row.commodity then return "c" .. row.id end
 	local key = ns.DealKey and ns.DealKey(row.itemKey) or ("i" .. row.id)
-	return row.variantName and key .. "|" .. row.variantName or key
+	-- (always with the name where the key has no suffix: whether that is a variant is known only once the
+	-- item's data is there, and the results must stay with their row then; Ben, Dec 29)
+	return (Num(row.itemKey.itemSuffix) or 0) == 0 and row.name and key .. "|" .. row.name or key
 end
 
 local function ByName(a, b)
@@ -630,7 +632,12 @@ local function ReadOwned()
 			r.readAt = GetTime()
 			r.timeLeft, r.timeLeftSeconds = Num(info.timeLeft), Num(info.timeLeftSeconds)
 			r.key = "a" .. auctionID
+			ns.KeepItemInfo(id) -- the client forgets it again, at the latest with the next full scan
 			local base = GetItemInfo(id)
+			-- not known yet what it is: the check waits for it a moment
+			local keyInfo = AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+			r.unknown = not base or not name or (AH.GetItemKeyInfo ~= nil and keyInfo == nil) or nil
+			if r.unknown then Want(id) end
 			r.variantName = (not r.commodity and (Num(key.itemSuffix) or 0) == 0 and base and name and name ~= base) and name or nil
 			r.skey = SearchKey(r)
 			r.flip = ns.FlipHolding and ns.FlipHolding(id) or nil
@@ -884,6 +891,10 @@ local function Finish(check, text)
 	own.check = nil
 	Resume(check.resume)
 	local cancel, keep = Counts()
+	local without = 0
+	for _, r in ipairs(own.rows) do if not own.results[r.skey] then without = without + 1 end end
+	ns.FullLog("check of your auctions: %d items in %.0f s, %d settled at once, %d searched, %d answered; %d to cancel, %d kept, %d of %d without a result",
+		check.asked or 0, GetTime() - (check.began or GetTime()), (check.asked or 0) - #check.list, min(check.i, #check.list), check.done, cancel, keep, without, #own.rows)
 	-- the first one worth cancelling, from the whole list, comes into view
 	if cancel > 0 and not own.sel then
 		SortOwn()
@@ -903,6 +914,7 @@ end
 ---------------------------------------------------------------------------
 
 local QUICK = { MOST = 50, LEAST = 3, WAIT = 4, UNSENT = 12 } -- as in Sell.lua
+local LOAD_WAIT = 3 -- seconds a check waits for the data of your items
 
 -- The price all your auctions of an item stand at; nil when they differ or it cannot be told.
 local function OnePrice(skey)
@@ -971,7 +983,10 @@ local function QuickAnswered()
 	-- second click). Without it QUICK.WAIT ends the look.
 	if not list[1] then return end
 	for _, b in ipairs(list) do
-		if not (type(b.itemKey) == "table" and k.ids[b.itemKey.itemID]) then return end
+		if not (type(b.itemKey) == "table" and k.ids[b.itemKey.itemID]) then
+			ns.Log("check: %d results of another search left out", #list)
+			return
+		end
 	end
 	if AH.HasFullBrowseResults and AH.HasFullBrowseResults() == false and AH.RequestMoreBrowseResults then
 		return ns.Send(AH.RequestMoreBrowseResults)
@@ -1081,6 +1096,26 @@ function ns.OwnCheck()
 		ns.SellStatus(L["Reading your auctions …"])
 		return false
 	end
+	-- items whose data has not come yet could be asked for as the wrong thing and their answers get lost ("the
+	-- first check ran for nothing", Ben, Dec 29): read again until they are known, LOAD_WAIT seconds at most
+	local open = 0
+	for _, r in ipairs(own.rows) do if r.unknown then open = open + 1 end end
+	if open > 0 and C_Timer and C_Timer.After and GetTime() - (own.loadAt or GetTime()) < LOAD_WAIT then
+		own.loadAt = own.loadAt or GetTime()
+		if not own.loading then
+			own.loading = true
+			ns.Log("check: waiting for the data of %d auctions", open)
+			C_Timer.After(0.3, function()
+				own.loading = nil
+				if not ns.ahOpen or sell.page ~= "auctions" then own.loadAt = nil return end
+				ReadOwned()
+				ns.OwnCheck()
+			end)
+		end
+		ns.SellStatus(L["Reading your auctions …"])
+		return true
+	end
+	own.loadAt = nil
 	-- results are kept for this visit: items checked in the last RECHECK_AGE seconds are left out,
 	-- unless every item was (then a click checks all of them again)
 	local list, seen, all = {}, {}, {}
@@ -1099,7 +1134,7 @@ function ns.OwnCheck()
 	end
 	if not all[1] then ns.SellStatus(L["You have no auctions to check."]) return false end
 	if not list[1] then list = all end
-	own.check = { list = list, i = 0, done = 0, resume = StopProfit() }
+	own.check = { list = list, i = 0, done = 0, resume = StopProfit(), asked = #list, began = GetTime() }
 	if type(AH.SearchForItemKeys) == "function" and #list >= QUICK.LEAST then
 		local todo = {}
 		for _, q in ipairs(list) do if QuickKnows(q) and OnePrice(q.skey) then todo[#todo + 1] = q end end

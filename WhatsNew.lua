@@ -3,7 +3,7 @@
 local _, ns = ...
 ns.WhatsNew = {
 	{ 1, "Snipe is about one thing: auctions below what a vendor pays. Every round looks for them, half as many again as before." },
-	{ 1, "Your auctions: \"Check for undercuts\" asks for 50 items at once and searches one by one only those somebody offers for less. With 100 auctions that is a few seconds instead of minutes, and one click is enough even before your auctions were read." },
+	{ 1, "Your auctions: \"Check for undercuts\" asks for 50 items at once and searches one by one only those somebody offers for less. With 100 auctions that is a few seconds instead of minutes. One click is enough: it waits until your auctions and their items are known, so no result gets lost any more." },
 	{ 1, "Sniping goes on while you are on Buy or Sell: a small window shows its best find with the buy button. Drag it anywhere, change its size at the corner, pause or close it (Settings > Snipe switches it off for good). It rests on Buy > Groups and Buy > Crafting." },
 	{ 1, "Sniping steps aside at once when you search, post or check on the Sell side, instead of making you wait for the end of its round. It goes on 8 seconds after the last thing you did there." },
 	{ 1, "Gear to disenchant has a list of its own, Buy > Groups > Disenchant. Every full scan fills it: price, what the materials bring, profit, with a minimum profit of its own next to it (it starts at 1s 50c). The live price is checked before you buy, and purchases go to the disenchant basket." },
@@ -253,4 +253,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "39eb2675"
+ns.WhatsNewSum = "f1e4382f"

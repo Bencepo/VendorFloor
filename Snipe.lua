@@ -424,13 +424,14 @@ function ns.ShowSnipe(on)
 end
 
 ---------------------------------------------------------------------------
--- The small window (Ben, Dec 29, sketch VF-Sniper-Fenster): sniping goes on while Buy or Sell is on screen, and
--- its best find can be bought there. One line without a find. Drag to move, the grip at the bottom right scales
+-- The small window (Ben, Dec 29, sketch VF-Sniper-Fenster, B): sniping goes on while Buy or Sell is on screen,
+-- and its best find can be bought there. One bar made of the page's own parts (ring, fonts, panel, button): with a
+-- find its icon stands in place of the ring. Drag to move, the grip at the bottom right scales
 -- it; both are kept (db.miniPos, db.miniScale). It buys with Buy.lua's own steps, one click each. What you do
 -- on the page itself goes first: a click there lets a find waiting for its click go (M.Release).
 ---------------------------------------------------------------------------
 
-local M = { W = 270, HEAD = 28, BODY = 82, MIN = 0.7, MAX = 1.8, WAITS = 8 }
+local M = { W = 560, H = 104, MIN = 0.6, MAX = 1.6, WAITS = 8 }
 P.Mini = M
 local READY = { item_ready = true, commodity_ready = true, quote_ok = true }
 
@@ -489,41 +490,58 @@ function M.Click()
 	M.Update()
 end
 
-local function Line()
-	if full.active then return L["Full scan running"], ns.C.gold end
-	if not db.loop then return L["Sniping stopped."], ns.C.muted end
-	if P.Resting() then return L["Paused"], ns.C.muted end
-	local _, left = P.Progress(GetTime())
-	if ns.SellBusy and ns.SellBusy() then return L["Paused while you sell."], ns.C.muted end
-	local n = ns.SnipeCount()
-	local finds = n == 1 and L["1 find"] or L["%d finds"]:format(n)
-	if left then return finds .. " · " .. L["next round in %d s"]:format(left), Kit.GREEN end
-	return L["Sniping"] .. " · " .. finds, Kit.GREEN
+-- Title, line below it, colour of the ring and how far the pause is (nil: no bar).
+local function Said()
+	local C = ns.C
+	if full.active then return L["Full scan running"], "", C.gold end
+	if not db.loop then return L["Sniping stopped."], L["Every auction a vendor pays more for shows here."], C.muted end
+	if P.Resting() then return L["Paused"], L["It goes on when you leave this page."], C.muted end
+	if ns.SellBusy and ns.SellBusy() then return L["Paused while you sell."], L["It goes on a few seconds after you are done."], C.muted end
+	local done, left = P.Progress(GetTime())
+	return L["Watching the auction house"], left and L["next round in %d s"]:format(left) or L["The next find appears here, ready to buy."], Kit.GREEN, done
 end
 
 local function Paint()
 	local f, C = M.frame, ns.C
-	local text, color = Line()
-	Kit.Fit(f.line, text)
-	f.mark:SetVertexColor(color[1], color[2], color[3], 1)
+	local title, line, color, done = Said()
 	f.pause.icon:SetTexture(P.art .. (db.loop and "pause" or "play"))
 	local d = not M.edit and not P.Resting() and not full.active and M.Find() or nil
 	M.shown = d
-	f.body:SetShown(d ~= nil or M.edit == true)
-	f:SetHeight(M.HEAD + (f.body:IsShown() and M.BODY or 0))
-	ns.Flat(f, C.bg, d and C.gold or C.line)
-	if not d then return end
+	local on = d ~= nil
+	for _, w in ipairs({ f.icon, f.deal, f.what, f.profit, f.buy }) do w:SetShown(on) end
+	for _, w in ipairs({ f.ring, f.mark }) do
+		w:SetShown(not on)
+		w:SetVertexColor(color[1], color[2], color[3], 1)
+	end
+	f.track:SetShown(not on and done ~= nil)
+	f.fill:SetShown(not on and done ~= nil and done > 0)
+	if done then f.fill:SetWidth(max(done * 240, 1)) end
+	ns.Flat(f.panel, C.panel, on and C.gold or C.line)
+	if not d then
+		local room = M.W - 18 - 14 - 64 - 16 - 40
+		f.name:SetWidth(room)
+		f.line:SetWidth(room)
+		Kit.Fit(f.name, title)
+		Kit.Fit(f.line, line)
+		return
+	end
 	f.icon:SetTexture(d.icon or 134400)
-	local n = d.count or 1
-	Kit.Fit(f.name, (ns.ColouredName(d.link, d.name, d.id) or "?") .. (n > 1 and " |cff9d9180×" .. n .. "|r" or ""))
-	Kit.Fit(f.deal, "|cff9d9180" .. L["Profit"] .. "|r " .. ns.Money(d.profit or 0) .. "   |cff9d9180" .. L["Price"] .. "|r " .. ns.Money(d.price or 0))
-	local label, on = ns.BuyButtonState({ d })
-	on = on and not Blocked()
+	f.what:SetText(L["Certain profit"])
+	f.profit:SetText(ns.Money(d.profit or 0))
+	local label, enabled = ns.BuyButtonState({ d })
 	if f.buy.said ~= label then
 		f.buy.said = label
 		f.buy:SetText(label)
+		if ns.FitButton then ns.FitButton(f.buy, 130) end
 	end
-	f.buy:SetEnabled(on and true or false)
+	f.buy:SetEnabled(enabled and not Blocked() and true or false)
+	local side = f.buy:GetWidth() + max(f.what:GetStringWidth() or 0, f.profit:GetStringWidth() or 0) + 34 + 14
+	local room = max(M.W - 18 - 14 - 64 - 16 - 14 - side, 80)
+	for _, w in ipairs({ f.name, f.deal, f.line }) do w:SetWidth(room) end
+	local n, finds = d.count or 1, ns.SnipeCount()
+	Kit.Fit(f.name, (ns.ColouredName(d.link, d.name, d.id) or "?") .. (n > 1 and " |cff9d9180×" .. n .. "|r" or ""))
+	Kit.Fit(f.deal, "|cff9d9180" .. L["Buy"] .. "|r " .. ns.Money(d.price or 0) .. "   |cff9d9180" .. L["Vendor pays"] .. "|r " .. ns.Money(d.vendor or 0))
+	Kit.Fit(f.line, Kit.Hex(Kit.GREEN) .. (finds == 1 and L["1 find"] or L["%d finds"]:format(finds)) .. "|r · " .. (color == Kit.GREEN and line or title))
 end
 
 -- Every tick of the window's clock and with each redraw.
@@ -545,7 +563,7 @@ end
 
 local function Clamp(s) return max(M.MIN, min(M.MAX, tonumber(s) or 1)) end
 
--- Where it was left, else to the right of the window.
+-- Where it was left, else above the window (the screen's edge keeps it whole).
 function M.Place()
 	local f, pos = M.frame, type(db.miniPos) == "table" and db.miniPos or nil
 	local s = Clamp(db.miniScale)
@@ -554,7 +572,7 @@ function M.Place()
 	if pos and tonumber(pos[1]) and tonumber(pos[2]) then
 		f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos[1] / s, pos[2] / s)
 	elseif ns.ui then
-		f:SetPoint("TOPLEFT", ns.ui, "TOPRIGHT", 8, 0)
+		f:SetPoint("BOTTOM", ns.ui, "TOP", 0, 8)
 	else
 		f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 	end
@@ -585,7 +603,8 @@ function M.Create()
 	P.art = UI and UI.Art and UI:Art("VendorFloor") or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
 	local f = CreateFrame("Frame", "VendorFloorMiniFrame", UIParent, "BackdropTemplate")
 	M.frame = f
-	f:SetSize(M.W, M.HEAD)
+	f:SetSize(M.W, M.H)
+	ns.Flat(f, C.bg, C.line)
 	f:SetFrameStrata("HIGH")
 	f:SetClampedToScreen(true)
 	f:SetMovable(true)
@@ -597,17 +616,59 @@ function M.Create()
 		if UI and UI.Snap then UI:Snap(self) end
 		Save()
 	end)
-	f.mark = f:CreateTexture(nil, "ARTWORK")
+	-- the panel takes the mouse: drag, tooltip and right-click menu of the find
+	local panel = CreateFrame("Button", nil, f, "BackdropTemplate")
+	f.panel = panel
+	panel:SetPoint("TOPLEFT", 9, -9)
+	panel:SetPoint("BOTTOMRIGHT", -9, 9)
+	panel:RegisterForClicks("RightButtonUp")
+	panel:RegisterForDrag("LeftButton")
+	panel:SetScript("OnDragStart", function() f:StartMoving() end)
+	panel:SetScript("OnDragStop", function() f:GetScript("OnDragStop")(f) end)
+	panel:SetScript("OnClick", function(self) if M.shown then ns.DealMenu(self, M.shown) end end)
+	panel:SetScript("OnEnter", function(self) if M.shown then ns.DealTip(self, M.shown) end end)
+	panel:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	f.ring = panel:CreateTexture(nil, "ARTWORK")
+	f.ring:SetTexture(P.art .. "ring")
+	f.ring:SetSize(64, 64)
+	f.ring:SetPoint("LEFT", 14, 0)
+	f.mark = panel:CreateTexture(nil, "OVERLAY")
 	f.mark:SetTexture(ns.SNIPE_ICON)
-	f.mark:SetSize(15, 15)
-	f.mark:SetPoint("TOPLEFT", 9, -7)
-	local function Small(icon, x, tip, onClick)
-		local b = CreateFrame("Button", nil, f)
-		b:SetSize(20, 20)
-		b:SetPoint("TOPRIGHT", x, -4)
+	f.mark:SetSize(33, 33)
+	f.mark:SetPoint("CENTER", f.ring)
+	f.icon = panel:CreateTexture(nil, "ARTWORK")
+	f.icon:SetSize(64, 64)
+	f.icon:SetPoint("LEFT", 14, 0)
+	f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	-- the page's fonts
+	f.name = Kit.Text(panel, { template = "GameFontHighlightLarge" })
+	f.name:SetPoint("TOPLEFT", f.ring, "TOPRIGHT", 16, -5)
+	f.deal = Kit.Text(panel, { template = "GameFontHighlight" })
+	f.deal:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -4)
+	f.line = Kit.Text(panel, { color = C.muted })
+	f.line:SetPoint("BOTTOMLEFT", f.ring, "BOTTOMRIGHT", 16, 4)
+	f.track = panel:CreateTexture(nil, "ARTWORK")
+	f.track:SetColorTexture(C.well[1], C.well[2], C.well[3], 1)
+	f.track:SetSize(240, 3)
+	f.track:SetPoint("LEFT", f.ring, "RIGHT", 16, -4)
+	f.fill = panel:CreateTexture(nil, "OVERLAY")
+	f.fill:SetColorTexture(Kit.GREEN[1], Kit.GREEN[2], Kit.GREEN[3], 1)
+	f.fill:SetHeight(3)
+	f.fill:SetPoint("LEFT", f.track)
+	f.buy = ns.FlatButton(panel, 130, 46, "primary")
+	f.buy:SetPoint("RIGHT", -34, 0)
+	f.buy:SetScript("OnClick", M.Click)
+	f.what = Kit.Text(panel, { color = C.muted, justify = "RIGHT" })
+	f.what:SetPoint("BOTTOMRIGHT", f.buy, "LEFT", -14, 6)
+	f.profit = Kit.Text(panel, { size = 20, justify = "RIGHT" })
+	f.profit:SetPoint("TOPRIGHT", f.buy, "LEFT", -14, 3)
+	local function Small(icon, y, tip, onClick)
+		local b = CreateFrame("Button", nil, panel)
+		b:SetSize(22, 22)
+		b:SetPoint("TOPRIGHT", -5, y)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetTexture(P.art .. icon)
-		b.icon:SetSize(13, 13)
+		b.icon:SetSize(14, 14)
 		b.icon:SetPoint("CENTER")
 		b.icon:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
 		b:SetScript("OnClick", onClick)
@@ -628,7 +689,7 @@ function M.Create()
 	f.close = Small("close", -5, function()
 		return { L["Close"], L["It comes back when you start sniping or open the auction house again. For good: Settings > Snipe."] }
 	end, function() M.closed = true M.Update() end)
-	f.pause = Small("pause", -26, function() return { db.loop and L["Stop"] or L["Start sniping"] } end, function()
+	f.pause = Small("pause", -31, function() return { db.loop and L["Stop"] or L["Start sniping"] } end, function()
 		if db.loop then
 			M.held = true
 			P.Stop()
@@ -637,34 +698,6 @@ function M.Create()
 		end
 		M.Update()
 	end)
-	f.line = Kit.Text(f)
-	f.line:SetPoint("TOPLEFT", 30, -8)
-	f.line:SetWidth(M.W - 30 - 52)
-	-- the find
-	local body = CreateFrame("Button", nil, f)
-	f.body = body
-	body:SetPoint("TOPLEFT", 0, -M.HEAD)
-	body:SetSize(M.W, M.BODY)
-	body:RegisterForClicks("RightButtonUp")
-	body:RegisterForDrag("LeftButton")
-	body:SetScript("OnDragStart", function() f:StartMoving() end)
-	body:SetScript("OnDragStop", function() f:GetScript("OnDragStop")(f) end)
-	body:SetScript("OnClick", function(self) if M.shown then ns.DealMenu(self, M.shown) end end)
-	body:SetScript("OnEnter", function(self) if M.shown then ns.DealTip(self, M.shown) end end)
-	body:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	f.icon = body:CreateTexture(nil, "ARTWORK")
-	f.icon:SetSize(34, 34)
-	f.icon:SetPoint("TOPLEFT", 10, -2)
-	f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	f.name = Kit.Text(body, { template = "GameFontHighlight" })
-	f.name:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 9, -2)
-	f.name:SetWidth(M.W - 64)
-	f.deal = Kit.Text(body)
-	f.deal:SetPoint("BOTTOMLEFT", f.icon, "BOTTOMRIGHT", 9, 2)
-	f.deal:SetWidth(M.W - 64)
-	f.buy = ns.FlatButton(body, M.W - 20, 30, "primary")
-	f.buy:SetPoint("BOTTOM", 0, 10)
-	f.buy:SetScript("OnClick", M.Click)
 	-- the grip
 	local g = CreateFrame("Button", nil, f)
 	f.grip = g
@@ -700,7 +733,7 @@ function M.Create()
 	end)
 	g:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	f:Hide()
-	-- the game's Edit Mode: shown there with an example
+	-- the game's Edit Mode: shown there as it looks without a find
 	if UI and UI.EditMode then
 		UI:EditMode(f, { addon = "VendorFloor", label = "VendorFloor: " .. L["Snipe"],
 			onEnter = function()
@@ -708,11 +741,6 @@ function M.Create()
 				M.edit = true
 				M.Place()
 				Paint()
-				f.icon:SetTexture(134400)
-				Kit.Fit(f.name, L["Best find"])
-				Kit.Fit(f.deal, L["Profit"] .. " –")
-				f.buy.said = nil
-				f.buy:SetText(L["Buy"])
 				f:Show()
 			end,
 			onExit = function()

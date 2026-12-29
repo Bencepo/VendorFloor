@@ -191,6 +191,33 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.equal(0, #cancels)
 	end)
 
+	it("waits for the data of your items: a result never loses its auction (Ben, Dec 29)", function()
+		local item = env.items[7002]
+		Owned(16, 7002, 1, 80000)
+		owned[1].itemLink = "|Hitem:7002::|h[Bronze Sword of the Bear]|h"
+		env.items[7002] = nil
+		Show()
+		assert.is_true(Row(16).unknown)
+		assert.is_true(ns.OwnCheck())
+		assert.is_false(ns.OwnChecking())
+		assert.equal(0, #sent)
+		env.items[7002] = item
+		timers[#timers]()
+		assert.is_true(ns.OwnChecking())
+		assert.equal(1, #sent)
+		-- the key of a result does not hang on whether the base item is known
+		local before = Row(16).skey
+		ns.itemKept[7002], env.items[7002] = nil, nil
+		ns.ownTest.ReadNow()
+		assert.equal(before, Row(16).skey)
+		-- data that never comes holds it up for a few seconds only
+		ns.OwnStop()
+		assert.is_true(ns.OwnCheck())
+		env.now = env.now + 4
+		timers[#timers]()
+		assert.is_true(ns.OwnChecking())
+	end)
+
 	-- Ben, Dec 29: 102 auctions one by one, with sniping on, took minutes
 	describe("the quick look", function()
 		local asked, browse

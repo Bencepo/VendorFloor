@@ -172,15 +172,16 @@ describe("the Snipe page", function()
 			M.Update()
 		end)
 
-		it("shows on the other pages only, one line without a find, and stays closed until the next start", function()
+		it("shows on the other pages only, the ring without a find, and stays closed until the next start", function()
 			assert.is_true(M.Shown())
-			assert.is_true(M.frame.body:IsShown())
+			assert.is_true(M.frame.icon:IsShown())
+			assert.is_false(M.frame.ring:IsShown())
 			assert.equal(d, M.shown)
-			assert.equal(M.HEAD + M.BODY, M.frame.h)
 			ns.deals[d.k], ns.order[1] = nil, nil
 			M.Update()
-			assert.is_false(M.frame.body:IsShown())
-			assert.equal(M.HEAD, M.frame.h)
+			assert.is_false(M.frame.buy:IsShown())
+			assert.is_true(M.frame.ring:IsShown())
+			assert.equal("Watching the auction house", M.frame.name.text)
 			ns.SetSide("buy")
 			M.Update()
 			assert.is_false(M.Shown())
@@ -199,8 +200,8 @@ describe("the Snipe page", function()
 			ns.Groups.OnScreen = function() return true end
 			M.Update()
 			assert.is_true(M.Shown())
-			assert.is_false(M.frame.body:IsShown())
-			assert.equal("Paused", M.frame.line.text)
+			assert.is_false(M.frame.buy:IsShown())
+			assert.equal("Paused", M.frame.name.text)
 		end)
 
 		it("buys with the same steps: a click checks, the next one buys, the page's own click lets it go", function()
@@ -238,7 +239,7 @@ describe("the Snipe page", function()
 			local at, scale
 			M.frame.SetPoint = function(_, ...) at = { ... } end
 			M.frame.SetScale = function(_, s) scale = s end
-			ns.db.miniPos, ns.db.miniScale = { 360, 540 }, 5
+			ns.db.miniPos, ns.db.miniScale = { 320, 480 }, 5
 			M.Place()
 			assert.equal(M.MAX, scale)
 			assert.same({ 200, 300 }, { at[4], at[5] })
