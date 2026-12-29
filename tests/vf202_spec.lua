@@ -264,6 +264,8 @@ describe("2.0.2", function()
 		local function Run()
 			H.searched, G.cache, G.items, G.miss = {}, {}, {}, {}
 			G.Search({ w, v })
+			assert.equal(2, #G.run.queries) -- weapons and armour apart
+			G.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 			G.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 			for _ = 1, 3 do
 				local key = G.run and G.run.drilling

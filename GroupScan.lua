@@ -41,7 +41,7 @@ local KEEP = { [0] = true, [3] = true, [5] = true, [7] = true } -- consumables, 
 function X.Begin()
 	X.building = nil
 	if not ns.FeatureOn("buy") then return end
-	X.building = { gear = {}, mats = {}, ids = {}, rest = {} }
+	X.building = { gear = {}, mats = {}, ids = {}, rest = {}, names = {}, told = 0 }
 	for id in pairs(db and db.wishlist or {}) do X.building.ids[id] = true end
 	for _, group in ipairs(db and db.groups or {}) do
 		for _, id in ipairs(group.ids or {}) do X.building.ids[id] = true end
@@ -70,6 +70,18 @@ function X.Record(itemID, key, link, name, unit, count, own, short)
 	local shown = link and link:match("|h%[(.-)%]|h")
 	if shown and shown ~= "" then name = shown end
 	if not name then return end
+	-- a name without its suffix: the link's bonus IDs tell it (once per link and scan)
+	if link then
+		local full = b.names[link]
+		if full == nil then
+			local V = ns.Variants
+			local text = V and V.TextOf and not V.SuffixText(itemID, name) and V.TextOf(link)
+			full = text and name .. " " .. text or false
+			b.names[link] = full
+			if full then b.told = b.told + 1 end
+		end
+		name = full or name
+	end
 	local level = key and key.itemLevel or 0
 	local item = b.gear[itemID]
 	if not item then
@@ -222,7 +234,7 @@ function X.Done()
 	local b = X.building
 	X.building = nil
 	if not (b and ns.FeatureOn("buy")) then return end
-	b.time, b.house, b.ids = time(), db.house or "faction", nil
+	b.time, b.house, b.ids, b.names = time(), db.house or "faction", nil, nil
 	local before = X.current
 	X.current = b
 	X.Compare(before, b)
@@ -445,6 +457,40 @@ function X.Run(groups)
 		ladders = {}, matq = { at = 0, all = {} } }
 	G.run, G.job = run, nil
 	ns.ShopStatus(L["Evaluating your full scan …"])
+	return X.Load(run, 0)
+end
+
+-- The items of the scan the game has no data of any more: without it an item has no name, level or vendor
+-- price and was left out without a word (Ben, Dec 29: 8 items of 40 were left of a cloth group a quarter of an
+-- hour after the scan). They are asked for first; it goes on when nothing new comes for LOAD_STILL looks.
+X.LOAD_STILL, X.LOAD_WAIT = 10, 0.2
+function X.Load(run, still, left)
+	if G.run ~= run then return false end
+	local missing, get = 0, C_Item and C_Item.RequestLoadItemDataByID
+	local scan = X.current
+	for id in pairs(scan and scan.gear or {}) do
+		if not GetItemInfo(id) then
+			local fits = false
+			for _, group in ipairs(run.groups) do
+				if not G.IsMat(group) and G.TypeFits(group.type, id, group.qmin) then fits = true break end
+			end
+			if fits then
+				missing = missing + 1
+				if get and not left then get(id) end
+			end
+		end
+	end
+	still = left and missing >= left and still + 1 or 0
+	if missing > 0 and still < X.LOAD_STILL and get and C_Timer and type(C_Timer.After) == "function" then
+		run.waited = run.waited or missing
+		C_Timer.After(X.LOAD_WAIT, function() X.Load(run, still, missing) end)
+		return true
+	end
+	return X.Evaluate(run, missing)
+end
+
+function X.Evaluate(run, missing)
+	local groups, scan = run.groups, X.current
 	G.kit.Start(function()
 		local numbers = SuffixNumbers()
 		local gear, mats = {}, false
@@ -465,6 +511,17 @@ function X.Run(groups)
 					end
 				end
 			end
+		end
+		if gear[1] and ns.FullLog then
+			local n = { 0, 0, 0, 0 }
+			for _, e in ipairs(run.list) do
+				local _, classID = G.facts.Instant(e.key.itemID)
+				local at = classID == WEAPON and 1 or 3
+				n[at] = n[at] + 1
+				if G.fit.Suffix(e.key.itemID, e.name) then n[at + 1] = n[at + 1] + 1 end
+			end
+			ns.FullLog("groups, from the scan: %d weapon rows (%d with suffix), %d armour rows (%d with suffix), %d names by bonus ID, %d items loaded late, %d missing",
+				n[1], n[2], n[3], n[4], scan.told or 0, (run.waited or 0) - missing, missing)
 		end
 		if mats then
 			for id, flat in pairs(scan.mats) do

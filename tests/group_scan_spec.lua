@@ -115,6 +115,43 @@ describe("groups from the full scan", function()
 		assert.equal(4, #rows) -- with the watchlist on top and "Everything else" at the end
 	end)
 
+	it("a link without its suffix in the name is told by its bonus ID", function()
+		local cloaks = Group("Cloaks", "cloak", { text = "of the Tiger" })
+		G.page.root:Show()
+		assert.is_true(ns.Variants.Harvest(502, Link(502, "Bandit Cloak of the Tiger", 12727), 15))
+		X.Begin()
+		for i, price in ipairs({ 100, 900, 950, 1000, 1050 }) do
+			X.Record(501, { itemLevel = 15 + i }, Link(501, "Ranger Cloak", 12727), "Ranger Cloak", price, 1)
+		end
+		X.Record(501, { itemLevel = 30 }, Link(501, "Ranger Cloak", 99), "Ranger Cloak", 50, 1) -- not learned
+		X.Done()
+		assert.equal(1, #G.found[cloaks])
+		assert.equal("Ranger Cloak of the Tiger", G.found[cloaks][1].name)
+	end)
+
+	it("items the game has no data of any more are loaded first, not left out", function()
+		local cloaks = Group("Cloaks", "cloak")
+		G.page.root:Show()
+		G.ShowPage()
+		local timers, asked, item = {}, {}, env.items[501]
+		env.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+		env.C_Item.RequestLoadItemDataByID = function(id) asked[id] = true end
+		env.C_Item.GetItemInfoInstant = function(id)
+			local it = id == 501 and item or env.items[id]
+			if it then return id, "", "", it.equipLoc, 0, it.classID, it.subclassID end
+		end
+		Scan()
+		item, env.items[501] = env.items[501], nil
+		local n = 0
+		while timers[1] and n < 5 do table.remove(timers, 1)() n = n + 1 end
+		assert.is_true(asked[501])
+		assert.is_nil(G.found[cloaks])
+		env.items[501] = item
+		n = 0
+		while timers[1] and n < 200 do table.remove(timers, 1)() n = n + 1 end
+		assert.equal(1, #G.found[cloaks])
+	end)
+
 	it("evaluates only once the tab shows, and only the ticked groups", function()
 		local a, b = Group("Cloaks", "cloak"), Group("Swords", "1h")
 		a.ticked = true

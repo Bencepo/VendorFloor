@@ -88,6 +88,15 @@ describe("groups, round 2", function()
 		assert.equal(2, #G.Queries({ a, { type = "1h", min = 21, max = 30 } }))
 	end)
 
+	it("weapons and armour are never asked for in one query", function()
+		local q = G.Queries({ { type = "1h", min = 1, max = 20 }, { type = "a:1", min = 1, max = 20 }, { type = "a:2", min = 1, max = 20 },
+			{ type = "any", qmin = 3, min = 1, max = 20 } })
+		assert.equal(2, #q)
+		for _, x in ipairs(q) do
+			for _, f in ipairs(x.itemClassFilters) do assert.equal(x.itemClassFilters[1].classID, f.classID) end
+		end
+	end)
+
 	it("a query covered by a recent one is not sent again, and the status says so", function()
 		Browse()
 		local a = G.Save(nil, { name = "A", text = "of the Monkey", type = "weapon", min = 1, max = 30 })

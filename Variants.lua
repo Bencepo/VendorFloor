@@ -96,6 +96,24 @@ local function Split(entry)
 	return pre, bonus, mods
 end
 
+-- The suffix text of a link by its bonus IDs, for a link whose name does not tell it (Ben, Dec 29): one bonus ID
+-- belongs to one suffix (4,613 learned entries of his, none with two). nil: not learned, or no suffix.
+local textOf -- bonus list -> "of the Tiger"
+function V.TextOf(link)
+	local id, _, bonus = V.Parse(link)
+	local m = id and Map()
+	if not m then return nil end
+	if not textOf then
+		textOf = {}
+		for key, entry in pairs(m.item) do
+			local text = key:match("^%d+:%d+:(%D.*)$")
+			local _, list = Split(entry)
+			if text and list then textOf[list] = text end
+		end
+	end
+	return textOf[bonus]
+end
+
 -- What the name of a variant adds to the item's own name ("of Healing"), or nil.
 function V.SuffixText(id, fullName)
 	if type(fullName) ~= "string" or (issecretvalue and issecretvalue(fullName)) then return nil end
@@ -139,6 +157,7 @@ local function Learn(m, id, level, suffix, text, pre, bonus, mods)
 		PutLoose(m, "id", tostring(suffix), entry, bonus)
 	end
 	if text then
+		if textOf then textOf[bonus] = text end
 		PutItem(m, id .. ":" .. level .. ":" .. text, entry)
 		PutLoose(m, "name", text .. ":" .. level, entry, bonus)
 		PutLoose(m, "name", text, entry, bonus)

@@ -1682,14 +1682,27 @@ local function Union(x, y)
 	return out
 end
 
--- The queries of a run: groups of the same level range share one, and so do groups whose ranges
+-- The queries of a run: groups of one class (weapons, armour) and level range share one, and so do groups whose ranges
 -- overlap and ask for a common class (the levels of both; each group then takes its own).
 function G.Queries(groups)
 	local list = {}
 	for _, group in ipairs(groups) do
 		local lo = tonumber(group.min) or 0
 		if not G.IsMat(group) then
-			list[#list + 1] = { lo = lo > 1 and lo or 0, hi = tonumber(group.max) or 0, classes = G.Filters(group.type, group.qmin) }
+			-- weapons and armour never in one query (Ben, Dec 29): asked together with single kinds of armour, the
+			-- auction house left every weapon out (19,370 rows, none a weapon)
+			local by, order = {}, {}
+			for _, f in ipairs(G.Filters(group.type, group.qmin)) do
+				if not by[f.classID] then
+					by[f.classID] = {}
+					order[#order + 1] = by[f.classID]
+				end
+				table.insert(by[f.classID], f)
+			end
+			if not order[1] then order[1] = {} end -- every class
+			for _, classes in ipairs(order) do
+				list[#list + 1] = { lo = lo > 1 and lo or 0, hi = tonumber(group.max) or 0, classes = classes }
+			end
 		elseif group.trade then
 			-- a material group's category is asked for like a type; its item list needs no browse search
 			list[#list + 1] = { lo = 0, hi = 0, classes = { { classID = group.trade.classID, subClassID = group.trade.subClassID } } }
@@ -1701,7 +1714,8 @@ function G.Queries(groups)
 		for i = 1, #list do
 			for j = #list, i + 1, -1 do
 				local x, y = list[i], list[j]
-				if (x.lo == y.lo and x.hi == y.hi) or (Overlap(x, y) and Share(x.classes, y.classes)) then
+				local a, b = x.classes[1], y.classes[1]
+				if (not a or not b or a.classID == b.classID) and ((x.lo == y.lo and x.hi == y.hi) or (Overlap(x, y) and Share(x.classes, y.classes))) then
 					x.lo = min(x.lo, y.lo)
 					x.hi = (x.hi == 0 or y.hi == 0) and 0 or max(x.hi, y.hi)
 					x.classes = Union(x.classes, y.classes)
@@ -2662,6 +2676,14 @@ Read = function(run, tries)
 		run.list, run.drill, run.drilled, run.left = list, {}, 0, 0
 		G.StoreScan(run)
 		run.prog.browse = false
+		if ns.FullLog then
+			local n = { 0, 0 }
+			for _, b in ipairs(run.rows) do
+				local _, classID = G.facts.Instant(b.itemKey.itemID)
+				if classID == WEAPON then n[1] = n[1] + 1 elseif classID == ARMOR then n[2] = n[2] + 1 end
+			end
+			ns.FullLog("groups, live: %d weapon rows%s, %d armour rows", n[1], run.tells[WEAPON] and " with suffix" or "", n[2])
+		end
 		-- a class of gear whose rows carry no suffix, yet a name is asked for: open the items whose own
 		-- name lacks it. Forever tells the suffix of armour, never that of weapons (Ben's data, Dec 27).
 		PlanDrill(run)
