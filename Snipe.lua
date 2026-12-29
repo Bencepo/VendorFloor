@@ -424,7 +424,7 @@ function P.Refresh(view, text, enabled)
 	local d = ns.selected
 	local found = false
 	for _, x in ipairs(view) do found = found or x == d end
-	if not found then d = view[1] end
+	if not found then d = ns.BestFind(view) end
 	P.shown = d
 	local best, low = P.best, PlaceBought()
 	-- a find always stands at the top in the same height, so that its button never moves; without one the area
@@ -525,7 +525,7 @@ function M.Find()
 	if M.Buying() and buy.deal then return buy.deal end
 	local view = ns.View("vendor")
 	for _, d in ipairs(view) do if d == ns.selected then return d end end
-	return view[1]
+	return ns.BestFind(view)
 end
 
 -- Something of the page that a purchase must not cross: a post, a cancel, a search or purchase of the Buy side.

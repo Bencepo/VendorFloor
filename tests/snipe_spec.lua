@@ -177,6 +177,16 @@ describe("the Snipe page", function()
 		assert.equal(2, ns.SnipeCount())
 	end)
 
+	it("the best find is the highest profit, however the list is sorted", function()
+		Find("Axe", "vendor", 400, 625)
+		local best = Find("Zweihander", "vendor", 1400, 2660)
+		ns.db.sort = { key = "name", desc = false }
+		ns.SetSide("buy")
+		ns.Refresh()
+		assert.equal(best, P.shown)
+		assert.equal(best, P.Mini.Find())
+	end)
+
 	-- Ben, Dec 29: sniping goes on in a small window while Buy or Sell is on screen
 	describe("the small window", function()
 		local M, d

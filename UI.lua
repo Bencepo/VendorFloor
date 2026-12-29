@@ -118,6 +118,18 @@ function ns.SortList(list)
 	if ns.PinBig then ns.PinBig(list) end -- a big find shown at once stays on top (BigFind.lua)
 end
 
+-- The best of a list of finds: a big one just shown (BigFind.lua), else the highest profit. A click on a
+-- column orders the list, never which find is the best (Dec 29: sorted by name, the button bought by name).
+function ns.BestFind(list)
+	local big = ns.big and buy.big and buy.deal
+	local best
+	for _, d in ipairs(list) do
+		if d == big then return d end
+		if not best or (d.profit or 0) > (best.profit or 0) then best = d end
+	end
+	return best
+end
+
 -- The bag list of the Sell tab keeps a sort of its own.
 local function SortSlot()
 	if db.tab ~= "sell" then return "sort" end

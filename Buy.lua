@@ -491,7 +491,7 @@ function VendorFloor_BuyNext()
 		return
 	end
 	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
-	local d = (ns.selected and deals[ns.selected.k] and Shown(ns.selected) and ns.selected) or View()[1]
+	local d = (ns.selected and deals[ns.selected.k] and Shown(ns.selected) and ns.selected) or ns.BestFind(View())
 	if d then Select(d, true) end
 end
 
@@ -522,7 +522,7 @@ function ns.Gone(msg)
 	-- off the Snipe page the small window goes on (Snipe.lua), unless the Sell side waits for the line
 	local mini = ns.Snipe and ns.Snipe.Mini.Shown()
 	if mini and ns.SellBusy and ns.SellBusy() then return end
-	local d = View(mini and "vendor" or nil)[1]
+	local d = ns.BestFind(View(mini and "vendor" or nil))
 	if d then
 		ns.selected = d
 		buy.chain = true -- a find that turns out gone moves on to the next one too

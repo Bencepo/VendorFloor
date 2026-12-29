@@ -3,6 +3,7 @@
 local _, ns = ...
 ns.WhatsNew = {
 	{ 1, "Snipe: today's purchases are one line with their number and profit. A click opens the last five, the rest scrolls. The room goes to the find." },
+	{ 1, "Snipe: the find at the top is always the one with the highest profit, however you sort the list below it." },
 	{ 1, "Snipe is about one thing: auctions below what a vendor pays. Every round looks for them, half as many again as before." },
 	{ 1, "Your auctions: \"Check for undercuts\" asks for 50 items at once and searches one by one only those somebody offers for less. With 100 auctions that is a few seconds instead of minutes. One click is enough: it waits until your auctions and their items are known, so no result gets lost any more." },
 	{ 1, "Sniping goes on while you are on Buy or Sell: a small square window shows its best find with the buy button. Drag it anywhere, change its size at the corner, pause or close it (Settings > Snipe switches it off for good). It rests on Buy > Groups and Buy > Crafting." },
@@ -254,4 +255,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "66336d76"
+ns.WhatsNewSum = "870b93b0"
