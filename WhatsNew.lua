@@ -3,6 +3,7 @@
 local _, ns = ...
 ns.WhatsNew = {
 	{ 1, "Snipe: today's purchases are one line with their number and profit. A click opens the last five, the rest scrolls. The room goes to the find." },
+	{ 1, "Groups: a long list shows its first 30 finds, in the order you sort by. A line below them opens all." },
 	{ 1, "Snipe: the find at the top is always the one with the highest profit, however you sort the list below it." },
 	{ 1, "Snipe is about one thing: auctions below what a vendor pays. Every round looks for them, half as many again as before." },
 	{ 1, "Your auctions: \"Check for undercuts\" asks for 50 items at once and searches one by one only those somebody offers for less. With 100 auctions that is a few seconds instead of minutes. One click is enough: it waits until your auctions and their items are known, so no result gets lost any more." },
@@ -255,4 +256,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "870b93b0"
+ns.WhatsNewSum = "7a21b6fb"

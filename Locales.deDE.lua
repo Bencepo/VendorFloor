@@ -1633,6 +1633,9 @@ local de = {
 	["The bar at the bottom of the Snipe page while you have something to post."] = "Die Leiste unten auf der Snipen-Seite, solange du etwas einzustellen hast.",
 	["It goes on a few seconds after you are done."] = "Geht ein paar Sekunden, nachdem du fertig bist, weiter.",
 	["It goes on when you leave this page."] = "Geht weiter, sobald du diese Seite verlässt.",
+	["Show all %d finds"] = "Alle %d Funde zeigen",
+	["Show only the first %d"] = "Nur die ersten %d zeigen",
+	["%d of %d finds"] = "%d von %d Funden",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

@@ -73,6 +73,32 @@ describe("groups: finds show as they arrive", function()
 		end)
 	end
 
+	it("shows the first 30 finds, a line opens the rest, the one picked always shows", function()
+		local a, all = New("A"), {}
+		Build()
+		for i = 1, 40 do all[i] = { id = 100000 + i, name = "Item " .. i, unit = 100, de = true, profit = 1000 - i, price = 1100 - i, key = { itemID = 100000 + i }, group = a } end
+		G.sel = a
+		G.ViewNow = function() return all, 0, {} end
+		G.Now = function(c) return c.unit end
+		G.Refresh()
+		local rows
+		G.page.de.SetRows = function(_, r) rows = r end
+		G.Refresh()
+		assert.equal(31, #rows)
+		assert.truthy(rows[31].cells[1]:find("Show all 40", 1, true))
+		G.pick = all[35]
+		assert.equal(35, G.Limit(all))
+		G.pick = nil
+		rows[31].onClick()
+		assert.equal(41, #rows)
+		rows[41].onClick()
+		assert.equal(31, #rows)
+		-- a few more are not worth a line
+		all[36], all[37], all[38], all[39], all[40] = nil, nil, nil, nil, nil
+		G.Refresh()
+		assert.equal(35, #rows)
+	end)
+
 	it("keeps a selected folder that holds a searched group, and leaves one that does not", function()
 		local a, b = New("A", "X"), New("B", "Y")
 		Build()

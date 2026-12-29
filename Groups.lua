@@ -3836,6 +3836,17 @@ end
 
 -- The finds of a group that count, as item ids (Uid): kept for a second, or until a price, a purchase or a
 -- margin changes them (G.Recount).
+-- How many finds of a list show: G.TOP, all of them when only a few more or asked for (G.showAll, this
+-- session), and always down to the one picked.
+G.TOP, G.TOP_SLACK = 30, 5
+function G.Limit(view)
+	if G.showAll or #view <= G.TOP + G.TOP_SLACK then return #view end
+	for i = G.TOP + 1, #view do
+		if view[i] == G.pick then return i end
+	end
+	return G.TOP
+end
+
 G.counting = {}
 function G.Recount() G.counting = {} end
 function G.Counting(g)
@@ -4147,7 +4158,9 @@ function G.Draw()
 		-- only a search that had one of its groups shows here
 		if not inResult then group = nil end
 	elseif G.result and G.result.scan and G.Rows(group) == G.result.list then
-		ns.FitLine(page.title, L["%d finds"]:format(#(G.View(group))) .. " " .. G.Scan.Text())
+		local finds = G.View(group)
+		local limit = G.Limit(finds)
+		ns.FitLine(page.title, (limit < #finds and L["%d of %d finds"]:format(limit, #finds) or L["%d finds"]:format(#finds)) .. " " .. G.Scan.Text())
 		ns.FitLine(page.info, L["The live price is checked before you buy."])
 	elseif not G.CatOpen(G.Category(group)) and not G.Rows(group) then
 		-- closed categories: the group behind them is not what you are looking at
@@ -4232,7 +4245,18 @@ function G.Draw()
 		end })
 		if G.pick == c then pickAt = #items end
 	end
-	for _, c in ipairs(view) do Put(c) end
+	-- the first ones of the order chosen, the rest behind a line (Ben, Dec 29); the one picked always shows
+	local limit = G.Limit(view)
+	for i = 1, limit do Put(view[i]) end
+	if #view > G.TOP + G.TOP_SLACK then
+		local whole = G.showAll and true or false
+		items[#items + 1] = { wide = true, open = whole, tint = { 0, 0, 0, 0.35 }, colors = { ns.C.gold },
+			cells = { whole and L["Show only the first %d"]:format(G.TOP) or L["Show all %d finds"]:format(#view) },
+			onClick = function()
+				G.showAll = not whole
+				ns.RefreshWindow()
+			end }
+	end
 	if held[1] then
 		-- closed until opened; a click selects one of them as any other find
 		local open = db.groupHeldOpen and true or false
