@@ -5,7 +5,7 @@ ns.WhatsNew = {
 	{ 1, "Groups: senseless combinations are left out even when the group names the suffix: leather \"of the Knight\", \"of the Champion\" or \"of the Defender\", \"of the Channeler\", \"of the Hierophant\", \"of Defense\" and \"of Nature's Wrath\" anywhere, \"of the Elder\" on leather, mail, plate and shields, strength on daggers and bows, tank and paladin stats on staves, and armour of a type the class no longer wears at that level. Two sales of your own bring a combination back." },
 	{ 1, "Sell: gear nobody else lists is no longer offered at the bare break-even. Its price lies between what similar items ask and what your gear of that kind really brought, and at least covers the deposits until it sells and your minimum profit." },
 	{ 1, "Full scan: a new list is read at once, even when the game does not report it, and the list of the last scan is never taken for a new one after a /reload." },
-	{ 1, "Sell: VendorFloor counts the deposits you lose on an item. Once they eat up what a sale would still earn, or reach the minimum profit you set in Buy > Groups (for expensive items: the loss that giving up would mean, when that is higher), it tells you to disenchant the item or sell it to a merchant instead of posting it again. The tooltip shows the sum and the limit." },
+	{ 1, "Sell: VendorFloor counts the deposits you lose on an item. Once they eat up what a sale would still earn, or leave less of it than the minimum profit you set in Buy > Groups, it tells you to disenchant the item or sell it to a merchant instead of posting it again. The tooltip shows the sum and the limit." },
 	{ 1, "Your auctions: the columns have more air between them, and headers stand exactly above their amounts." },
 	{ 1, "Small windows (Mailbox, lists, groups) show a simpler logo that stays readable at their size." },
 	{ 1, "Buy and Sell can be switched off (Settings > General > Features), for those who only want to snipe. Nothing saved is lost." },
@@ -232,4 +232,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "48062515"
+ns.WhatsNewSum = "34300e5e"

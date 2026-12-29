@@ -779,7 +779,7 @@ function ns.BuildFullPill(f, UI)
 			GameTooltip:AddDoubleLine(L["Available again in"], ("%d:%02d"):format(floor(FullWait() / 60), FullWait() % 60), 0.8, 0.8, 0.8, 1, 1, 1)
 		elseif state == "again" then
 			GameTooltip:AddLine(full.phase == "sending" and L["Full scan: a search was still under way. Click again."]
-				or L["The auction house has not answered yet. It wants the request straight from a click: click again."], 1, 0.82, 0, true)
+				or L["The auction house has not answered for 45 seconds. Click again."], 1, 0.82, 0, true)
 		elseif state == "busy" then
 			GameTooltip:AddLine(L["Full scan: finish the purchase first."], 1, 0.82, 0, true)
 		else

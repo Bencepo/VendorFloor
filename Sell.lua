@@ -335,9 +335,11 @@ function M.Worthwhile(row, p)
 	return max(min(least, p.tooHigh and Coin(floor(p.tooHigh * 0.9)) or least), p.breakEven)
 end
 
--- The deposits lost so far end the posting (Ben, Dec 28): once they reach what a sale would earn, or the least
--- profit you set in Buy > Groups (its field, a group's own when it is higher), the item is better disenchanted
--- or sold to a merchant. Not with a price of your own, nor below the break-even (that is held anyway).
+-- The deposits lost so far end the posting (Ben, Dec 28): once they reach what a sale would earn, or leave less
+-- of it than the minimum profit you set in Buy > Groups (its field, a group's own when it is higher), the item
+-- is better disenchanted or sold to a merchant. An item whose profit is small to begin with may lose the minimum
+-- profit once. (Dec 29: the minimum profit alone as the limit threw out legplates that still earned 3g 60s,
+-- after one night's 8 h deposit of 20s.) Not with a price of your own, nor below the break-even (that is held anyway).
 function M.Fees(row, p, vendor, key, held)
 	local lost, posts = 0, 0
 	if ns.FeesLost then lost, posts = ns.FeesLost(key, held) end
@@ -352,8 +354,11 @@ function M.Fees(row, p, vendor, key, held)
 		-- giving up costs too: an expensive item may lose as much in deposits as the way out would (Ben, Dec 28:
 		-- 20s of deposits are no reason to lose 1g 85s at the merchant)
 		local loss = max(floor((p.cost or 0) + 0.5) - floor(max(de, vendor)), 0)
-		if least > 0 and max(least, loss) < profit then
-			limit, by = max(least, loss), loss > least and "loss" or "margin"
+		local most = max(profit - least, least, loss)
+		if least > 0 and most < profit then
+			limit = most
+			by = most == loss and loss > least and "loss" or most > least and "left" or "margin"
+			p.feeLeast = least
 		end
 	end
 	p.feeLimit, p.feeBy = limit, by
@@ -729,8 +734,9 @@ end
 function ns.SellHoldText(p)
 	if p.vendor == "fees" then
 		local why = (p.feeBy == "margin" and L["%s in deposits lost over %d posts: as much as your minimum profit of %s."]
+			or p.feeBy == "left" and L["%s in deposits lost over %d posts: a sale would leave less than your minimum profit of %s."]
 			or p.feeBy == "loss" and L["%s in deposits lost over %d posts: as much as giving it up costs (%s)."]
-			or L["%s in deposits lost over %d posts: as much as a sale would still earn (%s)."]):format(Money(p.fees), p.feePosts, Money(p.feeLimit))
+			or L["%s in deposits lost over %d posts: as much as a sale would still earn (%s)."]):format(Money(p.fees), p.feePosts, Money(p.feeBy == "left" and p.feeLeast or p.feeLimit))
 		return why .. " " .. (p.deOut and L["Disenchant it: about %s."]:format(Money(p.deOut)) or L["Vendor it: %s."]:format(Money(p.vendorPrice)))
 	elseif p.vendor == "group" then
 		return L["Vendor it: the price of the group %s (%s) is below the floor %s. A vendor pays %s."]:format(p.group or "?",

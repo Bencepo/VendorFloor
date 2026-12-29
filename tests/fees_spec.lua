@@ -57,15 +57,26 @@ describe("lost deposits", function()
 		assert.matches("Vendor it", ns.SellHoldText(p))
 	end)
 
-	it("ends at the minimum profit of the groups, when that is lower", function()
-		least = 200
-		Lost(200, 3)
+	it("a good profit goes on until less than the minimum profit would be left", function()
+		least = 200 -- a sale earns 850
+		Lost(649, 3)
+		assert.is_falsy(Plan().vendor)
+		Lost(650, 3)
+		local p = Plan()
+		assert.equal("fees", p.vendor)
+		assert.equal("left", p.feeBy)
+		assert.matches("minimum profit of", ns.SellHoldText(p))
+	end)
+
+	it("a small profit may lose the minimum profit once", function()
+		least = 500
+		Lost(500, 3)
 		knows = true
 		local p = Plan()
 		assert.equal("margin", p.feeBy)
 		assert.equal(300, p.deOut)
 		assert.matches("Disenchant it", ns.SellHoldText(p))
-		Lost(199, 3)
+		Lost(499, 3)
 		assert.is_falsy(Plan().vendor)
 	end)
 
@@ -79,8 +90,8 @@ describe("lost deposits", function()
 		Lost(400, 4)
 		assert.equal("fees", Plan().vendor)
 		assert.matches("giving it up costs", ns.SellHoldText(Plan()))
-		knows = true -- disenchanting brings 300: the limit is the minimum profit again
-		assert.same({ 200, "margin" }, { Plan().feeLimit, Plan().feeBy })
+		knows = true -- disenchanting brings 300: what the minimum profit leaves room for
+		assert.same({ 250, "left" }, { Plan().feeLimit, Plan().feeBy })
 	end)
 
 	it("a price of your own stays", function()

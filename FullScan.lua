@@ -84,7 +84,9 @@ end
 
 -- Another click sends the request: at once when the line was busy at the first click, else after a while
 -- without an answer (a big auction house takes some seconds). Never sent without a click (Ben, Dec 28).
-local AGAIN = 8
+-- Not early (Ben, Dec 29): one click on Dec 28 brought 207,872 auctions within 15 s; asked again after 8 s he clicked
+-- anew and got nothing. A second request may cost the answer to the first.
+local AGAIN = 45
 function ns.FullAgain()
 	if not full.active or not AH.IsThrottledMessageSystemReady() then return false end
 	-- not sent yet: a search was still under way at the click, now the line is free
