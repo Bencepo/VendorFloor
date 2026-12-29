@@ -964,8 +964,8 @@ end
 
 local function QuickAnswered()
 	local check = own.check
-	local k = check and check.quick
-	if not (k and k.sent) then return end
+	local k = check and check.quick or nil
+	if not (check and k and k.sent) then return end
 	if AH.HasFullBrowseResults and AH.HasFullBrowseResults() == false and AH.RequestMoreBrowseResults then
 		return ns.Send(AH.RequestMoreBrowseResults)
 	end
