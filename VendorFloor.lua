@@ -767,7 +767,7 @@ SlashCmdList.VENDORFLOOR = function(msg)
 	local num, money = tonumber(arg), ParseMoney(arg)
 	if cmd == "profit" and money then
 		local mode = ns.MinMode() or "vendor"
-		ns.SetMin(mode, "unit", money)
+		ns.SetMin(mode, mode == "vendor" and "net" or "unit", money)
 		if mode == "vendor" then
 			Print(L["Minimum profit per find: %s"]:format(Money(ns.GetMin(mode, "net"))))
 		else

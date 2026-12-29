@@ -52,6 +52,7 @@ local defaults = {
 	flash = true,         -- flash the taskbar icon on new finds while the game is in the background
 	tab = "vendor",       -- the tab shown: vendor, de (disenchant), flips (Market Flips), craft or wish
 	minProfit = 100,      -- Snipe: least profit of a find, all its units together, in copper: 1 silver
+	minEach = 10,         -- Snipe: least profit of one unit, in copper (Ben, Dec 29: 2c each times many units is no find)
 	minProfitSilver = 1,  -- the same in silver, for the slider in the settings
 	sound = true,         -- sound on a new find
 	style = "logo",       -- colours of the window and the settings (UI.lua ns.STYLES); applied at login

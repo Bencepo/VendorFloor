@@ -6,7 +6,7 @@ VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buy
 
 ### New
 
-- **Snipe**, the first page now: auctions below what a merchant pays, the best one large on top with its buy button. It goes on while you are on Buy or Sell, in a small window with the same button. "Min. profit per find" counts all units one click buys; several units also show the profit of each.
+- **Snipe**, the first page now: auctions below what a merchant pays, the best one large on top with its buy button. It goes on while you are on Buy or Sell, in a small window with the same button. "Min. profit per find" counts all units one click buys, "per unit" keeps out goods that earn next to nothing apiece.
 - **Groups** (Buy > Groups): name what you want, such as one-hand weapons "of the Monkey", level 1-30, or a list of materials. A full scan or a live search shows what is on sale clearly below its value, learned from prices and from your own sales. Categories, folders, export and import as text, blue and epic gear, a limit for the gold tied up in one suffix.
 - **Disenchant** has a list of its own in Groups, filled by every full scan.
 - **Item card**: right-click an item in any list. What is left of it at the auction house, disenchanted or at a merchant, next to what you paid and your own sales.
@@ -21,7 +21,7 @@ VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buy
 
 - Profit is called Snipe. Crafting is a tab of Buy, and the watchlist and Market Flips are categories in Buy > Groups. Your entries and limits are kept.
 - Buy has four tabs: Search, Groups, Crafting and Waylaid. Search history and shopping lists are under the search box.
-- Snipe has one minimum. Those in percent and per bag slot are gone.
+- Snipe has two minimums, per find and per unit. Those in percent and per bag slot are gone.
 - Settings have six tabs. The look "Auction house (Blizzard)" is gone; who used it gets the default look.
 
 ### Also new

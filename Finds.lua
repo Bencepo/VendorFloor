@@ -328,7 +328,7 @@ end
 -- settings (pct: the discount below the market value). A craft's find is one craft, its unit one of
 -- the items it makes.
 ns.MINS = {
-	vendor = { pct = "minPercent", net = "minProfit" }, -- Snipe: one minimum, for the whole find (Ben, Dec 29)
+	vendor = { unit = "minEach", pct = "minPercent", net = "minProfit" }, -- Snipe: per unit and for the whole find (Ben, Dec 29)
 	de = { unit = "deMinProfit", pct = "deMargin", net = "deMinNet" },
 	flips = { unit = "minNetProfit", pct = "minDiscountPct", net = "flipMinNet", market = true },
 	craft = { unit = "craftMinProfit", pct = "craftMinPercent", net = "craftMinNet" },
@@ -745,7 +745,7 @@ end
 function ns.SetMin(mode, what, value, typing)
 	value = max(floor(value), 0)
 	if what == "pct" then value = min(value, mode == "flips" and 95 or 999) end
-	if (mode or "vendor") == "vendor" and what ~= "pct" then return SetMinProfit(value, typing) end
+	if (mode or "vendor") == "vendor" and what == "net" then return SetMinProfit(value, typing) end
 	local at, key = MinPlace(mode, what)
 	if not at then return end
 	at[key] = value

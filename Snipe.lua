@@ -273,15 +273,19 @@ function P.Build(f)
 	label:SetText(L["Min. profit per find"])
 	label:SetPoint("LEFT", 12, 0)
 	P.mins = {}
-	local function Box(kind, left, gap)
-		local box = ns.MinBox(foot, kind == "big" and "unit" or "net", kind, 58)
+	local function Box(kind, left, gap, what)
+		local box = ns.MinBox(foot, what or "unit", kind, 58)
 		box:SetFontObject("GameFontHighlightSmall")
 		box:SetHeight(24)
 		box:SetPoint("LEFT", left, "RIGHT", gap, 0)
-		P.mins[kind] = box
+		P.mins[what == "net" and "net" or kind] = box
 		return box
 	end
-	local at = Box("vendor", label, 9)
+	local at = Box("vendor", label, 9, "net")
+	local each = Kit.Text(foot, { color = C.muted })
+	each:SetText(L["per unit"])
+	each:SetPoint("LEFT", at, "RIGHT", 10, 0)
+	at = Box("vendor", each, 7)
 	local line = foot:CreateTexture(nil, "ARTWORK")
 	line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
 	line:SetSize(1, 20)

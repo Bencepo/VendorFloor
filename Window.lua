@@ -960,7 +960,8 @@ ns.ShowWindow = ShowWindow
 local minBoxes = {}
 local MIN_TITLE = { unit = L["Minimum profit per unit"], pct = L["Minimum profit in percent"], net = L["Minimum net profit"] }
 local MIN_TIP = {
-	unit = { de = L["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."],
+	unit = { vendor = L["What each unit must bring. Stackable goods that earn a copper or two apiece stay out, however many there are. 0 turns it off."],
+		de = L["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."],
 		flips = L["What one unit must bring after the 5% auction house cut, minus its price."],
 		craft = L["Profit of one item the recipe makes. 0 turns it off."] },
 	pct = { vendor = L["Profit in percent of the price. 0 turns it off."],

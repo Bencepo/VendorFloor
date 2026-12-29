@@ -274,9 +274,12 @@ describe("VendorFloor", function()
 	end)
 
 	describe("minimum profit", function()
-		it("one unit only has to pay at all, the minimum is for the whole find", function()
-			db.minProfit, db.minPercent = 5, 0
-			assert.is_true(T.Worth(300, 296))
+		it("needs the minimum per unit", function()
+			db.minEach, db.minPercent = 5, 0
+			assert.is_true(T.Worth(300, 295))
+			assert.is_false(T.Worth(300, 296))
+			db.minEach = 0
+			assert.is_true(T.Worth(300, 299))
 			assert.is_false(T.Worth(300, 300))
 		end)
 		it("needs the minimum percent", function()

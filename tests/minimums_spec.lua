@@ -89,9 +89,9 @@ describe("minimum profit per kind", function()
 	it("starts every kind with the minimums that counted for all of them", function()
 		Load("logo")
 		local G = ns.GetMin
-		-- Snipe shows one minimum, for the whole find (Ben, Dec 29); disenchanting
+		-- Snipe shows the minimum for the whole find and per unit (Ben, Dec 29); disenchanting
 		-- keeps its margin and starts on its own page with 1s 50c (Dec 29)
-		assert.same({ 0, 0, 500 }, { G("vendor", "unit"), G("vendor", "pct"), G("vendor", "net") })
+		assert.same({ 10, 0, 500 }, { G("vendor", "unit"), G("vendor", "pct"), G("vendor", "net") })
 		assert.same({ 150, 10, 0 }, { G("de", "unit"), G("de", "pct"), G("de", "net") })
 		assert.is_nil(ns.db.minSlot)
 		assert.same({ 5000, 30, 700 }, { G("flips", "unit"), G("flips", "pct"), G("flips", "net") })
@@ -120,9 +120,11 @@ describe("minimum profit per kind", function()
 		assert.is_true(ns.test.Shown({ price = 100, vendor = 120, profit = 200 })) -- 10 units
 		assert.is_false(ns.Reaches("vendor", 20, 4))
 		assert.is_true(ns.Reaches("vendor", 20, 5))
-		ns.SetMin("vendor", "unit", 90) -- the old name of the field
-		assert.equal(90, ns.GetMin("vendor", "net"))
-		ns.SetMin("vendor", "net", 100)
+		-- 2 copper each are no find, however many there are (Ben, Dec 29)
+		ns.SetMin("vendor", "unit", 10)
+		assert.is_false(ns.test.Shown({ price = 100, vendor = 102, count = 200, profit = 400 }))
+		assert.is_true(ns.test.Shown({ price = 100, vendor = 115, count = 40, profit = 600 }))
+		assert.equal(100, ns.GetMin("vendor", "net"))
 		assert.is_false(ns.test.Shown({ price = 100, vendor = 120, profit = 60 }))
 	end)
 
@@ -138,7 +140,7 @@ describe("minimum profit per kind", function()
 			end
 			ns.SetSide("buy")
 			Tab("vendor")
-			assert.same({ "off", "25%", "5s" }, { f.profit.text, f.pct.text, f.net.text })
+			assert.same({ "10c", "25%", "5s" }, { f.profit.text, f.pct.text, f.net.text })
 			Tab("craft")
 			assert.same({ "off", "off", "5s" }, { f.profit.text, f.pct.text, f.net.text })
 			f.pct:Focus()

@@ -4,7 +4,7 @@ local _, ns = ...
 ns.WhatsNew = {
 	{ "p", "VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. This is a beta: please tell us what goes wrong (Settings > Report a bug)." },
 	{ "h", "New" },
-	{ 1, "Snipe, the first page now: auctions below what a merchant pays, the best one large on top with its buy button. It goes on while you are on Buy or Sell, in a small window with the same button. \"Min. profit per find\" counts all units one click buys; several units also show the profit of each." },
+	{ 1, "Snipe, the first page now: auctions below what a merchant pays, the best one large on top with its buy button. It goes on while you are on Buy or Sell, in a small window with the same button. \"Min. profit per find\" counts all units one click buys, \"per unit\" keeps out goods that earn next to nothing apiece." },
 	{ 1, "Groups (Buy > Groups): name what you want, such as one-hand weapons \"of the Monkey\", level 1-30, or a list of materials. A full scan or a live search shows what is on sale clearly below its value, learned from prices and from your own sales. Categories, folders, export and import as text, blue and epic gear, a limit for the gold tied up in one suffix." },
 	{ 1, "Disenchant has a list of its own in Groups, filled by every full scan." },
 	{ 1, "Item card: right-click an item in any list. What is left of it at the auction house, disenchanted or at a merchant, next to what you paid and your own sales." },
@@ -17,7 +17,7 @@ ns.WhatsNew = {
 	{ "h", "Where things went" },
 	{ 1, "Profit is called Snipe. Crafting is a tab of Buy, and the watchlist and Market Flips are categories in Buy > Groups. Your entries and limits are kept." },
 	{ 1, "Buy has four tabs: Search, Groups, Crafting and Waylaid. Search history and shopping lists are under the search box." },
-	{ 1, "Snipe has one minimum. Those in percent and per bag slot are gone." },
+	{ 1, "Snipe has two minimums, per find and per unit. Those in percent and per bag slot are gone." },
 	{ 1, "Settings have six tabs. The look \"Auction house (Blizzard)\" is gone; who used it gets the default look." },
 	{ "h", "Also new" },
 	{ 1, "The window can be resized at its bottom right corner." },
@@ -36,4 +36,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "6341b4e6"
+ns.WhatsNewSum = "45bec30e"
