@@ -96,11 +96,11 @@ describe("the Snipe page", function()
 		assert.is_false(P.Running())
 	end)
 
-	it("every third round reads gear to disenchant, one kind alone every round", function()
+	it("continuous rounds are for vendor finds; gear to disenchant only with those switched off", function()
 		local kinds = {}
 		ns.StartScan = function() kinds[#kinds + 1] = ns.ScanKind() end
 		for _ = 1, 6 do ns.NextRound() end
-		assert.same({ "vendor", "vendor", "de", "vendor", "vendor", "de" }, kinds)
+		assert.same({ "vendor", "vendor", "vendor", "vendor", "vendor", "vendor" }, kinds)
 		kinds = {}
 		P.Toggle("vendor")
 		ns.NextRound()

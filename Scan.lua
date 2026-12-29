@@ -53,7 +53,7 @@ function ns.SearchFlip(id)
 	return true
 end
 
--- The kind the next scan reads: scan.kind (ns.NextRound alternates while both are on), else the tab's.
+-- The kind the next scan reads: scan.kind (ns.NextRound: vendor while that is on), else the tab's.
 function ns.ScanKind()
 	local kind = scan.kind or ns.BuyTab and ns.BuyTab() or db.tab
 	if kind ~= "de" then kind = "vendor" end
@@ -169,8 +169,9 @@ local function StartQuick()
 end
 
 -- Continuous mode reads what the Snipe page has switched on, also while another side is shown (#113):
--- vendor rounds are quick ones and the whole item list in turn, every third round reads gear for
--- disenchanting. The crafting tab has no rounds (2.1: the full scan prices it). It never starts a full scan: the
+-- vendor rounds are quick ones and the whole item list in turn. Gear for disenchanting comes from the full
+-- scan (Ben, Dec 29: every third round read it, without a find for two days); rounds of its own only with vendor
+-- finds switched off. The crafting tab has no rounds (2.1: the full scan prices it). It never starts a full scan: the
 -- auction house ignores a full scan that does not come from a click or a key, so the full scan
 -- button only lights up. A search, post or check of the Sell side goes first: the round waits.
 ns.NextRound = function()
@@ -178,9 +179,7 @@ ns.NextRound = function()
 		scan.nextAt = GetTime() + 1
 		return
 	end
-	scan.turn = (scan.turn or 0) + 1
-	local both = ns.KindOn("vendor") and ns.KindOn("de")
-	scan.kind = both and (scan.turn % 3 == 0 and "de" or "vendor") or nil
+	scan.kind = ns.KindOn("vendor") and "vendor" or nil
 	if ns.ScanKind() == "de" then return ns.StartScan() end
 	scan.rounds = (scan.rounds or 0) + 1 -- the vendor rounds
 	if scan.rounds % 3 ~= 0 and ((ns.quickMiss or 0) < 2 or scan.rounds % 12 == 1) and StartQuick() then

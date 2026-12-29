@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Snipe: continuous mode only looks for auctions below the vendor price, which makes half as many rounds again for them. Finds for disenchanting come from the full scan." },
 	{ 1, "Groups: a find is valued with the identical ones left after you bought one. A buyer takes the cheapest of them, so yours counts with no more than the next one's price: with three of a kind far below their value none is a find any more, unless the next one is dear enough. The tooltip shows how many there are and from which price." },
 	{ 1, "Groups: a full scan fills them completely again. The game forgets the data of many items seconds after a scan, and those were left out; VendorFloor now keeps what it read." },
 	{ 1, "Sell: of a piece of gear one goes up at a time (Settings > Sell). The others wait until it sold or ran out: more at once do not sell faster and only cost their deposits. A price of your own still posts them all." },
@@ -246,4 +247,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "41f041e9"
+ns.WhatsNewSum = "c84c7f52"

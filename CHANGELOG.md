@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Snipe: continuous mode only looks for auctions below the vendor price, which makes half as many rounds again for them. Finds for disenchanting come from the full scan.
 - Groups: a find is valued with the identical ones left after you bought one. A buyer takes the cheapest of them, so yours counts with no more than the next one's price: with three of a kind far below their value none is a find any more, unless the next one is dear enough. The tooltip shows how many there are and from which price.
 - Groups: a full scan fills them completely again. The game forgets the data of many items seconds after a scan, and those were left out; VendorFloor now keeps what it read.
 - Sell: of a piece of gear one goes up at a time (Settings > Sell). The others wait until it sold or ran out: more at once do not sell faster and only cost their deposits. A price of your own still posts them all.
