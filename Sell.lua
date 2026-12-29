@@ -297,6 +297,32 @@ local function Unlisted(row, p, vendor, least)
 	p.price, p.rule, p.newRatio = max(Coin(vendor * typical), p.breakEven), "new", typical
 end
 
+-- The last word on giving up something you paid for (Ben, Dec 29: "that must never happen").
+-- Whatever said merchant or disenchant: when that loses more than M.LOSS of the price paid, it stands only
+--   "fees": the deposits lost are already as much as the loss,
+--   else:   yours ran out M.PROOFS times, and what giving it up brings still wins against the BEST value known for
+--           it (its usual price, not one cheap listing of the moment), the deposits until a sale included.
+-- Otherwise it goes on: posted where that pays, else held.
+M.LOSS, M.PROOFS = 0.1, 3
+function M.Keep(p, vendor)
+	if not (p.vendor and p.cost) or p.rule == "yours" or p.basis == "vendor" then return end
+	local out = max(p.deOut or 0, vendor)
+	local paid = p.cost
+	local net = floor(max(p.ahPrice or 0, p.robust or 0) * AH_CUT)
+	if paid - out <= paid * M.LOSS then return end
+	if p.vendor == "fees" and (p.fees or 0) >= paid - out then return end
+	local fails = p.history and p.history.fails or 0
+	if fails >= M.PROOFS and out + (p.odds or 0) >= net then return end
+	p.kept = paid - out
+	local ask = p.ahPrice or p.low or p.robust or 0
+	-- nobody else lists it: tried at the break-even at least
+	if not p.low and not p.ignored then ask = max(ask, p.breakEven) end
+	p.rule = p.was or p.low and "low" or ask == p.breakEven and "new" or p.vendor ~= "slow" and p.vendor ~= "de" and p.vendor ~= "odds" and p.vendor ~= "fees" and p.vendor or "market"
+	p.newRatio = p.rule == "new" and vendor > 0 and ask / vendor or p.newRatio
+	p.price, p.vendor, p.deOut, p.ahPrice, p.odds, p.oddsFails = max(ask, COPPER), nil, nil, nil, nil, nil
+	if (p.floor or 0) < p.breakEven then p.floor, p.floorBy = p.breakEven, "breakeven" end
+end
+
 -- The price a row is posted at and the rule that set it (#96):
 -- flips: their market value at purchase, at most the cap above the current low; with the low
 -- above the market value at the low. Other items: at the current low (below it only with an
@@ -561,6 +587,7 @@ function ns.SellPlan(row)
 		and p.rule ~= "yours" and not (most and most <= p.breakEven) then
 		p.raised, p.price = p.price, p.breakEven
 	end
+	M.Keep(p, vendor)
 	if p.price then
 		p.price = max(p.price, COPPER)
 		p.hold = p.vendor and true or ns.SellHold(p.price, p.floor)
@@ -1846,6 +1873,9 @@ function ns.SellTip(tt, row)
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
 		if p.vendor and p.ahPrice then Line(L["Auction house price left out"], p.ahPrice) end
 		if hold then tt:AddLine(ns.SellHoldText(p), 1, 0.35, 0.35, true) end
+		if p.kept then
+			tt:AddLine(L["Not given up: a merchant or disenchanting would lose %s of what you paid for it."]:format(Money(floor(p.kept))), 1, 0.82, 0, true)
+		end
 		local net = floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit
 		if p.vendor then
 			Line(L["At a vendor (%d×)"]:format(p.post), p.price * p.post)

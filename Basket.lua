@@ -65,7 +65,9 @@ local function Walk(fn)
 			local info = getInfo(bag, slot)
 			local itemID = info and info.itemID
 			if itemID and (leftScratch[itemID] or 0) > 0 and not info.isLocked
-				and (not canDE or canDE(itemID)) then
+				and (not canDE or canDE(itemID))
+				-- another variant of the same item, bought to be sold: never disenchanted by this button
+				and not (ns.Paid and ns.Paid.Keeps(itemID, info.hyperlink)) then
 				leftScratch[itemID] = leftScratch[itemID] - 1
 				if fn(bag, slot, itemID, info) then return end
 			end
@@ -402,6 +404,6 @@ local function OnEvent(_, event)
 	ns.UpdateBasket()
 end
 events:SetScript("OnEvent", OnEvent)
-ns.basketTest = { OnEvent = OnEvent } -- for the tests; unused in the game
+ns.basketTest = { OnEvent = OnEvent, Contents = Contents } -- for the tests; unused in the game
 
 _G["BINDING_NAME_" .. BINDING_CLICK] = L["Disenchant next basket item"]

@@ -31,7 +31,7 @@ local Cheap = {}
 ns.Cheap = Cheap
 
 -- Source keys and their labels.
-Cheap.LABEL = { vendor = L["Vendor"], market = L["Market"], de = L["Disenchant"] }
+Cheap.LABEL = { vendor = L["Vendor"], market = L["Market"], de = L["Disenchant"], paid = L["Paid"] }
 
 local function Money(copper)
 	return ns.Money and ns.Money(copper) or tostring(floor(copper or 0))
@@ -80,6 +80,18 @@ function Cheap.SkipReason(it)
 	return nil
 end
 
+-- What this stack was bought for (Buy side by its full name, Market Flips by item), or nil.
+function Cheap.Paid(it, count)
+	local cost = 0
+	local name = type(it.link) == "string" and it.link:match("|h%[(.-)%]|h") or it.name
+	local key = ns.HistoryKey and Try(ns.HistoryKey, it.id, name)
+	if key and ns.Paid then cost = select(2, ns.Paid.Of(key, count)) or 0 end
+	local flips, each = nil, nil
+	if ns.FlipHolding then flips, each = ns.FlipHolding(it.id) end
+	if flips then cost = max(cost, each * min(flips, count)) end
+	return cost > 0 and floor(cost + 0.5) or nil
+end
+
 -- Values one stack. it: { id, link, count, quality, classID, bound, quest, noValue }
 -- Fills it.vendor, it.market, it.de (all for the whole stack, nil when unknown or not possible),
 -- it.value (the highest) and it.source ("vendor", "market", "de" or nil). Returns it, or nil
@@ -105,8 +117,10 @@ function Cheap.Value(it)
 		de = ns.DisenchantValue and Try(ns.DisenchantValue, item, nil, 1)
 	end
 	it.de = type(de) == "number" and de > 0 and floor(de * count + 0.5) or nil
+	-- what you paid for it: a purchase for 12g is no cheap item because its materials bring 91s (Ben, Dec 29)
+	it.paid = Cheap.Paid(it, count)
 	it.value, it.source, it.chosen = nil, nil, nil
-	for _, key in ipairs({ "vendor", "market", "de" }) do -- a tie keeps the surer value
+	for _, key in ipairs({ "vendor", "market", "de", "paid" }) do -- a tie keeps the surer value
 		local v = it[key]
 		if v and (not it.value or v > it.value) then it.value, it.source = v, key end
 	end
@@ -216,7 +230,7 @@ end
 -- Why that value counts: one line per value, the counting one marked.
 function Cheap.Why(it)
 	local lines = {}
-	for _, key in ipairs({ "vendor", "market", "de" }) do
+	for _, key in ipairs({ "vendor", "market", "de", "paid" }) do
 		local v = it[key]
 		if v then lines[#lines + 1] = { Cheap.LABEL[key], (key == "de" and "~" or "") .. Money(v), key == it.source } end
 	end
@@ -256,7 +270,7 @@ end
 
 -- Does deleting this stack need the warning line?
 function Cheap.Warns(it)
-	return (it.quality or 0) >= RARE or (it.value or 0) > Cheap.WarnAbove()
+	return (it.quality or 0) >= RARE or max(it.value or 0, it.paid or 0) > Cheap.WarnAbove()
 end
 
 local function DeleteNow(it)
@@ -336,6 +350,7 @@ function Cheap.Badge(it)
 	if it.source == "vendor" then return Cheap.LABEL.vendor, C.muted or GREY end
 	if it.source == "market" then return Cheap.LABEL.market, C.gold or { 0.88, 0.66, 0.23 } end
 	if it.source == "de" then return Cheap.LABEL.de, PURPLE end
+	if it.source == "paid" then return Cheap.LABEL.paid, C.gold or { 0.88, 0.66, 0.23 } end
 	if it.bound then return L["Soulbound"], GREY end
 	return nil
 end

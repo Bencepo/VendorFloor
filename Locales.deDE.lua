@@ -1601,6 +1601,9 @@ local de = {
 	["Ticks or unticks everything in this category."] = "Hakt alles in dieser Kategorie an oder ab.",
 	["Click: show or hide its groups."] = "Klick: Gruppen zeigen oder verbergen.",
 	["Ignored as unrealistic: %s, far above what it is worth."] = "Als unrealistisch ignoriert: %s, weit über dem Wert.",
+	["Paid"] = "Bezahlt",
+	["Not given up: a merchant or disenchanting would lose %s of what you paid for it."] = "Nicht aufgegeben: Beim Händler oder durch Entzaubern gingen %s vom Einkaufspreis verloren.",
+	["Min. below group price"] = "Mindestens unter Gruppenpreis",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end
