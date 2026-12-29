@@ -45,20 +45,22 @@ local DEFAULT_BAGS = { 0, 1, 2, 3, 4 }
 local function Bags() return ns.BAGS or DEFAULT_BAGS end
 
 local leftScratch = {}
+local snipeScratch = {}
 local inBagsScratch = {}
 local targetBuf = {}
 
 -- Goes through the basket items in the bags, at most as many as were bought: fn(bag, slot, itemID, info)
 -- for each; true from fn ends it. No table per slot.
 local function Walk(fn)
-	local basket = db and db.deBasket
-	if not (basket and next(basket)) then return end
+	local basket, bought = db and db.deBasket, ns.Better and db and db.bought
+	if not (basket and next(basket) or bought and next(bought)) then return end
 	local CC = C_Container
 	local getSlots = CC and CC.GetContainerNumSlots
 	local getInfo = CC and CC.GetContainerItemInfo
 	if not (getSlots and getInfo) then return end
 	wipe(leftScratch)
-	for itemID, n in pairs(basket) do leftScratch[itemID] = n end
+	wipe(snipeScratch)
+	for itemID, n in pairs(basket or {}) do leftScratch[itemID] = n end
 	local canDE = ns.CanDisenchant
 	for _, bag in ipairs(Bags()) do
 		for slot = 1, getSlots(bag) or 0 do
@@ -70,6 +72,15 @@ local function Walk(fn)
 				and not (ns.Paid and ns.Paid.Keeps(itemID, info.hyperlink)) then
 				leftScratch[itemID] = leftScratch[itemID] - 1
 				if fn(bag, slot, itemID, info) then return end
+			elseif itemID and bought and bought[itemID] and not info.isLocked and (info.stackCount or 1) == 1
+				and (snipeScratch[itemID] or 0) < bought[itemID].units and (not canDE or canDE(itemID))
+				and not (ns.Paid and ns.Paid.Keeps(itemID, info.hyperlink)) then
+				-- bought on Snipe for a merchant, but its materials bring more (Better.lua)
+				local way = ns.Better.Slot(info, true, bag, slot)
+				if way and way.kind == "de" then
+					snipeScratch[itemID] = (snipeScratch[itemID] or 0) + 1
+					if fn(bag, slot, itemID, info) then return end
+				end
 			end
 		end
 	end

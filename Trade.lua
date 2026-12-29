@@ -222,6 +222,51 @@ function ns.RecordSale(itemID, qty, income)
 	end
 end
 
+-- Units of a Snipe purchase that can still be posted: bought, less those in auctions already up (Sales.lua, o.snipe).
+function ns.SnipeToPost(itemID)
+	local b = db and db.bought and db.bought[itemID]
+	local n = b and b.units or 0
+	for _, o in ipairs(n > 0 and db.open or {}) do if o.id == itemID then n = n - (o.snipe or 0) end end
+	return max(n, 0)
+end
+
+-- An auction of yours sold: the units of it that Snipe had bought (o.snipe) as a sale of Snipe, after the cut.
+-- Returns those units and what they had cost.
+function ns.SnipeSold(o, qty, unit)
+	local b = db and db.bought and db.bought[o.id]
+	local n = min(o.snipe or 0, qty or 1, b and b.units or 0)
+	if n <= 0 or not (unit and unit > 0) then return 0, 0 end
+	local cost = b.cost / b.units * n
+	o.snipe = o.snipe - n
+	ns.RecordSale(o.id, n, floor(unit * n * (ns.AH_CUT or 0.95) + 0.5))
+	return n, cost
+end
+
+-- One Snipe purchase was disenchanted: it moves to the books of disenchanting, on the day it was bought. value: what the
+-- materials bring, an estimate and so never a profit of Snipe.
+function ns.SnipeToDe(itemID, value)
+	local b = db and db.bought and db.bought[itemID]
+	if not b or b.units <= 0 then return false end
+	local cost, vendor = b.cost / b.units, SellPrice(itemID) or 0
+	local bought = b.ts and db.days and db.days[date("%Y-%m-%d", b.ts)] or nil
+	local day = bought or Day()
+	b.units, b.cost = b.units - 1, max(b.cost - cost, 0)
+	if b.units <= 0 then db.bought[itemID] = nil end
+	for _, t in ipairs({ db.total, day, Item(itemID) }) do
+		t.spent = max((t.spent or 0) - cost, 0)
+		t.value = max((t.value or 0) - vendor, 0)
+		t.buys = max((t.buys or 0) - 1, 0)
+	end
+	db.detotal = db.detotal or { buys = 0, spent = 0 }
+	for t, k in pairs({ [db.detotal] = { "buys", "spent" }, [day] = { "deBuys", "deSpent" } }) do
+		Add(t, k[1], 1)
+		Add(t, k[2], cost)
+	end
+	Add(day, "deValue", value or 0)
+	Changed()
+	return true
+end
+
 -- A Market Flips sale, read from the auction mail (Sales.lua): qty units of itemID sold at unit
 -- copper each. Into the Market Flips totals (#96, 5a): what it brought after the 5% cut and what
 -- those units cost. Only units bought as flips count; a stack of your own on top does not.
@@ -645,6 +690,11 @@ local function Kept(bag, slot, itemID)
 	return ns.Paid.Keeps(itemID, info and info.hyperlink)
 end
 
+-- The better way of a purchase in this slot (Better.lua), or nil.
+local function BetterWay(bag, slot)
+	return ns.Better and ns.Better.Slot(C_Container.GetContainerItemInfo(bag, slot), nil, bag, slot) or nil
+end
+
 local function NumSlots(bag)
 	return C_Container.GetContainerNumSlots(bag) or 0
 end
@@ -654,8 +704,9 @@ local function UseItem(bag, slot)
 end
 
 -- Units in the bags that may be sold: a stack only when it is not bigger than what
--- VendorFloor bought of that item, so items of your own stay.
-local function SellableUnits()
+-- VendorFloor bought of that item, so items of your own stay. What brings clearly more elsewhere stays too; kept: a
+-- list to fill with it, { id, link, icon, way (Better.lua), n }, the most gold first.
+local function SellableUnits(kept)
 	local left, n = {}, 0
 	if not db then return 0 end
 	for itemID, b in pairs(db.bought) do left[itemID] = b.units end
@@ -665,10 +716,21 @@ local function SellableUnits()
 			if itemID and left[itemID] and not locked and count <= left[itemID] and (SellPrice(itemID) or 0) > 0
 				and not Kept(bag, slot, itemID) then
 				left[itemID] = left[itemID] - count
-				n = n + count
+				local way = BetterWay(bag, slot)
+				if not way then n = n + count elseif kept then
+					local info = C_Container.GetContainerItemInfo(bag, slot)
+					local key = itemID .. (info.hyperlink or "")
+					local e = kept[key]
+					if not e then
+						e = { id = itemID, link = info.hyperlink, icon = info.iconFileID, way = way, n = 0 }
+						kept[key], kept[#kept + 1] = e, e
+					end
+					e.n = e.n + count
+				end
 			end
 		end
 	end
+	if kept then table.sort(kept, function(a, b) return a.way.more * a.n > b.way.more * b.n end) end
 	return n
 end
 
@@ -824,11 +886,13 @@ local function Sell()
 			local price = itemID and SellPrice(itemID)
 			if itemID and left[itemID] and not locked and count <= left[itemID] and price and price > 0
 				and not Kept(bag, slot, itemID) then
-				UseItem(bag, slot)
-				local bought = db.bought[itemID]
-				profit = profit + price * count - (bought and bought.units > 0 and bought.cost / bought.units * count or 0)
 				left[itemID] = left[itemID] - count
-				stacks, units, income = stacks + 1, units + count, income + price * count
+				if not BetterWay(bag, slot) then
+					UseItem(bag, slot)
+					local bought = db.bought[itemID]
+					profit = profit + price * count - (bought and bought.units > 0 and bought.cost / bought.units * count or 0)
+					stacks, units, income = stacks + 1, units + count, income + price * count
+				end
 			end
 		end
 	end
@@ -876,7 +940,11 @@ function ns.UpdateTradeButtons()
 			mailButton:SetEnabled(n > 0)
 		end
 	end
-	if sellButton and merchantOpen then sellButton:Update(SellableUnits(), visitSold) end
+	if sellButton and merchantOpen then
+		local kept = {}
+		local units = SellableUnits(kept)
+		sellButton:Update(units, visitSold, kept)
+	end
 end
 
 -- The steps of the day at an open merchant, with the button that sells (DayBar.lua), unless it is switched off in the settings. Sales are

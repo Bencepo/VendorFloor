@@ -75,6 +75,7 @@ Mailbox.lua
 Shopping.lua
 History.lua
 ItemCard.lua
+Better.lua
 Today.lua
 WaylaidStatic.lua
 WaylaidData.lua

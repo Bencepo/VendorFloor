@@ -357,6 +357,12 @@ local function OnPost(loc, qty, unit, duration, commodity)
 	db.open = db.open or {}
 	local o = { id = id, name = name, unit = unitVal, at = time(), deposit = PostDeposit(loc, qty, duration, commodity, id), qty = commodity and qty or nil }
 	o.key = ns.HistoryKey(id, name)
+	-- bought on Snipe for a merchant and posted instead (Better.lua): its sale counts for Snipe (Trade.lua)
+	local paid = db.paid and db.paid[o.key]
+	if not paid and ns.SnipeToPost and (not ns.FlipHolding or (ns.FlipHolding(id) or 0) == 0) then
+		local n = min(ns.SnipeToPost(id), qty or 1)
+		if n > 0 then o.snipe = n end
+	end
 	local info = ns.postInfo
 	if info then o.low, o.rule, o.dur, ns.postInfo = info.low, info.rule, info.dur, nil end
 	if not commodity and ns.DealKey and C_AuctionHouse.GetItemKeyFromItem then
@@ -510,6 +516,11 @@ local function Sold(name, unit, at, qty)
 	if ns.CraftPlan and ns.CraftPlan.Sold then
 		local made, cost = ns.CraftPlan.Sold(o.id, rest, unit, o.at)
 		rest, known, spent = rest - made, known + made, spent + (cost or 0)
+	end
+	-- then what Snipe bought: at the merchant's price or above, booked like a sale to one
+	if ns.SnipeSold then
+		local n, cost = ns.SnipeSold(o, rest, unit)
+		rest, known, spent = rest - n, known + n, spent + cost
 	end
 	-- what was neither comes off your other purchases (Targets.lua)
 	if ns.Paid then ns.Paid.Take(o.key or ns.HistoryKey(o.id, o.name), rest, function(group, units, cost)

@@ -247,6 +247,9 @@ function P.Build(f)
 	best.name:SetPoint("TOPLEFT", best.icon, "TOPRIGHT", 16, -10)
 	best.deal = Kit.Text(best, { template = "GameFontHighlight" })
 	best.deal:SetPoint("BOTTOMLEFT", best.icon, "BOTTOMRIGHT", 16, 10)
+	-- another way brings more than the merchant (Better.lua)
+	best.more = Kit.Text(best, { color = C.gold })
+	best.more:SetPoint("BOTTOMLEFT", best.icon, "BOTTOMRIGHT", 16, 2)
 	best:EnableMouse(true)
 	best:SetScript("OnEnter", function(self)
 		local d = P.shown
@@ -481,6 +484,13 @@ function P.Refresh(view, text, enabled)
 	P.list:SetPoint("BOTTOMRIGHT", low, "TOPRIGHT", 0, 8)
 	P.list:SetShown(d ~= nil)
 	for _, w in ipairs({ best.icon, best.what, best.profit, best.name, best.deal, P.action }) do w:SetShown(d ~= nil) end
+	local way = d and ns.Better and ns.Better.Of({ id = d.id, link = d.link or d.name, key = type(d.key) == "table" and d.key or nil, pk = d.pk,
+		commodity = d.commodity }, true) or nil
+	best.more:SetShown(way ~= nil)
+	best.name:ClearAllPoints()
+	best.name:SetPoint("TOPLEFT", best.icon, "TOPRIGHT", 16, way and -1 or -10)
+	best.deal:ClearAllPoints()
+	best.deal:SetPoint("BOTTOMLEFT", best.icon, "BOTTOMRIGHT", 16, way and 22 or 10)
 	best.idle:SetShown(d == nil)
 	ns.Flat(best, ns.C.panel, d and ns.C.gold or ns.C.line)
 	if d then
@@ -494,6 +504,10 @@ function P.Refresh(view, text, enabled)
 		local room = max((best:GetWidth() or 0) - side, 80)
 		best.name:SetWidth(room)
 		best.deal:SetWidth(room)
+		if way then
+			best.more:SetWidth(room)
+			Kit.Fit(best.more, ns.Better.Text(way, d.count))
+		end
 		local n = d.count or 1
 		Kit.Fit(best.name, ns.ColouredName(d.link, d.name, d.id) .. (n > 1 and " |cff9d9180×" .. n .. "|r" or ""))
 		Kit.Fit(best.deal, "|cff9d9180" .. L["Buy"] .. "|r " .. ns.Money(d.price or 0) .. "   |cff9d9180" .. L["Vendor pays"] .. "|r " .. ns.Money(d.vendor or 0))

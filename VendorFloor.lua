@@ -178,6 +178,7 @@ end
 
 -- Scrub corrupted non-string/table keys and prune stale entries on login.
 function ns.PruneDB()
+	if ns.Better then ns.Better.Prune() end
 	if not db then return end
 	local now = time()
 	local priceCutoff = Today() - MARKET_DAYS
@@ -522,6 +523,10 @@ function ns.RecordPending(auctionID)
 	local p = pendingBuys[auctionID]
 	if not p then return end
 	pendingBuys[auctionID] = nil
+	-- the cheapest listing is yours now: below the merchant's price it says nothing about what the item sells for
+	local pk = p.mode == "vendor" and type(p.key) == "table" and ns.DealKey(p.key)
+	if pk and db.lows and db.lows[pk] and db.lows[pk][1] * (p.qty or 1) <= (p.value or 0) then db.lows[pk] = nil end
+	if ns.Better then ns.Better.Forget() end
 	ns.RecordBuy(p.id, p.qty, p.cost, p.value, p.mode, p.link)
 	ns.WishBought(p.id, p.qty, p.mode)
 	ns.LearnBuy(p.id, p.key, p.cost, p.value, p.mode)

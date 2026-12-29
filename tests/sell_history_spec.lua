@@ -57,6 +57,26 @@ describe("sale history", function()
 		return ns.SellPlan(row), row
 	end
 
+	it("a Snipe purchase posted instead of sold to a merchant: ran out it is still there, sold it counts for Snipe once", function()
+		ns.RecordBuy(3185, 1, 7000, 8088, "vendor", NAME)
+		Fail(20000)
+		assert.equal(1, ns.db.bought[3185].units)
+		assert.equal(1, ns.SnipeToPost(3185))
+		Sale(20000)
+		assert.is_nil(ns.db.bought[3185])
+		assert.same({ 19000, 7000 }, { ns.db.total.sold, ns.db.total.soldCost })
+		Sale(20000) -- one of your own: no sale of Snipe
+		assert.equal(19000, ns.db.total.sold)
+	end)
+
+	it("a Buy side purchase of the same item is never booked as Snipe's", function()
+		ns.RecordBuy(3185, 1, 7000, 8088, "vendor", NAME)
+		ns.Paid.Add(3185, NAME, 1, 12000)
+		Sale(20000)
+		assert.equal(1, ns.db.bought[3185].units)
+		assert.equal(0, ns.db.total.sold)
+	end)
+
 	it("a sale mail counts once, also after its gold was taken", function()
 		env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
 		Post(20000)

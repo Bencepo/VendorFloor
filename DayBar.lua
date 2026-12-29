@@ -5,7 +5,7 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 
 local _, ns = ...
-local ceil, max = math.ceil, math.max
+local ceil, floor, max, min = math.ceil, math.floor, math.max, math.min
 local L = ns.L
 local Kit = ns.Kit
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
@@ -177,6 +177,7 @@ function B.Room() return B.on and B.ROOM or 0 end
 ---------------------------------------------------------------------------
 
 local MW, MH, RING = 252, 148, 28
+local KEPT, KEPT_H = 5, 34 -- rows of what brings more elsewhere (Better.lua), the rest in one line
 
 -- What stands under each step: state ("done", "now", nil) and text.
 function B.MerchantSteps(units, sold)
@@ -222,15 +223,84 @@ function B.Merchant(parent, sell)
 		p.steps[i] = w
 	end
 	p.go = ns.GoldButton(ns.FlatButton(p, MW - 24, 28, "primary"))
-	p.go:SetPoint("BOTTOM", 0, 34)
+	p.go:SetPoint("TOP", 0, 62 - MH)
 	p.go:SetScript("OnClick", sell)
 	Kit.Tip(p.go, "VendorFloor", L["Sells the items VendorFloor bought, at most as many as it bought."])
 	p.foot = Kit.Text(p, { color = C.muted, justify = "CENTER", width = MW - 24 })
-	p.foot:SetPoint("BOTTOM", 0, 13)
+	p.foot:SetPoint("TOP", 0, 25 - MH)
+	-- what brings clearly more than here stays in the bags (Ben, Dec 29): the way, how much more, x = sell it here
+	p.keptTitle = Kit.Text(p, { color = C.gold, width = MW - 24 })
+	p.keptTitle:SetPoint("TOPLEFT", 12, -MH)
+	p.keptMore = Kit.Text(p, { color = C.muted, width = MW - 24 })
+	p.kept = {}
+	for i = 1, KEPT do
+		local r = CreateFrame("Frame", nil, p)
+		r:SetSize(MW - 24, KEPT_H)
+		r:SetPoint("TOPLEFT", 12, -(MH + 18 + (i - 1) * KEPT_H))
+		r:EnableMouse(true)
+		r.T, r.art = false, false -- Kit.IconButton lends it the theme
+		r.icon = r:CreateTexture(nil, "ARTWORK")
+		r.icon:SetSize(16, 16)
+		r.icon:SetPoint("LEFT")
+		r.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+		r.x = Kit.IconButton(r, "close", L["Sell here"], L["Sell it to a merchant all the same."], function()
+			if not r.e then return end
+			ns.Better.Give(r.e.id, r.e.link)
+			ns.UpdateTradeButtons()
+			if ns.UpdateBasket then ns.UpdateBasket() end
+		end, 18)
+		r.x:SetPoint("RIGHT")
+		r.sum = Kit.Text(r, { justify = "RIGHT" })
+		r.sum:SetPoint("RIGHT", r.x, "LEFT", -6, 0)
+		r.name = Kit.Text(r, { template = "GameFontHighlight" })
+		r.name:SetPoint("TOPLEFT", 24, -3)
+		r.way = Kit.Text(r, { color = C.muted })
+		r.way:SetPoint("BOTTOMLEFT", 24, 3)
+		r:SetScript("OnEnter", function(self)
+			if not (self.e and self.e.link) then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetHyperlink(self.e.link)
+			GameTooltip:Show()
+		end)
+		r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		ns.TipGone(r)
+		p.kept[i] = r
+	end
 
-	function p:Update(units, sold)
-		self:SetShown(self.on and (units > 0 or sold > 0) or false)
+	local function PaintKept(kept)
+		local n, units = #kept, 0
+		for _, e in ipairs(kept) do units = units + e.n end
+		p.keptTitle:SetShown(n > 0)
+		if n > 0 then Kit.Fit(p.keptTitle, L["%d kept: worth more elsewhere"]:format(units)) end
+		for i, r in ipairs(p.kept) do
+			local e = kept[i]
+			r.e = e
+			r:SetShown(e ~= nil)
+			if e then
+				r.icon:SetTexture(art .. (e.way.kind == "de" and "sparkle" or "gavel"))
+				r.sum:SetText("+" .. Kit.Money(e.way.more * e.n))
+				local room = max(MW - 24 - 24 - 18 - 12 - (r.sum:GetStringWidth() or 0), 60)
+				r.name:SetWidth(room)
+				r.way:SetWidth(room)
+				Kit.Fit(r.name, ns.ColouredName(e.link, nil, e.id) .. (e.n > 1 and " ×" .. e.n or ""))
+				Kit.Fit(r.way, e.way.kind == "de" and L["Disenchant"] or L["Auction house, about %d h"]:format(max(floor(e.way.hours + 0.5), 1)))
+			end
+		end
+		local rows, rest = min(n, KEPT), n - KEPT
+		p.keptMore:SetShown(rest > 0)
+		if rest > 0 then
+			p.keptMore:ClearAllPoints()
+			p.keptMore:SetPoint("TOPLEFT", 12, -(MH + 20 + rows * KEPT_H))
+			Kit.Fit(p.keptMore, L["%d more follow"]:format(rest))
+		end
+		p:SetHeight(n == 0 and MH or MH + 18 + rows * KEPT_H + (rest > 0 and 20 or 0) + 8)
+	end
+
+	function p:Update(units, sold, kept)
+		kept = kept or {}
+		self:SetShown(self.on and (units > 0 or sold > 0 or kept[1] ~= nil) or false)
 		if not self:IsShown() then return end
+		PaintKept(kept)
 		local steps, foot = B.MerchantSteps(units, sold)
 		local n = ns.FeatureOn("sell") and 4 or 3
 		local wide, x = (MW - 16) / n, 8
@@ -258,7 +328,7 @@ function B.Merchant(parent, sell)
 				Kit.Fit(w.sub, s.text)
 			end
 		end
-		self.go:SetText(units == 0 and L["All sold"] or units == 1 and L["Sell 1 item"] or L["Sell %d items"]:format(units))
+		self.go:SetText(units == 0 and (sold > 0 and L["All sold"] or L["Nothing to sell."]) or units == 1 and L["Sell 1 item"] or L["Sell %d items"]:format(units))
 		self.go:SetEnabled(units > 0)
 		Kit.Fit(self.foot, foot)
 	end
