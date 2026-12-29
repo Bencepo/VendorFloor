@@ -16,6 +16,8 @@ local function shownSections(s)
 	local _, e = s:find("\n## [^\n]*\n")
 	if not e then return "" end
 	local zero = s:find("\n## %d+%.%d+%.0%s-\n")
+	local beta = s:find("\n## %d+%.%d+%.0%-beta%s-\n")
+	if beta and (not zero or beta < zero) then zero = beta end
 	local from = zero and s:find("\n", zero + 1, true) or e
 	local n = s:find("\n## ", from, true)
 	return s:sub(e + 1, n or #s)

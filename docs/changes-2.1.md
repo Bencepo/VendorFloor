@@ -1,0 +1,214 @@
+# Every change of 2.1
+
+Collected while it was built (the unreleased 2.0.1 and 2.0.2 included), newest first. The short version players read is in CHANGELOG.md.
+
+- Snipe: "Min. profit per find" counts the whole find instead of one unit, because one click buys all of it. 40 leather at 15c each are a find worth 6s. Finds of several units show the profit of each below their total.
+- Item card: right-click an item on Snipe, Sell, Groups, Crafting or in a search. It shows what is left of it at the auction house, disenchanted or at a merchant, the best way first, next to what you paid, deposits lost, prices and your own sales.
+- Today (Settings > General > Lists and tools, or /vf today): what is worth doing now, the most gold first: posting, finds, crafting for your stock, merchant, disenchanting. A click leads there.
+- Crafting: keep a stock. Right-click a recipe and set how many you always want to have. The list shows "2 / 10", and the prompt suggests what is missing.
+- Statistics: what you bought through your groups and then gave to a merchant or disenchanted counts with its loss. Before, a group looked better than it was.
+- Sniping goes on by itself when something interrupts it, such as changing the window's size. Only Stop, the pause button or leaving the auction house ends it.
+- What you bought to sell and then gave to a merchant or disenchanted no longer counts as gold tied up in unsold gear. Bought back, it counts again with what you paid. What you paid is kept for 90 days instead of 30.
+- Snipe: today's purchases are one line with their number and profit. A click opens the last five, the rest scrolls. The room goes to the find.
+- Groups: a limit for the gold tied up in unsold gear of one suffix ("Max. per suffix", off until you set it). Finds that would go over it wait under Held back until something sells.
+- Sell: something you paid for is no longer given up to a merchant or to be disenchanted at a loss, unless the deposits it lost are already as much, or it ran out three times and even its usual price would not bring more.
+- Sell: the price column says what is going on: "1 already listed", "below cost", "below usual price", or what a merchant or disenchanting brings.
+- The merchant's sell button and the disenchant basket never take a variant of an item that you bought to sell again. The cheapest bag items count what you paid.
+- Groups: a long list shows its first 30 finds, in the order you sort by. A line below them opens all.
+- Snipe: the find at the top is always the one with the highest profit, however you sort the list below it.
+- Snipe is about one thing: auctions below what a vendor pays. Every round looks for them, half as many again as before.
+- Your auctions: "Check for undercuts" asks for 50 items at once and searches one by one only those somebody offers for less. With 100 auctions that is a few seconds instead of minutes. One click is enough: it waits until your auctions and their items are known, so no result gets lost any more.
+- Sniping goes on while you are on Buy or Sell: a small square window shows its best find with the buy button. Drag it anywhere, change its size at the corner, pause or close it (Settings > Snipe switches it off for good). It rests on Buy > Groups and Buy > Crafting.
+- Sniping steps aside at once when you search, post or check on the Sell side, instead of making you wait for the end of its round. It goes on 8 seconds after the last thing you did there.
+- Gear to disenchant has a list of its own, Buy > Groups > Disenchant. Every full scan fills it: price, what the materials bring, profit, with a minimum profit of its own next to it (it starts at 1s 50c). The live price is checked before you buy, and purchases go to the disenchant basket.
+- Sell > Statistics shows disenchanting in a row of its own: what you spent and what the materials were worth, as an estimate that is not part of the sum.
+- Settings: tidied up. A minimum profit stands only where its finds are (Snipe, Groups, Crafting), Market Flips with its own minimums is a page of Buying, and watchlist, statistics and your auctions are no longer listed a second time under "Lists and tools".
+- Groups: a find is valued with the identical ones left after you bought one. A buyer takes the cheapest of them, so yours counts with no more than the next one's price: with three of a kind far below their value none is a find any more, unless the next one is dear enough. The tooltip shows how many there are and from which price.
+- Groups: a full scan fills them completely again. The game forgets the data of many items seconds after a scan, and those were left out; VendorFloor now keeps what it read.
+- Sell: of a piece of gear one goes up at a time (Settings > Sell). The others wait until it sold or ran out: more at once do not sell faster and only cost their deposits. A price of your own still posts them all.
+- Sell: an auction cancelled near its end counts as one that did not sell, and whether giving up pays is checked from the second one on.
+- Groups: a find you already have one of goes into "Held back" (before: two). Where your gear of a slot takes much longer to sell than the rest, a find has to earn up to three times the minimum profit; the tooltip says so.
+- Groups: evaluating a full scan no longer slows the game down. Missing item data is asked for in small portions, the window is not redrawn for every step, and the list of finds is drawn about four times as fast.
+- Sell: "vendor it" and "disenchant it" now also come when posting again no longer pays: yours ran out at least 3 times, and the deposits until a sale would cost more than a sale brings on top. That includes items held back because you paid more for them.
+- Sell: every "vendor it" is checked against disenchanting, and an item is never posted when disenchanting brings more than a sale. For characters with Enchanting; this check did not work before.
+- Sell: an item is no longer held for being below 80 % of its market value when yours sold lately at about that price.
+- Groups: the list of a live search follows the ticks. Untick a category and its finds leave the list, tick it again and they are back, without a new search.
+- Groups: weapons are found again. A live search asks for weapons and armor separately (asked together, the auction house left the weapons out), and the evaluation of a full scan waits for items the game has to load first instead of leaving them out. Suffixes missing from an item's name are told by its link.
+- Groups: a group with many suffixes or items shows finds again. Every suffix with at least 5 known prices has a value of its own, and only auctions a buyer would take instead (the same suffix, the same kind of item, at most 5 item levels apart) lower a find's price. Before, all auctions of the group counted, and in a large group there were always dozens of cheaper ones.
+- At a merchant: the steps of the day (Mail, Vendor, Post, Snipe) stand next to the window, with one button that sells what you bought and a line that says where to go next. It replaces "Sell purchases" and only shows while there is something to sell.
+- Full scan: while the auction house takes its time, the list of an earlier scan is no longer read in place of the new one after 15 seconds.
+- Groups: senseless combinations are left out even when the group names the suffix: leather "of the Knight", "of the Champion" or "of the Defender", "of the Channeler", "of the Hierophant", "of Defense" and "of Nature's Wrath" anywhere, "of the Elder" on leather, mail, plate and shields, strength on daggers and bows, tank and paladin stats on staves, and armour of a type the class no longer wears at that level. Two sales of your own bring a combination back.
+- Sell: gear nobody else lists is no longer offered at the bare break-even. Its price lies between what similar items ask and what your gear of that kind really brought, and at least covers the deposits until it sells and your minimum profit.
+- Full scan: a new list is read at once, even when the game does not report it, and the list of the last scan is never taken for a new one after a /reload.
+- Sell: VendorFloor counts the deposits you lose on an item. Once they eat up what a sale would still earn, or leave less of it than the minimum profit you set in Buy > Groups, it tells you to disenchant the item or sell it to a merchant instead of posting it again. The tooltip shows the sum and the limit.
+- Your auctions: the columns have more air between them, and headers stand exactly above their amounts.
+- Small windows (Mailbox, lists, groups) show a simpler logo that stays readable at their size.
+- Buy and Sell can be switched off (Settings > General > Features), for those who only want to snipe. Nothing saved is lost.
+- Sell > Statistics: what the day brought, per Snipe, Groups and Crafting: spent, sold and profit, and what you earned in all, for today, the week, the month or all time. Profit counts what sold, against what those pieces cost; unsold stock is shown on hover. Groups and crafting count from this version on. The four tiles above the chart made way for it.
+- Groups: categories on top. Weapons, Armor, Cloaks & jewelry, Materials, Consumables and Other, each with one tick for everything in it; VendorFloor sorts your groups into them. Open a category to see its groups and folders.
+- Groups: a button next to "Select all" closes all categories and folders at once, and opens them again.
+- Groups: filled by the full scan. Open Buy > Groups after a full scan and all your groups are evaluated from it, without a search. Ticks are optional: they limit the list to what you ticked, and a click on a group or folder shows only its finds (again: all). Nothing is worked out before you open the tab. The live price is still checked before every purchase, and "Search live" asks the auction house as before.
+- Full scan: a click on it goes before everything else. Searches under way make room, and nothing else is sent until the auction house has answered. The request only goes out straight from a click, because the auction house ignores a later one; the mouse on the button already holds other searches back. Should the answer fail to come, the chat says so, and the button says "Click again" after 45 seconds. While it waits, it shows the seconds, on every page. The Sell scan, the check of your auctions and your own searches go on afterwards.
+- Groups: the margins sit in one row under the buttons: the least profit in silver, and how far gear and materials have to be below their price in percent. They count for every group; a group's own value counts when it is higher.
+- Groups learn what sells: they estimate the hours in the auction house until a sale, from your own auctions of the item, of its slot and of all your gear. The tooltip shows what the estimate rests on.
+- Groups: "Cheaper" counts the other auctions below the group value, and each of them lowers it by 5 % (30 % at most, never under the cheapest of them). From the fourth on, the fourth cheapest is the start. The auction you buy does not count. The same price is used when you sell.
+- Sell: an item that was in the auction house for 24 hours in all without a sale is offered 30 % below the lowest price you asked, and again after every further 24 hours, never below the break-even. The groups count with that lower price too.
+- Cancelling works while the Profit scan runs in continuous mode: a cancel goes before every search, and the line stays free for the next click.
+- Sell > Statistics: the new view "What sells" shows which slots, suffixes and goods of yours sell well or badly, as the share of auctions sold or the hours in the auction house a sale takes. Coloured only where the difference is clear.
+- Sell: the summary line stays on one line and no longer runs into the list, and "Clear all" is exactly as wide as the two buttons under it.
+- Prices learn from your sales: an item that takes you longer to sell than your average gets a lower group price (down to 20 % less), one that sold quickly at least twice a slightly higher one (up to 10 %). The Sell tab does the same where nobody else lists the item. The tooltip says so.
+- The break-even on Sell knows what you paid on the Buy side too (Search, Groups and the offer to buy cheaper listings): buying more at a higher price raises it. Counted from this version on.
+- Watchlist and Market Flips moved into Buy > Groups; their tabs under Profit are gone. The watchlist is the first category: each item keeps its own limit, add and remove items right in the list, your entries and the alert sound stay. Market Flips at the end takes what none of your groups covers (recipes, bags, pets) and lies far below its usual lowest price, to buy and post again: no grey items, gear only if you sold it before; filled by the full scan, the best 20 finds, one per item.
+- Sell: a purchase nobody else lists is offered at your break-even instead of being held when similar items are worth less.
+- Groups: a find's tooltip shows what decides: buy now, sell for, profit, what a vendor pays and how soon it sells. Hold Shift to see how the price comes about and what you sold.
+- Fixed: "Buy anyway" for a price far over the usual was blocked by the game. The yes now allows that item, the next click on the button buys it.
+- Buy: the auctions of an item no longer show its name in the colours of the list before.
+- Sell: something you crafted follows a cheaper listing as long as that covers the materials, the deposit and the cut. It used to stay at the price counted with when you made it.
+- Sell: what ran out unsold no longer goes far below the others. While somebody still lists the item, yours goes at most 5 % under that price, or as far as your own undercut setting says, so you do not pull the market price down. Without another listing it still comes down step by step.
+- Groups hold back what does not sell: a find of which 3 of yours ran out unsold since the last sale, or of which you already have 2, goes into "Held back" below the list. It is never selected on its own and makes no sound; open the line to see and buy it anyway.
+- Groups: symbols under the name of a find show what you have of it: in the bags, in the auction house, run out unsold.
+- Groups: the column "Per hour" (the profit per hour in the auction house) sorts the finds: what brings the most gold per hour in the auction house comes first. The hours stand below it.
+- Buy: opening an item no longer waits for the check of your auctions to end; the check steps back and goes on afterwards. An item without auctions is known after 4 to 8 seconds instead of up to half a minute, and the status line says what a search waits for.
+- Continuous mode rests while Buy > Groups is on screen: no crafting price check or round gets in the way of a purchase. It goes on when you leave the page. A price check you started yourself lets every search of the Buy side go first.
+- Crafting: the price check uses the full scan. It only looks up what no scan or search of the last 30 minutes priced; right after a full scan there is nothing left to do. A second click looks everything up anyway.
+- Sell: gear and everything else have a duration of their own, 2 hours for both unless you change it. Two buttons above the list change them; the deposit in every price follows.
+- Snipe: what VendorFloor is about has a page of its own now, the first one. The best find stands large on top with its buy button, one button starts and stops the search. Crafting is a tab of Buy.
+- Sniping rests while you are on Buy > Groups or Buy > Crafting and goes on afterwards.
+- Snipe has one minimum, the profit per unit. The minimums in percent, per find and per bag slot are gone, also where they were set before. Gear to disenchant always needs 10 % on top, as its value is an estimate.
+- Snipe: the best find is larger, and the bar on top shows how long until the next round and what today brought. Without a find, the page lists what you bought today with its profit. The least profit sits at the bottom.
+- Big finds moved to the Snipe page: a tick and the profit from which a find is shown at once, right where you snipe. Only that profit counts now; the second rule, "50 % below its value", is gone.
+- While you have something to post, a bar at the bottom of the Snipe page shows the steps of your day, Mail, Vendor, Post and Snipe, with a button that takes you to Sell. Settings > General > Features switches it off.
+- A mailbox of its own: sold, bought, expired and cancelled auctions at a glance, with the profit of every sale. One click collects all of it, or one kind, as fast as the server answers. Letters and C.O.D. are never touched, "Blizzard mail" shows the usual window. The settings switch it off.
+- The switch on top shows how many finds are waiting on Snipe, also while you are on Buy or Sell. The mark is green while the search runs.
+- Buy has four tabs instead of seven: Search, Groups, Crafting and Waylaid. Your recent searches, favourites and shopping lists stand under the search box until you search; the x in the box brings them back. Right-click a list to edit it.
+- Sell: identical items get one price. The break-even is the average of all you hold of an item, in your bags and in the auction house, and the next one goes up at the price of the one already up.
+- Sell: when the only listing of an item asks an unrealistic price, it shows in grey brackets as the current low, and your item gets a price it is worth, at least the break-even, instead of "hold".
+- Sell: "Scan all" selects an item again after you went through the whole list. Everything skipped or held counted as done for the session, so nothing was selected.
+- Buy: an item opened from Sell, Snipe, Groups or Crafting (Shift-click) shows a Back button that takes you there again.
+- Buy: above an item's auctions you see its price of the last days; a click opens the price history.
+- Unrealistic prices: when the only auction of an item asks far more than it is worth, the Sell side no longer matches it ("Rageclaw Cloak of the Beast": 25g for a cloak worth under 1g). Similar items, your group or the market value price it instead; the tooltip shows the price that was ignored. The same goes for crafting profits.
+- Sell: armour and weapons without a current low no longer say "vendor" when the only listing was ignored as far too cheap. Similar items price them, else the "no offers" price.
+- Groups: weapons with random suffixes are found now. The auction house names the suffix of armour in its list, but not that of weapons; those are opened one by one, up to 30 per search, the likely ones first.
+- Groups: after every search, and in continuous mode after every round, the first find is selected and the buy button is ready for it; also when you click another group or folder. A find you click during a search stays selected.
+- Sales were counted twice (once more after the gold was taken from the mail), and the second count marked another auction of the same item as sold. Sell rates, units sold per day, price steps after unsold auctions and the demand shown for groups are right now, and older data is corrected once at login.
+- Settings in six tabs: Scanning, Flips and Limits are pages of Profit, Look and Alerts are pages of General, and the new tab Hidden leads to everything you ignored or hid.
+- The look "Auction house (Blizzard)" is gone; players who used it get the default look.
+- One key for everything: the key binding and the macro click the main button on screen, on every page: buy, search, post, skip, cancel an auction, and also collect at the mailbox and sell at a merchant. A greyed button does nothing. The macro is called "VF Main Button" now (/vf click); a "VF Buy" macro is renamed and stays on your action bar, /vf buy still works.
+- Lists on the Buy side (groups, finds, shopping lists, Waylaid and so on) have a scroll bar when they are longer than the window.
+- Groups: many groups at once are priced faster.
+- Buy: with continuous mode running on the Profit side, items can be opened and bought at once. Its checks and rounds wait while you have an item open and go on 15 seconds after your last click.
+- Profit: the minimum profit is set for each kind on its own (Vendor, Disenchant, Market Flips, Crafting): per unit, in percent and net per find. The fields in the window belong to the open tab, a right-click on one opens all of them under Settings > Profit. Your values so far are kept.
+- Groups: a blue or epic item is worth no more than its own usual price (daily lows of at least 2 days), so items that always sit cheap in the auction house are no longer shown as finds. New item type for rings, necklaces, trinkets and off-hand items.
+- Performance: opening the auction house on the Sell tab and searching there stalls the game much less (similar items are looked up faster, and old values are computed anew over several frames).
+- Buy: "Available" is no longer cut, recent chips are as wide as their text and no longer overlap, the price history shows item names instead of numbers, and Shopping lists, Price history and Waylaid keep the same side margin as the other tabs.
+- Tooltips no longer stay on screen after their row is gone (another page, the window or the auction house closed).
+- Shopping lists: Delete removes the list the question names, also when another list was clicked meanwhile.
+- Buy: an amount changed while the price is still being asked drops that price, and a purchase you confirmed before picking something else is counted for the right item and amount.
+- Sell: a price warning from the auction house that you cancel no longer counts the auction as posted, and the button stays waiting while the question is open.
+- Sell: a sale mail that stays in the inbox no longer marks a second, not yet paid auction of the same item as sold.
+- Your auctions: an item with a random suffix is compared only with auctions of the same suffix.
+- Sell: the summary line above the buttons is readable in full ("Clear all" moved above "Scan all"), and the offer to buy cheaper listings follows the selected item.
+- Sell > Statistics: the list, buttons and texts behind it no longer shine through.
+- The auction house's own money display no longer shines through at the bottom left.
+- Watchlist, ignore list and hidden items: items the game has not loaded yet get their name and icon once they arrive, instead of "item:12363" and a question mark.
+- "How it works" switches to the Profit side first; the tour no longer lies over the Buy and Sell pages.
+- Sell: selling times in the tooltip are translated.
+- Settings export: "Start on", "Open VendorFloor with the auction house" and the settings for big purchases are included.
+- Groups: what a group search sees on sale is kept (lowest price per item, level and suffix, also per day), so the Sell side prices the same and similar items from it later, after a reload too. A listing a later search no longer finds stops counting as on offer.
+- Sell: the tooltip shows how long an item took to sell on average, for each random suffix on its own; the history of an item is kept for 180 days.
+- Sell: the scan on opening the tab (and "Scan all") asks for the prices of all items in one query instead of one by one. Searched one by one are only items where that is not enough, and always the one you are about to post.
+- Groups: item names in the finds list are shown in full, with the suffix on a line of its own.
+- Groups: a search no longer leaves out most of what is on sale. The game loads the names of thousands of listings too slowly, and those without one in time were dropped (9 of 10 in a large search); names are now put together from the item and its suffix. The search is also much faster at its end.
+- Groups: an auction of yours that sells or runs out no longer stops a running search ("Search stopped by another search").
+- Buttons: the text stays centred after a click.
+- Sell: how often an item was posted without selling now counts. When two of your auctions of it ran out unsold (random suffixes each on their own, copies posted together count once), the next proposal is 5 % below that price, and again after two more, never below the break-even or the vendor level. A sale clears it, a cancel does not count, and your own price is left alone. The tooltip shows how often it was posted, sold, ran out and was cancelled.
+- The same history counts everywhere a resale price is used: Your auctions (an undercut is cancelled sooner where yours ran out before), group and material prices, Market Flips, the "Buy below" offer, crafting profits and disenchant materials.
+- Your own auctions, also those of your other characters, no longer count as the current low: the Sell tab reads your auctions before its first scan.
+- Sell: copies of one item are one row, also when their links differ ("Gleaming Claymore of the Monkey" came as two rows of two).
+- Groups: the time left grows while the auction house does not answer, the line says when results are being evaluated, and items nobody offers any more no longer hold up the search. Menu > Purchase log shows where a run's time went.
+- Your auctions: items with a random suffix show their full name ("... of the Owl") in their own quality's colour.
+- Your auctions: the button is greyed for every selected auction that is not worth cancelling (kept, matched, the lowest, none other, not checked); Shift-click cancels it all the same.
+- Your auctions: an auction that sold or ran out is no longer reported as "Cancelled"; it says "Sold" or "Expired". "Cancel next" scrolls to the auction it takes.
+- Groups: material searches run up to three at once, an empty answer is taken at once and a missing one after 3 s, so a few items no longer take a minute or more. The progress line counts materials as well, and its time left follows the real speed.
+- Sell: the market value only holds an item back ("hold") when it rests on daily lows of at least 3 days; with fewer, the current low is taken. The tooltip says when it is not used yet.
+- Sell: the row selected after "Scan all" stays the first of the whole list when new prices sort it, with the list scrolled to the top.
+- Groups: a material search no longer hangs on the first item and gives up. A query the auction house drops is sent again, item data is loaded before the search, and an item that stays unanswered is asked once more, then skipped (the status says how many).
+- Groups: the status line shows the progress of a search, "Groups 42 % · 3/14 · about 20 s left", for gear and material groups.
+- Groups: when a search has finished, the first find of the list is selected and the buy button is ready; each purchase moves on to the next one (one click each). A find you click while the search runs stays selected; continuous mode only selects when nothing is.
+- Groups: blue and epic gear. A group can name the qualities it takes (new "Quality" button in the editor, `q=3` or `q=2-4` in the group text; without it any quality, as before; older versions do not read a text with `q=`). "Only useful combinations" judges blue and epic items by their own stats. Prices are compared within one quality only, on both sides: a blue is never priced from greens or the other way round, and similar items are of the same quality. Gear nobody offers and nothing compares with is proposed at 5 × (blue) or 10 × (epic) the vendor price at least, green 3 × as before.
+- Sell: when "Scan all" (also the scan on opening the tab) is done, the top item of the list is selected and scrolled into view, so the button goes through all of them, one click each. A row you click during the scan stays selected. After a post or a skip the next row is taken, a held one too (its button skips it), from the top again behind the last one; then "All items done".
+- Groups: material groups. A list of items and/or a trade category, bought by the unit: a find is what others list at or below the value (median of the daily lows) less a percentage, or at most a fixed price, up to a number of units per item, optionally only in markets with enough on offer. Profit is counted after the 5 % cut. One click buys the cheapest units up to the limit (with the game's usual confirmation); a quote above the limit is refused. New editor (New group > Materials), own columns, texts to share as VFG2: / VFGS2: (older versions ask for an update).
+- Sell: no offers never means "vendor it". Gear nobody else lists is no longer sent to the vendor because of a cheaper similar item or similar items' prices ("Sage's Robe of the Eagle"): a similar item lowers a price at most to the vendor level, one that itself sits under its own break-even does not count, and without a listing of your own item the price is the similar items' middle one or the "no offers" price. A current low that pays less than the vendor still says vendor.
+- Sell: the "Skip · vendor it" button's tooltip says why no purchase of cheaper listings is offered.
+- Sell: the text of the big button and of the one above it is centred, a long one gets a smaller font.
+- Your auctions: item names are in their quality's colour.
+- Groups: "Select all" ticks every group of the list (of the class filter, when one is on), a second click unticks them.
+- Groups: the class filter chips are optional now and off by default (Settings > Buying > Show class filter).
+- Sell: where a row says "vendor it", a button above can offer to buy the cheaper listings of exactly this item first, when that pays clearly more than the vendor (at least 1g and a quarter of the cost, little to buy, and something says it sells at that price). It opens Buy > Search with those listings marked; every purchase is your click.
+- Your auctions: an item listed several times is offered for cancelling again. The game shows equal auctions as one row, and the deposits of all of them were held against the cancel of one, so it said "keep". Each auction is now judged on its own.
+- Sell: "Scan all" (also when the tab opens) goes through the items in the order of the list as it is sorted, and follows a change of the sort from the next item on.
+- Sell: an item's own current low that pays is matched: no more "Vendor it", cheaper similar item or market value against it (a random suffix staff listed at 1g 50s was sent to the vendor). A flip purchase is posted at it from its break-even on, anything else above the vendor level. Only your own price wins over it.
+- Groups: "of the Tiger" counts for hunters too (melee weapons).
+- The resize grip at the bottom right shows and works on every tab (it lay under the Buy side and the statistics page).
+- Groups: finds show as they arrive, without clicking the group or folder again. A search started on groups that are not on screen switches to them.
+- Your auctions: after a cancel the next auction of the list is selected, one worth cancelling first (behind the last one, the one before it), and scrolled into view. The selection stays through refreshes and re-sorting.
+- Groups: a new list. Compact (the default): one line per group with tick box, class icon, suffix chip, levels and finds. Classic: folder bands and class colours. Choose under Settings > Buying > Groups list look. New continuous finds glow and are marked "NEW".
+- Groups: delete quickly. An x appears on the row under the mouse (a folder asks "Keep groups" or "Delete all"; Shift-click skips the question). "Delete (n)" removes the ticked groups, "Delete all (n)" removes everything after a question and offers the export first.
+- Your auctions: an undercut is only worth cancelling when staying is expected to lose clearly more than the deposits of cancelling and posting again (and with little time left only when much is listed below yours). Others show "keep": a copper no longer counts. "Cancel next undercut", the red row and the summary follow this; the tooltip shows gap, cheaper units, deposits and time left. On a kept auction the cancel button is greyed: a click does nothing, Shift-click cancels it anyway. After the last cancel worth doing the selection moves to the next auction, greyed too.
+- Groups: held-in-off-hand items with strength, agility or attack power ("Orb of the Bear") and off-hand weapons of pure strength are never a find, and druid groups take no physical suffix on one-handed or off-hand weapons, only on two-handed ones.
+- Sell: the list no longer collapses to a single nameless row while bags change or an item is posted.
+- Sell: item names appear at once again; loading similar items no longer crowds out your own.
+- Sell: a row that was searched and can be posted at an auction house price has a thin gold edge on its left.
+- Groups: the "Min. below group price" field shows its number in full (0 to 90, the % beside it).
+- Groups: "Continuous" searches the ticked groups again and again, with a pause between the rounds (Settings, 30 s by default). New finds play the find sound and stay on top until clicked. It waits while you buy, the Profit side scans or "Scan all" runs, and stops with the auction house. Nothing is bought without your click.
+- The window can be resized: drag the grip at its bottom right (70 % to 160 %); everything keeps its proportions, double-click resets. In the auction house the whole auction house window grows with it while VendorFloor's tab is open. With TransmogSweep installed both share one size.
+- For other addons: `VendorFloorAPI.GetDisenchantValue(item)` gives the expected disenchant value of an item.
+- Shift + left-click on an item (chat links, bags, VendorFloor's lists) searches it on the Buy side while VendorFloor is open at the auction house: its name goes into the search box, and the search runs from there. With the chat box or another input focused, shift-click works as before.
+- Random-suffix items ("… of the Knight") are searched and priced as exactly that item: shift-click finds them, and the Sell side no longer compares them with other suffixes or the plain item. "None on sale" when there is none.
+- Your own price on the Sell tab is a gold pill: click to change it, x to clear it. "Clear all" in the footer (asks first).
+- Your auctions: a search box. The list stays whole, matches are highlighted and the arrows jump between them.
+- Groups (Buy > Groups): name filter, item type, level range and an optional minimum profit, e.g. one-hand weapons "of the Monkey", level 1–10. "Search group" lists what is on sale below the group price (vendor price × the group's ratio) with price, group price and profit; one click per purchase. On the Sell side your items of a group are posted at the group price.
+- Groups can be exported and imported as text (VFG1:). There are no built-in groups.
+- Groups: share many at once. "Export set" puts the ticked groups (or all) into one line (VFGS1:); "Import" lists them, adds the new ones and asks before replacing yours of the same name.
+- Groups: "Only useful combinations" follows Forever's suffixes and what sells. A suffix passes when a class that can use the item wants it, when you sold that suffix on that kind of item in the last 14 days, or when the group's filter names it. The classic two-stat suffixes (of the Eagle, Owl, Whale, Wolf, Falcon, Boar, Gorilla) need your own sales or their name in the filter. The find's tooltip says why it passed. Spirit no longer passes on plate.
+- Groups: folders. Collapsible rows with a tick box for all groups inside; move a group with a right-click or the Folder field; rename, export or delete a folder. An imported set (VFGS1:) lands in a folder with the set's name.
+- Sell: "Scan all" next to the big button searches every item of the list, one after the other, and can be stopped. The Sell tab also does this when it opens (Settings > Selling, on by default).
+- Sell: the list no longer comes up empty when the game refuses every item (e.g. with the auction house closed).
+- Sell: the selection stays when the list reloads; when the selected item is gone, the next one is selected.
+- Sell: gear no longer goes to the vendor just because the cheapest of loosely similar items sits at the vendor price.
+- Your auctions: click a column header to sort (name, your price, lowest other, undercut by, time left, quantity); the sort is remembered and works with the search.
+- Sell: click a column header to sort your bags (name, price, current low, break-even, after cut, quantity); the sort is remembered, and "Post next" follows it.
+- Groups: click a column to sort the finds (item, level, price, group price, below, profit; profit by default, remembered).
+- Groups: the selected find is highlighted like on the Sell and Profit tabs; after a purchase the find below it in your sorting is selected and checked, ready for the next click. A new search keeps your selection while that find is still offered at the same price.
+- Groups: overlapping searches share their results: overlapping level ranges are asked once, and what was read in the last 5 minutes is reused. The status line says how many queries were reused.
+- Groups: at most 3 listings below a group price; with more, the price goes down to the 4th cheapest of them (never below the floor). A new "Below" column counts them.
+- Groups: the tooltip of a find shows price, group price and how it is formed, the similar-item cap, floor, deposit and profit after the 5 % cut and deposit.
+- Groups: searching many groups no longer freezes the game: the results are priced a little each frame.
+- Groups: "Min. below group price" (%, 20 by default) hides small margins; a group can have its own value (pct= in its text). The status line says how many are shown and how many are below the margin.
+- Sell: a price that is not the current low of exactly this item or your own carries a tag (sim, grp, mkt, cap, tgt, sold, ~ for an older low); the tooltip names the rule and the reference item.
+- Sell and Groups: a similar item only counts when everyone who would wear yours can use it (no axe prices for a staff).
+- Sell: no offers no longer means "vendor" for gear. The search for similar items widens in steps (level ±3, ±5, same stats, any suffix of the same kind); with nothing to compare, a "new" price of at least 3 × the vendor price is proposed. The vendor only when similar items are about at the vendor price, or yours rarely sell.
+- Your own price now belongs to the exact item: a random-suffix variant has its own. Prices set before stay with the plain item.
+- Your auctions: with identical items posted, your own are recognised, not shown as other sellers' or as undercuts.
+- Your auctions: a stack is counted once, no longer each unit at the price of the whole auction.
+- Checking your auctions for undercuts stops a running Profit scan; continuous mode goes on afterwards.
+- Groups: tick several and search them in one run; an item that fits two of them is listed once. Names have their quality colour, and the search asks once per level range, with its progress shown.
+- Groups: a bought or sold-out row leaves the list once the auction house confirms it, and the next one is selected (never bought).
+- Groups: "Only useful combinations" (on by default) leaves out suffixes no wearer wants, e.g. strength on cloth. A group can be set to a class and then only takes what it can equip; "of the Bear|of the Beast" matches either.
+- Sell: your own price comes first, then the current low of exactly this item; a group price no longer replaces it. An item that is not on offer is priced from similar ones (same suffix and kind, 3 levels around, at least 3), and a cheaper similar item caps the price. The tooltip names them.
+- Sell: fixed prices of other suffixes of an item leaking into its own. "After cut" is now price less the 5 % cut; the deposit is named in the tooltip.
+- Profit > Crafting: recipes whose product the game had not loaded yet now get their icon and quality colour (and their merchant price) as soon as it arrives.
+- Profit > Crafting: the summary line is no longer cut off next to "Ignored recipes".
+- The status line about recipes without prices no longer stays on the Watchlist and other tabs.
+- Neutral auction house: the daily lows are kept apart from your faction's, and a full scan of one house no longer shows as the other's auction price in tooltips.
+- Crafting plan: two quick purchases of one reagent no longer skip the next reagent.
+- Status line: a long message ends with a whole sentence, the full text is in its tooltip; a message about an item in your bags no longer stays under Your auctions.
+- Groups: the number of items of a material group is no longer cut.
+- Less stutter on the Sell side: prices of similar items are kept and worked out over several frames.
+- Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
+
+### Planned as 2.0.1
+
+- Statistics, Best items: names instead of "item:12345" while the game is still loading an item.
+- Waylaid: the Merchant's Favor progress has its own line and is no longer cut off; other one-line texts shrink reliably.
+
