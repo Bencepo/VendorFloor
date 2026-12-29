@@ -25,6 +25,44 @@ local DisenchantValue = ns.DisenchantValue
 -- own auctions and auctions above the vendor price are simply left out.
 ---------------------------------------------------------------------------
 
+-- What each full scan went through, kept over a /reload (db.fullLog, newest last; /vf debug shows the end):
+-- the first try of a session was gone from the log by the time anyone looked (Ben, Dec 29).
+local FULL_LOG = 60
+function ns.FullLog(fmt, ...)
+	ns.Log("full scan: " .. fmt, ...)
+	if not db then return end
+	db.fullLog = type(db.fullLog) == "table" and db.fullLog or {}
+	local ok, text = pcall(string.format, fmt, ...)
+	local log = db.fullLog
+	log[#log + 1] = date("%d.%m. %H:%M:%S") .. "  " .. (ok and text or fmt)
+	while #log > FULL_LOG do table.remove(log, 1) end
+end
+
+-- Who else asks the auction house: another addon's full scan uses up the 15 minutes, and any query
+-- while ours waits may cost its answer. Ours does not count (ns.fullAsking).
+local function Asker()
+	for name in (debugstack and tostring(debugstack(3)) or ""):gmatch("AddOns[/\\]([^/\\]+)") do
+		if name ~= "VendorFloor" then return name end
+	end
+	return "VendorFloor or the game"
+end
+if hooksecurefunc and type(AH) == "table" then
+	for _, name in ipairs({ "ReplicateItems", "SendBrowseQuery", "SendSearchQuery", "SendSellSearchQuery", "SearchForItemKeys", "RequestMoreBrowseResults", "QueryOwnedAuctions" }) do
+		if type(AH[name]) == "function" then
+			hooksecurefunc(AH, name, function()
+				if ns.fullAsking then return end
+				local waiting = full.active and full.phase == "waiting"
+				if name ~= "ReplicateItems" and not waiting then return end
+				if waiting then
+					full.others = (full.others or 0) + 1
+					if full.others > 5 then return end
+				end
+				ns.FullLog("%s asked by %s%s", name, Asker(), waiting and (" while ours waits, %.1f s"):format(GetTime() - full.t0) or "")
+			end)
+		end
+	end
+end
+
 ns.FullReady = function()
 	return time() - (db.lastFull or 0) >= FULL_COOLDOWN
 end
@@ -78,8 +116,13 @@ local function SendFull(now)
 	if full.sends == 1 or not ns.fullTimes then Mark("sent") else Mark("sent again") end
 	-- the list there before the request: the client keeps it over a /reload (Ben, Dec 28)
 	full.before = AH.GetNumReplicateItems and AH.GetNumReplicateItems() or 0
-	ns.Log("full scan: request %d sent after %.1f s, %d auctions there before", full.sends, now - (full.began or now), full.before)
+	ns.FullLog("request %d sent after %.1f s, %d auctions there before", full.sends, now - (full.began or now), full.before)
+	-- a request may use up the 15 minutes at the auction house even when no answer comes
+	ns.FullLog("the request before it: %s", db.fullAsked and ("%d s ago"):format(time() - db.fullAsked) or "not known")
+	db.fullAsked = time()
+	ns.fullAsking = true
 	AH.ReplicateItems()
+	ns.fullAsking = nil
 end
 
 -- Another click sends the request: at once when the line was busy at the first click, else after a while
@@ -154,7 +197,7 @@ ns.StartFull = function()
 		SendFull(GetTime())
 		SetStatus(L["Full scan: waiting for the auction house, one click is enough. This can take up to a minute."])
 	else
-		ns.Log("full scan: a search was still under way at the click")
+		ns.FullLog("a search was still under way at the click")
 		SetStatus(L["Full scan: a search was still under way. Click again."])
 	end
 	ns.Refresh()
@@ -368,6 +411,7 @@ end
 -- 3. into the lists
 local function FinishLists()
 	Mark("done")
+	ns.FullLog("done after %.0f s (%d auctions)", GetTime() - (full.began or GetTime()), full.count or 0)
 	full.active, full.phase = false, nil
 	local found, counts, wish = full.fin.found, full.fin.counts, full.fin.wish
 	full.fin = nil
@@ -428,7 +472,7 @@ local function FinishFull(failed)
 		db.lastFull = full.prevLast
 		-- in the chat too: the pages do not all show the status line (Ben, Dec 28: "nothing happened")
 		local msg = L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."]
-		ns.Log("full scan: no answer after %.0f s", GetTime() - (full.t0 or GetTime()))
+		ns.FullLog("no answer after %.0f s", GetTime() - (full.t0 or GetTime()))
 		SetStatus(msg)
 		Print(msg)
 		ns.Refresh()
@@ -654,11 +698,11 @@ local function FullTick(now)
 			-- the answer came without its event: the list is another one than at the request
 			full.phase, full.count, full.stableAt = "arriving", n, now
 			ns.FullMark("answer without event")
-			ns.Log("full scan: answer without event after %.1f s (%d auctions)", now - full.t0, n)
+			ns.FullLog("answer without event after %.1f s (%d auctions)", now - full.t0, n)
 		elseif now - full.t0 > FULL_REUSE and n and n > 0 and n ~= own then
 			full.phase, full.count, full.stableAt = "arriving", n, now
 			ns.FullMark("list of before")
-			ns.Log("full scan: no answer, reading the list that was there (%d auctions)", n)
+			ns.FullLog("no answer, reading the list that was there (%d auctions)", n)
 		elseif now - full.t0 > FULL_WAIT then
 			FinishFull(true)
 			return
@@ -672,7 +716,7 @@ local function FullTick(now)
 			full.phase, full.index, full.uiAt = "reading", 0, 0
 			ns.fullListRead, db.fullRead = full.count, full.count
 			Mark("list complete")
-			ns.Log("full scan: %d auctions there after %.1f s", full.count or 0, now - (full.began or now))
+			ns.FullLog("%d auctions there after %.1f s", full.count or 0, now - (full.began or now))
 		end
 	elseif full.phase == "reading" then
 		local stop = debugprofilestop and (debugprofilestop() + 10)

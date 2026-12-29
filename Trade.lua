@@ -136,6 +136,7 @@ function ns.RecordBuy(itemID, qty, cost, value, mode, link)
 	qty = max(floor(qty or 1), 1)
 	-- every purchase counts for the spending limit and the bag slots it will take
 	Add(session, "allSpent", cost or 0)
+	if (ns.mailWaiting or 0) == 0 then ns.mailGot = 0 end -- a new round of purchases
 	ns.mailWaiting = (ns.mailWaiting or 0) + qty -- in the mail until the mailbox was read (DayBar.lua)
 	ns.mailSlots = (ns.mailSlots or 0) + (ns.SlotsFor and ns.SlotsFor(itemID, qty) or 1)
 	if mode == "de" then
@@ -426,6 +427,7 @@ ns.FreeSlots = FreeSlots
 
 -- A purchase taken out of the mail by the mailbox window (Mailbox.lua).
 function ns.MailTaken(itemID, count)
+	ns.mailGot = (ns.mailGot or 0) + count -- for the steps at a merchant (DayBar.lua)
 	local waiting = db and db.debought and db.debought[itemID]
 	if not waiting then return end
 	db.debought[itemID] = waiting > count and waiting - count or nil
@@ -535,6 +537,7 @@ local function ConfirmPendingTake()
 		db.debought[id] = left > 0 and left or nil
 	end
 	taken = taken + cnt
+	ns.mailGot = (ns.mailGot or 0) + cnt
 	if numMails < pendingTake.numMails then
 		scanIdx, scanNum = pendingTake.i - 1, numMails
 	else
@@ -669,6 +672,7 @@ ns.SellableUnits = SellableUnits
 -- The counts are kept up to date outside the merchant, so a sale right when the merchant
 -- opens is counted as well.
 local bagCounts, merchantOpen = nil, false
+local visitSold = 0 -- bought units sold at this merchant
 -- Items handed to the merchant (right-click or dropped on the merchant window): only their
 -- count going down is a sale. Splitting, destroying or moving items is not.
 local handed = {}
@@ -747,6 +751,7 @@ local function TrackBags()
 			local price = gone > 0 and exp and exp >= t and SellPrice(itemID)
 			if price and price > 0 then
 				ns.RecordSale(itemID, gone, price * gone)
+				visitSold = visitSold + gone
 				sold = true
 				if not (db and db.bought and db.bought[itemID]) then
 					now[itemID] = nil
@@ -824,22 +829,22 @@ function ns.UpdateTradeButtons()
 			mailButton:SetEnabled(n > 0)
 		end
 	end
-	if sellButton and sellButton:IsShown() then
-		local n = SellableUnits()
-		sellButton:SetText(L["Sell purchases (%d)"]:format(n))
-		sellButton:SetEnabled(n > 0)
-	end
+	if sellButton and merchantOpen then sellButton:Update(SellableUnits(), visitSold) end
 end
 
--- The sell button at an open merchant, unless it is switched off in the settings. Sales are
+-- The steps of the day at an open merchant, with the button that sells (DayBar.lua), unless it is switched off in the settings. Sales are
 -- counted from the bags (TrackBags), so they reach the ledger without the button as well.
 local function ShowSellButton()
 	local show = merchantOpen and db.sellButton ~= false
-	if show and not sellButton and MerchantFrame then
-		sellButton = MakeButton(MerchantFrame, Sell,
-			L["Sells the items VendorFloor bought, at most as many as it bought."], L["Sell purchases (%d)"]:format(0))
+	if show and not sellButton and MerchantFrame and ns.DayBar then
+		sellButton = ns.DayBar.Merchant(MerchantFrame, Sell)
+		-- MERCHANT_SHOW fires before the window is visible: look again once it is
+		MerchantFrame:HookScript("OnShow", function() ns.UpdateTradeButtons() end)
 	end
-	if sellButton then sellButton:SetShown(show) end
+	if sellButton then
+		sellButton.on = show
+		if not show then sellButton:Hide() end
+	end
 end
 
 -- Settings: the button appears or disappears at once, also while a merchant is open.
@@ -885,7 +890,7 @@ events:SetScript("OnEvent", function(_, event, _, msg)
 	elseif event == "MERCHANT_SHOW" then
 		-- the bags as they are when the merchant opens are the starting point for sales
 		bagCounts = CountBought()
-		merchantOpen = true
+		merchantOpen, visitSold = true, 0
 		ShowSellButton()
 	elseif event == "MERCHANT_CLOSED" then
 		TrackBags()

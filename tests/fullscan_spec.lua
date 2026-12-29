@@ -170,10 +170,23 @@ describe("full scan", function()
 		assert.equal("waiting", T.Full().phase)
 	end)
 
+	it("keeps what a scan went through over a /reload", function()
+		T.StartFull()
+		env.now = 91
+		T.FullTick(env.now)
+		local log = table.concat(db.fullLog, "\n")
+		assert.matches("request 1 sent", log)
+		assert.matches("no answer after 91 s", log)
+		assert.is_number(db.fullAsked)
+	end)
+
 	it("reads a list already there when the auction house stays silent", function()
 		replicated = 500
 		T.StartFull()
 		env.now = 20
+		T.FullTick(env.now)
+		assert.equal("waiting", T.Full().phase) -- the answer may still come
+		env.now = 61
 		T.FullTick(env.now)
 		assert.equal("arriving", T.Full().phase)
 	end)

@@ -373,6 +373,7 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	ns.ahOpen = false
 	if ns.SetAHEvents then ns.SetAHEvents(false) end
 	StopCraftScan()
+	if full.active then ns.FullLog("auction house closed in phase %s", tostring(full.phase)) end
 	-- a full scan not sent or not answered yet did not use up the 15 minutes (as in FinishFull)
 	if full.active and (full.phase == "sending" or full.phase == "waiting") then db.lastFull = full.prevLast end
 	-- the full scan's auction list can be large: let it go
@@ -417,7 +418,7 @@ function handlers.REPLICATE_ITEM_LIST_UPDATE()
 	if full.active and full.phase == "waiting" then
 		full.phase, full.count, full.stableAt = "arriving", AH.GetNumReplicateItems(), GetTime()
 		ns.FullMark("answer")
-		ns.Log("full scan: answer after %.1f s (%d auctions)", GetTime() - (full.t0 or GetTime()), full.count or 0)
+		ns.FullLog("answer after %.1f s (%d auctions)", GetTime() - (full.t0 or GetTime()), full.count or 0)
 	elseif not full.active and not craft.active then
 		ns.ReadForeignFull()
 	end
@@ -452,7 +453,7 @@ function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 	-- the full scan request was dropped: the button asks for another click (three tries)
 	if full.active and full.phase == "waiting" and (full.sends or 0) < 3 and GetTime() - full.t0 < 10 then
 		full.phase, full.t0 = "sending", GetTime()
-		ns.Log("full scan: request dropped by the auction house")
+		ns.FullLog("request dropped by the auction house")
 		return
 	end
 	-- our last query again: at most three times (the drop may also be another addon's message)
@@ -748,6 +749,9 @@ local function DebugState()
 	if t and t[1] then
 		ns.Print("full, seconds after the click: " .. table.concat(t, ", ") .. (full.active and (", now %.1f"):format(GetTime() - (full.began or GetTime())) or ""))
 	end
+	-- the last tries, also those before a /reload
+	local log = type(db.fullLog) == "table" and db.fullLog or {}
+	for i = max(#log - 14, 1), #log do ns.Print("full log: " .. log[i]) end
 end
 
 SLASH_VENDORFLOOR1 = "/vf"

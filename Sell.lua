@@ -2023,7 +2023,7 @@ end
 -- list the bags are read again after they changed, at most every 2 seconds.
 function ns.SellTodo()
 	if not ns.FeatureOn("sell") then return 0 end
-	if db and db.tab ~= "sell" and todoDirty and not (sell.posting or sell.all) and GetTime() - (todoAt or -9) >= 2 then
+	if db and (db.tab ~= "sell" or not ns.ahOpen) and todoDirty and not (sell.posting or sell.all) and GetTime() - (todoAt or -9) >= 2 then
 		todoAt, todoDirty = GetTime(), false
 		ns.SellScan()
 	end

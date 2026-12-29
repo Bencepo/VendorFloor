@@ -526,7 +526,7 @@ local function BuildSettings()
 
 	-- purchases still to sell: the merchant's sell button and forgetting them (were under Auction house)
 	sec = sellPages.sell:Section("purchases", L["Purchases"], 40, "coin")
-	Check(sec, 16, -10, L["Sell button at merchants"], L["Shows \"Sell purchases\" next to the merchant window. Off, sell them yourself or with another addon: sales still count in the ledger."],
+	Check(sec, 16, -10, L["Sell button at merchants"], L["Shows the steps of the day with the sell button next to the merchant window, while there is something to sell. Off, sell them yourself or with another addon: sales still count in the ledger."],
 		function() return db.sellButton ~= false end, function(v) ns.SetSellButton(v) end)
 	local forget = sec:Button(L["Forget unsold purchases"], 200, AskForget,
 		L["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."])

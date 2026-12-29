@@ -28,7 +28,9 @@ local CHECK_TIMEOUT = 1.2  -- seconds a check waits after send before it tries a
 local CACHE_WAIT = 0.35    -- results the auction house already holds come without an event: read them after this
 local FULL_COOLDOWN = 15 * 60  -- the auction house allows one full scan every 15 minutes
 local FULL_WAIT = 90           -- seconds a full scan waits for the auction house to answer
-local FULL_REUSE = 15          -- after this many seconds without an answer, read a list already there
+-- After this many seconds without an answer, read a list already there. Was 15: the answer to a big
+-- auction house can take longer, and the old list was then read in its place (Ben, Dec 28 and 29).
+local FULL_REUSE = 60
 local FULL_PER_TICK = 400      -- fallback auctions per tick when debugprofilestop is unavailable
 
 local MARKET_DAYS = 14         -- days of price history kept per item (one value per day)
@@ -66,7 +68,7 @@ local defaults = {
 	keepSlots = 0,        -- bag slots to keep free, counting purchases still in the mail (0: off)
 	maxPrice = 0,         -- copper one purchase may cost at most; finds above it are hidden (0: off)
 	maxUnits = 0,         -- units of stackable goods bought per purchase at most (0: all below the price)
-	sellButton = true,    -- the "Sell purchases" button at merchants
+	sellButton = true,    -- the steps with the sell button at merchants
 	tooltip = true,       -- VendorFloor's values in item tooltips (#119, 8a: on by default)
 	useAuctionator = true, -- Auctionator's latest prices where VendorFloor has none of its own (Prices.lua)
 	confirmOver = 50,

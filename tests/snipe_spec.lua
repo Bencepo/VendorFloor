@@ -330,4 +330,33 @@ describe("the Snipe page", function()
 		ns.RecordBuy(7000, 3, 1200, 6300, "vendor", "Hide")
 		assert.equal(3, ns.DayBar.State().mail)
 	end)
+
+	it("at a merchant: the steps with the button that sells, then all sold", function()
+		local clicks, post = 0, 6
+		ns.SellTodo = function() return post end
+		ns.mailWaiting, ns.mailGot = 0, 14
+		env.HasNewMail = function() return false end
+		local p = ns.DayBar.Merchant(env.CreateFrame("Frame"), function() clicks = clicks + 1 end)
+		p:Update(9, 0)
+		assert.is_false(p:IsShown()) -- switched off or no merchant
+		p.on = true
+		p:Update(9, 0)
+		assert.is_true(p:IsShown())
+		assert.matches("Sell 9 items", p.go.text or p.go.fs.text)
+		assert.equal("14 collected", p.steps[1].sub.text)
+		assert.equal("9 to sell", p.steps[2].sub.text)
+		assert.equal("6 to post", p.steps[3].sub.text)
+		assert.equal("Then: the auction house", p.foot.text)
+		p:Update(0, 9)
+		assert.is_true(p:IsShown())
+		assert.equal("9 sold", p.steps[2].sub.text)
+		-- nothing to post but mail waiting: back to the mailbox
+		post, ns.mailWaiting = 0, 3
+		p:Update(0, 9)
+		assert.equal("3 bought", p.steps[1].sub.text)
+		assert.equal("Then: the mailbox", p.foot.text)
+		p:Update(0, 0)
+		assert.is_false(p:IsShown())
+		assert.equal(0, clicks)
+	end)
 end)

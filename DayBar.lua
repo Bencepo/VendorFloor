@@ -176,3 +176,98 @@ function B.Update()
 end
 
 function B.Room() return B.on and B.ROOM or 0 end
+
+---------------------------------------------------------------------------
+-- At a merchant (sketch VF-BigFinds-Tagesknopf, part 2): the same steps next to the merchant's window, with
+-- the button that sells what VendorFloor bought. It replaces "Sell purchases" and shows only while there is
+-- something to sell or something was sold on this visit.
+---------------------------------------------------------------------------
+
+local MW, MH, RING = 252, 148, 28
+
+-- What stands under each step: state ("done", "now", nil) and text.
+function B.MerchantSteps(units, sold)
+	local mail, got, post = ns.mailWaiting or 0, ns.mailGot or 0, ns.SellTodo and ns.SellTodo() or 0
+	local waiting = mail > 0 or HasNewMail ~= nil and HasNewMail() == true
+	return {
+		mail = { state = not waiting and "done" or nil,
+			text = mail > 0 and L["%d bought"]:format(mail) or waiting and L["new mail"] or got > 0 and L["%d collected"]:format(got) or L["done"] },
+		vendor = { state = units > 0 and "now" or "done", text = units > 0 and L["%d to sell"]:format(units) or L["%d sold"]:format(sold) },
+		post = { text = post > 0 and L["%d to post"]:format(post) or "–" },
+		snipe = { text = L["ready"] },
+	}, post == 0 and waiting and L["Then: the mailbox"] or L["Then: the auction house"]
+end
+
+-- parent: the merchant's window; sell: what the click does.
+function B.Merchant(parent, sell)
+	local C = ns.C
+	local p = Kit.Panel(parent, C.panel)
+	ns.Flat(p, C.panel, C.gold)
+	p:SetSize(MW, MH)
+	p:SetPoint("TOPLEFT", parent, "TOPRIGHT", 6, 0)
+	p:EnableMouse(true)
+	p:Hide()
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	local art = UI and UI.Art and UI:Art("VendorFloor") or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
+	p.steps = {}
+	for i, step in ipairs(B.STEPS) do
+		local w = CreateFrame("Frame", nil, p)
+		w:SetHeight(64)
+		w:EnableMouse(true)
+		w.ring = w:CreateTexture(nil, "ARTWORK")
+		w.ring:SetTexture(art .. "ring")
+		w.ring:SetSize(RING, RING)
+		w.ring:SetPoint("TOP")
+		w.icon = w:CreateTexture(nil, "OVERLAY")
+		w.icon:SetPoint("CENTER", w.ring)
+		w.file = step.key == "snipe" and ns.SNIPE_ICON or art .. step.icon
+		w.label = Kit.Text(w, { template = "GameFontHighlight", justify = "CENTER" })
+		w.label:SetPoint("TOP", w.ring, "BOTTOM", 0, -4)
+		w.sub = Kit.Text(w, { color = C.muted, justify = "CENTER" })
+		w.sub:SetPoint("TOP", w.label, "BOTTOM", 0, -3)
+		Kit.Tip(w, step.label, TIPS[step.key])
+		p.steps[i] = w
+	end
+	p.go = ns.GoldButton(ns.FlatButton(p, MW - 24, 28, "primary"))
+	p.go:SetPoint("BOTTOM", 0, 34)
+	p.go:SetScript("OnClick", sell)
+	Kit.Tip(p.go, "VendorFloor", L["Sells the items VendorFloor bought, at most as many as it bought."])
+	p.foot = Kit.Text(p, { color = C.muted, justify = "CENTER", width = MW - 24 })
+	p.foot:SetPoint("BOTTOM", 0, 13)
+
+	function p:Update(units, sold)
+		self:SetShown(self.on and (units > 0 or sold > 0) or false)
+		if not self:IsShown() then return end
+		local steps, foot = B.MerchantSteps(units, sold)
+		local n = ns.FeatureOn("sell") and 4 or 3
+		local wide, x = (MW - 16) / n, 8
+		for i, w in ipairs(self.steps) do
+			local key = B.STEPS[i].key
+			local shown = key ~= "post" or n == 4
+			w:SetShown(shown)
+			if shown then
+				local s = steps[key]
+				local done, now = s.state == "done", s.state == "now"
+				local c = done and Kit.GREEN or now and C.gold or C.muted
+				w:SetWidth(wide)
+				w:ClearAllPoints()
+				w:SetPoint("TOPLEFT", x, -12)
+				x = x + wide
+				w.ring:SetVertexColor(c[1], c[2], c[3], 1)
+				w.icon:SetTexture(done and "Interface\\Buttons\\UI-CheckBox-Check" or w.file)
+				w.icon:SetSize(done and 20 or 14, done and 20 or 14)
+				if w.icon.SetDesaturated then w.icon:SetDesaturated(done) end
+				w.icon:SetVertexColor(c[1], c[2], c[3], 1)
+				w.label:SetWidth(wide - 2)
+				w.sub:SetWidth(wide - 2)
+				Kit.Color(w.label, (done or now) and C.text or C.muted)
+				Kit.Fit(w.label, B.STEPS[i].label)
+				Kit.Fit(w.sub, s.text)
+			end
+		end
+		self.go:SetText(units == 0 and L["All sold"] or units == 1 and L["Sell 1 item"] or L["Sell %d items"]:format(units))
+		self.go:SetEnabled(units > 0)
+		Kit.Fit(self.foot, foot)
+	end
+	return p
+end

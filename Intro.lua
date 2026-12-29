@@ -18,7 +18,7 @@ local STEPS = {
 	{ target = "list", side = "below", title = "Check",
 		text = "The best find stands on top, the next ones in this list. Click one: VendorFloor checks it against the live auctions." },
 	{ target = "action", side = "above", title = "Buy",
-		text = "Click this button to buy. Purchases come by mail: Collect purchases at the mailbox, Sell purchases at a merchant." },
+		text = "Click this button to buy. Purchases come by mail: collect them at the mailbox, sell them at a merchant." },
 	{ target = "menu", side = "belowright", title = "Share prices", share = true,
 		text = "Turn on price sharing: VendorFloor players of your faction swap the auction prices they see, so your quick rounds start with the items that bring gold right now. The more players share, the better it works for everyone. Only item prices, no gold or purchases. Settings > Prices switches it off again." },
 }

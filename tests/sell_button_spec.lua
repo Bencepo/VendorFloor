@@ -1,6 +1,6 @@
 local wow = require("tests.helpers.wow")
 
--- The "Sell purchases" button at merchants can be switched off in the settings.
+-- The steps with the sell button at merchants can be switched off in the settings.
 describe("sell button at merchants", function()
 	local ns, env, fire, made, bags
 
@@ -38,14 +38,39 @@ describe("sell button at merchants", function()
 		ns.FlatButton = nil
 		local events = made[#made] -- Trade.lua's event frame is the last one created
 		fire = function(event) events.scripts.OnEvent(events, event) end
-		ns.db = { bought = {} }
+		ns.db = { bought = { [7000] = { units = 2, cost = 600 } } }
+		env.items[7000] = { name = "Plain Cloth", sell = 500 }
+		bags[1] = { itemID = 7000, stackCount = 2 }
 		ns.SetDB(ns.db)
+		-- the panel itself is DayBar.lua's (tests/snipe_spec.lua)
+		ns.DayBar = { Merchant = function()
+			local p = Frame()
+			p.Update = function(self, units, sold) self.shown = self.on and (units > 0 or sold > 0) or false end
+			return p
+		end }
 	end)
 
 	it("shows by default, also for settings saved before the option existed", function()
 		fire("MERCHANT_SHOW")
 		assert.is_true(ns.tradeTest.SellButton():IsShown())
 		fire("MERCHANT_CLOSED")
+		assert.is_false(ns.tradeTest.SellButton():IsShown())
+	end)
+
+	it("stays away with nothing to sell, and until the merchant closes after a sale", function()
+		bags[1] = nil
+		fire("MERCHANT_SHOW")
+		assert.is_false(ns.tradeTest.SellButton():IsShown())
+		fire("MERCHANT_CLOSED")
+		bags[1] = { itemID = 7000, stackCount = 2 }
+		fire("MERCHANT_SHOW")
+		assert.is_true(ns.tradeTest.SellButton():IsShown())
+		env.C_Container.UseContainerItem(0, 1)
+		bags[1] = nil
+		fire("BAG_UPDATE_DELAYED")
+		assert.is_true(ns.tradeTest.SellButton():IsShown())
+		fire("MERCHANT_CLOSED")
+		fire("MERCHANT_SHOW")
 		assert.is_false(ns.tradeTest.SellButton():IsShown())
 	end)
 

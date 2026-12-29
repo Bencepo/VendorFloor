@@ -2,6 +2,8 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "At a merchant: the steps of the day (Mail, Vendor, Post, Snipe) stand next to the window, with one button that sells what you bought and a line that says where to go next. It replaces \"Sell purchases\" and only shows while there is something to sell." },
+	{ 1, "Full scan: while the auction house takes its time, the list of an earlier scan is no longer read in place of the new one after 15 seconds." },
 	{ 1, "Groups: senseless combinations are left out even when the group names the suffix: leather \"of the Knight\", \"of the Champion\" or \"of the Defender\", \"of the Channeler\", \"of the Hierophant\", \"of Defense\" and \"of Nature's Wrath\" anywhere, \"of the Elder\" on leather, mail, plate and shields, strength on daggers and bows, tank and paladin stats on staves, and armour of a type the class no longer wears at that level. Two sales of your own bring a combination back." },
 	{ 1, "Sell: gear nobody else lists is no longer offered at the bare break-even. Its price lies between what similar items ask and what your gear of that kind really brought, and at least covers the deposits until it sells and your minimum profit." },
 	{ 1, "Full scan: a new list is read at once, even when the game does not report it, and the list of the last scan is never taken for a new one after a /reload." },
@@ -58,7 +60,7 @@ ns.WhatsNew = {
 	{ 1, "Sales were counted twice (once more after the gold was taken from the mail), and the second count marked another auction of the same item as sold. Sell rates, units sold per day, price steps after unsold auctions and the demand shown for groups are right now, and older data is corrected once at login." },
 	{ 1, "Settings in six tabs: Scanning, Flips and Limits are pages of Profit, Look and Alerts are pages of General, and the new tab Hidden leads to everything you ignored or hid." },
 	{ 1, "The look \"Auction house (Blizzard)\" is gone; players who used it get the default look." },
-	{ 1, "One key for everything: the key binding and the macro click the main button on screen, on every page: buy, search, post, skip, cancel an auction, and also \"Collect purchases\" at the mailbox and \"Sell purchases\" at a merchant. A greyed button does nothing. The macro is called \"VF Main Button\" now (/vf click); a \"VF Buy\" macro is renamed and stays on your action bar, /vf buy still works." },
+	{ 1, "One key for everything: the key binding and the macro click the main button on screen, on every page: buy, search, post, skip, cancel an auction, and also collect at the mailbox and sell at a merchant. A greyed button does nothing. The macro is called \"VF Main Button\" now (/vf click); a \"VF Buy\" macro is renamed and stays on your action bar, /vf buy still works." },
 	{ 1, "Lists on the Buy side (groups, finds, shopping lists, Waylaid and so on) have a scroll bar when they are longer than the window." },
 	{ 1, "Groups: many groups at once are priced faster." },
 	{ 1, "Buy: with continuous mode running on the Profit side, items can be opened and bought at once. Its checks and rounds wait while you have an item open and go on 15 seconds after your last click." },
@@ -232,4 +234,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "c9c10363"
+ns.WhatsNewSum = "68c384c7"
