@@ -43,9 +43,11 @@ local function Finds()
 	-- a scan the groups were not evaluated for yet (that happens when their page opens): the way there, no number
 	local r, scan = G.result, G.Scan and G.Scan.Here()
 	if scan and not (r and (r.scan == scan.time or not r.scan and (r.at or 0) >= scan.time)) then return { key = "groups", n = 0 } end
+	-- neither a scan nor a search this session (Ben, Dec 29: the list was short and did not say why)
+	if not r then return not (G.run or ns.full and ns.full.active) and { key = "scan", n = 0, say = L["no finds for your groups yet"] } or nil end
 	local n, gold, top, best = 0, 0, nil, 0
 	-- all finds of the list, whichever group is clicked on the page
-	for _, c in ipairs(r and r.list or {}) do
+	for _, c in ipairs(r.list or {}) do
 		if G.Counts(c) then
 			local gain = max(G.Profit(c, c.unit) or 0, 0) * (c.de and 1 or Day(Hours(c.id, c.name)))
 			n, gold = n + 1, gold + gain
@@ -113,7 +115,7 @@ function T.Data()
 			list[#list + 1] = e
 		end
 	end
-	local order = { mail = 0, post = 1, groups = 2, snipe = 3, craft = 4, vendor = 5, de = 6 }
+	local order = { mail = 0, post = 1, groups = 2, snipe = 3, craft = 4, vendor = 5, de = 6, scan = 7 }
 	table.sort(list, function(a, b)
 		-- the mail first: what it holds is part of the rest
 		if (a.key == "mail") ~= (b.key == "mail") then return a.key == "mail" end
@@ -137,6 +139,7 @@ local KINDS = {
 	mail = { "bag", L["Collect your mail"], L["At the mailbox: collect what you bought and what sold."] },
 	post = { "gavel", L["Post"], L["On Sell: post what is worth it, one click each."], ToSell },
 	groups = { "layers", L["Buy from your groups"], L["The finds of your last search or full scan."], function() ns.ShowBuyTab("Groups") end },
+	scan = { "scan", L["Full scan"], L["Click \"Full scan\" at the top of the window: it finds what is worth buying for your groups."], function() ns.ShowBuyTab("Groups") end },
 	snipe = { "target", L["Buy below the vendor price"], L["On Snipe: look for the next finds."], function() ns.SetSide("buy") end },
 	craft = { "flame", L["Craft for your stock"], L["What is missing of the stock you set for a recipe (right-click it under Buy > Crafting)."], function() ns.ShowCraft() end },
 	vendor = { "coin", L["Sell to a merchant"], L["At a merchant: sell what you bought below the vendor price."] },
@@ -182,7 +185,7 @@ function T.Paint()
 		local k = KINDS[e.key]
 		local open = k[4] and (k[5] or ns.ahOpen) and k[4] or nil
 		rows[i] = { icon = art .. k[1], cells = { k[2], e.n > 0 and tostring(e.n) or "", e.gold and Kit.Money(e.gold) or "–" },
-			subs = { e.top and L["best: %s"]:format(e.top) or "", "", "" },
+			subs = { e.top and L["best: %s"]:format(e.top) or e.say or "", "", "" },
 			onClick = function() if open then open() end end,
 			tip = function() return { k[2], k[3], open and L["Click: go there."] or k[4] and L["The auction house must be open."] or nil } end }
 	end

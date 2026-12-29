@@ -96,7 +96,8 @@ describe("item card, Today and stock", function()
 		assert.is_true(ns.Today.win:IsShown())
 		P.SetKeep(c, 0)
 		assert.is_nil(ns.db.craftKeep.Me)
-		assert.equal(0, #ns.Today.Data())
+		list = ns.Today.Data()
+		assert.same({ 1, "scan" }, { #list, list[1].key }) -- no search and no scan this session: it says so
 	end)
 
 	it("Today counts all finds of the list, whichever group is clicked", function()
@@ -106,7 +107,15 @@ describe("item card, Today and stock", function()
 		G.Profit = function() return 700 end
 		G.Learn.Of = function() return 1 end
 		G.Scan.Here = function() return nil end
-		assert.equal(0, #ns.Today.Data()) -- no search yet
+		local before = ns.Today.Data()
+		assert.same({ 1, "scan", 0 }, { #before, before[1].key, before[1].n }) -- no search yet
+		assert.is_nil(before[1].gold)
+		ns.ToggleToday()
+		assert.matches("no finds", before[1].say)
+		ns.ToggleToday()
+		ns.full.active = true -- the scan runs: nothing to tell
+		assert.equal(0, #ns.Today.Data())
+		ns.full.active = false
 		G.result = { groups = {}, list = { a, b, held }, at = 100 }
 		G.sel = { name = "not in the search" }
 		local list, sum = ns.Today.Data()

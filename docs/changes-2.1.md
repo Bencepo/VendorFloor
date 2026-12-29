@@ -4,7 +4,7 @@ Collected while it was built (the unreleased 2.0.1 and 2.0.2 included), newest f
 
 - Snipe: "Min. profit per find" counts the whole find instead of one unit, because one click buys all of it. 40 leather at 15c each are a find worth 6s. Finds of several units show the profit of each below their total.
 - Item card: right-click an item on Snipe, Sell, Groups, Crafting or in a search. It shows what is left of it at the auction house, disenchanted or at a merchant, the best way first, next to what you paid, deposits lost, prices and your own sales.
-- Today (Settings > General > Lists and tools, or /vf today): what is worth doing now, the most gold first: posting, finds, crafting for your stock, merchant, disenchanting. A click leads there.
+- Today (Settings > General > Lists and tools, or /vf today): what is worth doing now, the most gold first: posting, finds, crafting for your stock, merchant, disenchanting. A click leads there. Without a full scan or a search since the login, a line says that your groups have no finds yet.
 - Crafting: keep a stock. Right-click a recipe and set how many you always want to have. The list shows "2 / 10", and the prompt suggests what is missing.
 - Statistics: what you bought through your groups and then gave to a merchant or disenchanted counts with its loss. Before, a group looked better than it was.
 - Sniping goes on by itself when something interrupts it, such as changing the window's size. Only Stop, the pause button or leaving the auction house ends it.
