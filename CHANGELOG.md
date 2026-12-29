@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Item card: right-click an item on Snipe, Sell, Groups, Crafting or in a search. It shows what is left of it at the auction house, disenchanted or at a merchant, the best way first, next to what you paid, deposits lost, prices and your own sales.
+- Today (Settings > General > Lists and tools, or /vf today): what is worth doing now, the most gold first: posting, finds, crafting for your stock, merchant, disenchanting. A click leads there.
+- Crafting: keep a stock. Right-click a recipe and set how many you always want to have. The list shows "2 / 10", and the prompt suggests what is missing.
+- Statistics: what you bought through your groups and then gave to a merchant or disenchanted counts with its loss. Before, a group looked better than it was.
 - Sniping goes on by itself when something interrupts it, such as changing the window's size. Only Stop, the pause button or leaving the auction house ends it.
 - What you bought to sell and then gave to a merchant or disenchanted no longer counts as gold tied up in unsold gear. Bought back, it counts again with what you paid. What you paid is kept for 90 days instead of 30.
 - Snipe: today's purchases are one line with their number and profit. A click opens the last five, the rest scrolls. The room goes to the find.

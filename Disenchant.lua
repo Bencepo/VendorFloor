@@ -165,7 +165,7 @@ local deLoot -- loot of a disenchant whose item is not known yet: { mats, before
 
 -- One you had bought to sell leaves the books of the Buy side (Targets.lua): by its link, else the variant that
 -- is missing from the bags since the cast.
-local function BookOut(id, link, before)
+local function BookOut(id, link, before, mats)
 	local P = ns.Paid
 	if not P then return end
 	local key = link and P.KeyOf(id, link)
@@ -175,11 +175,17 @@ local function BookOut(id, link, before)
 			if tonumber(tostring(k):match("^%d+")) == id and (now[k] or 0) < n then key = k break end
 		end
 	end
-	if key then P.Out(key, 1) end
+	if not key then return end
+	local value = 0
+	for mat, n in pairs(mats) do
+		local pk = ns.PlainKey and ns.PlainKey(mat)
+		value = value + (pk and ns.MarketValue and (ns.MarketValue(pk)) or 0) * n * (ns.AH_CUT or 0.95)
+	end
+	P.Book(key, P.Out(key, 1), value)
 end
 
 local function Learn(id, mats, how, link, paid)
-	BookOut(id, link, paid)
+	BookOut(id, link, paid, mats)
 	local itemKey, kindKey = LearnKeys(id)
 	AddLearned(itemKey, mats)
 	AddLearned(kindKey, mats)

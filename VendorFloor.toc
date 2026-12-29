@@ -74,6 +74,8 @@ DayBar.lua
 Mailbox.lua
 Shopping.lua
 History.lua
+ItemCard.lua
+Today.lua
 WaylaidStatic.lua
 WaylaidData.lua
 WaylaidRoute.lua

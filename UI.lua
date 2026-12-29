@@ -253,7 +253,7 @@ local function RenderRowsNow()
 			if ns.DecorateRow then ns.DecorateRow(row, nil) end
 			if c then
 				row.icon:SetTexture(c.icon)
-				row.name:SetText((c.link or c.name) .. (c.qty ~= 1 and (" ×" .. c.qty) or ""))
+				row.name:SetText((c.link or c.name) .. (c.qty ~= 1 and (" ×" .. c.qty) or "") .. (ns.CraftPlan and ns.CraftPlan.StockText(c) or ""))
 				ns.RowColumns(row, Money(c.cost), Money(c.revenue), Gain(ns.UnitProfit(c)), Gain(c.profit),
 					c.route == "ah" and L["AH"] or L["merchant"])
 				row.mark:Hide()

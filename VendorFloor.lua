@@ -794,6 +794,8 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		Print(L["Taskbar flash: %s"]:format(db.flash and L["on"] or L["off"]))
 	elseif cmd == "craft" then
 		ns.PrintCraft()
+	elseif cmd == "today" then
+		ns.ToggleToday()
 	elseif cmd == "sales" then
 		ns.PrintSales()
 	elseif cmd == "de" and arg == "debug" then

@@ -41,7 +41,7 @@ local function GroupDays()
 			local key = date("%Y-%m-%d", tonumber(t))
 			local d = days[key]
 			if not d then
-				d = { spent = 0, sold = 0, cost = 0, buys = 0, sales = 0, it = {} }
+				d = { spent = 0, sold = 0, cost = 0, buys = 0, sales = 0, out = 0, lost = 0, it = {} }
 				days[key] = d
 			end
 			cost, value, id = tonumber(cost) or 0, tonumber(value) or 0, tonumber(id) or 0
@@ -52,6 +52,13 @@ local function GroupDays()
 				local e = d.it[id] or { net = 0, n = 0 }
 				d.it[id] = e
 				e.net, e.n = e.net + value - cost, e.n + 1
+			elseif kind == "out" then
+				-- given to a merchant or disenchanted: what it cost counts, else a group looks better than it is
+				d.sold, d.cost = d.sold + value, d.cost + cost
+				d.out, d.lost = d.out + (tonumber(units) or 0), d.lost + cost - value
+				local e = d.it[id] or { net = 0, n = 0 }
+				d.it[id] = e
+				e.net = e.net + value - cost
 			end
 		end
 	end
@@ -69,7 +76,7 @@ local function DayNet(d, g)
 end
 Stats.DayNet = DayNet
 
-local function Row() return { spent = 0, sold = 0, cost = 0, dep = 0, buys = 0, sales = 0 } end
+local function Row() return { spent = 0, sold = 0, cost = 0, dep = 0, buys = 0, sales = 0, out = 0, lost = 0 } end
 
 local function Into(row, spent, sold, cost, buys, sales, dep)
 	row.spent, row.sold, row.cost = row.spent + (spent or 0), row.sold + (sold or 0), row.cost + (cost or 0)
@@ -112,6 +119,7 @@ local function Sum(keys)
 		if g then
 			s.sold, s.sales, s.bought = s.sold + g.sold, s.sales + g.sales, s.bought + g.spent
 			Into(s.groups, g.spent, g.sold, g.cost, g.buys, g.sales)
+			s.groups.out, s.groups.lost = s.groups.out + g.out, s.groups.lost + g.lost
 			for id, e in pairs(g.it) do Item(id, e.net, e.n) end
 		end
 	end
@@ -149,7 +157,7 @@ local function Finish(row)
 	local sold = row.sales > 0 or row.sold > 0
 	return { spent = row.spent > 0 and row.spent or nil, sold = sold and row.sold or nil,
 		profit = (sold or row.dep > 0) and row.sold - row.cost - row.dep or nil,
-		buys = row.buys, sales = row.sales, dep = row.dep, value = row.spent > 0 and row.value or nil }
+		buys = row.buys, sales = row.sales, dep = row.dep, out = row.out > 0 and row.out or nil, lost = row.out > 0 and row.lost or nil, value = row.spent > 0 and row.value or nil }
 end
 
 -- What is bought and not sold yet, whatever the period: units and what they cost.
@@ -191,7 +199,10 @@ function Stats.Data(period, now)
 		local snipe, groups, craft = Row(), Row(), Row()
 		Into(snipe, t.spent, t.sold, t.soldCost, cur.snipe.buys, cur.snipe.sales)
 		Into(groups, f.spent, f.sold, f.soldCost, cur.groups.buys, cur.groups.sales, f.deposits)
-		for _, g in pairs(GroupDays()) do Into(groups, g.spent, g.sold, g.cost) end
+		for _, g in pairs(GroupDays()) do
+			Into(groups, g.spent, g.sold, g.cost)
+			groups.out, groups.lost = groups.out + g.out, groups.lost + g.lost
+		end
 		Into(craft, c.spent, c.sold, c.soldCost, cur.craft.buys, cur.craft.sales)
 		cur.snipe, cur.groups, cur.craft = snipe, groups, craft
 		-- older purchases have no estimate: the value only when the days kept hold all of them
@@ -647,6 +658,7 @@ function Balance.Tip(key, r, stock)
 	local lines = { name,
 		{ L["Purchases"], tostring(row.buys) }, { L["Sales"], tostring(row.sales) } }
 	if row.dep > 0 then lines[#lines + 1] = { L["Lost deposits"], Amount(row.dep) } end
+	if (row.out or 0) > 0 then lines[#lines + 1] = { L["Given up: %d pieces, lost"]:format(row.out), Amount(floor(row.lost + 0.5)) } end
 	if st.units > 0 then
 		lines[#lines + 1] = { L["Unsold: %d pieces, cost"]:format(st.units), Amount(floor(st.cost + 0.5)) }
 	else
@@ -655,7 +667,7 @@ function Balance.Tip(key, r, stock)
 	if key == "snipe" then
 		lines[#lines + 1] = L["Sold: at a merchant."]
 	elseif key == "groups" then
-		lines[#lines + 1] = L["Purchases from your groups, the watchlist and Market Flips. Sales: auctions, read from the mail."]
+		lines[#lines + 1] = L["Purchases from your groups, the watchlist and Market Flips. Sales: auctions, read from the mail, and what you gave to a merchant or disenchanted."]
 	else
 		lines[#lines + 1] = L["Materials bought after clicking a recipe. Sales: crafted goods you auctioned, against the materials; those you already had count at their price when you started."]
 	end

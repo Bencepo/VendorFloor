@@ -1947,6 +1947,7 @@ function ns.SellClick(frame, button)
 		if MenuUtil and MenuUtil.CreateContextMenu then
 			MenuUtil.CreateContextMenu(frame, function(_, root)
 				root:CreateTitle(row.name)
+				root:CreateButton(L["Item card"], function() ns.ShowCard(row) end)
 				root:CreateButton(L["Set your price"], function() AskPrice(row) end)
 				local key = ns.OwnKey(row)
 				if key and db.sellPrices and db.sellPrices[key] then

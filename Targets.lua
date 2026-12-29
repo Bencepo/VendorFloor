@@ -227,9 +227,25 @@ function P.Out(key, units)
 		local take = min(lot[1], left)
 		cost, left = cost + lot[2] / lot[1] * take, left - take
 	end
-	gone.cost = cost
-	P.Take(key, units)
+	gone.cost, gone.had, gone.parts = cost, units, {}
+	P.Take(key, units, function(group, n, c) gone.parts[#gone.parts + 1] = { group, n, c } end)
 	return gone
+end
+
+-- More of the same went.
+function P.Join(old, more)
+	old.units, old.cost, old.had = old.units + more.units, old.cost + more.cost, old.had + more.had
+	for _, part in ipairs(more.parts) do old.parts[#old.parts + 1] = part end
+end
+
+-- What went for good: its loss (or gain) into the books of the groups it came from. unit: what one brought.
+function P.Book(key, gone, unit)
+	if not (gone and gone.units > 0 and gone.had > 0) then return end
+	local id, name = tostring(key):match("^(%d+):?(.*)$")
+	for _, part in ipairs(gone.parts) do
+		local n = floor(part[2] * gone.units / gone.had + 0.5)
+		if n > 0 then ns.GroupBook.Out(part[1], tonumber(id), name ~= "" and name or ns.GetItemInfo(tonumber(id)), n, part[3] / part[2] * n, (unit or 0) * n) end
+	end
 end
 
 function P.Back(key, gone, units)
@@ -253,6 +269,7 @@ end
 -- What came through which group (Ben, Dec 28; the page showing it comes later): db.groupBook.log[i] =
 --   "buy;time;group;item;units;cost;counted sale price per unit;counted hours to a sale;name"
 --   "sold;time;group;item;units;cost;income after the cut;;name"
+--   "out;time;group;item;units;cost;income;;name" (Dec 29: given to a merchant, or disenchanted: what its materials bring)
 -- group: the number in group.uid (a name may change), "watch" or "rest" for the addon's own groups;
 -- db.groupBook.names[group] = its latest name.
 ---------------------------------------------------------------------------
@@ -301,6 +318,11 @@ function B.Bought(row, id, name, units, cost)
 	local hours = learn and learn.Of(id, name)
 	Line("buy", Now(), uid, id, units, floor(cost + 0.5), floor(row.price or row.value or 0), hours and ("%.1f"):format(hours) or "", name or "")
 	return uid
+end
+
+function B.Out(uid, id, name, units, cost, income)
+	if not Book() then return end
+	Line("out", Now(), uid, id, units, floor(cost + 0.5), floor((income or 0) + 0.5), "", name or "")
 end
 
 function B.Sold(uid, id, name, units, cost, unit)

@@ -2349,7 +2349,7 @@ end
 
 function S.RowClick(r, button)
 	if r.result then
-		if button == "RightButton" then return end
+		if button == "RightButton" then return ns.ShowCard({ id = r.result.id, name = r.result.name, key = r.result.key, commodity = r.result.commodity }) end
 		S.Open(r.result)
 		return
 	end

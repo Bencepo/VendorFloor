@@ -372,6 +372,7 @@ function ns.DealMenu(owner, d)
 	if MenuUtil and MenuUtil.CreateContextMenu then
 		MenuUtil.CreateContextMenu(owner, function(_, root)
 			root:CreateTitle(d.name or ("item:" .. d.id))
+			root:CreateButton(L["Item card"], function() ns.ShowCard(d) end)
 			root:CreateButton(L["Hide this item"], function() Ignore(d) end)
 			if ns.FeatureOn("buy") then
 				root:CreateButton(L["Add to watchlist"], function() if ns.WishPrefill then ns.WishPrefill(d.id, d.price) end end)

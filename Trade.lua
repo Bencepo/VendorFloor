@@ -751,7 +751,8 @@ end
 local paidBags, paidGone = nil, {}
 local function TrackPaid(t)
 	local P = ns.Paid
-	if not (merchantOpen and paidBags and P) then return end
+	local went = {} -- [item ID] = units: not a sale of what Snipe bought
+	if not (merchantOpen and paidBags and P) then return went end
 	local now = {}
 	for _, bag in ipairs(BAGS) do
 		for slot = 1, NumSlots(bag) do
@@ -765,11 +766,8 @@ local function TrackPaid(t)
 		local gone, id = before - (now[key] or 0), tonumber(tostring(key):match("^%d+"))
 		if gone > 0 and handed[id] and handed[id] >= t then
 			local out, old = P.Out(key, gone), paidGone[key]
-			if out and old then
-				old.units, old.cost = old.units + out.units, old.cost + out.cost
-			elseif out then
-				paidGone[key] = out
-			end
+			if out and id then went[id] = (went[id] or 0) + out.units end
+			if out and old then P.Join(old, out) elseif out then paidGone[key] = out end
 		end
 	end
 	for key, old in pairs(paidGone) do
@@ -778,16 +776,23 @@ local function TrackPaid(t)
 		if old.units <= 0 then paidGone[key] = nil end
 	end
 	paidBags = now
+	return went
+end
+
+-- The merchant closes: nothing can be bought back into the books any more.
+local function BookPaid()
+	for key, old in pairs(paidGone) do ns.Paid.Book(key, old, SellPrice(tonumber(tostring(key):match("^%d+")))) end
+	paidBags, paidGone = nil, {}
 end
 
 local function TrackBags()
 	local now = CountBought()
 	local t = GetTime()
-	TrackPaid(t)
+	local went = TrackPaid(t)
 	if merchantOpen and bagCounts then
 		local sold = false
 		for itemID, before in pairs(bagCounts) do
-			local gone = before - (now[itemID] or 0)
+			local gone = before - (now[itemID] or 0) - (went[itemID] or 0)
 			local exp = handed[itemID]
 			local price = gone > 0 and exp and exp >= t and SellPrice(itemID)
 			if price and price > 0 then
@@ -937,7 +942,7 @@ events:SetScript("OnEvent", function(_, event, _, msg)
 		ShowSellButton()
 	elseif event == "MERCHANT_CLOSED" then
 		TrackBags()
-		paidBags, paidGone = nil, {}
+		BookPaid()
 		wipe(handed)
 		cursorItem = nil
 		merchantOpen = false

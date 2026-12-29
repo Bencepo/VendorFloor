@@ -167,6 +167,9 @@ end
 -- The right-click menu of a craft row.
 function P.FillMenu(root, c)
 	root:CreateTitle(c.name or c.recipe or "?")
+	if ns.ShowCard then root:CreateButton(L["Item card"], function() ns.ShowCard({ id = c.out, name = c.name, link = c.link }) end) end
+	local keep = P.Keep(c)
+	root:CreateButton(keep and L["Stock: always %d"]:format(keep) or L["Keep a stock"], function() P.AskKeep(c) end)
 	root:CreateButton(L["Ignore this recipe"], function() ns.CraftHide(c) end)
 	root:CreateButton(L["Ignored recipes (%d)"]:format(P.HiddenCount()), function() ns.ShowIgnoredRecipes() end)
 end
@@ -219,6 +222,11 @@ function P.UpdateIgnored(show)
 	f.summary:SetPoint("RIGHT", show and b or f.share, "LEFT", -12, 0)
 end
 
+local function InBags(id)
+	local get = C_Item and C_Item.GetItemCount
+	return get and (get(id) or 0) or 0
+end
+
 ---------------------------------------------------------------------------
 -- How many to craft: about one day of sales of the product
 ---------------------------------------------------------------------------
@@ -233,6 +241,11 @@ local SOURCE_TEXT = {
 -- your own sales of the product, else 10% of the units listed a day (price history), else 10% of
 -- the units in this session's full scan. Divided by the products per craft, 1 to 999.
 function P.Suggest(c)
+	local short, have, keep = P.Short(c)
+	if short and short > 0 then
+		short = min(short, P.MAX)
+		return short, L["Suggested %d: you have %d of the %d you want in stock."]:format(short, have, keep)
+	end
 	local pk = ns.PlainKey and ns.PlainKey(c.out)
 	local perDay, source
 	if pk and ns.FlipVolume then
@@ -250,6 +263,80 @@ function P.Suggest(c)
 	return n, (SOURCE_TEXT[source] or SOURCE_TEXT.listed):format(n)
 end
 
+---------------------------------------------------------------------------
+-- A stock per recipe (Ben, Dec 29): db.craftKeep[char][recipe ID] = products you always want to have, counted
+-- over bags, mail and auction house. The crafting tab shows "2 of 10", the prompt suggests what is missing.
+---------------------------------------------------------------------------
+
+function P.Keep(c)
+	local db = DB()
+	local mine = db and type(db.craftKeep) == "table" and db.craftKeep[ns.CharKey()]
+	return c and c.id and mine and mine[c.id] or nil
+end
+
+function P.SetKeep(c, n)
+	local db = DB()
+	if not (db and c and c.id) then return end
+	db.craftKeep = type(db.craftKeep) == "table" and db.craftKeep or {}
+	local char = ns.CharKey()
+	local mine = db.craftKeep[char] or {}
+	mine[c.id] = n and n > 0 and n or nil
+	db.craftKeep[char] = next(mine) and mine or nil
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- The products you have.
+function P.Have(c)
+	local stock = ns.Groups and ns.Groups.Stock
+	if not stock then return InBags(c.out) end
+	local here, mail, up = stock.Of({ id = c.out, name = c.name, mat = true })
+	return here + mail + up
+end
+
+-- Crafts missing to the stock, the products you have, the stock; nil without one set.
+function P.Short(c)
+	local keep = P.Keep(c)
+	if not keep then return nil end
+	local have = P.Have(c)
+	return max(math.ceil((keep - have) / max(c.qty or 1, 0.01) - 1e-9), 0), have, keep
+end
+
+-- The recipes with something missing: { { c, crafts, have, keep } ... }, the most gold first. Only recipes with a
+-- profit: a stock is never a reason to craft at a loss.
+function P.ShortList()
+	local list = {}
+	local db = DB()
+	if not (db and type(db.craftKeep) == "table" and db.craftKeep[ns.CharKey()] and ns.CraftResults) then return list end
+	for _, c in ipairs((ns.CraftResults())) do
+		local crafts, have, keep = P.Short(c)
+		if crafts and crafts > 0 then list[#list + 1] = { c = c, crafts = crafts, have = have, keep = keep } end
+	end
+	tsort(list, function(a, b) return a.c.profit * a.crafts > b.c.profit * b.crafts end)
+	return list
+end
+
+-- Behind the recipe's name: "2 / 10", in gold while something is missing.
+function P.StockText(c)
+	local short, have, keep = P.Short(c)
+	if not short then return "" end
+	return ("  |cff%s%d / %d|r"):format(short > 0 and "e0b45a" or "8fc48f", have, keep)
+end
+
+function P.AskKeep(c, again)
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Confirm) then return end
+	local text = L["How many of it do you always want to have, in your bags, the mail and the auction house? 0: no stock."]
+	if again then text = L["Enter a whole number from 0 to 999."] .. "\n" .. text end
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = c.name or c.recipe or "VendorFloor", key = "craftKeep", text = text,
+		edit = { default = tostring(P.Keep(c) or 10), max = 3 }, accept = L["Save"],
+		onAccept = function(_, typed)
+			local n = tonumber((tostring(typed or "")):match("^%s*(%d+)%s*$"))
+			if n then P.SetKeep(c, n) else P.AskKeep(c, true) end
+		end,
+	})
+end
+
 -- A whole number from 1 to 999, else nil.
 function P.ParseCount(text)
 	local n = tonumber((tostring(text or "")):match("^%s*(%d+)%s*$"))
@@ -260,11 +347,6 @@ end
 ---------------------------------------------------------------------------
 -- The reagents to buy, and the product's target
 ---------------------------------------------------------------------------
-
-local function InBags(id)
-	local get = C_Item and C_Item.GetItemCount
-	return get and (get(id) or 0) or 0
-end
 
 -- The reagents for n crafts minus what the bags hold: { { id, need, src } ... } for the auction
 -- house, and the ones a merchant sells cheaper apart (merchant).

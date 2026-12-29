@@ -4251,7 +4251,12 @@ function G.Draw()
 		row.cells, row.subs, row.subColors, row.dim = cells, subs, { { 0.56, 0.77, 0.56, 1 } }, dim or nil
 		row.icon, row.link, row.itemID, row.selected = c.icon, c.link, c.id, G.pick == c
 		row.tint, row.glow = new and { 0.3, 0.9, 0.4, 0.1 } or nil, new or nil
-		row.onClick = function() G.LoopSeen(c) G.Select(c) ns.RefreshWindow() end
+		row.onClick = function(_, button)
+			if button == "RightButton" then return ns.ShowCard({ id = c.id, name = c.name, link = c.link, commodity = c.commodity }) end
+			G.LoopSeen(c)
+			G.Select(c)
+			ns.RefreshWindow()
+		end
 		row.tip = function() return G.Tip(c) end
 	end
 	local function Put(c, dim)
