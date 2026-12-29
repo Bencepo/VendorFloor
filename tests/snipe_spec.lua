@@ -199,7 +199,7 @@ describe("the Snipe page", function()
 			M.Update()
 			assert.is_false(M.frame.buy:IsShown())
 			assert.is_true(M.frame.ring:IsShown())
-			assert.equal("Watching the auction house", M.frame.name.text)
+			assert.equal("Watching the auction house", M.frame.title.text)
 			ns.SetSide("buy")
 			M.Update()
 			assert.is_false(M.Shown())
@@ -214,12 +214,27 @@ describe("the Snipe page", function()
 			assert.is_false(M.Shown())
 		end)
 
+		it("is a square whose button takes the whole width", function()
+			local f = M.frame
+			assert.equal(M.W, M.H)
+			assert.is_false(f.title:IsShown())
+			assert.is_true(f.name:IsShown())
+			assert.truthy(f.name.text:find("Gauntlet", 1, true))
+			assert.equal(ns.Money(950), f.cost.text)
+			assert.equal(ns.Money(2140), f.pays.text)
+			assert.equal(M.ROOM, f.buy:GetWidth())
+			ns.deals[d.k], ns.order[1] = nil, nil
+			M.Update()
+			for _, w in ipairs(f.withFind) do assert.is_false(w:IsShown()) end
+			assert.is_true(f.title:IsShown())
+		end)
+
 		it("rests on Groups and Crafting", function()
 			ns.Groups.OnScreen = function() return true end
 			M.Update()
 			assert.is_true(M.Shown())
 			assert.is_false(M.frame.buy:IsShown())
-			assert.equal("Paused", M.frame.name.text)
+			assert.equal("Paused", M.frame.title.text)
 		end)
 
 		it("buys with the same steps: a click checks, the next one buys, the page's own click lets it go", function()
