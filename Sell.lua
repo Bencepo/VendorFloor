@@ -698,14 +698,13 @@ function ns.SellPlan(row)
 		Lower()
 	end
 	-- a purchase nobody else lists, worth less than you paid by the prices of others: tried at the break-even
-	-- instead of held (Ben, Dec 28, "Master's Vest of the Channeler"); held once yours ran out unsold there
+	-- instead of held (Ben, Dec 28, "Master's Vest of the Channeler"). Also after it ran out there (Ben, Dec 29, "Duskwoven Turban of
+	-- Shadow Wrath": "below cost" with no other auction): held it never sells. The deposits lost end it (M.Fees).
 	p.raised = nil
-	local seen = p.history ---@type any
-	local most = seen and seen.limit
 	local open = not p.low and (p.basis == "flip" or p.tooHigh) and not p.lowered
 	local worth = open and M.Worthwhile(row, p) or p.breakEven
 	if p.price and p.price < worth and p.basis == "flip" and not (p.low or p.ignored or p.vendor or ownFloor)
-		and p.rule ~= "yours" and not (most and most <= p.breakEven) then
+		and p.rule ~= "yours" then
 		p.raised, p.price = p.price, worth
 	end
 	-- the only listing asks a fantasy price: whoever looks for the item sees that and yours. So it is not held

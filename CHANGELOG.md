@@ -6,6 +6,10 @@
 
 - **Worth more than the merchant pays**: what you bought on Snipe is no longer sold to a merchant when disenchanting or the auction house brings clearly more. The merchant's panel lists those items with the better way and how much more it brings; the x sells one there all the same. A find on Snipe says it before you buy.
 
+### Fixed
+
+- Sell: a purchase nobody else lists is no longer held as "below cost" after it ran out unsold. It goes up at your break-even again.
+
 ## 2.1.0-beta
 
 VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. This is a beta: please tell us what goes wrong (Settings > Report a bug).
