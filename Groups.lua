@@ -116,8 +116,10 @@ end
 local function Resume(co)
 	if G.job ~= co then return end
 	sliceAt = Clock()
+	local from = sliceAt
 	local ok, err = coroutine.resume(co)
 	sliceAt = nil
+	if from then G.slices, G.slowest = (G.slices or 0) + 1, max(G.slowest or 0, Clock() - from) end
 	if not ok then
 		G.job, G.run = nil, nil
 		if geterrorhandler then geterrorhandler()(err) end
@@ -2142,6 +2144,14 @@ local function Running(msg)
 	if ns.RefreshWindow then Outside(ns.RefreshWindow) end
 end
 
+-- The same while a full scan is evaluated: nothing else changes on screen until the end, so only the line is
+-- written (Ben, Dec 29: the redraws took the frame rate to 6).
+function G.ScanStatus(msg)
+	ns.ShopStatus(msg)
+	local p = G.page
+	if p and p.status and p.root:IsShown() then ns.FitLine(p.status, msg) end
+end
+
 -- A redraw as soon as there is something new to show, at most 5 times a second.
 local function Redraw()
 	if GetTime() - drawnAt < 0.2 and GetTime() >= drawnAt then return end
@@ -2180,7 +2190,7 @@ local function Finish(run)
 	G.Forget()
 	for i, group in ipairs(run.groups) do
 		if run.scan then
-			Running(L["Evaluating your full scan …"] .. " " .. L["%d of %d"]:format(i, #run.groups))
+			G.ScanStatus(L["Evaluating your full scan …"] .. " " .. L["%d of %d"]:format(i, #run.groups))
 		elseif #run.groups > 1 then
 			Running(L["Pricing group %d of %d …"]:format(i, #run.groups))
 		end
@@ -3174,7 +3184,16 @@ local SORT = {
 -- The rows the table shows: those that keep the margins, sorted; second: how many it hides; third: those
 -- held back (G.Held), in the same order. The selected row keeps its place until G.Enough moves on.
 function G.View(group)
+	local memo = G.drawing -- one redraw asks for it several times
+	if memo and memo[1] and memo.group == group then return memo[1], memo[2], memo[3] end
+	local shown, hidden, held = G.ViewNow(group)
+	if memo then memo.group, memo[1], memo[2], memo[3] = group, shown, hidden, held end
+	return shown, hidden, held
+end
+
+function G.ViewNow(group)
 	local shown, held, value, hidden = {}, {}, {}, 0
+	local loop = G.loop.on
 	local key, desc = G.SortState()
 	local get = SORT[key] or SORT.profit
 	-- by each row's own price (G.Check updates it): a purchase under way does not move the
@@ -3189,7 +3208,7 @@ function G.View(group)
 		end
 	end
 	local function Before(x, y)
-		local nx, ny = G.IsNew(x), G.IsNew(y)
+		local nx, ny = loop and G.IsNew(x), loop and G.IsNew(y)
 		if nx ~= ny then return nx end -- new finds of continuous mode on top until clicked
 		local wx, wy = x.group and x.group.virtual == "watch" or false, y.group and y.group.virtual == "watch" or false
 		if wx ~= wy then return wx end -- then what you watch
@@ -3304,6 +3323,7 @@ G.AfterPick = Advance
 
 -- A row that is gone or used up: out of every list; the next one is selected (never bought).
 function G.Drop(c)
+	G.Recount()
 	local at = PlaceIn((G.View(G.sel)), c)
 	local lists = {}
 	if G.result then lists[1] = G.result.list end
@@ -3321,6 +3341,7 @@ end
 
 -- The fresh auctions against the selected row: its price, units and group price as they are now.
 function G.Check(c)
+	G.Recount()
 	if c and c.mat then return G.Mat.Check(c) end
 	local S = ns.shop
 	if not (c and S and S.sel == c and G.pick == c and c.full) or Reading() then return end
@@ -4688,8 +4709,31 @@ local function Chips(groups, hasFinds)
 	return chips
 end
 
+-- The finds of a group that count, as item ids (Uid): kept for a second, or until a price, a purchase or a
+-- margin changes them (G.Recount).
+G.counting = {}
+function G.Recount() G.counting = {} end
+function G.Counting(g)
+	local list = G.found[g]
+	if not list then return nil end
+	local sig = tostring(db.groupMinProfit) .. "|" .. tostring(db.groupBelow) .. "|" .. tostring(g.minProfit) .. "|" .. tostring(g.pct)
+	local e = G.counting[g]
+	if e and e.list == list and e.size == #list and e.sig == sig and GetTime() - e.at < 1 then return e.ids end
+	local ids = {}
+	for _, c in ipairs(list) do if G.Counts(c) then ids[#ids + 1] = Uid(c) end end
+	G.counting[g] = { list = list, size = #list, sig = sig, at = GetTime(), ids = ids }
+	return ids
+end
+
 function G.Refresh()
 	if not page then return end
+	G.drawing = {}
+	local ok, err = pcall(G.Draw)
+	G.drawing = nil
+	if not ok then error(err, 0) end
+end
+
+function G.Draw()
 	local Kit = ns.Kit
 	local groups = G.Every()
 	local found = false
@@ -4699,21 +4743,11 @@ function G.Refresh()
 	local inResult = false
 	if G.folderSel then G.sel, inResult = FolderView(G.folderSel) end
 	local rows, placed = {}, {}
-	-- each group's finds are counted once per redraw
-	local counted = {}
 	local function Count(list)
 		local n
 		for _, g in ipairs(list) do
-			local own = counted[g]
-			if own == nil then
-				own = false
-				if G.found[g] then
-					own = 0
-					for _, c in ipairs(G.found[g]) do if G.Counts(c) then own = own + 1 end end
-				end
-				counted[g] = own
-			end
-			if own then n = (n or 0) + own end
+			local ids = G.Counting(g)
+			if ids then n = (n or 0) + #ids end
 		end
 		return n
 	end
@@ -4873,8 +4907,8 @@ function G.Refresh()
 			for _, g in ipairs(list) do
 				if (g.ticked or not anyTicked) and G.found[g] then
 					n, seen = n or 0, seen or {}
-					for _, c in ipairs(G.found[g]) do
-						if not seen[Uid(c)] and G.Counts(c) then n, seen[Uid(c)] = n + 1, true end
+					for _, uid in ipairs(G.Counting(g)) do
+						if not seen[uid] then n, seen[uid] = n + 1, true end
 					end
 				end
 			end
@@ -5000,7 +5034,8 @@ function G.Refresh()
 	for _, c in ipairs(view) do mats = mats and c.mat end
 	for _, c in ipairs(held) do mats = mats and c.mat end
 	local first = view[1]
-	local function Put(c, dim)
+	-- a row is written out once the table shows it: hundreds of finds, a dozen on screen
+	local function Fill(row, c, dim)
 		local now = G.Now(c)
 		local new = G.IsNew(c)
 		local name = (new and ("|cff6fdc6f" .. L["NEW"] .. "|r ") or "") .. (c.mat and G.Mat.RowName(c) or G.Coloured(c.name, c.quality))
@@ -5040,11 +5075,18 @@ function G.Refresh()
 		subs[1] = (subs[1] or "") .. (stock ~= "" and (subs[1] and "   " or "") .. stock or "")
 		for i = 2, #cells - 1 do subs[i] = subs[i] or "" end
 		subs[#cells] = hours or ""
-		items[#items + 1] = { cells = cells, subs = subs, subColors = { { 0.56, 0.77, 0.56, 1 } }, dim = dim or nil,
-			icon = c.icon, link = c.link, itemID = c.id, selected = G.pick == c,
-			tint = new and { 0.3, 0.9, 0.4, 0.1 } or nil, glow = new or nil,
-			onClick = function() G.LoopSeen(c) G.Select(c) ns.RefreshWindow() end,
-			tip = function() return G.Tip(c) end }
+		row.cells, row.subs, row.subColors, row.dim = cells, subs, { { 0.56, 0.77, 0.56, 1 } }, dim or nil
+		row.icon, row.link, row.itemID, row.selected = c.icon, c.link, c.id, G.pick == c
+		row.tint, row.glow = new and { 0.3, 0.9, 0.4, 0.1 } or nil, new or nil
+		row.onClick = function() G.LoopSeen(c) G.Select(c) ns.RefreshWindow() end
+		row.tip = function() return G.Tip(c) end
+	end
+	local function Put(c, dim)
+		items[#items + 1] = setmetatable({}, { __index = function(row, key)
+			setmetatable(row, {}) -- once
+			Fill(row, c, dim)
+			return row[key]
+		end })
 		if G.pick == c then pickAt = #items end
 	end
 	for _, c in ipairs(view) do Put(c) end

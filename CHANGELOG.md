@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Groups: evaluating a full scan no longer slows the game down. Missing item data is asked for in small portions, the window is not redrawn for every step, and the list of finds is drawn about four times as fast.
 - Sell: "vendor it" and "disenchant it" now also come when posting again no longer pays: yours ran out at least 3 times, and the deposits until a sale would cost more than a sale brings on top. That includes items held back because you paid more for them.
 - Sell: every "vendor it" is checked against disenchanting, and an item is never posted when disenchanting brings more than a sale. For characters with Enchanting; this check did not work before.
 - Sell: an item is no longer held for being below 80 % of its market value when yours sold lately at about that price.

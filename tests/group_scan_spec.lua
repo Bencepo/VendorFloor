@@ -152,6 +152,40 @@ describe("groups from the full scan", function()
 		assert.equal(1, #G.found[cloaks])
 	end)
 
+	it("missing items are asked for in portions, and the window is not redrawn meanwhile (Dec 29: 6 fps)", function()
+		local cloaks = Group("Cloaks", "cloak")
+		G.page.root:Show()
+		G.ShowPage()
+		local timers, asked, gone = {}, {}, {}
+		env.C_Item.GetItemInfoInstant = function(id)
+			local it = gone[id] or env.items[id]
+			if it then return id, "", "", it.equipLoc, 0, it.classID, it.subclassID end
+		end
+		env.C_Item.RequestLoadItemDataByID = function(id) asked[#asked + 1] = id end
+		X.Begin()
+		for id = 9001, 9300 do
+			gone[id] = { name = "Cloak " .. id, sell = 100, classID = 4, subclassID = 1, equipLoc = "INVTYPE_CLOAK", minLevel = 10, ilvl = 15, quality = 2 }
+			X.Record(id, { itemLevel = 15 }, nil, "Cloak " .. id .. " of the Owl", 100 + id, 1)
+		end
+		env.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+		X.Done()
+		local redraws, old, most, n = 0, ns.RefreshWindow, 0, 0
+		ns.RefreshWindow = function() redraws = redraws + 1 end
+		while timers[1] and n < 400 and #asked < 300 do
+			local before = #asked
+			table.remove(timers, 1)()
+			most, n = math.max(most, #asked - before), n + 1
+			-- 9001 never comes: the others go on
+			for _, id in ipairs(asked) do if id ~= 9001 then env.items[id] = gone[id] end end
+		end
+		assert.equal(300, #asked)
+		assert.is_true(most <= X.LOAD_BATCH)
+		assert.equal(0, redraws)
+		while timers[1] and n < 800 and not G.found[cloaks] do table.remove(timers, 1)() n = n + 1 end
+		assert.is_table(G.found[cloaks])
+		ns.RefreshWindow = old
+	end)
+
 	it("evaluates only once the tab shows, and only the ticked groups", function()
 		local a, b = Group("Cloaks", "cloak"), Group("Swords", "1h")
 		a.ticked = true

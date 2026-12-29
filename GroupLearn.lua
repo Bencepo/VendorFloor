@@ -243,6 +243,7 @@ function S.Of(c)
 end
 
 function S.Bought(id, name, n)
+	G.Recount()
 	builtAt = -math.huge
 	Build()
 	for _, key in ipairs({ id, id .. ":" .. (name or "") }) do

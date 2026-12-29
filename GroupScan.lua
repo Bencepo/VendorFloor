@@ -456,40 +456,80 @@ function X.Run(groups)
 	local run = { groups = groups, scan = scan.time, rows = {}, queries = {}, qi = 1, pages = 0, asked = 0, reused = 0, list = {},
 		ladders = {}, matq = { at = 0, all = {} } }
 	G.run, G.job = run, nil
+	G.slices, G.slowest, run.began = 0, 0, GetTime()
 	ns.ShopStatus(L["Evaluating your full scan …"])
-	return X.Load(run, 0)
+	return X.Load(run)
 end
 
 -- The items of the scan the game has no data of any more: without it an item has no name, level or vendor
 -- price and was left out without a word (Ben, Dec 29: 8 items of 40 were left of a cloth group a quarter of an
 -- hour after the scan). They are asked for first; it goes on when nothing new comes for LOAD_STILL looks.
-X.LOAD_STILL, X.LOAD_WAIT = 10, 0.2
-function X.Load(run, still, left)
-	if G.run ~= run then return false end
-	local missing, get = 0, C_Item and C_Item.RequestLoadItemDataByID
-	local scan = X.current
-	for id in pairs(scan and scan.gear or {}) do
-		if not GetItemInfo(id) then
-			local fits = false
-			for _, group in ipairs(run.groups) do
-				if not G.IsMat(group) and G.TypeFits(group.type, id, group.qmin) then fits = true break end
-			end
-			if fits then
-				missing = missing + 1
-				if get and not left then get(id) end
+X.LOAD_STILL, X.LOAD_WAIT, X.LOAD_BATCH = 20, 0.1, 50
+function X.Load(run)
+	local scan, get = X.current, C_Item and C_Item.RequestLoadItemDataByID
+	local cached = C_Item and C_Item.IsItemDataCachedByID
+	local timer = C_Timer and type(C_Timer.After) == "function"
+	-- which ones: in slices, thousands of items times all groups (Ben, Dec 29: gone through anew every 0.2 s
+	-- in one go, and all asked for at once, it took the frame rate to 6)
+	G.kit.Start(function()
+		local list = {}
+		for id in pairs(scan and scan.gear or {}) do
+			G.Step()
+			-- GetItemInfo makes the game load an item it does not have: asked only without the other
+			local have
+			if cached then have = cached(id) else have = GetItemInfo(id) end
+			if not have then
+				for _, group in ipairs(run.groups) do
+					if not G.IsMat(group) and G.TypeFits(group.type, id, group.qmin) then
+						list[#list + 1] = id
+						break
+					end
+				end
 			end
 		end
+		if not list[1] or not get then return X.After(function() X.Evaluate(run, #list) end) end
+		run.waited = #list
+		if not timer then
+			for _, id in ipairs(list) do get(id) end
+			return X.Evaluate(run, #list)
+		end
+		X.After(function() X.Wait(run, list, {}, 1, 0) end)
+	end)
+	return true
+end
+
+-- On the next frame, outside the slice that ends here.
+function X.After(fn)
+	if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(0, fn) else fn() end
+end
+
+-- A batch at a time: open = asked for and not there yet, at = the next one of list to ask for.
+function X.Wait(run, list, open, at, still)
+	if G.run ~= run then return end
+	local cached, left = C_Item.IsItemDataCachedByID, {}
+	for _, id in ipairs(open) do
+		local have
+		if cached then have = cached(id) else have = GetItemInfo(id) end
+		if not have then left[#left + 1] = id end
 	end
-	still = left and missing >= left and still + 1 or 0
-	if missing > 0 and still < X.LOAD_STILL and get and C_Timer and type(C_Timer.After) == "function" then
-		run.waited = run.waited or missing
-		C_Timer.After(X.LOAD_WAIT, function() X.Load(run, still, missing) end)
-		return true
+	still = #left < #open and 0 or still + 1
+	-- ones that never come do not hold up the others
+	local gone = run.gone or 0
+	if still >= X.LOAD_STILL then gone, left, still = gone + #left, {}, 0 end
+	run.gone = gone
+	while list[at] and #left < 2 * X.LOAD_BATCH and at <= (run.batch or 0) + X.LOAD_BATCH do
+		C_Item.RequestLoadItemDataByID(list[at])
+		left[#left + 1], at = list[at], at + 1
 	end
-	return X.Evaluate(run, missing)
+	run.batch = at - 1
+	if not left[1] then return X.Evaluate(run, gone) end
+	G.ScanStatus(L["Evaluating your full scan …"])
+	C_Timer.After(X.LOAD_WAIT, function() X.Wait(run, list, left, at, still) end)
 end
 
 function X.Evaluate(run, missing)
+	if G.run ~= run then return false end
+	run.loadedAt = GetTime()
 	local groups, scan = run.groups, X.current
 	G.kit.Start(function()
 		local numbers = SuffixNumbers()
@@ -515,6 +555,7 @@ function X.Evaluate(run, missing)
 		if gear[1] and ns.FullLog then
 			local n = { 0, 0, 0, 0 }
 			for _, e in ipairs(run.list) do
+				G.Step()
 				local _, classID = G.facts.Instant(e.key.itemID)
 				local at = classID == WEAPON and 1 or 3
 				n[at] = n[at] + 1
@@ -540,6 +581,10 @@ end
 -- Groups.lua Finish: these groups are evaluated.
 function X.Finished(run)
 	for _, group in ipairs(run.groups) do X.done[group] = true end
+	if ns.FullLog and run.began then
+		ns.FullLog("groups, from the scan: %d groups in %.1f s, %.1f s of it waiting for items, %d slices, the slowest %.0f ms", #run.groups,
+			GetTime() - run.began, (run.loadedAt or run.began) - run.began, G.slices or 0, G.slowest or 0)
+	end
 	X.Merge()
 end
 
