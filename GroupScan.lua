@@ -88,6 +88,8 @@ function X.Record(itemID, key, link, name, unit, count, own, short, complete)
 	if not item then
 		item = {}
 		b.gear[itemID] = item
+		-- a blue or epic item goes by its own stats: read while the client has them
+		if (G.Quality(itemID) or 0) >= 3 then G.ItemStats(itemID) end
 	end
 	unit = floor(unit)
 	local uid = level .. ":" .. name
@@ -513,9 +515,9 @@ function X.Load(run)
 		local list = {}
 		for id in pairs(scan and scan.gear or {}) do
 			G.Step()
-			-- GetItemInfo makes the game load an item it does not have: asked only without the other
-			local have
-			if cached then have = cached(id) else have = GetItemInfo(id) end
+			-- (asking for the info makes the game load an item it does not have)
+			local have = ns.itemKept[id] ~= nil
+			if not have and (not cached or cached(id)) then have = ns.KeepItemInfo(id) end
 			if not have then
 				for _, group in ipairs(run.groups) do
 					if not G.IsMat(group) and G.TypeFits(group.type, id, group.qmin) then
@@ -546,8 +548,8 @@ function X.Wait(run, list, open, at, still)
 	if G.run ~= run then return end
 	local cached, left = C_Item.IsItemDataCachedByID, {}
 	for _, id in ipairs(open) do
-		local have
-		if cached then have = cached(id) else have = GetItemInfo(id) end
+		-- kept at once: a moment later the client may have forgotten it again
+		local have = (not cached or cached(id)) and ns.KeepItemInfo(id)
 		if not have then left[#left + 1] = id end
 	end
 	still = #left < #open and 0 or still + 1
@@ -571,7 +573,7 @@ function X.Evaluate(run, missing)
 	local groups, scan = run.groups, X.current
 	G.kit.Start(function()
 		local numbers = SuffixNumbers()
-		local gear, mats = {}, false
+		local gear, mats, lost = {}, false, 0
 		for _, group in ipairs(groups) do
 			if G.IsMat(group) then mats = true else gear[#gear + 1] = group end
 		end
@@ -585,7 +587,8 @@ function X.Evaluate(run, missing)
 				if fits then
 					for _, e in pairs(item) do
 						G.Step()
-						run.list[#run.list + 1] = Entry(id, e, numbers)
+						local row = Entry(id, e, numbers)
+						if row then run.list[#run.list + 1] = row else lost = lost + 1 end
 					end
 				end
 			end
@@ -599,8 +602,8 @@ function X.Evaluate(run, missing)
 				n[at] = n[at] + 1
 				if G.fit.Suffix(e.key.itemID, e.name) then n[at + 1] = n[at + 1] + 1 end
 			end
-			ns.FullLog("groups, from the scan: %d weapon rows (%d with suffix), %d armour rows (%d with suffix), %d names by bonus ID, %d items loaded late, %d missing",
-				n[1], n[2], n[3], n[4], scan.told or 0, (run.waited or 0) - missing, missing)
+			ns.FullLog("groups, from the scan: %d weapon rows (%d with suffix), %d armour rows (%d with suffix), %d names by bonus ID, %d items loaded late, %d missing, %d rows lost",
+				n[1], n[2], n[3], n[4], scan.told or 0, (run.waited or 0) - missing, missing, lost)
 		end
 		if mats then
 			for id, flat in pairs(scan.mats) do

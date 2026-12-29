@@ -463,7 +463,9 @@ function G.ItemStats(id)
 	local _, link = GetItemInfo(id)
 	if not link then return nil end
 	hit = G.Stats(link) or false
-	statsOf[id] = hit
+	-- no stats of an item the client has forgotten says nothing about it
+	local cached = C_Item and C_Item.IsItemDataCachedByID
+	if hit or not cached or cached(id) then statsOf[id] = hit end
 	return hit or nil
 end
 
@@ -1379,7 +1381,7 @@ function G.Substitutes(what, step)
 		if oneHand and not Replaces(what.id, e.id) then return end
 		-- before CanUse and GetItemInfo: both make the game load an item it does not have
 		local cached = C_Item.IsItemDataCachedByID
-		if cached and not cached(e.id) then return WantRef(e.id) end
+		if cached and not ns.itemKept[e.id] and not cached(e.id) then return WantRef(e.id) end
 		local name, quality, ilvl, _, vendor = G.facts.Info(e.id)
 		local ok = usable[e.id]
 		if ok == nil then
@@ -2581,10 +2583,13 @@ do
 	end
 
 	local function Entry(b, name, info)
+		ns.KeepItemInfo(b.itemKey.itemID) -- priced later, when the client may have forgotten it
 		local _, _, quality, _, _, _, _, _, _, icon = GetItemInfo(b.itemKey.itemID)
 		return { key = b.itemKey, name = name, low = b.minPrice, qty = b.totalQuantity, quality = info and info.quality or quality,
 			icon = info and info.iconFileID or icon, commodity = info and info.isCommodity and true or false }
 	end
+
+	function G.fit.Cached(id) return ns.itemKept[id] ~= nil or C_Item.IsItemDataCachedByID(id) end
 
 	-- The row's entry; nil: not known yet; false: no group wants it.
 	function G.Name(run, b)
@@ -2592,7 +2597,8 @@ do
 		local id, num = key.itemID, key.itemSuffix or 0
 		run.wanted, run.askedFor, run.odd, run.check = run.wanted or {}, run.askedFor or {}, run.odd or {}, run.check or {}
 		local texts = Learned()
-		local cached = C_Item and C_Item.IsItemDataCachedByID
+		local known = C_Item and C_Item.IsItemDataCachedByID
+		local cached = known and G.fit.Cached
 		-- gear without a suffix goes by the item's own name; where the rows carry suffixes, one that no
 		-- group's text can mean is not loaded
 		if num == 0 and G.IsGear(id) then

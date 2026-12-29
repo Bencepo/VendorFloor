@@ -266,6 +266,7 @@ local function FullRecord(index, lenient)
 	if gear and ns.Groups and ns.Groups.Scan then
 		-- band 0 and 1: under 2 hours left, it may just run out before the next scan
 		local band = AH.GetReplicateItemTimeLeft and AH.GetReplicateItemTimeLeft(index)
+		ns.KeepItemInfo(itemID)
 		-- the list's own name can tell the suffix when the link does not (Ben, Dec 29)
 		if type(listed) == "string" and #listed > #name and listed:sub(1, #name) == name then name = listed end
 		ns.Groups.Scan.Record(itemID, key, link, name, unit, count, owner and owner == full.player, type(band) == "number" and band <= 1, hasAll)

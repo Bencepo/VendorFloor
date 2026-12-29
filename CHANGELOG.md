@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Groups: a find is valued with the identical ones left after you bought one. A buyer takes the cheapest of them, so yours counts with no more than the next one's price: with three of a kind far below their value none is a find any more, unless the next one is dear enough. The tooltip shows how many there are and from which price.
-- Full scan: the suffix of an item is also taken from the auction house's own list when the item's link does not tell it.
+- Groups: a full scan fills them completely again. The game forgets the data of many items seconds after a scan, and those were left out; VendorFloor now keeps what it read.
 - Sell: of a piece of gear one goes up at a time (Settings > Sell). The others wait until it sold or ran out: more at once do not sell faster and only cost their deposits. A price of your own still posts them all.
 - Sell: an auction cancelled near its end counts as one that did not sell, and whether giving up pays is checked from the second one on.
 - Groups: a find you already have one of goes into "Held back" (before: two). Where your gear of a slot takes much longer to sell than the rest, a find has to earn up to three times the minimum profit; the tooltip says so.

@@ -203,6 +203,26 @@ describe("groups from the full scan", function()
 		assert.truthy(text:find("5 links of items with random suffixes, 0 complete, 0 with bonus IDs, suffix in the link's name 0, in the list's name 5, none 0", 1, true), text)
 	end)
 
+	it("items the client forgets again after the scan are still evaluated (Dec 29: 381 of 6,643 variants were left)", function()
+		local cloaks = Group("Cloaks", "cloak")
+		G.page.root:Show()
+		G.ShowPage()
+		local item = env.items[501]
+		env.C_Item.GetItemInfoInstant = function(id)
+			local it = id == 501 and item or env.items[id]
+			if it then return id, "", "", it.equipLoc, 0, it.classID, it.subclassID end
+		end
+		env.C_Item.IsItemDataCachedByID = function(id) return env.items[id] ~= nil end
+		assert.is_false(ns.KeepItemInfo(99999))
+		assert.is_true(ns.KeepItemInfo(501)) -- as FullRecord does
+		env.items[501] = nil
+		assert.equal("Ranger Cloak", (ns.GetItemInfo(501)))
+		assert.equal(100, (select(11, ns.GetItemInfo(501))))
+		Scan()
+		assert.equal(1, #G.found[cloaks])
+		assert.truthy(table.concat(ns.db.fullLog, "\n"):find("0 items loaded late, 0 missing, 0 rows lost", 1, true))
+	end)
+
 	it("missing items are asked for in portions, and the window is not redrawn meanwhile (Dec 29: 6 fps)", function()
 		local cloaks = Group("Cloaks", "cloak")
 		G.page.root:Show()

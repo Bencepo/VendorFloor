@@ -10,7 +10,26 @@ local _, ns = ...
 -- Item info lives in C_Item on current clients. The global is only a fallback for
 -- clients without it, so the deprecated name is read in this one place.
 ---@diagnostic disable-next-line: deprecated
-ns.GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local gameInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+
+-- The client forgets item data soon when thousands of items were read (Ben, Dec 29: of 6,643 variants a full scan
+-- had read, the search groups got 381 a few seconds later; loaded again they were gone again). What is needed after
+-- a scan is kept for the session: ns.KeepItemInfo(itemID) while the data is there, then ns.GetItemInfo(itemID) has it.
+local kept = {}
+ns.itemKept = kept
+function ns.GetItemInfo(item)
+	local t = kept[item]
+	if t then return unpack(t, 1, 18) end
+	return gameInfo(item)
+end
+-- true: kept; false: not loaded (asking makes the game load it).
+function ns.KeepItemInfo(id)
+	if kept[id] then return true end
+	local t = { gameInfo(id) }
+	if t[1] == nil then return false end
+	kept[id] = t
+	return true
+end
 ---@diagnostic disable-next-line: deprecated
 ns.GetDetailedItemLevelInfo = (C_Item and C_Item.GetDetailedItemLevelInfo) or GetDetailedItemLevelInfo
 
