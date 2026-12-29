@@ -118,8 +118,26 @@ describe("learning what sells", function()
 		assert.truthy(text:find("All your gear=3 sold in 23 h", 1, true))
 	end)
 
+	it("a slot that sells slowly for you needs a higher minimum profit", function()
+		Item(601, "Shoulders", 4, 1, "INVTYPE_SHOULDER")
+		Item(602, "Boots", 4, 1, "INVTYPE_FEET")
+		local group = G.Save(nil, { name = "A", text = "", type = "a:1", min = 0, max = 0 })
+		ns.db.groupMinProfit, ns.db.groupBelow = 1000, 0
+		local slow = { id = 601, name = "Shoulders", unit = 1000, price = 3200, full = 3200, vendor = 100, group = group, deposit = 0 }
+		assert.same({ 1000, 1 }, { G.LeastProfit(slow) }) -- nothing known
+		ns.db.sellHist = { [601] = { id = 601, name = "Shoulders", air = 200 * 3600, airSold = 6, log = {} },
+			[602] = { id = 602, name = "Boots", air = 200 * 3600, airSold = 40, log = {} } }
+		N.Forget()
+		local least, times = G.LeastProfit(slow)
+		assert.is_true(times > 1.5 and times <= 3)
+		assert.equal(math.floor(1000 * times + 0.5), least)
+		assert.is_false(G.Passes(slow)) -- earns 2040
+		slow.id = 602
+		assert.is_true(G.Passes(slow))
+	end)
+
 	-- Ben, Dec 28: "Nobles Brand of Agility", 7 tries unsold, bought twice more
-	it("holds back what ran out three times or what you have twice, never the watchlist", function()
+	it("holds back what ran out three times or what you have already, never the watchlist", function()
 		local function Log(n) local log = {} for i = 1, n do log[i] = { "expired", 1000, i * 3, i * 3 - 2 } end return log end
 		Hist(501, "Ranger Cloak of the Bear", Log(3))
 		Hist(501, "Ranger Cloak of the Owl", Log(2))
@@ -141,11 +159,13 @@ describe("learning what sells", function()
 		assert.is_false(G.Counts(bear))
 		assert.truthy(G.Stock.Text(bear):find("hourglass.-3|r"))
 		assert.truthy(table.concat({ G.Tip(bear)[3] }):find("Held back: 3 of yours ran out unsold", 1, true) or G.Tip(bear)[2]:find("Held back", 1, true))
-		-- one in the bags, one in the auction house: enough; another suffix does not count
-		bags[1] = { itemID = 501, stackCount = 1, hyperlink = "|Hitem:501|h[Ranger Cloak of the Eagle]|h" }
+		-- another suffix does not count; one in the bags or in the auction house is enough
 		posted[1] = { 501, "Ranger Cloak of the Monkey", 1 }
 		env.now = (env.now or 0) + 5
 		assert.is_nil(G.Held(eagle))
+		bags[1] = { itemID = 501, stackCount = 1, hyperlink = "|Hitem:501|h[Ranger Cloak of the Eagle]|h" }
+		env.now = env.now + 5
+		assert.same({ "stock", 1 }, { G.Stock.Held(eagle) })
 		posted[2] = { 501, "Ranger Cloak of the Eagle", 1 }
 		env.now = env.now + 5
 		assert.same({ "stock", 2 }, { G.Stock.Held(eagle) })

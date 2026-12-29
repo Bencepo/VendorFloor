@@ -108,6 +108,33 @@ describe("the Sell price and what sells", function()
 			assert.equal(both, ns.SellPlan(row).breakEven)
 		end)
 
+		it("one at a time: the next waits while one is up, not with a price of your own or the switch off", function()
+			ns.IsGearInstant = function(id) return id == 7 end
+			ns.sell.lows.k = { low = 3000, list = {} }
+			local row = { id = 7, name = "Gloves", key = "k", count = 2, deposit = 10 }
+			ns.sell.rows, ns.sell.sel = { row }, row
+			assert.is_nil(ns.SellPlan(row).waits)
+			assert.is_true(ns.SellReady(row))
+			up, count = 3000, 1
+			local p = ns.SellPlan(row)
+			assert.equal(1, p.waits)
+			assert.is_falsy(p.hold)
+			assert.is_false(ns.SellReady(row))
+			assert.equal("One is up · next", (ns.SellActionState()))
+			assert.truthy(select(2, ns.SellColumns(row)):find("waits", 1, true))
+			ns.ahOpen = true
+			assert.is_false(ns.SellPost(row))
+			ns.SellSkip(row)
+			assert.is_nil(ns.sell.handled.k) -- free again once yours is gone
+			up, count = nil, 0
+			assert.is_nil(ns.SellPlan(row).waits)
+			up, count = 3000, 1
+			ns.db.sellPrices = { [7] = 3500 }
+			assert.is_nil(ns.SellPlan(row).waits)
+			ns.db.sellPrices, ns.db.sellOne = nil, false
+			assert.is_nil(ns.SellPlan(row).waits)
+		end)
+
 		it("the next one takes the price of the one that is up", function()
 			up, count = 2000, 1
 			local p = Plan()

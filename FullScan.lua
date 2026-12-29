@@ -221,7 +221,7 @@ end
 -- sets it, although buyout, count and item are there (only details such as the seller are
 -- missing); those auctions are read once waiting stops paying off.
 local function FullRecord(index, lenient)
-	local _, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, itemID, hasAll = AH.GetReplicateItemInfo(index)
+	local listed, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, itemID, hasAll = AH.GetReplicateItemInfo(index)
 	if not itemID then return true end
 	if not hasAll and not lenient then return false, itemID end
 	if not buyout or buyout <= 0 or IsIgnored(itemID) then return true end
@@ -266,7 +266,9 @@ local function FullRecord(index, lenient)
 	if gear and ns.Groups and ns.Groups.Scan then
 		-- band 0 and 1: under 2 hours left, it may just run out before the next scan
 		local band = AH.GetReplicateItemTimeLeft and AH.GetReplicateItemTimeLeft(index)
-		ns.Groups.Scan.Record(itemID, key, link, name, unit, count, owner and owner == full.player, type(band) == "number" and band <= 1)
+		-- the list's own name can tell the suffix when the link does not (Ben, Dec 29)
+		if type(listed) == "string" and #listed > #name and listed:sub(1, #name) == name then name = listed end
+		ns.Groups.Scan.Record(itemID, key, link, name, unit, count, owner and owner == full.player, type(band) == "number" and band <= 1, hasAll)
 	end
 	return true
 end

@@ -490,7 +490,7 @@ local function BuildSettings()
 	end
 
 	-- the Sell tab (#96): duration, undercut (off by default, #119), how far above the current low a flip may go
-	sec = sellPages.sell:Section("sell", L["Sell tab"], 128, "bag")
+	sec = sellPages.sell:Section("sell", L["Sell tab"], 154, "bag")
 	local function Duration(x, field, label, text, get)
 		Slider(sec, x, -8, label, 1, 3, 1, get, function(v)
 			db[field] = v
@@ -523,6 +523,11 @@ local function BuildSettings()
 		function() return ns.SellPostNext() end, function(v) db.sellPostNext = v and true or false end)
 	Check(sec, 16, -94, L["Scan bags when the Sell tab opens"], L["Searches the current low of every item not searched yet since the game started, one after the other. The button next to the big one stops it."],
 		function() return db.sellAutoScan ~= false end, function(v) db.sellAutoScan = v and true or false end)
+	Check(sec, 16, -120, L["Gear: one of a kind at a time"], L["Of several identical weapons or pieces of armor one is posted, the others wait until it sold or ran out. More at once do not sell faster and only cost their deposits. Off: every click posts the next one. A price of your own always posts them all."],
+		function() return ns.SellOne() end, function(v)
+			db.sellOne = v and true or false
+			ns.RefreshWindow()
+		end)
 
 	-- purchases still to sell: the merchant's sell button and forgetting them (were under Auction house)
 	sec = sellPages.sell:Section("purchases", L["Purchases"], 40, "coin")
@@ -628,7 +633,7 @@ local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "
 	"interval", "groupBelow", "groupMinProfit", "groupMatPct", "groupLoopPause", "groupLook", "groupClassChips", "minProfit", "minProfitSilver", "deMinProfit",
 	"flipMinNet", "craftMinProfit", "craftMinPercent", "craftMinNet",
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
-	"marketSettings", "sellDuration", "gearDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellAutoScan", "peerShare", "useAuctionator",
+	"marketSettings", "sellDuration", "gearDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellOne", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden",
 	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit", "featureBuy", "featureSell", "featureMail" }
 local function RegisterShared()

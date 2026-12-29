@@ -102,6 +102,20 @@ function N.Of(id, name)
 	return 1 / rate, why, 1 / average
 end
 
+-- How much more a find of a slot has to earn when yours of that slot take clearly longer to sell than your average
+-- (Ben, Dec 29: shoulders took 30 h a sale, all his gear 9 h): 1 = no more, at most N.SLOT_MOST. The slot's hours are
+-- drawn towards the average by N.SLOT_WEIGHT sales, so a few unsold ones do not count.
+N.SLOT_WEIGHT, N.SLOT_FROM, N.SLOT_MOST = 4, 1.5, 3
+function N.SlotFactor(id)
+	local idx = Index()
+	local pool, _, _, slot = Keys(id)
+	local all, own = idx[pool], slot and idx[slot] ---@type any, any
+	if pool ~= "gear" or not (all and own) or all.sold < 10 then return 1 end
+	local average = all.hours / all.sold
+	local f = (own.hours + N.SLOT_WEIGHT * average) / (own.sold + N.SLOT_WEIGHT) / average
+	return f >= N.SLOT_FROM and min(floor(f * 10 + 0.5) / 10, N.SLOT_MOST) or 1
+end
+
 -- What your sales make of a price: 0.92 = 8 % lower, because it takes longer than your average. 1 while
 -- nothing is known of it, its suffix or its slot.
 function N.Factor(id, name)
@@ -197,7 +211,7 @@ end
 -- Never the watchlist (your own limit); goods that stack only by the tries (their group limits the units).
 ---------------------------------------------------------------------------
 
-local S = { TRIES = 3, KEEP = 2, FRESH = 2 }
+local S = { TRIES = 3, KEEP = 1, FRESH = 2 } -- KEEP: 2 until Dec 29 (one at a time is posted, ns.SellWaits)
 G.Stock = S
 local bags, ah, held, builtAt = {}, {}, {}, -math.huge
 local sent = {} -- purchases of this session on their way: key -> { n, in the bags before, at }

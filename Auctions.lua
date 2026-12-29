@@ -120,7 +120,7 @@ end
 function ns.OwnPosted(row, buyout)
 	own.stale = true
 	if row and not row.commodity and row.itemKey and buyout then
-		own.posted[#own.posted + 1] = { key = row.itemKey, buyout = buyout, name = row.variant and row.name or nil }
+		own.posted[#own.posted + 1] = { key = row.itemKey, buyout = buyout, name = row.variant and row.name or nil, at = GetTime() }
 	end
 end
 
@@ -133,6 +133,11 @@ end
 -- Your active auctions of this variant: buyout -> how many, from the game's list and the posts of
 -- this visit (the larger of both: the list can be behind). name: a variant's full name; one item key
 -- can hold several variants, and the key of a listed one can lack the suffix.
+-- A post counts by itself only until the list has been read again well after it: then the list knows, also when
+-- it sold or ran out while the auction house stayed open.
+local POST_KNOWN = 30
+local function StillPosted(p) return not (p.at and own.readAt and own.readAt - p.at > POST_KNOWN) end
+
 local function OwnByPrice(key, name)
 	local listed, posted = {}, {}
 	local function Same(other, called)
@@ -154,7 +159,7 @@ local function OwnByPrice(key, name)
 		end
 	end
 	for _, p in ipairs(own.posted) do
-		if Same(p.key, p.name) then posted[p.buyout] = (posted[p.buyout] or 0) + 1 end
+		if StillPosted(p) and Same(p.key, p.name) then posted[p.buyout] = (posted[p.buyout] or 0) + 1 end
 	end
 	for buyout, n in pairs(posted) do listed[buyout] = max(listed[buyout] or 0, n) end
 	return listed
@@ -205,10 +210,12 @@ function ns.OwnCounts(fn)
 	-- the posts of this visit the list does not hold yet
 	local posted = {}
 	for _, p in ipairs(own.posted) do
-		local id = Num(p.key.itemID)
-		local name = p.name or id and ns.GetItemInfo(id) or nil
-		local key = (id or 0) .. "|" .. (name or "") .. "|" .. (p.buyout or 0)
-		posted[key], names[key] = (posted[key] or 0) + 1, names[key] or { id, name }
+		if StillPosted(p) then
+			local id = Num(p.key.itemID)
+			local name = p.name or id and ns.GetItemInfo(id) or nil
+			local key = (id or 0) .. "|" .. (name or "") .. "|" .. (p.buyout or 0)
+			posted[key], names[key] = (posted[key] or 0) + 1, names[key] or { id, name }
+		end
 	end
 	for key, count in pairs(posted) do listed[key] = max(listed[key] or 0, count) end
 	for key, count in pairs(listed) do
@@ -635,7 +642,7 @@ local function ReadOwned()
 		end
 	end
 	tsort(rows, ByName)
-	own.read = true
+	own.read, own.readAt = true, GetTime()
 	-- auctions that left without a cancel of ours: say when they sold or ran out
 	local listed = {}
 	for _, r in ipairs(rows) do listed[r.auctionID] = true end
@@ -1438,7 +1445,7 @@ local function OnEvent(_, event, arg, second, third)
 		if sell.page == "auctions" then ns.OwnQuery() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		own.check, own.cancelling, own.read, own.busyAt, readDue = nil, nil, false, nil, false
-		own.firstAt, own.holdUntil, own.busySince = nil, nil, nil
+		own.firstAt, own.holdUntil, own.busySince, own.readAt = nil, nil, nil, nil
 		wipe(own.released)
 		wipe(own.rows)
 		wipe(own.sold)

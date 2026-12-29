@@ -765,6 +765,20 @@ describe("Sell tab: your auctions (#97)", function()
 			assert.equal(6000 + 500 + 90000 * 2 + 3000, ns.OwnSums().sale)
 		end)
 
+		it("a post counts by itself only until the list was read again well after it", function()
+			Show()
+			local key = { itemID = 7002, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+			local row = { id = 7002, key = "x", itemKey = key }
+			ns.OwnPosted(row, 5000)
+			assert.same({ 5000, 1 }, { ns.OwnUp(row) })
+			env.now = (env.now or 0) + 5
+			ns.ownTest.ReadNow() -- the list can be behind
+			assert.equal(1, select(2, ns.OwnUp(row)))
+			env.now = env.now + 7200 -- sold or ran out while the auction house stayed open
+			ns.ownTest.ReadNow()
+			assert.equal(0, select(2, ns.OwnUp(row)))
+		end)
+
 		it("the Profit scan stops for the check and goes on only in continuous mode", function()
 			Owned(11, 7000, 20, 1500)
 			Show()

@@ -75,6 +75,7 @@ end
 
 local STEP, FAILS, FAIL_DAYS, TOGETHER = 0.05, 2, 14, 3600
 local LOG, HIST_KEEP = 20, 180 * 86400
+local LATE = 0.75 -- the share of its time after which a cancelled auction counts as one that ran out
 local suffixKeys -- price key of a suffix item -> history key, built when asked for
 
 -- The item ID of a plain item, "ID:full name" of a variant; nil while the item's data is not loaded.
@@ -107,6 +108,18 @@ local function Listed(h, kind, price, at, from)
 	if steps > (h.airSteps or 0) and h.airLow then
 		h.airSteps, h.airFailed = steps, h.airLow
 		h.airLimit = max(floor(min(h.airLow, h.airLimit or h.airLow) * AIR_CUT), 1)
+	end
+end
+
+-- Once: late cancels of the 2 h posts before they were marked.
+function ns.MarkLateCancels()
+	if not db or db.lateCancels then return end
+	db.lateCancels = 1
+	for _, h in pairs(type(db.sellHist) == "table" and db.sellHist or {}) do
+		for _, x in ipairs(h.log or {}) do
+			local up = x[1] == "cancelled" and x[3] and x[4] and x[3] - x[4] or 0
+			if up >= LATE * 7200 and up <= 7500 then x[5], h.late = true, true end
+		end
 	end
 end
 
@@ -238,7 +251,10 @@ local function Remember(kind, o, price, at)
 	if kind == "sold" and o.at and at >= o.at then h.took, h.tookN = (h.took or 0) + at - o.at, (h.tookN or 0) + 1 end
 	if o.pk and h.pk ~= o.pk then h.pk, suffixKeys = o.pk, nil end
 	if kind == "sold" and at >= (h.lastSold or 0) then h.lastSold, h.price = at, price or h.price end
-	h.log[#h.log + 1] = { kind, price, at, o.at }
+	-- cancelled when most of its time was over: nobody bought it, a try like one that ran out (Ben, Dec 29)
+	local late = kind == "cancelled" and o.at and at - o.at >= LATE * (ns.SellHours and ns.SellHours(o.dur or 1) or 2) * 3600 or nil
+	if late then h.late = true end
+	h.log[#h.log + 1] = { kind, price, at, o.at, late }
 	ns.Journal(kind, o, price, at)
 	Listed(h, kind, price, at, o.at)
 	while #h.log > LOG do tremove(h.log, 1) end
@@ -262,10 +278,10 @@ function ns.SellHistory(key, now)
 		end
 		return h
 	end
-	if (h.expired or 0) == 0 then return Stale() end
+	if (h.expired or 0) == 0 and not h.late then return Stale() end
 	local tries = {}
 	for _, x in ipairs(h.log or {}) do
-		if x[1] == "expired" and x[2] and x[3] > (h.lastSold or 0) and now - x[3] < FAIL_DAYS * 86400 then
+		if (x[1] == "expired" or x[5]) and x[2] and x[3] > (h.lastSold or 0) and now - x[3] < FAIL_DAYS * 86400 then
 			local same = false
 			for _, t in ipairs(tries) do
 				if t[1] == x[2] and x[4] and t[2] and abs(t[2] - x[4]) < TOGETHER then same = true end
@@ -769,6 +785,7 @@ events:SetScript("OnEvent", function(_, event)
 		if db then
 			ns.FixDoubleSales()
 			ns.CountAirTime()
+			ns.MarkLateCancels()
 			if C_Timer and C_Timer.After then C_Timer.After(15, function() ns.FillFacts() end) end
 			Purge()
 		end

@@ -2,6 +2,10 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Full scan: the suffix of an item is also taken from the auction house's own list when the item's link does not tell it." },
+	{ 1, "Sell: of a piece of gear one goes up at a time (Settings > Sell). The others wait until it sold or ran out: more at once do not sell faster and only cost their deposits. A price of your own still posts them all." },
+	{ 1, "Sell: an auction cancelled near its end counts as one that did not sell, and whether giving up pays is checked from the second one on." },
+	{ 1, "Groups: a find you already have one of goes into \"Held back\" (before: two). Where your gear of a slot takes much longer to sell than the rest, a find has to earn up to three times the minimum profit; the tooltip says so." },
 	{ 1, "Groups: evaluating a full scan no longer slows the game down. Missing item data is asked for in small portions, the window is not redrawn for every step, and the list of finds is drawn about four times as fast." },
 	{ 1, "Sell: \"vendor it\" and \"disenchant it\" now also come when posting again no longer pays: yours ran out at least 3 times, and the deposits until a sale would cost more than a sale brings on top. That includes items held back because you paid more for them." },
 	{ 1, "Sell: every \"vendor it\" is checked against disenchanting, and an item is never posted when disenchanting brings more than a sale. For characters with Enchanting; this check did not work before." },
@@ -241,4 +245,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "d09bc59c"
+ns.WhatsNewSum = "b489b892"

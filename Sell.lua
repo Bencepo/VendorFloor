@@ -172,7 +172,7 @@ end
 local R = ns.Robust
 local M = { DAYS = R.DAYS, OUTLIER = R.OUTLIER, VENDOR_SHARE = R.VENDOR_SHARE, PROOF_SALES = 5, PROOF_RATE = 2 / 3, SLOW_RATE = 0.2 }
 ns.SellMarket = M
-M.TRIES = 3 -- so many of yours ran out since the last sale before M.GiveUp weighs the deposits still to come
+M.TRIES = 2 -- so many of yours ran out since the last sale before M.GiveUp weighs the deposits still to come
 M.SOLD_NEAR, M.SOLD_DAYS = 0.9, 14 -- a price this near your own last sale is not held for the market value
 M.FLOOR_DAYS = 3 -- the market value holds an item back only when it rests on daily lows of this many days
 M.NEW_RATIO = 3 -- gear nobody offers and nothing compares with: at least this many times the vendor price
@@ -713,6 +713,7 @@ function ns.SellPlan(row)
 	if p.price then
 		p.price = max(p.price, COPPER)
 		p.hold = p.vendor and true or ns.SellHold(p.price, p.floor)
+		p.waits = not p.hold and p.rule ~= "yours" and ns.SellWaits(row) or nil
 	end
 	return p
 end
@@ -754,7 +755,7 @@ local SOURCE_TAG = { substitute = L["sim"], similar = L["sim"], group = L["grp"]
 local STEP_TEXT = { L["same suffix, level ±3"], L["same suffix, level ±5"], L["same stats, level ±5"],
 	L["any suffix, level ±5"] }
 function ns.SellSourceTag(p)
-	if not (p and p.price) or p.vendor or p.hold then return nil end
+	if not (p and p.price) or p.vendor or p.hold or p.waits then return nil end
 	if p.rule == "low" then return p.lowOld and "~" or nil end
 	return SOURCE_TAG[p.rule]
 end
@@ -815,6 +816,10 @@ function ns.SellHoldText(p)
 	return L["Hold: %s is below the break-even %s (%s)."]:format(Money(p.price), Money(p.breakEven),
 		p.basis == "flip" and L["price paid, deposit and cut"] or p.basis == "craft" and L["reagent cost, deposit and cut"]
 			or L["vendor price, deposit and cut"])
+end
+
+function ns.SellWaitText()
+	return L["One of yours is up. The next one goes up once it sold or ran out: more at once do not sell faster and only cost deposits."]
 end
 
 -- The line for a current low below the remembered target (red down: selling there loses against it).
@@ -982,8 +987,20 @@ end
 
 -- Nothing left to do with it this session: skipped, or posted and only still listed because the bags
 -- have not caught up.
+-- Of a piece of gear one at a time (Ben, Dec 29; Settings > Sell): with 1, 2 or 3 up at once his sold as often,
+-- about one in four rounds; the others only cost their deposit. The next one goes up once yours sold or ran
+-- out. Returns how many are up. Not with a price of your own.
+function ns.SellOne() return not (db and db.sellOne == false) end
+function ns.SellWaits(row)
+	if not (row and ns.SellOne() and ns.OwnUp) or row.commodity or row.auctionID then return nil end
+	if not (ns.IsGearInstant and ns.IsGearInstant(row.id)) then return nil end
+	if db and db.sellPrices and row.name and db.sellPrices[ns.OwnKey(row)] then return nil end
+	local _, n = ns.OwnUp(row)
+	return (n or 0) > 0 and n or nil
+end
+
 local function Done(r)
-	return sell.handled[r.key] or r.posted ~= nil
+	return sell.handled[r.key] or r.posted ~= nil or ns.SellWaits(r) ~= nil
 end
 
 -- A row goes on under another key with all that is known of it.
@@ -1622,6 +1639,7 @@ function ns.SellActionState()
 		-- and posts nothing (the reason is in the status line and the tooltip)
 		return L["Hold · next"], true
 	end
+	if p.waits then return L["One is up · next"], true end
 	local hours = ns.SellHours(ns.SellDuration(row.id))
 	if row.commodity then
 		return L["Post %d× at %s (%d h)"]:format(p.units, Money(p.price), hours), true
@@ -1656,6 +1674,10 @@ function ns.SellPost(row, all)
 	if known and known.quick and p.rule ~= "yours" then return ns.SellSearch(row) end
 	if p.hold and p.rule ~= "yours" then
 		ns.SellStatus(ns.SellHoldText(p))
+		return false
+	end
+	if p.waits then
+		ns.SellStatus(ns.SellWaitText())
 		return false
 	end
 	local loc = FindItem(row)
@@ -1730,6 +1752,15 @@ local function Posted()
 	-- (round 8, Ben: with many of an item only a few went up)
 	-- counted from the post, not from the bags: their update can come after this event
 	local left = (row.count or 1) - (post.units or 1)
+	if left > 0 and ns.SellWaits(row) then
+		row.count = left
+		sell.lows[row.key] = nil
+		local text = L["Posted: %s ×%d at %s. %d wait until it sold or ran out."]:format(row.link or row.name, post.units, Money(post.price), left)
+		if ns.SellPostNext() then ns.SellNext(row) end
+		ns.SellStatus(text)
+		if ns.RefreshWindow then ns.RefreshWindow() end
+		return
+	end
 	if left > 0 then
 		row.count = left
 		sell.sel = row
@@ -1908,7 +1939,7 @@ function ns.SellAction()
 	local p = row.plan or ns.SellPlan(row)
 	if not p.price then ns.SellSearch(row) return end
 	-- held (vendor verdict, below the floor or the break-even): on to the next item (rounds 21, 22)
-	if p.hold and p.rule ~= "yours" then return ns.SellSkip(row) end
+	if p.hold and p.rule ~= "yours" or p.waits then return ns.SellSkip(row) end
 	ns.SellPost(row, true) -- everything (round 8): a commodity's whole quantity
 end
 
@@ -1922,10 +1953,14 @@ function ns.SellSkip(row)
 	row = row or sell.sel
 	if not row or sell.posting or (sell.search and not sell.search.auto) then return nil end
 	local p = row.plan or ns.SellPlan(row)
-	sell.handled[row.key] = true
+	-- one that waits is free again as soon as yours is gone
+	if not p.waits then sell.handled[row.key] = true end
 	local nextRow = ns.SellNext(row)
 	local name = row.link or row.name
-	if p.deOut then
+	if p.waits then
+		ns.SellStatus(nextRow and L["%s: one is up already. Next: %s."]:format(name, nextRow.link or nextRow.name)
+			or L["%s: one is up already. All items done."]:format(name))
+	elseif p.deOut then
 		ns.SellStatus(L["%s: disenchant it (about %s each)."]:format(name, Money(p.deOut)))
 	elseif p.vendor then
 		if nextRow then
@@ -2053,6 +2088,7 @@ function ns.SellTip(tt, row)
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
 		if p.vendor and p.ahPrice then Line(L["Auction house price left out"], p.ahPrice) end
 		if hold then tt:AddLine(ns.SellHoldText(p), 1, 0.35, 0.35, true) end
+		if p.waits then tt:AddLine(ns.SellWaitText(), 1, 0.82, 0, true) end
 		local net = floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit
 		if p.vendor then
 			Line((p.deOut and L["Disenchanted (%d×)"] or L["At a vendor (%d×)"]):format(p.post), p.price * p.post)
@@ -2072,7 +2108,7 @@ end
 function ns.SellReady(row)
 	if not row or row.auctionID or not sell.lows[row.key] then return false end
 	local p = row.plan or ns.SellPlan(row)
-	return p.price ~= nil and not p.vendor and not p.hold
+	return p.price ~= nil and not p.vendor and not p.hold and not p.waits
 end
 
 -- How many rows are worth posting and still to do, for the bar for the day (DayBar.lua). Away from the Sell
@@ -2109,6 +2145,7 @@ function ns.SellColumns(row)
 	local p = ns.SellPlan(row)
 	local price = not p.price and "–" or p.vendor and ("|cffb0b0b0" .. (p.deOut and L["disenchant"] or L["vendor"]) .. "|r")
 		or p.hold and ("|cffff5555" .. L["hold"] .. "|r")
+		or p.waits and ("|cffb0b0b0" .. L["waits"] .. "|r")
 		or Money(p.price)
 	-- a listing left out (far too high or too low) shows in grey and brackets: it is there, but sets no price
 	local left = not p.low and (p.tooHigh or p.ignored)
@@ -2116,7 +2153,7 @@ function ns.SellColumns(row)
 		or left and "|cff8a8272(" .. PlainCoins(left) .. ")|r" or "–"
 	-- coin colours and a small arrow (Ben, Dec 24), not the whole number in green
 	-- price x units after the 5% cut; the deposit comes back with a sale and is named in the tooltip
-	local net = p.price and not p.hold and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5)) or "–"
+	local net = p.price and not p.hold and not p.waits and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5)) or "–"
 	-- a link without its name yet ("[]") would show nothing: the row's name until it has one
 	local shown = ns.ColouredName(row.link, row.name, row.id)
 	return (row.flip and FLIP_ICON or "") .. shown, price, low, Money(p.breakEven), net, row.count .. "×"

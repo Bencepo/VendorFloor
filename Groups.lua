@@ -2054,6 +2054,15 @@ function G.SetMinProfit(silver)
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
+-- The least profit of one find: more for a slot that sells slowly for you (GroupLearn.lua N.SlotFactor), which is
+-- returned second.
+function G.LeastProfit(c)
+	local least = G.MinProfit(c.group)
+	if least <= 0 or not (G.Learn and G.Learn.SlotFactor) then return least, 1 end
+	local f = G.Learn.SlotFactor(c.id)
+	return floor(least * f + 0.5), f
+end
+
 -- Does a candidate keep both margins at this price (nil: the price of the search)?
 function G.Passes(c, now)
 	if c.group and c.group.virtual == "watch" then return c.units > 0 end -- only your limit counts
@@ -2062,7 +2071,7 @@ function G.Passes(c, now)
 		return c.units > 0 and (least <= 0 or not c.profit or c.profit >= least)
 	end
 	now = now or c.unit
-	local least = G.MinProfit(c.group)
+	local least = G.LeastProfit(c)
 	if least > 0 and G.Profit(c, now) < least then return false end
 	return (c.price - now) * 100 >= G.Below(c.group) * c.price
 end
@@ -3277,6 +3286,8 @@ function G.Tip(c)
 		Pair(n == "1" and L["1 cheaper auction of its kind"] or L["%s cheaper auctions of its kind"]:format(n),
 			("−%d %%"):format(max(floor((1 - c.grouped / c.full) * 100 + 0.5), 1)))
 	end
+	local least, times = G.LeastProfit(c)
+	if times > 1 then Pair(L["Minimum profit × %s, yours of this slot sell slowly"]:format(("%.1f"):format(times)), Money(least)) end
 	if c.substitute then Pair(L["Similar: %s, lvl %d"]:format(c.substitute.name, c.substitute.level), Money(c.cap)) end
 	if c.market then Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market)) end
 	if c.unsold then Pair(L["Yours ran out unsold at"], Money(c.unsold)) end

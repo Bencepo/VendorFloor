@@ -152,6 +152,21 @@ describe("groups from the full scan", function()
 		assert.equal(1, #G.found[cloaks])
 	end)
 
+	it("the list's own name tells the suffix the link does not, and the scan's log says where they came from", function()
+		local cloaks = Group("Cloaks", "cloak")
+		G.page.root:Show()
+		G.ShowPage()
+		ns.db.suffixBonus = { item = { ["501:20:of the Owl"] = "15::|1:12720|" } }
+		X.Begin()
+		for i, price in ipairs({ 100, 900, 950, 1000, 1050 }) do
+			X.Record(501, { itemLevel = 15 + i }, "|Hitem:501::::" .. i .. "|h[Ranger Cloak]|h", "Ranger Cloak of the Owl", price, 1, nil, nil, false)
+		end
+		X.Done()
+		assert.equal("Ranger Cloak of the Owl", G.found[cloaks][1].name)
+		local text = table.concat(ns.db.fullLog, "\n")
+		assert.truthy(text:find("5 links of items with random suffixes, 0 complete, 0 with bonus IDs, suffix in the link's name 0, in the list's name 5, none 0", 1, true), text)
+	end)
+
 	it("missing items are asked for in portions, and the window is not redrawn meanwhile (Dec 29: 6 fps)", function()
 		local cloaks = Group("Cloaks", "cloak")
 		G.page.root:Show()

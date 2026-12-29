@@ -64,12 +64,13 @@ local function Put(ladder, unit, units, most)
 end
 
 -- One auction of a piece of gear (every one of the scan: kept short).
-function X.Record(itemID, key, link, name, unit, count, own, short)
+function X.Record(itemID, key, link, name, unit, count, own, short, complete)
 	local b = X.building
 	if not b or own then return end
 	local shown = link and link:match("|h%[(.-)%]|h")
-	if shown and shown ~= "" then name = shown end
+	if shown and shown ~= "" and not (name and #name > #shown and name:sub(1, #shown) == shown) then name = shown end
 	if not name then return end
+	X.Tell(b, itemID, link, name, shown, complete)
 	-- a name without its suffix: the link's bonus IDs tell it (once per link and scan)
 	if link then
 		local full = b.names[link]
@@ -99,6 +100,42 @@ function X.Record(itemID, key, link, name, unit, count, own, short)
 	if short then e.short = (e.short or 0) + count end
 	if unit < e.low then e.low, e.link = unit, link end
 	Put(e.ladder, unit, count, OFFERS)
+end
+
+-- Where the suffixes of a scan come from, for /vf debug (Ben, Dec 29: 360 of 2,766 armour rows had one): per
+-- distinct link whether the auction was complete, whether it has bonus IDs, and which name told the suffix. Of
+-- items whose suffixes were learned, three links without one are kept word for word.
+function X.Tell(b, itemID, link, name, shown, complete)
+	local t = b.tell
+	if not t then
+		t = { seen = {}, links = 0, whole = 0, bonus = 0, link = 0, list = 0, none = 0, random = {}, samples = {} }
+		b.tell = t
+		for key in pairs(db and type(db.suffixBonus) == "table" and db.suffixBonus.item or {}) do
+			t.random[tonumber(key:match("^%d+")) or 0] = true
+		end
+	end
+	if not link or not t.random[itemID] or t.seen[link] then return end
+	t.seen[link] = true
+	t.links = t.links + 1
+	if complete then t.whole = t.whole + 1 end
+	local V = ns.Variants
+	local bonus = V.Parse(link) ~= nil
+	if bonus then t.bonus = t.bonus + 1 end
+	if V.SuffixText(itemID, shown) then t.link = t.link + 1
+	elseif V.SuffixText(itemID, name) then t.list = t.list + 1
+	else
+		t.none = t.none + 1
+		if #t.samples < 3 then t.samples[#t.samples + 1] = (complete and "complete " or "incomplete ") .. link:gsub("|", "!") end
+	end
+end
+
+function X.TellLog(b)
+	local t = b.tell
+	if not (t and ns.FullLog) then return end
+	ns.FullLog("suffixes: %d links of items with random suffixes, %d complete, %d with bonus IDs, suffix in the link's name %d, in the list's name %d, none %d",
+		t.links, t.whole, t.bonus, t.link, t.list, t.none)
+	for _, s in ipairs(t.samples) do ns.FullLog("without a suffix: %s", s) end
+	b.tell = nil
 end
 
 -- All auctions of an item that is no gear: a = { { unit, units, own }, ... } in any order.
@@ -234,6 +271,7 @@ function X.Done()
 	local b = X.building
 	X.building = nil
 	if not (b and ns.FeatureOn("buy")) then return end
+	X.TellLog(b)
 	b.time, b.house, b.ids, b.names = time(), db.house or "faction", nil, nil
 	local before = X.current
 	X.current = b

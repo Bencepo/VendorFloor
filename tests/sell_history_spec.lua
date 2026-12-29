@@ -155,7 +155,7 @@ describe("sale history", function()
 		assert.equal(1, ns.SellHistory(KEY).fails)
 		for _ = 1, 3 do
 			Post(15000)
-			now = now + 7200
+			now = now + 1800
 			ns.CancelledPost(3185, 15000, NAME)
 		end
 		assert.equal(3, ns.SellHistory(KEY).cancelled)
@@ -166,6 +166,25 @@ describe("sale history", function()
 		assert.equal(14250, Plan(15000).price)
 		now = now + 15 * 86400
 		assert.equal(15000, Plan(15000).price)
+	end)
+
+	it("a cancel near the end counts as one that ran out (Ben, Dec 29)", function()
+		for i = 1, 2 do
+			Post(15000)
+			now = now + 6900
+			ns.CancelledPost(3185, 15000, NAME)
+			assert.equal(i, ns.SellHistory(KEY).fails)
+			now = now + 4000
+		end
+		assert.equal(14250, ns.SellHistory(KEY).limit)
+		-- those of before are marked once
+		local h = ns.db.sellHist[KEY]
+		h.late = nil
+		for _, x in ipairs(h.log) do x[5] = nil end
+		assert.equal(0, ns.SellHistory(KEY).fails)
+		ns.db.lateCancels = nil
+		ns.MarkLateCancels()
+		assert.equal(2, ns.SellHistory(KEY).fails)
 	end)
 
 	it("lowers the price of gear nobody offers as well", function()

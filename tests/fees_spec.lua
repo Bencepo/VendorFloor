@@ -112,8 +112,8 @@ describe("lost deposits", function()
 		it("compares the deposits until a sale with what a sale brings on top", function()
 			assert.is_falsy(Give({ fails = 5 }).vendor) -- 90 in deposits against 850
 			hours = 200 -- 100 posts: 990
-			assert.is_falsy(Give({ fails = 2 }).vendor)
-			local p = Give({ fails = 3 })
+			assert.is_falsy(Give({ fails = 1 }).vendor)
+			local p = Give({ fails = 2 })
 			assert.same({ "odds", 100, 990 }, { p.vendor, p.price, p.odds })
 			assert.matches("Vendor it", ns.SellHoldText(p))
 			hours = 120 -- 60 posts: 590 for one, 890 for the average of two
