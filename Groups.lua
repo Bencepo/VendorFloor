@@ -4907,7 +4907,7 @@ function G.Draw()
 			for _, g in ipairs(list) do
 				if (g.ticked or not anyTicked) and G.found[g] then
 					n, seen = n or 0, seen or {}
-					for _, uid in ipairs(G.Counting(g)) do
+					for _, uid in ipairs(G.Counting(g) or {}) do
 						if not seen[uid] then n, seen[uid] = n + 1, true end
 					end
 				end
