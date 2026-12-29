@@ -56,9 +56,21 @@ describe("the Sell price and what sells", function()
 		assert.equal(1000, p.raised)
 		assert.is_falsy(p.hold)
 		assert.is_true(Plan(950).hold and true or false) -- somebody lists it lower: held as before
-		ns.SellHistory = function() return { limit = 1500 } end
-		ns.ResalePrice = function(price) return price end
-		assert.is_true(Plan().hold)
+		-- also after it ran out there (Ben, Dec 29, "Duskwoven Turban of Shadow Wrath"): held it never sells
+		ns.SellHistory = function() return { limit = 950, failed = 1000, fails = 3 } end
+		ns.ResalePrice = function(price, _, least)
+			local to = math.max(950, least)
+			if to >= price then return price end
+			return to, { failed = 1000 }
+		end
+		p = Plan()
+		assert.is_falsy(p.hold)
+		assert.is_nil(p.vendor)
+		assert.equal(p.breakEven, p.price)
+		assert.is_true(Plan(950).hold and true or false)
+		-- until the deposits lost are as much as giving it up costs
+		ns.FeesLost = function() return 1850, 9 end
+		assert.equal("fees", Plan().vendor)
 	end)
 
 	it("the only listing asks a fantasy price: it is shown, and yours is offered at what it is worth, not held", function()
