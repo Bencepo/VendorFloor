@@ -9,7 +9,7 @@
 -- ns.ShowPriceHistory(itemID) opens an item here (e.g. from the Search tab).
 
 local _, ns = ...
-local floor, max, min = math.floor, math.max, math.min
+local floor, max = math.floor, math.max
 local tremove, tinsert = table.remove, table.insert
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
 local Kit = ns.Kit
@@ -112,6 +112,7 @@ local function Chart(parent)
 					GameTooltip:Show()
 				end)
 				bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+				ns.TipGone(bar)
 				self.bars[i] = bar
 			end
 			bar:ClearAllPoints()
@@ -165,31 +166,36 @@ end
 -- The tab
 ---------------------------------------------------------------------------
 
+-- Names the client has not loaded: asked for, and the tab drawn again when they arrive.
+local waiting = {}
+local loader = CreateFrame("Frame")
+loader:SetScript("OnEvent", function(self, _, id)
+	if not waiting[id] then return end
+	waiting[id] = nil
+	if not next(waiting) then self:UnregisterEvent("GET_ITEM_INFO_RECEIVED") end
+	if H.Refresh then H.Refresh() end
+end)
+
+local function ItemName(id)
+	local name = GetItemInfo(id)
+	if not name and not waiting[id] and C_Item and C_Item.RequestLoadItemDataByID then
+		waiting[id] = true
+		loader:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+		C_Item.RequestLoadItemDataByID(id)
+	end
+	return name
+end
+
 local function Refresh()
 	if not (ui and ui.root:IsVisible() and ns.db) then return end
 	local db = ns.db
 	-- recently viewed
 	local recent = type(db.historyRecent) == "table" and db.historyRecent or {}
-	local x = 0
-	for i, chip in ipairs(ui.chips) do
-		local id = recent[i]
-		local name = id and GetItemInfo(id)
-		if id and x < ui.chipBar:GetWidth() - 60 then
-			chip.id = id
-			chip:SetText(name or ("#" .. id))
-			local w = min(chip:GetFontString():GetStringWidth() + 20, 150)
-			chip:SetWidth(w)
-			chip:ClearAllPoints()
-			chip:SetPoint("LEFT", ui.chipBar, "LEFT", x, 0)
-			x = x + w + 6
-			chip:Show()
-		else
-			chip:Hide()
-		end
-	end
+	Kit.LayChips(ui.chipBar, ui.chips, recent, "id", function(id) return ItemName(id) or ("#" .. id) end)
 	ui.body:SetShown(current ~= nil)
 	ui.empty:SetShown(current == nil)
 	if not current then return end
+	ItemName(current)
 	local name, link, _, _, _, _, _, _, _, icon = GetItemInfo(current)
 	ui.icon:SetTexture(icon or (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(current)) or 134400)
 	Kit.Fit(ui.name, link or name or ("#" .. current))
@@ -218,6 +224,74 @@ function ns.ShowPriceHistory(id)
 	Refresh()
 end
 
+-- The strip above an item's auctions (2.1, sketch VF-Tabs-Tagesknopf-Bilanz): its price as a small line, the
+-- usual price and the latest low; a click opens the price history. strip:SetItem(itemID).
+function ns.HistoryStrip(parent)
+	local C = ns.C
+	local W, HIGH = 150, 26
+	local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+	b:SetHeight(44)
+	ns.Flat(b, C.panel, C.line)
+	b.lines = {}
+	b.text = Kit.Text(b, { template = "GameFontHighlight" })
+	b.text:SetPoint("TOPLEFT", W + 28, -7)
+	b.text:SetPoint("RIGHT", -10, 0)
+	b.hint = Kit.Text(b, { color = C.muted })
+	b.hint:SetPoint("BOTTOMLEFT", W + 28, 7)
+	b.hint:SetPoint("RIGHT", -10, 0)
+	b:SetScript("OnEnter", function(self) ns.Flat(self, C.panel, C.gold) end)
+	b:SetScript("OnLeave", function(self) ns.Flat(self, C.panel, C.line) end)
+	b:SetScript("OnClick", function(self) ns.ShowPriceHistory(self.id) end)
+	local at -- when it was read
+	-- the days' medians, else their lows, as one line
+	local function Draw(self, series, days)
+		local low, high, points = nil, nil, {}
+		for _, day in ipairs(days) do
+			local v = series[day].median or series[day].low
+			if v then
+				points[#points + 1] = { day, v }
+				low, high = math.min(low or v, v), max(high or v, v)
+			end
+		end
+		local first, span = days[1] or 0, max((days[#days] or 0) - (days[1] or 0), 1)
+		local range = max((high or 0) - (low or 0), 1)
+		local function At(p) return 12 + (p[1] - first) / span * W, 9 + (p[2] - low) / range * HIGH end
+		for i = 1, max(#points - 1, #self.lines) do
+			local line = self.lines[i]
+			if points[i + 1] then
+				if not line and self.CreateLine then
+					line = self:CreateLine(nil, "ARTWORK")
+					line:SetThickness(1.5)
+					line:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+					self.lines[i] = line
+				end
+				if line then
+					line:SetStartPoint("BOTTOMLEFT", self, At(points[i]))
+					line:SetEndPoint("BOTTOMLEFT", self, At(points[i + 1]))
+					line:Show()
+				end
+			elseif line then
+				line:Hide()
+			end
+		end
+		return #points
+	end
+	function b:SetItem(id)
+		local now = GetTime()
+		-- the list is drawn often: the history is read again only for another item or after a while
+		if id == self.id and at and now - at < 5 then return end
+		self.id, at = id, now
+		local pk = ns.PlainKey and ns.PlainKey(id)
+		local series, days = H.Series(id)
+		local n = Draw(self, series, days)
+		Kit.Fit(self.text, L["Usual price %s · latest low %s"]:format(Kit.Money(pk and ns.MarketValue and (ns.MarketValue(pk)) or nil),
+			Kit.Money(pk and ns.LowValue and ns.LowValue(pk) or nil)))
+		Kit.Fit(self.hint, n > 0 and L["Click: the price history of the last %d days."]:format(H.DAYS) or L["No price history yet. It grows with every scan and search."])
+	end
+	b:Hide()
+	return b
+end
+
 local function Take()
 	local text = ui.box:GetText() or ""
 	local id = ns.ItemFromText and ns.ItemFromText(text) or tonumber(text:match("item:(%d+)") or text)
@@ -233,7 +307,8 @@ end
 local function Build(parent)
 	ui = { root = CreateFrame("Frame", nil, parent) }
 	local root = ui.root
-	root:SetAllPoints()
+	root:SetPoint("TOPLEFT", 16, 0)
+	root:SetPoint("BOTTOMRIGHT", -16, 0)
 	local box = Kit.Edit(root, 240)
 	box:SetPoint("TOPLEFT", 0, -6)
 	if ns.ItemSuggest then ns.ItemSuggest(box) end
@@ -305,7 +380,7 @@ local function Build(parent)
 end
 
 Kit.Register("Price history", {
-	label = L["Price history"], icon = "chart",
+	label = L["Price history"], icon = "chart", sub = true, -- a page of Search (2.1)
 	Build = Build,
 	Show = function() if ui then Refresh() end end,
 	Hide = function() end,

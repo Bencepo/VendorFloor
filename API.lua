@@ -146,6 +146,7 @@ function Core.Done(count)
 	-- last 0.5 %): complete is false then, missing tells how many (contract 1, grown Dec 25)
 	b.missing = full and max(full.pendN or 0, 0) or 0
 	b.complete = b.missing == 0
+	b.house = db and db.house or "faction"
 	Core.current = b
 	local total = b.count
 	After(0, function()
@@ -153,6 +154,13 @@ function Core.Done(count)
 		Core.Fire("ScanDone", Core.Info())
 	end)
 	Core.RequestPrices()
+end
+
+-- The last scan, only while its auction house is the one whose prices are loaded (#63).
+function Core.Here()
+	local c = Core.current
+	if c and db and (c.house or "faction") ~= (db.house or "faction") then return nil end
+	return c
 end
 
 function Core.Info()
@@ -196,7 +204,7 @@ function Core.Price(item)
 	local sharedMed, sharedLow
 	if ns.CommunityPrice then sharedMed, sharedLow = ns.CommunityPrice(id) end
 	usual = usual or sharedMed
-	local c = Core.current
+	local c = Core.Here()
 	local e = c and c.entries[pk]
 	if c and e then return e.minBuyout, usual, "scan", max(time() - c.time, 0) end
 	local l = db.lows and db.lows[pk]
@@ -204,6 +212,16 @@ function Core.Price(item)
 	if sharedLow then return sharedLow, usual, "shared", nil end
 	if usual then return nil, usual, ns.MarketValue(pk) and "history" or "shared", nil end
 	return nil
+end
+
+-- The expected value of one disenchant of an item (ID or link) in copper, as the item tooltip
+-- shows it (Disenchant.lua: table, own results, material prices); nil when it cannot be
+-- disenchanted, its data is not loaded yet or no material price is known.
+function Core.DisenchantValue(item)
+	if not (db and ns.DisenchantValue) then return nil end
+	if type(item) ~= "number" and type(item) ~= "string" then return nil end
+	local value = ns.DisenchantValue(item)
+	return value and floor(value + 0.5) or nil
 end
 
 -- Classes to visit: nil (all) or a set from { classID = n or { n, ... } }.
@@ -245,6 +263,10 @@ VendorFloorAPI = {
 
 	GetPrice = function(itemOrLink)
 		return Core.Price(itemOrLink)
+	end,
+
+	GetDisenchantValue = function(itemLinkOrID)
+		return Core.DisenchantValue(itemLinkOrID)
 	end,
 
 	RegisterCallback = function(owner, event, fn)

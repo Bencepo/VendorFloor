@@ -10,39 +10,34 @@
 -- clicked, or after the watchdog's 20 seconds without a click. Nothing is bought without a click.
 
 local _, ns = ...
-local floor, max = math.floor, math.max
+local max = math.max
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local L, Money, Print, buy, queue, scan = ns.L, ns.Money, ns.Print, ns.buy, ns.queue, ns.scan
 
-ns.BIG_PROFIT = 2500   -- copper: a find with at least this profit is big (default, Settings > Profit > Big finds)
-ns.BIG_PERCENT = 50    -- or a price at least this many percent below the value it is judged by (0: off)
-ns.BIG_FLOOR = 5       -- the percent trigger needs at least a fifth of the profit threshold per unit, so a
-                       -- 2-copper item listed for 1 copper never stops a round
+ns.BIG_PROFIT = 2500   -- copper: a find with at least this profit is big (default; the field on the Snipe page).
+                       -- 2.1 (Ben, Dec 28): the one rule. A price 50 % below the value made a find big, too,
+                       -- unseen on the page; that went.
 ns.BIG_AGAIN = 600     -- seconds the same find at the same price is not presented a second time
 
 function ns.BigOn() return db ~= nil and db.bigOn ~= false end
 
--- The thresholds: profit in copper and percent below the value.
-function ns.BigLimits()
-	return db and db.bigProfit or ns.BIG_PROFIT, db and db.bigPercent or ns.BIG_PERCENT
-end
+-- The threshold: profit in copper, 0: nothing is big.
+function ns.BigLimit() return db and db.bigProfit or ns.BIG_PROFIT end
 
 -- How big a find is: its profit (copper) when it counts as big, else nil.
 -- checked: after the check (the checked cheapest unit price, the profit of every unit below the
 -- value); otherwise the browse candidate (cheapest price, profit per unit).
 function ns.BigScore(d, checked)
 	-- vendor finds only (Ben, Dec 25): disenchant, flips, crafting and the watchlist wait for the round
-	if not (d and ns.BigOn() and (d.mode or "vendor") == "vendor" and d.vendor and not d.dropped and not d.search) then return nil end
+	if not (d and ns.BigOn() and (d.mode or "vendor") == "vendor" and d.vendor and not d.dropped) then return nil end
 	local price = checked and d.price or d.browsePrice or d.price
 	if not price or price < 1 or d.vendor <= price then return nil end
 	local gain = d.vendor - price
 	local profit = checked and max(d.profit or 0, gain) or gain
-	local minProfit, percent = ns.BigLimits()
-	if minProfit > 0 and profit >= minProfit then return profit end
-	if percent > 0 and gain * 100 >= percent * d.vendor and profit >= minProfit / ns.BIG_FLOOR then return profit end
-	return nil
+	local least = ns.BigLimit()
+	return least > 0 and profit >= least and profit or nil
 end
 
 -- The biggest big candidate of list, taken out of it (nil when there is none).
@@ -59,17 +54,19 @@ function ns.TakeBig(list)
 	return nil
 end
 
--- A big find can be clicked only on the Profit side of a shown window.
+-- A big find can be clicked on the Snipe page, and on the others in the small window (Snipe.lua).
+local function Mini() return ns.Snipe ~= nil and ns.Snipe.Mini.Shown() end
 local function OnScreen()
+	if Mini() then return true end
 	return ns.ahOpen and ns.ui and ns.ui:IsVisible() and (not ns.Side or ns.Side() == "buy") and true or false
 end
 
 -- Sound, taskbar flash and a chat line, at once (not the round's once-a-minute alert).
 local function Announce(d, ready)
-	ns.Alert(d.mode == "wish" and "wish" or "find", true)
+	ns.Alert("find", true)
 	local what, profit = d.link or d.name or "?", Money(d.profit or 0)
 	Print(ready and L["Big find: %s, profit about %s. Ready to buy with one click."]:format(what, profit)
-		or L["Big find: %s, profit about %s. Open VendorFloor's Profit side to buy it."]:format(what, profit))
+		or L["Big find: %s, profit about %s. Open VendorFloor's Snipe page to buy it."]:format(what, profit))
 end
 
 -- FinishCheck has confirmed d (in the list already) and buy still holds its check with the fresh
@@ -91,9 +88,10 @@ function ns.PresentBig(d)
 	if not scan.paused and not scan.active and not queue[1] and ns.RoundDone then ns.RoundDone() end
 	-- on its tab, on top of the list (ns.PinBig), selected
 	local tab, prev = d.mode or "vendor", nil
-	if db.tab ~= tab then prev, db.tab = db.tab, tab end
+	if db.tab ~= tab and not Mini() then prev, db.tab = db.tab, tab end
 	ns.big = { d = d, tab = prev }
-	ns.selected, ns.offset = d, 0
+	ns.selected = d
+	if not Mini() then ns.offset = 0 end
 	-- the check's results are fresh: read them again as a purchase, which makes the buy button
 	-- ready (or says why it cannot buy: gold, max price, ...). No query of its own.
 	buy.purpose, buy.big, buy.chain, buy.deal, buy.t = "buy", true, nil, d, now
@@ -122,17 +120,13 @@ function ns.BigTick()
 	local b = ns.big
 	if not b or (buy.big and buy.deal == b.d) then return end
 	ns.big = nil
-	if b.tab and db then
+	local back = b.tab
+	if back and db then
 		local tab = b.d.mode or "vendor"
 		if db.tab == tab then
 			db.tab, ns.offset = b.tab, 0
-		elseif db.buyTab == tab then
-			db.buyTab = b.tab
 		end
 		if ns.selected == b.d then ns.selected = nil end
 	end
-	ns.Refresh()
+	if back then ns.Refresh() else ns.FindsChanged() end
 end
-
--- Settings helpers: the profit threshold in silver for the slider.
-function ns.BigProfitSilver() return floor((select(1, ns.BigLimits())) / 100) end

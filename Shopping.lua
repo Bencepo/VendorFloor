@@ -310,6 +310,132 @@ local function ItemRows(l)
 	return rows
 end
 
+function S.NewList()
+	Ask(L["Name of the new list:"], "", function(name)
+		if not name or name == "" then return end
+		S.Open(S.Save(name, {}))
+	end)
+end
+
+---------------------------------------------------------------------------
+-- The start page of Search (2.1, sketch VF-Tabs-Tagesknopf-Bilanz): recent searches with the favourites on
+-- top, the lists, and the way to the price history, in the place of the results while there are none
+---------------------------------------------------------------------------
+
+local function Toggle(term)
+	local db = DB()
+	if not (db and term) then return end
+	db.favSearches[term] = not db.favSearches[term] or nil
+	S.Refresh()
+	if ns.RefreshShop then ns.RefreshShop() end
+end
+S.ToggleFavourite = Toggle
+
+-- Favourites first (by name), then the search history; a favourite is not repeated below.
+function S.HomeRecent()
+	local db, rows = DB(), {}
+	if not db then return rows end
+	local H = ns.SearchHistory
+	local muted, favs = ns.C and ns.C.muted, {}
+	for term in pairs(db.favSearches) do favs[#favs + 1] = term end
+	table.sort(favs)
+	for _, term in ipairs(favs) do
+		rows[#rows + 1] = {
+			cells = { "|TInterface\\COMMON\\FavoritesIcon:12|t " .. term, "" },
+			onClick = function(_, button) if button == "RightButton" then Toggle(term) else SearchOne(term) end end,
+			tip = function() return { term, L["Click: search again."], L["Right-click: no favourite any more."] } end,
+		}
+	end
+	for i, e in ipairs(S.History()) do
+		local filters = H and H.FilterText(e.f) or ""
+		if not (db.favSearches[e.term] and filters == "") then
+			rows[#rows + 1] = {
+				cells = { (e.term or "?") .. (filters ~= "" and "  |cff9c8f78" .. filters .. "|r" or ""), H and H.Age(e.at) or "" },
+				colors = { nil, muted },
+				onClick = function(_, button)
+					if button == "RightButton" then
+						if IsControlKeyDown and IsControlKeyDown() then Toggle(e.term) elseif H then H.Remove(i) end
+					elseif H then
+						H.Run(e)
+					else
+						SearchOne(e.term)
+					end
+				end,
+				tip = function()
+					return { e.term or "?", L["Click: search again."], L["Right-click: remove from the history."], L["Ctrl + right-click: keep as a favourite."] }
+				end,
+			}
+		end
+	end
+	return rows
+end
+
+function S.HomeLists()
+	local rows = {}
+	local muted, gold = ns.C and ns.C.muted, ns.C and ns.C.gold
+	for _, l in ipairs(S.Lists()) do
+		local n = #(l.items or {})
+		rows[#rows + 1] = {
+			cells = { l.name, n == 1 and L["1 item"] or L["%d items"]:format(n) }, colors = { nil, muted },
+			-- an empty list has nothing to search: it opens to be filled
+			onClick = function(_, button) if button == "RightButton" or n == 0 then S.Open(l) else S.SearchList(l) end end,
+			tip = function() return { l.name, n > 0 and L["Click: search every term of the list."] or L["Click: open it and add search terms."], L["Right-click: open the list to edit it."] } end,
+		}
+	end
+	rows[#rows + 1] = { cells = { "+ " .. L["New list"], "" }, colors = { gold }, onClick = function() S.NewList() end }
+	return rows
+end
+
+function ns.BuildSearchHome(parent)
+	local C = ns.C
+	local home = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+	home:SetAllPoints()
+	ns.Flat(home, C.bg, { 0, 0, 0, 0 })
+	home:EnableMouse(true)
+	home:SetFrameLevel(parent:GetFrameLevel() + 5)
+	-- the way to the price history without a search
+	local strip = ns.FlatButton(home, 100, 40)
+	strip:SetPoint("BOTTOMLEFT")
+	strip:SetPoint("BOTTOMRIGHT")
+	strip:SetText(L["Price history: click an item in the results, or here to look one up"])
+	strip:SetScript("OnClick", function() ns.ShowBuyTab("Price history") end)
+	home.strip = strip
+	local function Card(title, all, tip, tab)
+		local t = Kit.Table(home, { { title = title }, { title = "", width = 92, justify = "RIGHT" } }, 28)
+		t.zebra = true
+		local b = ns.FlatButton(t, 40, 18)
+		b:SetText(all)
+		b:SetWidth(math.ceil(b:GetFontString():GetStringWidth() + 18))
+		b:SetPoint("TOPRIGHT", -4, -4)
+		b:SetFrameLevel(t:GetFrameLevel() + 5)
+		b:SetScript("OnClick", function() ns.ShowBuyTab(tab) end)
+		Kit.Tip(b, all, tip)
+		t.all = b
+		return t
+	end
+	home.recent = Card(L["Recent"], L["All"], L["The whole search history, with filters and times. Clear it there."], "Search history")
+	home.lists = Card(L["Lists"], L["Edit"], L["Your shopping lists: add and remove terms, rename, delete, import and export."], "Shopping lists")
+	home.recent:SetPoint("TOPLEFT")
+	home.recent:SetPoint("BOTTOMLEFT", strip, "TOPLEFT", 0, 10)
+	home.lists:SetPoint("TOPRIGHT")
+	home.lists:SetPoint("BOTTOMRIGHT", strip, "TOPRIGHT", 0, 10)
+	function home:Refresh()
+		local w = max(floor(((parent:GetWidth() or 0) - 10) / 2), 120)
+		self.recent:SetWidth(w)
+		self.lists:SetWidth(w)
+		if ns.FitLine then
+			local fs = strip:GetFontString()
+			fs:SetWidth(max((parent:GetWidth() or 0) - 24, 100))
+			ns.FitLine(fs, L["Price history: click an item in the results, or here to look one up"])
+		end
+		self.recent:SetRows(S.HomeRecent())
+		self.recent:SetEmpty(L["No searches yet."])
+		self.lists:SetRows(S.HomeLists())
+	end
+	home:Hide()
+	return home
+end
+
 function S.Refresh()
 	if not (ui and ui.root:IsVisible() and ns.db) then return end
 	local lists = S.Lists()
@@ -331,23 +457,9 @@ function S.Refresh()
 	for term in pairs(db.favSearches) do terms[#terms + 1] = term seen[term] = true end
 	table.sort(terms)
 	for _, term in ipairs(db.recentSearches) do if not seen[term] then terms[#terms + 1] = term end end
-	local x = 0
-	for i, chip in ipairs(ui.chips) do
-		local term = terms[i]
-		if term and x < ui.chipBar:GetWidth() - 60 then
-			chip.term = term
-			local fav = db.favSearches[term]
-			chip:SetText((fav and "|TInterface\\COMMON\\FavoritesIcon:12|t " or "") .. term)
-			local w = min(chip:GetFontString():GetStringWidth() + 20, 160)
-			chip:SetWidth(w)
-			chip:ClearAllPoints()
-			chip:SetPoint("LEFT", ui.chipBar, "LEFT", x, 0)
-			x = x + w + 6
-			chip:Show()
-		else
-			chip:Hide()
-		end
-	end
+	Kit.LayChips(ui.chipBar, ui.chips, terms, "term", function(term)
+		return (db.favSearches[term] and "|TInterface\\COMMON\\FavoritesIcon:12|t " or "") .. term
+	end)
 	ui.noRecent:SetShown(terms[1] == nil)
 end
 
@@ -379,7 +491,8 @@ end
 local function Build(parent)
 	ui = { root = CreateFrame("Frame", nil, parent) }
 	local root = ui.root
-	root:SetAllPoints()
+	root:SetPoint("TOPLEFT", 16, 0)
+	root:SetPoint("BOTTOMRIGHT", -16, 0)
 	ns.linkBoxes = ns.linkBoxes or {}
 	-- left: the lists
 	local left = Kit.Panel(root, ns.C.panel)
@@ -394,11 +507,7 @@ local function Build(parent)
 	lists:SetPoint("BOTTOMRIGHT", -6, 40)
 	ui.lists = lists
 	local tools = {
-		{ "list", L["New list"], L["Makes a new, empty list."], function()
-			Ask(L["Name of the new list:"], "", function(name)
-				if name and name ~= "" then S.Save(name, {}) S.Refresh() end
-			end)
-		end },
+		{ "list", L["New list"], L["Makes a new, empty list."], S.NewList },
 		{ "file", L["Rename"], L["Renames the list shown."], function()
 			local l = Current()
 			if l then Ask(L["New name:"], l.name, function(name) if name and name ~= "" then l.name = name S.Refresh() end end) end
@@ -419,7 +528,13 @@ local function Build(parent)
 			local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 			if UI and UI.Confirm then
 				UI:Confirm(ns.ui and ns.ui.T, { title = "VendorFloor", key = "vfShopDel", text = L["Delete the list \"%s\"?"]:format(l.name),
-					accept = YES, cancel = NO, onAccept = function() tremove(S.Lists(), sel) S.Refresh() end })
+					accept = YES, cancel = NO, onAccept = function()
+					-- the list the question names, whichever is picked by now
+					for i, x in ipairs(S.Lists()) do
+						if x == l then tremove(S.Lists(), i) break end
+					end
+					S.Refresh()
+				end })
 			end
 		end },
 	}
@@ -489,7 +604,7 @@ local function Build(parent)
 	search:SetText(L["Search list"])
 	search:SetScript("OnClick", function() S.SearchList(Current()) end)
 	Kit.Tip(search, L["Search list"], L["Searches every term of the list in one go. Every purchase stays one click."])
-	ui.search = search
+	ui.search = ns.GoldButton(search)
 	local recent = Kit.Text(root, { color = ns.C.muted })
 	recent:SetPoint("BOTTOMLEFT", 2, 12)
 	recent:SetText(L["Recent:"])
@@ -509,8 +624,7 @@ local function Build(parent)
 			local db = DB()
 			if not db then return end
 			if button == "RightButton" then
-				db.favSearches[self.term] = not db.favSearches[self.term] or nil
-				S.Refresh()
+				Toggle(self.term)
 			else
 				SearchOne(self.term)
 			end
@@ -523,7 +637,7 @@ local function Build(parent)
 end
 
 Kit.Register("Shopping lists", {
-	label = L["Shopping lists"], icon = "list",
+	label = L["Shopping lists"], icon = "list", sub = true, -- a page of Search (2.1)
 	Build = Build,
 	Show = function() if ui then S.Refresh() end end,
 	Hide = function() end,

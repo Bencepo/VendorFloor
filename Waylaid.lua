@@ -209,7 +209,7 @@ local function BuildRows(kind)
 			subs = { favorText, "", CostSource(best), "", netSub },
 			-- amounts in coin colours (Ben, Dec 24): no colour over them
 			colors = { nil, nil, nil, nil, nil },
-			icon = Icon(c.id) or CRATE_ICON, open = open, tint = open and { 1, 0.85, 0.4, 0.05 } or nil,
+			icon = Icon(c.id) or CRATE_ICON, itemID = c.id, open = open, tint = open and { 1, 0.85, 0.4, 0.05 } or nil,
 			onClick = function()
 				view.open[c.key] = not view.open[c.key] or nil
 				ns.WaylaidRefresh()
@@ -232,7 +232,7 @@ local function BuildRows(kind)
 						per and Kit.Money(per) or "–", isBest and L["Best option"] or (diff and ("+ " .. Kit.Money(diff) .. " " .. ns.MARK.dearer) or "–") },
 					subs = { #o.opt.mats == 1 and needText or "", "", "", "", "" },
 					colors = { isBest and green or nil, C().muted, nil, nil, isBest and green or nil },
-					icon = first and Icon(first.id) or nil,
+					icon = first and Icon(first.id) or nil, itemID = first and first.id,
 					tint = { 0, 0, 0, 0.18 },
 					onClick = function() if first then Kit.OpenListings(first.id, first.name) end end,
 					tip = function() return OptionTip(o) end,
@@ -278,7 +278,7 @@ local function RefreshList()
 	else
 		ui.hint:Hide()
 	end
-	ui.list:SetPoint("TOPLEFT", ui.lists, "TOPLEFT", 0, fresh[1] and -74 or -42)
+	ui.list:SetPoint("TOPLEFT", ui.lists, "TOPLEFT", 0, fresh[1] and -98 or -66)
 	ui.fast:SetText(W.fast and L["Stop"] or L["Fast scan"])
 	Kit.Fit(ui.foot, W.status and W.status ~= "" and W.status
 		or L["Prices from VendorFloor's history · updated %s"]:format(Ago(W.PricesAt())))
@@ -322,11 +322,12 @@ local function BuildList(f)
 		W.goalStatus = false
 		W.FastScanKind(view.mode == 2 and "writ" or "crate")
 	end)
-	Kit.Tip(fast, L["Fast scan"], L["A fresh price round: one auction house search finds every crate (or writ) on sale with its lowest price at once; the ones not listed count as not on sale. Afterwards it offers to scan their materials too; the Goal planner scans the materials of its plan. A running Profit scan pauses for it and goes on afterwards."])
+	Kit.Tip(fast, L["Fast scan"], L["A fresh price round: one auction house search finds every crate (or writ) on sale with its lowest price at once; the ones not listed count as not on sale. Afterwards it offers to scan their materials too; the Goal planner scans the materials of its plan. Sniping pauses for it and goes on afterwards."])
 	ui.fast = fast
 	local favor = Kit.Text(lists, { template = "GameFontHighlightSmall" })
-	favor:SetPoint("LEFT", sw, "RIGHT", 18, 5)
-	favor:SetPoint("RIGHT", fast, "LEFT", -12, 0)
+	-- a line of its own: next to the switch there is no room for it
+	favor:SetPoint("TOPLEFT", 2, -40)
+	favor:SetPoint("TOPRIGHT", -2, -40)
 	ui.favor = favor
 	local bar = CreateFrame("StatusBar", nil, lists, "BackdropTemplate")
 	bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
@@ -334,13 +335,13 @@ local function BuildList(f)
 	bar:SetMinMaxValues(0, 1)
 	bar:SetHeight(4)
 	bar:SetPoint("TOPLEFT", favor, "BOTTOMLEFT", 0, -4)
-	bar:SetPoint("RIGHT", fast, "LEFT", -12, 0)
+	bar:SetPoint("TOPRIGHT", favor, "BOTTOMRIGHT", 0, -4)
 	ns.Flat(bar, C().well, C().well)
 	ui.bar = bar
 	local hint = Kit.Panel(lists, C().goldDim)
 	hint:SetHeight(26)
-	hint:SetPoint("TOPLEFT", 0, -40)
-	hint:SetPoint("TOPRIGHT", 0, -40)
+	hint:SetPoint("TOPLEFT", 0, -64)
+	hint:SetPoint("TOPRIGHT", 0, -64)
 	hint.text = Kit.Text(hint, { justify = "CENTER", color = C().gold })
 	hint.text:SetPoint("LEFT", 12, 0)
 	hint.text:SetPoint("RIGHT", -12, 0)
@@ -354,7 +355,7 @@ local function BuildList(f)
 		{ title = L["Per favor"], width = 90, justify = "RIGHT", sort = "per" },
 		{ title = L["Net cost"], width = 110, justify = "RIGHT", sort = "net" },
 	}, 40)
-	list:SetPoint("TOPLEFT", 0, -42)
+	list:SetPoint("TOPLEFT", 0, -66)
 	list:SetPoint("BOTTOMRIGHT", 0, 40)
 	list.onSort = function(key)
 		if view.sort == key then view.desc = not view.desc else view.sort, view.desc = key, false end
@@ -365,6 +366,7 @@ local function BuildList(f)
 	buy:SetPoint("BOTTOMRIGHT", 0, 4)
 	buy:SetText(L["Buy materials for best option"])
 	buy:SetScript("OnClick", function() BuyBest() end)
+	ns.GoldButton(buy)
 	Kit.Tip(buy, L["Buy materials for best option"], L["Opens the listings of the cheapest way to fill each crate shown. Every purchase stays one click."])
 	local foot = Kit.Text(lists, { color = C().muted })
 	foot:SetPoint("LEFT", lists, "BOTTOMLEFT", 2, 18)
@@ -422,7 +424,7 @@ local function PlanItemRow(plan, it, kind)
 		cells = { it.short or it.name or "?", tostring(it.count), it.unit and Est(Kit.Money(floor(it.unit + 0.5)), it.est) or "–",
 			it.total and Est(Kit.Money(floor(it.total + 0.5)), it.est) or "–", src, "" },
 		subs = { sub, "", "", "", "", "" },
-		icon = Icon(it.id) or CRATE_ICON,
+		icon = Icon(it.id) or CRATE_ICON, itemID = it.id,
 		tip = function()
 			local lines = { it.name or "?", { L["Amount"], tostring(it.count) } }
 			if src ~= "" then lines[#lines + 1] = { L["Price from"], src } end
@@ -445,7 +447,7 @@ local function PlanMatRow(it, m)
 		indent = MAT_INDENT, small = true, guide = true,
 		cells = { m.name, tostring(m.count), m.unit and Est(Kit.Money(floor(m.unit + 0.5)), m.est) or "–",
 			m.total and Est(Kit.Money(floor(m.total + 0.5)), m.est) or "–", src, "" },
-		icon = Icon(m.id),
+		icon = Icon(m.id), itemID = m.id,
 		tip = function()
 			local lines = { m.name, { L["Amount"], tostring(m.count) }, L["For %d× %s."]:format(it.count, it.short or it.name or "?") }
 			if src ~= "" then lines[#lines + 1] = { L["Price from"], src } end
@@ -493,7 +495,7 @@ local function PlanRows(plan, kind)
 			cells = { name, tostring(e.count), L["no price — search"], "–", "", "" },
 			subs = { e.crate and (kind == "rep" and L["Craftsman's Writ"] or L["Waylaid Crate"]) or L["Material"], "", "", "", "", "" },
 			colors = { C().muted, C().muted, Kit.RED, nil, nil, nil },
-			icon = Icon(e.id) or (e.crate and CRATE_ICON or nil),
+			icon = Icon(e.id) or (e.crate and CRATE_ICON or nil), itemID = e.id,
 			tip = function() return { name, L["No price known yet: the plan goes on without it. Search: opens its listings."] } end,
 			button = { text = L["Search"], onClick = function() Kit.OpenListings(e.id, name, e.count) end },
 		}
@@ -850,7 +852,7 @@ local function BuildGoal(f)
 		if stepper.list then W.BuyStep() else W.BuyStep(true) end
 	end)
 	Kit.Tip(buy, L["Buy all"], L["Steps through the buy list: opens the first item's listings with its amount set, the next one after each purchase. Every purchase stays one click; this button skips to the next item."])
-	ui.buy = buy
+	ui.buy = ns.GoldButton(buy)
 	local save = ns.FlatButton(goal, 170, 28)
 	save:SetPoint("RIGHT", buy, "LEFT", -10, 0)
 	save:SetText(L["Save as shopping list"])
@@ -944,7 +946,8 @@ W.OnChange = function() if W.shown then ns.WaylaidRefresh() end end
 
 local function Build(parent)
 	ui = { root = CreateFrame("Frame", nil, parent) }
-	ui.root:SetAllPoints()
+	ui.root:SetPoint("TOPLEFT", 16, 0)
+	ui.root:SetPoint("BOTTOMRIGHT", -16, 0)
 	ui.pill = Kit.Pill(ui.root, { L["Waylaid Crates"], L["Craftsman's Writs"], L["Goal planner"] }, function(i)
 		view.mode = i
 		Refresh()

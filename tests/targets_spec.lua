@@ -78,15 +78,20 @@ describe("Target prices and crafting clicks", function()
 			assert.equal("target", p.rule)
 			assert.equal("your target from the purchase", ns.SellRuleText(p))
 			-- the market below the target: shown in red, the price stays (no automatic lower post)
-			S.lows[r.key] = { low = 8000 }
+			S.lows[r.key] = { low = 3000 } -- under the break-even
 			p = ns.SellPlan(r)
 			assert.equal(10000, p.price)
-			assert.equal(8000, p.below)
+			assert.equal(3000, p.below)
 			assert.truthy(ns.SellBelowText(p):find("Market below your target", 1, true))
 			assert.truthy(ns.SellBelowText(p):find(ns.MARK.loss, 1, true))
 			local _, _, low = ns.SellColumns(r)
 			assert.truthy(low:find(ns.MARK.loss, 1, true))
 			assert.is_false(p.hold)
+			-- a low under the target that still pays is matched (Ben, Dec 26)
+			S.lows[r.key] = { low = 8000 }
+			p = ns.SellPlan(r)
+			assert.equal(8000, p.price)
+			assert.equal("low", p.rule)
 			-- a low above the target is matched
 			S.lows[r.key] = { low = 12000 }
 			p = ns.SellPlan(r)
@@ -200,11 +205,25 @@ describe("Target prices and crafting clicks", function()
 			assert.equal(4, units)
 			assert.equal(5000, target) -- the low the profit was counted with, before the cut
 			local r = Row(100)
-			S.lows[r.key] = { low = 4000 }
+			-- under the reagent cost: the target stays, the low is only shown
+			S.lows[r.key] = { low = 2 }
 			local p = ns.SellPlan(r)
 			assert.equal(5000, p.price)
 			assert.equal("target", p.rule)
-			assert.equal(4000, p.below)
+			assert.equal(2, p.below)
+			-- a low that pays is matched (Ben, Dec 28, "Moonsight Rifle"), your undercut setting included
+			S.lows[r.key] = { low = 4999 }
+			p = ns.SellPlan(r)
+			assert.equal(4999, p.price)
+			assert.equal("low", p.rule)
+			assert.is_nil(p.below)
+			assert.is_false(p.hold)
+			db.sellUnder = "step"
+			assert.equal(4998, ns.SellPlan(r).price)
+			db.sellUnder = nil
+			S.lows[r.key] = {}
+			p = ns.SellPlan(r)
+			assert.equal(5000, p.price)
 			assert.equal("craft", p.basis)
 			assert.equal("your target from the crafting tab", ns.SellRuleText(p))
 			-- posted: the target is used up

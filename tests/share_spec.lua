@@ -67,14 +67,12 @@ describe("own prices for sharing", function()
 		assert.is_nil(db.share["Test Realm|Horde"].finds[4306])
 	end)
 
-	it("counts new finds, not watchlist or flips", function()
+	it("counts new finds", function()
 		ns.LearnFind({ id = 4306, mode = "vendor", price = 10, vendor = 50 }, "found")
 		ns.LearnFind({ id = 4306, mode = "vendor", price = 10, vendor = 50 }, "found")
-		ns.LearnFind({ id = 777, mode = "flips" }, "found")
 		local f = db.share["Test Realm|Horde"].finds
 		local day = math.floor(os.time() / DAY)
 		assert.equal(2, f[4306][day])
-		assert.is_nil(f[777])
 	end)
 
 	it("takes the realm from UnitFullName when GetRealmName is empty (Forever)", function()

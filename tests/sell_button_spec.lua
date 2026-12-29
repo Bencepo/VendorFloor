@@ -1,6 +1,6 @@
 local wow = require("tests.helpers.wow")
 
--- The "Sell purchases" button at merchants can be switched off in the settings.
+-- The steps with the sell button at merchants can be switched off in the settings.
 describe("sell button at merchants", function()
 	local ns, env, fire, made, bags
 
@@ -38,14 +38,63 @@ describe("sell button at merchants", function()
 		ns.FlatButton = nil
 		local events = made[#made] -- Trade.lua's event frame is the last one created
 		fire = function(event) events.scripts.OnEvent(events, event) end
-		ns.db = { bought = {} }
+		ns.db = { bought = { [7000] = { units = 2, cost = 600 } } }
+		env.items[7000] = { name = "Plain Cloth", sell = 500 }
+		bags[1] = { itemID = 7000, stackCount = 2 }
 		ns.SetDB(ns.db)
+		-- the panel itself is DayBar.lua's (tests/snipe_spec.lua)
+		ns.DayBar = { Merchant = function()
+			local p = Frame()
+			p.Update = function(self, units, sold) self.shown = self.on and (units > 0 or sold > 0) or false end
+			return p
+		end }
+	end)
+
+	it("a purchase of the Buy side handed to the merchant leaves its books, bought back it returns", function()
+		local lots, out, back = { [7000] = true }, 0, 0
+		ns.HistoryKey = function(id) return id end
+		ns.Paid = {
+			Keeps = function() return false end,
+			InBags = function() return { [7000] = 2 } end,
+			Out = function(key, n) out = out + n return lots[key] and { units = n, cost = 100 * n } end,
+			Back = function(_, gone, n) back = back + n gone.units = gone.units - n end,
+		}
+		fire("MERCHANT_SHOW")
+		bags[2], bags[1] = bags[1], nil -- moved, not sold
+		fire("BAG_UPDATE_DELAYED")
+		assert.equal(0, out)
+		env.C_Container.UseContainerItem(0, 2)
+		bags[2] = nil
+		fire("BAG_UPDATE_DELAYED")
+		assert.equal(2, out)
+		bags[1] = { itemID = 7000, stackCount = 2 }
+		fire("BAG_UPDATE_DELAYED")
+		assert.equal(2, back)
+		fire("BAG_UPDATE_DELAYED")
+		assert.same({ 2, 2 }, { out, back })
 	end)
 
 	it("shows by default, also for settings saved before the option existed", function()
 		fire("MERCHANT_SHOW")
 		assert.is_true(ns.tradeTest.SellButton():IsShown())
 		fire("MERCHANT_CLOSED")
+		assert.is_false(ns.tradeTest.SellButton():IsShown())
+	end)
+
+	it("stays away with nothing to sell, and until the merchant closes after a sale", function()
+		bags[1] = nil
+		fire("MERCHANT_SHOW")
+		assert.is_false(ns.tradeTest.SellButton():IsShown())
+		fire("MERCHANT_CLOSED")
+		bags[1] = { itemID = 7000, stackCount = 2 }
+		fire("MERCHANT_SHOW")
+		assert.is_true(ns.tradeTest.SellButton():IsShown())
+		env.C_Container.UseContainerItem(0, 1)
+		bags[1] = nil
+		fire("BAG_UPDATE_DELAYED")
+		assert.is_true(ns.tradeTest.SellButton():IsShown())
+		fire("MERCHANT_CLOSED")
+		fire("MERCHANT_SHOW")
 		assert.is_false(ns.tradeTest.SellButton():IsShown())
 	end)
 

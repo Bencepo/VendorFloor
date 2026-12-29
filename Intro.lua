@@ -13,22 +13,25 @@ local W = 250
 
 -- target: which part of the window; side: where the callout sits relative to it.
 local STEPS = {
-	{ target = "scan", side = "below", title = "Scan",
-		text = "Pick a list (vendor, disenchant or crafting), then press Scan." },
+	{ target = "scan", side = "below", title = "Snipe",
+		text = "Start sniping: VendorFloor keeps looking for auctions below what a vendor pays." },
 	{ target = "list", side = "below", title = "Check",
-		text = "Finds appear in this list. Click one: VendorFloor checks it against the live auctions." },
+		text = "The best find stands on top, the next ones in this list. Click one: VendorFloor checks it against the live auctions." },
 	{ target = "action", side = "above", title = "Buy",
-		text = "Click this button to buy. Purchases come by mail: Collect purchases at the mailbox, Sell purchases at a merchant." },
+		text = "Click this button to buy. Purchases come by mail: collect them at the mailbox, sell them at a merchant." },
 	{ target = "menu", side = "belowright", title = "Share prices", share = true,
-		text = "Turn on price sharing: VendorFloor players of your faction swap the auction prices they see, so your quick rounds start with the items that bring gold right now. The more players share, the better it works for everyone. Only item prices, no gold or purchases. Settings > Community prices switches it off again." },
+		text = "Turn on price sharing: VendorFloor players of your faction swap the auction prices they see, so your quick rounds start with the items that bring gold right now. The more players share, the better it works for everyone. Only item prices, no gold or purchases. Settings > Prices switches it off again." },
 }
 
 local box, step
+local paused -- the step hidden while another side is shown
 
 local function Target(ui, name)
+	local S = ns.Snipe
+	if S and S.panel and name ~= "menu" then return name == "scan" and S.go or name == "action" and S.best or S.list end
 	if name == "scan" then return ui.scan end
 	if name == "action" then return ui.action end
-	if name == "menu" then return ui.menuRound or ui.menuBtn end -- the menu look hides menuBtn
+	if name == "menu" then return ui.menuRound end
 	return ui.rows and ui.rows[1] or ui.body
 end
 
@@ -129,15 +132,38 @@ end
 
 function ns.IntroDone()
 	if ns.db then ns.db.introSeen = true end
-	step = nil
+	step, paused = nil, nil
 	if box then box:Hide() end
 end
 
--- force: show it again (menu). Without: only until the player has finished or closed it.
+-- The callouts point at the Profit side: on Buy and Sell they are put away until it shows again
+-- (ns.UpdateSideControls).
+function ns.IntroSide()
+	if ns.Side() ~= "buy" then
+		if box and box:IsShown() then
+			paused = step
+			box:Hide()
+		end
+	elseif paused then
+		local i = paused
+		paused = nil
+		ShowStep(i)
+	elseif ns.ui and ns.ui:IsShown() then
+		ns.ShowIntro()
+	end
+end
+
+-- force: show it again (menu), on the Profit side. Without: only until the player has finished or
+-- closed it, and only once that side shows.
 function ns.ShowIntro(force)
 	local ui = ns.ui
 	if not ui or not ns.db then return end
 	if not force and ns.db.introSeen then return end
+	if ns.Side and ns.Side() ~= "buy" then
+		if not force then return end
+		ns.SetSide("buy")
+	end
+	paused = nil
 	if not box then Build(ui) end
 	ShowStep(1)
 end

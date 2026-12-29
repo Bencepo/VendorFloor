@@ -412,7 +412,7 @@ end
 
 -- Tooltip.lua calls this for every item tooltip: crates and writs are learned on sight.
 function ns.WaylaidTooltip(link)
-	if type(link) ~= "string" or Secret(link) then return end
+	if type(link) ~= "string" or Secret(link) or not ns.FeatureOn("buy") then return end
 	local id = tonumber(link:match("item:(%d+)"))
 	local name = link:match("%[(.-)%]")
 	if id and W.IsCrateName(name) and ns.db then W.LearnItem(id, name) end
@@ -485,7 +485,7 @@ end
 
 -- An item seen in the Buy side's search results (Search.lua): a crate or writ is learned at once.
 function ns.WaylaidSeen(id, name)
-	if id and ns.db and W.IsCrateName(name) and not (W.DB().crates["i:" .. id]) then W.LearnItem(id, name) end
+	if id and ns.db and ns.FeatureOn("buy") and W.IsCrateName(name) and not (W.DB().crates["i:" .. id]) then W.LearnItem(id, name) end
 end
 
 -- Crate tooltips (Ben, Dec 24): the "Use: Fill the crate with any bundle ..." line is only there once
@@ -568,17 +568,6 @@ function W.LearnAll(force)
 	W.RequestCrateData()
 	W.lastFresh = W.ScanQuests()
 	return W.lastFresh
-end
-
--- How many crates and writs are known, and of the kinds switched on.
-function W.KnownCount(o)
-	local w = W.DB()
-	local all, on = 0, 0
-	for _, c in pairs(w and w.crates or {}) do
-		all = all + 1
-		if (c.kind == "crate" and o.crates) or (c.kind == "writ" and o.writs) then on = on + 1 end
-	end
-	return all, on
 end
 
 local function QuestTitle(i)
@@ -1094,13 +1083,6 @@ function W.CraftCostOf(id, n)
 	return batch * crafts, crafts
 end
 
--- What crafting one costs (a recipe of this character, its reagents at their prices), or nil.
-function W.CraftCost(id)
-	local batch, qty = W.CraftBatch(id)
-	if not batch then return nil end
-	return batch / max(qty or 1, 1)
-end
-
 -- One craft of a recipe of this character that makes the item: reagent cost and how many it makes.
 function W.CraftBatch(id)
 	local db = ns.db
@@ -1228,7 +1210,7 @@ end
 -- Gear has one item key per item level or suffix (a writ's crafted armour too): the auctions of every
 -- key of the item in this scan are merged (round 7: writ targets that are gear got no price).
 function ns.WaylaidFullItem(id, auctions)
-	if not (id and type(auctions) == "table" and W.WatchedIds()[id]) then return end
+	if not (id and type(auctions) == "table" and ns.FeatureOn("buy") and W.WatchedIds()[id]) then return end
 	local stamp = ns.db and ns.db.lastFull
 	local l = W.listings[id]
 	local a = {}
@@ -2282,6 +2264,24 @@ function W.Plan(o)
 		end
 		table.insert(cands, i, b)
 	end
+	-- counts a taken entry in and puts it back at its new price (crates repeat)
+	local function Taken(best)
+		local e = best.e
+		plan.total = plan.total + best.net
+		plan.achieved = plan.achieved + e.gives
+		left = left - e.gives
+		e.taken = (e.taken or 0) + 1
+		if e.zone and not visited[e.zone] then
+			visited[e.zone] = true
+			places = places + 1
+		end
+		if e.zone then
+			points[e.zone] = points[e.zone] or {}
+			points[e.zone][#points[e.zone] + 1] = e.pos
+		end
+		local again = Eval(e)
+		if again then Insert(again) end
+	end
 	for _ = 1, 2000 do
 		if left <= 0 or not cands[1] then break end
 		local top = table.remove(cands, 1)
@@ -2310,20 +2310,7 @@ function W.Plan(o)
 			if best.crateBags then st.fromBags = st.fromBags + 1 else st.empty[id] = (st.empty[id] or 0) + 1 end
 			st.est = st.est or best.est
 			plan.receipts = st.times
-			plan.total = plan.total + best.net
-			plan.achieved = plan.achieved + e.gives
-			left = left - e.gives
-			e.taken = (e.taken or 0) + 1
-			if e.zone and not visited[e.zone] then
-				visited[e.zone] = true
-				places = places + 1
-			end
-			if e.zone then
-				points[e.zone] = points[e.zone] or {}
-				points[e.zone][#points[e.zone] + 1] = e.pos
-			end
-			local again = Eval(e)
-			if again then Insert(again) end
+			Taken(best)
 		elseif best then
 			local e = best.e
 			local cid = e.c.id
@@ -2360,21 +2347,7 @@ function W.Plan(o)
 			st.times, st.gives, st.cost = st.times + 1, st.gives + e.gives, st.cost + best.net
 			if best.crate and best.crate > 0 then st.crateCost, st.crates = st.crateCost + best.crate, st.crates + 1 end
 			st.est = st.est or best.est
-			plan.total = plan.total + best.net
-			plan.achieved = plan.achieved + e.gives
-			left = left - e.gives
-			e.taken = (e.taken or 0) + 1
-			if e.zone and not visited[e.zone] then
-				visited[e.zone] = true
-				places = places + 1
-			end
-			if e.zone then
-				points[e.zone] = points[e.zone] or {}
-				points[e.zone][#points[e.zone] + 1] = e.pos
-			end
-			-- the entry again (crates repeat)
-			local again = Eval(e)
-			if again then Insert(again) end
+			Taken(best)
 		end
 	end
 	plan.places = places

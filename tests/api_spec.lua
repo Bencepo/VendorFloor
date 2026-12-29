@@ -223,4 +223,19 @@ describe("VendorFloorAPI", function()
 		ns.API.Record("999:0:0:0", nil, 999, nil, 5, 1, false)
 		assert.equal(3, API.GetScanInfo().keys)
 	end)
+
+	it("GetDisenchantValue: the tooltip's disenchant value, rounded; nil without one", function()
+		local asked
+		ns.DisenchantValue = function(item)
+			asked = item
+			if item == 5000 then return 123.6 end
+		end
+		assert.equal(124, API.GetDisenchantValue(5000))
+		assert.equal(5000, asked)
+		assert.is_nil(API.GetDisenchantValue("|Hitem:1::::::::|h[x]|h"))
+		asked = nil
+		assert.is_nil(API.GetDisenchantValue(nil))
+		assert.is_nil(API.GetDisenchantValue({}))
+		assert.is_nil(asked)
+	end)
 end)

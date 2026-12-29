@@ -36,7 +36,7 @@ describe("settings window", function()
 		assert.truthy(win)
 		-- opaque: nothing of the game shows through the settings (the style's 0.97 is for the addon's windows)
 		assert.equal(1, win.bgc[4])
-		for _, tab in ipairs({ "general", "buy", "profit", "sell", "flips", "alerts", "share", "look" }) do
+		for _, tab in ipairs({ "general", "buy", "profit", "sell", "share", "hidden" }) do
 			ok, err = pcall(win.SelectTab, win, tab)
 			assert.is_true(ok, tostring(err))
 		end
@@ -52,7 +52,8 @@ describe("settings window", function()
 				paged = paged + 1
 			end
 		end
-		assert.are.equal(4, paged)
+		assert.are.equal(6, #win.tabs)
+		assert.are.equal(8, paged)
 		-- menu audit (Dec 25): General (Auction house, Tooltip) first, Selling keeps Sell tab and Bags
 		assert.are.equal("general", win.tabs[1].key)
 		assert.truthy(win.tabs[1].pages.ah and win.tabs[1].pages.tooltip)
@@ -70,9 +71,18 @@ describe("settings window", function()
 		assert.are.equal("general", win.shownTab.key)
 		assert.are.equal("tooltip", win.shownTab.shownPage.key)
 		assert.is_nil(db.uiPage.sell)
-		-- the minimap switch on Look, "Ask before buying far over usual" in Profit > Limits
+		-- the minimap switch on General > Look
 		assert.truthy(win:ShowSection("general"))
-		assert.are.equal("look", win.shownTab.key)
+		assert.are.equal("look", win.shownTab.shownPage.key)
+	end)
+
+	it("opens the new place of a tab saved with the old order (Dec 27)", function()
+		Load()
+		env.VendorFloorDB.uiTab = "flips"
+		assert.is_true(pcall(ns.ToggleSettings))
+		local win = frames.VendorFloorSettingsFrame
+		assert.are.equal("buy", win.shownTab.key)
+		assert.are.equal("flips", win.shownTab.shownPage.key)
 	end)
 
 	it("opens the Prices tab from the sharing pill", function()

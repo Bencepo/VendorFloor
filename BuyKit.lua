@@ -20,6 +20,7 @@ local Kit = {}
 ns.Kit = Kit
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+local ZEBRA = { 1, 1, 1, 0.035 }
 local function C() return ns.C or {} end
 local function UI() return _G.LibStub and _G.LibStub("BencepoUI-1.0", true) end
 
@@ -58,7 +59,8 @@ function Kit.Fit(fs, text, minSize)
 	if font and fs.vfSize and size ~= fs.vfSize then fs:SetFont(font, fs.vfSize, flags) size = fs.vfSize end
 	local w = fs:GetWidth()
 	if not (font and size and w and w > 0) then return end
-	while fs:GetStringWidth() > w + 0.5 and size > (minSize or 8) do
+	-- the unbounded width: GetStringWidth of a cut line can stop at the room's edge
+	while ((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()) > w + 0.5 and size > (minSize or 8) do
 		size = size - 1
 		fs:SetFont(font, size, flags)
 	end
@@ -181,6 +183,43 @@ function Kit.Tip(frame, title, lines)
 		GameTooltip:Show()
 	end)
 	frame:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.TipGone(frame)
+end
+
+-- A list row's line at the bottom (color) and its light under the mouse.
+function Kit.RowLines(r, color)
+	r.sep = r:CreateTexture(nil, "BORDER")
+	r.sep:SetTexture(WHITE)
+	r.sep:SetHeight(1)
+	r.sep:SetPoint("BOTTOMLEFT")
+	r.sep:SetPoint("BOTTOMRIGHT")
+	r.sep:SetVertexColor(color[1], color[2], color[3], 0.6)
+	r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+	r.hl:SetAllPoints()
+	r.hl:SetTexture(WHITE)
+	r.hl:SetVertexColor(1, 0.85, 0.4, 0.06)
+end
+
+-- Lays values out as chips on one line, each as wide as its text; one that does not fit is left out.
+-- text(value) is a chip's text, the value goes into chip[field].
+function Kit.LayChips(bar, chips, values, field, text)
+	local x, room, n = 0, bar:GetWidth(), 0
+	for _, v in ipairs(values) do
+		local chip = chips[n + 1]
+		if not chip then break end
+		chip:SetText(text(v))
+		local w = chip:GetFontString():GetStringWidth() + 20
+		if x + w <= room then
+			n = n + 1
+			chip[field] = v
+			chip:SetWidth(w)
+			chip:ClearAllPoints()
+			chip:SetPoint("LEFT", bar, "LEFT", x, 0)
+			x = x + w + 6
+			chip:Show()
+		end
+	end
+	for i = n + 1, #chips do chips[i]:Hide() end
 end
 
 -- A flat edit box.
@@ -238,14 +277,61 @@ Kit.Plain = Kit.Money
 ---------------------------------------------------------------------------
 -- A table: Kit.Table(parent, cols, rowH). cols: { title, width (nil: the rest), justify, sort }.
 -- t:SetRows(rows): each row { cells = { text, ... }, subs = { small text, ... }, icon, indent,
--- colors = { [i] = color }, subColors, tint (background), onClick(row, button), tip(row) }.
+-- colors = { [i] = color }, subColors, tint (background), selected, onClick(row, button), tip(row),
+-- enter(frame) (draws the tooltip itself, instead of tip), wide (the first cell over the whole line), dim (paler) }.
 -- t.onSort(key) is called by a click on a column with a sort key; t:SetSort(key, desc).
 ---------------------------------------------------------------------------
+
+-- A thin scroll bar at a list's right edge, in the look of the Profit list's: shown only while there
+-- is more than fits. bar:Update(top, last offset, offset, rows shown, rows) returns the room it takes.
+Kit.BAR_W = 12
+function Kit.ScrollBar(t)
+	local bar = CreateFrame("Slider", nil, t, "BackdropTemplate")
+	bar:SetOrientation("VERTICAL")
+	bar:SetWidth(8)
+	ns.Flat(bar, C().well, C().line)
+	bar:SetThumbTexture(WHITE)
+	local thumb, g = bar:GetThumbTexture(), C().gold or { 1, 0.82, 0 }
+	thumb:SetVertexColor(g[1], g[2], g[3], 0.9)
+	bar:SetMinMaxValues(0, 0)
+	bar:SetValueStep(1)
+	if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
+	bar:SetScript("OnValueChanged", function(self, v)
+		if self.updating then return end
+		v = floor(v + 0.5)
+		if v ~= t.offset then
+			t.offset = v
+			t:Render()
+		end
+	end)
+	bar:EnableMouseWheel(true)
+	bar:SetScript("OnMouseWheel", function(_, delta) t:Scroll(delta) end)
+	bar:Hide()
+	function bar:Update(top, last, offset, shown, total)
+		if last <= 0 then
+			self:Hide()
+			return 0
+		end
+		self.updating = true -- also while the range changes: that can move the value
+		self:ClearAllPoints()
+		self:SetPoint("TOPRIGHT", t, "TOPRIGHT", -3, -top - 2)
+		self:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -3, 3)
+		local height = max((t:GetHeight() or 0) - top - 5, 0)
+		thumb:SetSize(8, max(floor(height * shown / max(total, 1)), 24))
+		self:SetMinMaxValues(0, last)
+		self:SetValue(offset)
+		self:Show()
+		self.updating = false
+		return Kit.BAR_W
+	end
+	return bar
+end
 
 function Kit.Table(parent, cols, rowH)
 	local t = Kit.Panel(parent, C().panel)
 	rowH = rowH or 34
 	t.cols, t.rowH, t.offset, t.data, t.lines = cols, rowH, 0, {}, {}
+	t.top = 25 -- where the rows start; t:HideHead(): right at the top
 	local head = CreateFrame("Frame", nil, t)
 	head:SetPoint("TOPLEFT", 1, -1)
 	head:SetPoint("TOPRIGHT", -1, -1)
@@ -258,10 +344,14 @@ function Kit.Table(parent, cols, rowH)
 	local lc = C().line or { 0.3, 0.3, 0.3, 1 }
 	hline:SetVertexColor(lc[1], lc[2], lc[3], 1)
 	t.head, t.heads = head, {}
+	function t:HideHead()
+		head:Hide()
+		self.top = 1
+	end
 
 	-- column x positions from the widths (one column without width takes the rest)
 	function t:Columns()
-		local width = self:GetWidth() - 2
+		local width = self:GetWidth() - 2 - (self.barRoom or 0)
 		local fixed, flex = 0, 0
 		for _, c in ipairs(cols) do
 			if c.width then fixed = fixed + c.width else flex = flex + 1 end
@@ -304,6 +394,12 @@ function Kit.Table(parent, cols, rowH)
 		for i, c in ipairs(cols) do
 			local b = self.heads[i]
 			local on = c.sort and c.sort == self.sortKey
+			-- the sorted column keeps room for its arrow: the title gets smaller, the arrow never lies on it
+			local room = on and 13 or 0
+			local right = (c.justify or "LEFT") == "RIGHT"
+			b.fs:ClearAllPoints()
+			b.fs:SetPoint(right and "RIGHT" or "LEFT", b, right and "RIGHT" or "LEFT", 0, 0)
+			b.fs:SetWidth(max((b:GetWidth() or 0) - room, 10))
 			Kit.Fit(b.fs, (c.title or ""):upper())
 			Kit.Color(b.fs, on and C().gold or C().muted)
 			b.arrow:ClearAllPoints()
@@ -331,16 +427,11 @@ function Kit.Table(parent, cols, rowH)
 		r.bg = r:CreateTexture(nil, "BACKGROUND")
 		r.bg:SetAllPoints()
 		r.bg:SetTexture(WHITE)
-		r.sep = r:CreateTexture(nil, "BORDER")
-		r.sep:SetTexture(WHITE)
-		r.sep:SetHeight(1)
-		r.sep:SetPoint("BOTTOMLEFT")
-		r.sep:SetPoint("BOTTOMRIGHT")
-		r.sep:SetVertexColor(lc[1], lc[2], lc[3], 0.6)
-		r.hl = r:CreateTexture(nil, "HIGHLIGHT")
-		r.hl:SetAllPoints()
-		r.hl:SetTexture(WHITE)
-		r.hl:SetVertexColor(1, 0.85, 0.4, 0.06)
+		-- row.selected: the same look as the selected row of the Sell and Profit lists
+		r.mark = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+		r.mark:SetAllPoints()
+		r.mark:Hide()
+		Kit.RowLines(r, lc)
 		r.icon = r:CreateTexture(nil, "ARTWORK")
 		r.icon:SetSize(rowH - 12, rowH - 12)
 		-- a thin guide line left of an indented row (round 9: crate materials under their crate)
@@ -359,16 +450,21 @@ function Kit.Table(parent, cols, rowH)
 			r.cells[j], r.subs[j] = fs, sub
 		end
 		r:SetScript("OnClick", function(self, button)
+			if self.row and button == "LeftButton" and ns.ShiftSearch and ns.ShiftSearch(self.row.link or self.row.itemID) then return end
 			if self.row and self.row.onClick then self.row.onClick(self.row, button) end
 		end)
 		r:SetScript("OnEnter", function(self)
 			local row = self.row
+			if row and row.enter then return row.enter(self) end -- a tooltip of its own
 			local lines = row and row.tip and row.tip(row)
 			if not lines then return end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			-- lines.shift: other lines while Shift is held (built anew when it changes)
+			if lines.shift then pcall(self.RegisterEvent, self, "MODIFIER_STATE_CHANGED") end
 			for k, line in ipairs(lines) do
 				if type(line) == "table" then
-					GameTooltip:AddDoubleLine(line[1], line[2], 0.8, 0.8, 0.8, 1, 1, 1)
+					local label = line.strong and 1 or 0.8
+					GameTooltip:AddDoubleLine(line[1], line[2], label, label, label, 1, 1, 1)
 				elseif k == 1 then
 					GameTooltip:SetText(line, 1, 1, 1)
 				else
@@ -377,13 +473,20 @@ function Kit.Table(parent, cols, rowH)
 			end
 			GameTooltip:Show()
 		end)
-		r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		r:SetScript("OnEvent", function(self)
+			if GameTooltip:GetOwner() == self then self:GetScript("OnEnter")(self) else pcall(self.UnregisterEvent, self, "MODIFIER_STATE_CHANGED") end
+		end)
+		r:SetScript("OnLeave", function(self)
+			pcall(self.UnregisterEvent, self, "MODIFIER_STATE_CHANGED")
+			GameTooltip:Hide()
+		end)
+		ns.TipGone(r)
 		r:SetScript("OnMouseWheel", function(_, delta) t:Scroll(delta) end)
 		t.lines[i] = r
 		return r
 	end
 
-	function t:Visible() return max(floor((self:GetHeight() - 26) / rowH), 1) end
+	function t:Visible() return max(floor((self:GetHeight() - self.top - 1) / rowH), 1) end
 
 	function t:Scroll(delta)
 		local maxOff = max(#self.data - self:Visible(), 0)
@@ -393,6 +496,16 @@ function Kit.Table(parent, cols, rowH)
 	t:EnableMouseWheel(true)
 	t:SetScript("OnMouseWheel", function(self, delta) self:Scroll(delta) end)
 
+	-- Scrolls just so far that data row i is visible.
+	function t:ShowRow(i)
+		local n = self:Visible()
+		local off = min(max(self.offset, i - n), i - 1)
+		if off ~= self.offset then
+			self.offset = off
+			self:Render()
+		end
+	end
+
 	function t:SetRows(rows)
 		self.data = rows or {}
 		self.offset = min(self.offset, max(#self.data - self:Visible(), 0))
@@ -400,6 +513,9 @@ function Kit.Table(parent, cols, rowH)
 	end
 
 	function t:Render()
+		local n = self:Visible()
+		self.bar = self.bar or Kit.ScrollBar(self)
+		self.barRoom = self.bar:Update(self.top, #self.data - n, self.offset, n, #self.data)
 		local pos = self:Columns()
 		for i, b in ipairs(self.heads) do
 			b:ClearAllPoints()
@@ -407,8 +523,7 @@ function Kit.Table(parent, cols, rowH)
 			b:SetWidth(pos[i].w)
 		end
 		self:PaintHeads()
-		local n = self:Visible()
-		local lineW = self:GetWidth() - 2
+		local lineW = self:GetWidth() - 2 - self.barRoom
 		for i = 1, max(n, #self.lines) do
 			local row = i <= n and self.data[self.offset + i]
 			local r = self.lines[i] or (row and Line(i))
@@ -416,10 +531,24 @@ function Kit.Table(parent, cols, rowH)
 				r.row = row or nil
 				if row then
 					r:ClearAllPoints()
-					r:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -25 - (i - 1) * rowH)
+					r:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -self.top - (i - 1) * rowH)
 					r:SetWidth(lineW)
+					if r.SetAlpha then r:SetAlpha(row.dim and 0.7 or 1) end
 					local tint = row.tint
+					-- t.zebra: every second data row a shade lighter
+					if not tint and self.zebra and (self.offset + i) % 2 == 0 then tint = ZEBRA end
 					r.bg:SetVertexColor(tint and tint[1] or 0, tint and tint[2] or 0, tint and tint[3] or 0, tint and (tint[4] or 1) or 0)
+					-- row.glow: a soft green light from the left (a new find)
+					if row.glow and not r.glow then
+						r.glow = r:CreateTexture(nil, "BORDER")
+						r.glow:SetPoint("TOPLEFT")
+						r.glow:SetPoint("BOTTOMRIGHT", r, "BOTTOM")
+						Fade(r.glow, false, { 0.3, 0.95, 0.4 })
+						r.glow:SetAlpha(0.45)
+					end
+					if r.glow then r.glow:SetShown(row.glow and true or false) end
+					if row.selected then ns.PaintMark(r.mark) end
+					r.mark:SetShown(row.selected and true or false)
 					local indent = row.indent or 0
 					r.chev:SetShown(row.open ~= nil)
 					if row.open ~= nil then
@@ -459,6 +588,7 @@ function Kit.Table(parent, cols, rowH)
 						local fs, sub = r.cells[j], r.subs[j]
 						local x, w = pos[j].x, pos[j].w
 						if j == 1 then w, x = w - (ix - x), ix end
+						if j == 1 and row.wide then w = lineW - x - 8 end -- one text over the whole line
 						local hasSub = row.subs and row.subs[j] and row.subs[j] ~= ""
 						fs:ClearAllPoints()
 						sub:ClearAllPoints()
@@ -477,7 +607,8 @@ function Kit.Table(parent, cols, rowH)
 						Kit.Fit(fs, row.cells[j] or "", 7)
 						-- still too wide at the smallest size (round 10, "Potion of Demon Sla…"): two lines
 						-- where the row has no small text under it, never cut
-						if not hasSub and fs:GetStringWidth() > max(w, 10) + 0.5 then
+						-- (the unbounded width: a cut text can measure as wide as its room)
+						if not hasSub and ((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()) > max(w, 10) + 0.5 then
 							fs:SetWordWrap(true)
 							if fs.SetMaxLines then fs:SetMaxLines(2) end
 							fs:SetHeight(rowH - 4)
@@ -505,6 +636,7 @@ function Kit.Table(parent, cols, rowH)
 							GameTooltip:Show()
 						end)
 						r.btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+						ns.TipGone(r.btn)
 					end
 					if r.btn then
 						r.btn:SetShown(bt ~= nil)
@@ -516,6 +648,24 @@ function Kit.Table(parent, cols, rowH)
 							r.btn:SetText(bt.text or "")
 							Kit.Fit(r.btn:GetFontString(), bt.text or "")
 							r.btn:SetEnabled(bt.enabled ~= false)
+							-- bt.check (true/false): the button is a tick box
+							if bt.check ~= nil and not r.btn.mark then
+								r.btn.mark = r.btn:CreateTexture(nil, "OVERLAY")
+								r.btn.mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+								r.btn.mark:SetSize(22, 22)
+								r.btn.mark:SetPoint("CENTER")
+							end
+							if r.btn.mark then r.btn.mark:SetShown(bt.check == true) end
+							-- "partial": a small square, some but not all are ticked
+							if bt.check == "partial" and not r.btn.part then
+								r.btn.part = r.btn:CreateTexture(nil, "OVERLAY")
+								r.btn.part:SetTexture(WHITE)
+								r.btn.part:SetSize(10, 10)
+								r.btn.part:SetPoint("CENTER")
+								local g = C().gold or { 1, 0.82, 0 }
+								r.btn.part:SetVertexColor(g[1], g[2], g[3], 1)
+							end
+							if r.btn.part then r.btn.part:SetShown(bt.check == "partial") end
 						end
 					end
 					r:Show()

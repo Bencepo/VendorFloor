@@ -30,14 +30,6 @@ function Info.Sources(itemID)
 	return ah, vendor
 end
 
--- One unit of a reagent: the cheaper source (auction house or merchant) and which one it is.
-function Info.Unit(itemID)
-	if not CP() then return nil end
-	local unit, src = CP().Reagent(itemID)
-	if not unit then return nil end
-	return unit, src == "vendor" and "vendor" or "ah"
-end
-
 -- A merchant reagent's mark (#round 3): "cheaper" when the auction house is cheaper than the
 -- merchant (green up), "dearer" when it costs more (red down), nil when equal or unknown.
 function Info.VendorMark(itemID)
@@ -313,6 +305,7 @@ local READ_KEEP = 0.5
 function Info.Stale() Info.readID = nil end
 function Info.Update()
 	if not (panel and form and form:IsShown()) then return end
+	if not ns.FeatureOn("buy") then return panel:Hide() end
 	local id = panel.recipeID
 	local now = GetTime and GetTime() or 0
 	local r

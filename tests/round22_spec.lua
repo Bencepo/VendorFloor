@@ -65,6 +65,12 @@ describe("Round 22: Hold · next on the Sell tab", function()
 		local ore, mith = by[7001], by[7002]
 		-- floor 80 % of 5000 = 4000, the low 3000: held (the case of smart_post_spec)
 		db.prices = { [ns.PlainKey(7001)] = { 5000, 5000, 5000 }, [ns.PlainKey(7002)] = { 800, 800, 800 } }
+		-- a floor needs daily lows of 3 days
+		db.lowDays = {}
+		for pk, v in pairs(db.prices) do
+			local day = math.floor(env.time() / 86400)
+			db.lowDays[pk] = { [day] = v[1], [day - 1] = v[1], [day - 2] = v[1] }
+		end
 		S.lows[ore.key] = { low = 3000 }
 		local p = ns.SellPlan(ore)
 		assert.is_true(p.hold)
@@ -236,16 +242,10 @@ describe("Round 22: the header without the Scan running mark", function()
 		assert.is_nil(ns.UpdateSideMark)
 	end)
 
-	it("Blizzard's look: no header, the sharing pill takes the footer's place left of Share", function()
+	it("the former look Auction house (Blizzard) falls back to the default", function()
 		local f = Load("blizzard")
-		assert.is_nil(f.mhead)
-		assert.is_nil(f.peers)
-		local pill = f.sharePill
-		local a = Anchor(pill, "BOTTOMRIGHT")
-		assert.equal(f.share, a[2])
-		assert.equal(f.body, pill.parent)
-		assert.is_true(pill:IsShown())
-		assert.equal(pill, Anchor(f.status, "RIGHT")[2])
+		assert.is_nil(ns.db.style)
+		assert.truthy(f.mhead)
 	end)
 
 	it("no Scan running mark or footer sharing line is left in the code", function()

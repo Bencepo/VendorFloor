@@ -3,37 +3,33 @@
 
 local _, ns = ...
 local GetItemInfo = ns.GetItemInfo
-local floor, min, max = math.floor, math.min, math.max
+local floor, max = math.floor, math.max
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
 local L, Money, ParseMoney, PlainMoney, ROW_HEIGHT, SetStatus = ns.L, ns.Money, ns.ParseMoney, ns.PlainMoney, ns.ROW_HEIGHT, ns.SetStatus
 local buy, craft, full, queue, scan = ns.buy, ns.craft, ns.full, ns.queue, ns.scan
 -- from Finds.lua
-local Ignore, SetMinProfit = ns.Ignore, ns.SetMinProfit
+local Ignore = ns.Ignore
 -- from Buy.lua
 local CancelQuote, Select = ns.CancelQuote, ns.Select
 -- from FullScan.lua
 local FullTick, StopCraftScan = ns.FullTick, ns.StopCraftScan
 -- from UI.lua
-local AHT, C, Flat, FlatButton, FlatToggle, PlaceWindow = ns.AHT, ns.C, ns.Flat, ns.FlatButton, ns.FlatToggle, ns.PlaceWindow
+local AHT, C, Flat, FlatButton, PlaceWindow = ns.AHT, ns.C, ns.Flat, ns.FlatButton, ns.PlaceWindow
 local StopAll = ns.StopAll
 
--- Lists and tools, shown in the menu window (Settings.lua) next to the settings: { label, open, icon }.
+-- Lists and tools, shown in the menu window (Settings.lua) next to the settings: { label, open, icon }. Only
+-- what has no page of its own (Ben, Dec 29: watchlist, statistics and your auctions were there twice).
 ns.MENU_ENTRIES = {
-	{ L["Watchlist"], function() if ns.ToggleWishlist then ns.ToggleWishlist() end end, "eye" },
-	{ L["Ignore list"], function() if ns.ToggleIgnoreList then ns.ToggleIgnoreList() end end, "ban" },
-	{ L["Hidden on the Sell tab"], function() if ns.ToggleSellHidden then ns.ToggleSellHidden() end end, "ban" },
 	{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end, "basket" },
-	{ L["Statistics"], function() ns.ShowInfo(L["Statistics"], ns.StatsLines()) end, "chart" },
-	{ L["Your auctions"], function() ns.ShowInfo(L["Your auctions"], nil, function() return ns.SalesLines and ns.SalesLines() or {} end) end, "gavel" },
 	{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end, "sparkle" },
 	{ L["Export for the website"], function() ns.ShowExport() end, "export" },
 	{ L["Purchase log"], function() if ns.ShowCopy then ns.ShowCopy(L["VendorFloor: purchase log"], ns.Diagnose(buy.deal)) end end, "file" },
 	{ L["How it works"], function() if ns.ShowIntro then ns.ShowIntro(true) end end, "help" },
 }
 
--- The menu look of the main window (every style but "blizzard"): logo and name in a header, the
+-- The menu look of the main window : logo and name in a header, the
 -- tabs as a segmented control, Menu and Close as round buttons, Scan / Full scan / Continuous and
 -- the filters in two rows above the list, a large buy button at the bottom. Inside the auction
 -- house it covers the auction house's own frame (PlaceWindow).
@@ -115,7 +111,6 @@ function ns.LayoutModern(f)
 	menu:SetPoint("RIGHT", head, "RIGHT", -48, 0)
 	-- above the header, which takes the mouse for dragging the auction house
 	menu:SetFrameLevel(head:GetFrameLevel() + 5)
-	f.menuBtn:Hide()
 	f.menuRound = menu -- the first steps point at it (Intro.lua)
 	-- Full scan in the header, between the sharing pill and the gear (Ben, Dec 24; round 21, design
 	-- D: a pill reading "Full scan" that fills): one click runs the full scan (ns.StartFull,
@@ -142,7 +137,8 @@ function ns.LayoutModern(f)
 		-- sharing pill
 		local fixed = 84 + pw + f.side:ShareNeed()
 		local room = w - left - fixed
-		name:SetShown(room >= 220)
+		-- without a switch (Buy and Sell off) the name needs no room for one
+		name:SetShown(room >= ((ns.SideOn("shop") or ns.SideOn("sell")) and 220 or 0))
 		if not name:IsShown() then
 			left = 14 + 36 + 14
 			room = w - left - fixed
@@ -167,6 +163,7 @@ function ns.LayoutModern(f)
 	head:SetScript("OnSizeChanged", LayoutHeader)
 	f:HookScript("OnShow", LayoutHeader)
 	ns.LayoutHeader = LayoutHeader
+	f.side.Relayout = LayoutHeader
 
 	-- a symbol in front of a button's text, in the colour of its text
 	local function addIcon(b, icon, color)
@@ -175,6 +172,7 @@ function ns.LayoutModern(f)
 		ic:SetTexture(f.art .. icon)
 		ic:SetSize(14, 14)
 		fs:ClearAllPoints()
+		b.textX = 9
 		fs:SetPoint("CENTER", 9, 0)
 		ic:SetPoint("RIGHT", fs, "LEFT", -6, 0)
 		b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", 9, -1) end end)
@@ -199,7 +197,7 @@ function ns.LayoutModern(f)
 
 	-- row 1: the tabs, in the same look as the buttons under them (ns.LayoutTabs places them)
 	local tabsRow = row(-10)
-	local TAB_ICONS = { vendor = "coin", de = "sparkle", flips = "flame", sell = "bag", craft = "layers", wish = "eye",
+	local TAB_ICONS = { vendor = "coin", de = "sparkle", sell = "bag", craft = "layers",
 		auctions = "gavel", stats = "chart" }
 	-- the tabs read as tabs, the buttons under them as buttons: no boxes, larger text, the open
 	-- tab in gold with a gold line under it, all on one thin line across the row
@@ -237,35 +235,13 @@ function ns.LayoutModern(f)
 	end
 	f.segment = tabsRow
 
-	-- row 2: Scan, Full scan, Continuous
+	-- row 2: the price check of the crafting tab, the Sell side's Search
 	local btnRow = row(-44)
+	btnRow:SetWidth(340)
 	addIcon(f.scan, "scan")
-	addIcon(f.full, "layers")
-	local loopLabel = L["Continuous"]
-	addIcon(f.loop, "infinity", function(self) return self.checked and C.gold or C.muted end)
-	function f.loop:SetChecked(v)
-		self.checked = v and true or false
-		self:SetText(loopLabel)
-		self:SetOn(self.checked)
-	end
-	f.loop:SetChecked(db.loop)
-	local x = 0
-	for _, b in ipairs({ f.scan, f.full, f.loop }) do
-		b:ClearAllPoints()
-		b:SetHeight(26)
-		local w = b:GetFontString():GetStringWidth()
-		if b == f.full then
-			-- wide enough for the countdown text too ("Full scan (14:59)")
-			local was = b:GetText()
-			b:SetText(L["Full scan (%s)"]:format("14:59"))
-			w = math.max(w, b:GetFontString():GetStringWidth())
-			b:SetText(was)
-		end
-		b:SetWidth(math.max(110, math.ceil(w + 44)))
-		b:SetPoint("LEFT", btnRow, "LEFT", x, 0)
-		x = x + b:GetWidth() + 8
-	end
-	btnRow:SetWidth(x - 8)
+	f.scan:ClearAllPoints()
+	f.scan:SetSize(math.max(110, math.ceil(f.scan:GetFontString():GetStringWidth() + 44)), 26)
+	f.scan:SetPoint("CENTER", btnRow, "CENTER", 0, 0)
 	-- the Sell side's button alone in the middle of the same row (#113)
 	addIcon(f.sellBtn, "search")
 	f.sellBtn:ClearAllPoints()
@@ -277,44 +253,33 @@ function ns.LayoutModern(f)
 
 	-- row 3: the filters, centred
 	local filterRow = row(-78)
-	x = 0
-	for _, box in ipairs({ f.profit, f.net }) do
+	local x = 0
+	for _, box in ipairs({ f.profit, f.pct, f.net }) do
 		box:ClearAllPoints()
 		box.label:ClearAllPoints()
 		box.label:SetPoint("LEFT", filterRow, "LEFT", x, 0)
 		box.label:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-		box:SetSize(70, 24)
+		local w = box == f.pct and 52 or 70
+		box:SetSize(w, 24)
 		box:SetPoint("LEFT", box.label, "RIGHT", 6, 0)
-		x = x + math.ceil(box.label:GetStringWidth()) + 6 + 70 + 16
+		local lw = math.ceil(box.label:GetStringWidth())
+		box:SetHitRectInsets(-(lw + 6), 0, 0, 0) -- a click on the label counts for the field
+		x = x + lw + 6 + w + 14
 	end
-	addIcon(f.pct, "chart")
-	addIcon(f.editWish, "eye")
-	addIcon(f.flipSearch, "search")
-	addIcon(f.sellDur, "clock")
-	local shared = 0
-	for _, b in ipairs({ f.pct, f.editWish, f.flipSearch }) do
+	addIcon(f.gearDur, "shirt")
+	addIcon(f.sellDur, "layers")
+	filterRow:SetWidth(x - 8)
+	-- the Sell side has only the post durations in this row: in the middle (#113)
+	for _, b in ipairs({ f.gearDur, f.sellDur }) do
 		b:ClearAllPoints()
 		b:SetHeight(24)
-		b:SetWidth(math.max(120, math.ceil(b:GetFontString():GetStringWidth() + 44)))
-		b:SetPoint("LEFT", filterRow, "LEFT", x, 0)
-		-- the watchlist button and the item check take turns (one tab each): one place for both
-		if b == f.pct then x = x + b:GetWidth() + 8 else shared = math.max(shared, b:GetWidth()) end
+		b.fitted = true
+		b:Update()
 	end
-	x = x + shared + 8
-	filterRow:SetWidth(x - 8)
-	-- the Sell side has only the post duration in this row: in the middle (#113)
-	f.sellDur:ClearAllPoints()
-	f.sellDur:SetHeight(24)
-	f.sellDur:SetWidth(math.max(120, math.ceil(f.sellDur:GetFontString():GetStringWidth() + 44)))
-	f.sellDur:SetPoint("CENTER", body, "TOP", 0, -78 - 13)
-
-	-- the progress bar across the width, under the filters
-	f.bar:ClearAllPoints()
-	f.bar:SetPoint("TOPLEFT", body, "TOPLEFT", 12, -110)
-	f.bar:SetPoint("TOPRIGHT", body, "TOPRIGHT", -12, -110)
+	f.gearDur:SetPoint("RIGHT", body, "TOP", -4, -78 - 13)
+	f.sellDur:SetPoint("LEFT", body, "TOP", 4, -78 - 13)
 
 	-- the list across the whole width
-	f.catInset:Hide()
 	f.listInset:ClearAllPoints()
 	f.listInset:SetPoint("TOPLEFT", 8, -(AHT.top - 30))
 	f.listInset:SetPoint("BOTTOMRIGHT", -8, AHT.bottom - 4)
@@ -324,6 +289,8 @@ function ns.LayoutModern(f)
 	for _, c in pairs(f.hdrCells) do
 		Flat(c, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
 		c.text:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+		-- exactly above the rows' texts (rows: 12 + icon 2..22 + 6 on the left, 28 + 6 on the right)
+		if c == f.hdrCells.name then c.text:SetPoint("LEFT", 31, 0) else c.text:SetPoint("RIGHT", -7, 0) end
 	end
 	for i, r in ipairs(f.rows) do
 		r:SetPoint("TOPLEFT", 12, -AHT.top - (i - 1) * ROW_HEIGHT)
@@ -338,6 +305,7 @@ function ns.LayoutModern(f)
 	f.action:SetSize(300, 32)
 	f.action:ClearAllPoints()
 	f.action:SetPoint("BOTTOMRIGHT", -12, 12)
+	addIcon(f.scanAll, "scan")
 	f.share:SetHeight(32)
 	addIcon(f.share, "export")
 	f.share:SetWidth(math.ceil(f.share:GetFontString():GetStringWidth() + 44))
@@ -361,35 +329,67 @@ function ns.LayoutModern(f)
 	-- and its tabs at the bottom in our look
 	local function blizzParts()
 		local a = AuctionHouseFrame
-		return a and { a.PortraitContainer, a.portrait, a.PortraitFrame, a.NineSlice, a.TitleContainer } or {}
+		-- the money frame at the bottom left shone through our footer (we show the gold ourselves)
+		return a and { a.PortraitContainer, a.portrait, a.PortraitFrame, a.NineSlice, a.TitleContainer,
+			a.MoneyFrameBorder, a.MoneyFrameInset, a.MoneyFrame } or {}
 	end
 	f:HookScript("OnShow", function()
 		closeBtn:SetShown(not AHT.Embedded())
 		if not AHT.Embedded() then return end
 		for _, p in pairs(blizzParts()) do
-			if p.SetAlpha then p:SetAlpha(0) end
+			if type(p) == "table" and p.SetAlpha then p:SetAlpha(0) end
 		end
 		UI:SkinAHTabs(f.T, AHT.tab)
 		UI:SkinCloseButton(AuctionHouseFrame.CloseButton or AuctionHouseFrameCloseButton, f.T, f.art)
 	end)
 	f:HookScript("OnHide", function()
 		for _, p in pairs(blizzParts()) do
-			if p.SetAlpha then p:SetAlpha(1) end
+			if type(p) == "table" and p.SetAlpha then p:SetAlpha(1) end
 		end
 		UI:UnskinAHTabs(AHT.tab)
 		UI:UnskinCloseButton(AuctionHouseFrame and (AuctionHouseFrame.CloseButton or AuctionHouseFrameCloseButton))
 	end)
 end
 
+-- A find's tooltip: the item, how its worth comes about, units and profit.
+function ns.DealTip(owner, d)
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:SetHyperlink(d.link or ("item:" .. d.id))
+	GameTooltip:AddLine(" ")
+	if d.count then
+		GameTooltip:AddLine(L["Below vendor price: %d×, total profit %s"]:format(d.count, Money(d.profit or 0)), 0.25, 1, 0.25)
+	else
+		GameTooltip:AddLine(L["Profit per unit %s, units not counted yet"]:format(Money(d.profit or 0)), 0.25, 1, 0.25)
+	end
+	GameTooltip:AddLine(L["Listed on the AH: %d"]:format(d.listed or 0), 0.7, 0.7, 0.7)
+	GameTooltip:AddLine(L["Click: buy. Right-click: hide or add to the watchlist. Alt+click: bug report."], 0.7, 0.7, 0.7, true)
+	GameTooltip:Show()
+end
+
+-- Right-click on a find: hide it or put it on the watchlist.
+function ns.DealMenu(owner, d)
+	-- a small menu instead of hiding at once: a stray right-click hid items for good
+	if MenuUtil and MenuUtil.CreateContextMenu then
+		MenuUtil.CreateContextMenu(owner, function(_, root)
+			root:CreateTitle(d.name or ("item:" .. d.id))
+			root:CreateButton(L["Item card"], function() ns.ShowCard(d) end)
+			root:CreateButton(L["Hide this item"], function() Ignore(d) end)
+			if ns.FeatureOn("buy") then
+				root:CreateButton(L["Add to watchlist"], function() if ns.WishPrefill then ns.WishPrefill(d.id, d.price) end end)
+			end
+		end)
+	elseif IsShiftKeyDown() then
+		Ignore(d)
+	else
+		SetStatus(L["Shift + right-click hides an item."])
+	end
+end
+
 local function BuildUI()
 	if ns.ui then return end
-	-- style "blizzard": the main window looks like the auction house's own (red buttons, insets);
-	-- every other style draws it flat in its colours (UI.lua ns.STYLES)
-	local blizz = db.style == "blizzard"
-	ns.blizzardSkin = blizz
-	-- the menu look (every style but Blizzard's): a header of its own, filters in a row, so the list
-	-- starts lower and the footer is a bit taller
-	if not blizz then AHT.top, AHT.bottom, AHT.head = 160, 70, 56 end
+	-- drawn flat in the style's colours (UI.lua ns.STYLES): a header of its own, filters in a row, so
+	-- the list starts lower and the footer is a bit taller
+	AHT.top, AHT.bottom, AHT.head = 160, 70, 56
 	local f = CreateFrame("Frame", "VendorFloorFrame", UIParent, "BackdropTemplate")
 	f:SetSize(580, 222 + ns.ROWS * ROW_HEIGHT)
 	f:SetFrameStrata("HIGH")
@@ -410,10 +410,12 @@ local function BuildUI()
 	end)
 	f:SetScript("OnHide", function()
 		if buy.state == "quoting" or buy.state == "quote_ok" then CancelQuote() end
+		if ns.Snipe then ns.Snipe.Hidden() end
 		StopAll(L["Scan stopped."])
 		wipe(buy)
 		scan.nextAt = nil
 	end)
+	f:HookScript("OnShow", function() if ns.Snipe then ns.Snipe.Shown() end end)
 
 	-- body: everything but the title row of the detached window. Inside the auction house
 	-- it fills the window like Blizzard's own tabs: buttons on top, categories on the
@@ -443,19 +445,11 @@ local function BuildUI()
 	f.title, f.version, f.head = title, version, head
 	-- dark inset behind the list, like the auction house's result lists
 	local function Inset()
-		local ok, inset
-		if blizz then ok, inset = pcall(CreateFrame, "Frame", nil, body, "InsetFrameTemplate") end
-		if not ok or not inset then
-			inset = CreateFrame("Frame", nil, body, "BackdropTemplate")
-			if blizz then Flat(inset, { 0, 0, 0, 0.35 }, { 0.3, 0.3, 0.3, 0.8 }) else Flat(inset, C.well, C.line) end
-		end
+		local inset = CreateFrame("Frame", nil, body, "BackdropTemplate")
+		Flat(inset, C.well, C.line)
 		inset:SetFrameLevel(body:GetFrameLevel())
 		return inset
 	end
-	local catInset = Inset()
-	f.catInset = catInset
-	catInset:SetPoint("TOPLEFT", 0, -46)
-	catInset:SetPoint("BOTTOMRIGHT", body, "BOTTOMLEFT", LEFT_W, AHT.bottom - 4)
 	local listInset = Inset()
 	f.listInset = listInset
 	listInset:SetPoint("TOPLEFT", LIST_X - 4, -46)
@@ -468,33 +462,13 @@ local function BuildUI()
 	hdr:SetPoint("TOPLEFT", LIST_X - 1, -49)
 	hdr:SetPoint("RIGHT", body, "RIGHT", -25, 0)
 	hdr:SetHeight(22)
-	local TABS_TEX = "Interface\\FriendsFrame\\WhoFrame-ColumnTabs"
 	local function HeaderCell(key, alignRight)
 		local c = CreateFrame("Button", nil, hdr, "BackdropTemplate")
 		c:SetHeight(22)
-		if blizz then
-			local l = c:CreateTexture(nil, "BACKGROUND")
-			l:SetTexture(TABS_TEX)
-			l:SetTexCoord(0, 0.078125, 0, 0.75)
-			l:SetSize(5, 22)
-			l:SetPoint("TOPLEFT")
-			local r = c:CreateTexture(nil, "BACKGROUND")
-			r:SetTexture(TABS_TEX)
-			r:SetTexCoord(0.90625, 0.96875, 0, 0.75)
-			r:SetSize(4, 22)
-			r:SetPoint("TOPRIGHT")
-			local m = c:CreateTexture(nil, "BACKGROUND")
-			m:SetTexture(TABS_TEX)
-			m:SetTexCoord(0.078125, 0.90625, 0, 0.75)
-			m:SetPoint("TOPLEFT", l, "TOPRIGHT")
-			m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
-			c:SetHighlightTexture("Interface\\PaperDollInfoFrame\\UI-Character-Tab-Highlight", "ADD")
-		else
-			Flat(c, C.panel, C.line)
-			local hl = c:CreateTexture(nil, "HIGHLIGHT")
-			hl:SetAllPoints()
-			hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.12)
-		end
+		Flat(c, C.panel, C.line)
+		local hl = c:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.12)
 		c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		c.arrow = c:CreateTexture(nil, "OVERLAY")
 		c.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
@@ -539,27 +513,13 @@ local function BuildUI()
 			scan.nextAt = nil
 			ns.Refresh()
 		elseif scan.active or scan.nextAt or buy.purpose == "check" or (queue[1] and not buy.state) then
+			if ns.Snipe then ns.Snipe.on = nil end -- your click
 			StopAll(L["Scan stopped."])
 		elseif db.tab == "craft" then
 			ns.StartCraftScan()
 		else
 			ns.StartScan()
 		end
-	end)
-
-	-- full scan: every auction at once, allowed every 15 minutes
-	f.full = FlatButton(body, 116, 22)
-	f.full:SetPoint("LEFT", f.scan, "RIGHT", 6, 0)
-	f.full:SetScript("OnClick", function() ns.StartFull() end)
-	f.full:HookScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Full scan"])
-		GameTooltip:AddLine(L["Reads every auction at once: complete, without checking each item."], 1, 1, 1, true)
-		GameTooltip:AddLine(L["The full scan is available every 15 minutes."], 0.7, 0.7, 0.7, true)
-		GameTooltip:Show()
-	end)
-	f.full:HookScript("OnLeave", function(self)
-		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 	end)
 
 	-- the Sell side's button in the scan button's place (#113): Search on Sell (Your auctions checks
@@ -570,124 +530,30 @@ local function BuildUI()
 	f.sellBtn:SetScript("OnClick", function() ns.SellButtonClick() end)
 	f.sellBtn:Hide()
 
-	local loop = FlatToggle(body, L["Continuous"], 116)
-	loop:SetPoint("LEFT", f.full, "RIGHT", 6, 0)
-	loop:SetChecked(db.loop)
-	loop:SetScript("OnClick", function(self)
-		db.loop = self:GetChecked() and true or false
-		if not db.loop then scan.nextAt = nil end
-	end)
-	f.loop = loop
-
 	f.count = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.count:SetPoint("BOTTOMRIGHT", -6, AHT.bottom + 2)
 
-	-- Money input fields on the left (min. profit per unit, min. net profit): the list follows while
-	-- you type; Enter or clicking elsewhere keeps the value, Escape undoes it.
-	-- get(): stored copper; set(copper, typing): store it; floorAt: the smallest value kept.
-	local function MoneyInput(y, label, get, set, floorAt, tooltip)
-		local box = CreateFrame("EditBox", nil, body, "InputBoxTemplate, BackdropTemplate")
-		box:SetFontObject("GameFontHighlight")
-		box:SetSize(LEFT_W - 28, 20)
-		box:SetPoint("TOPLEFT", blizz and 16 or 10, y)
-		box:SetAutoFocus(false)
-		box:SetMaxLetters(16)
-		box:SetText(PlainMoney(get()))
-		if not blizz then -- a flat field in the style's colours instead of Blizzard's frame
-			for _, part in ipairs({ box.Left, box.Middle, box.Right }) do if part then part:Hide() end end
-			Flat(box, C.well, C.line)
-			box:SetTextInsets(6, 6, 0, 0)
-		end
-		box:SetScript("OnEditFocusGained", function(self)
-			self.before = get()
-			self:RegisterEvent("GLOBAL_MOUSE_DOWN")
-		end)
-		-- every readable value is taken and saved at once (text set by the addon is the stored value, a no-op)
-		box:SetScript("OnTextChanged", function(self)
-			local copper = ParseMoney(self:GetText())
-			if copper and max(floor(copper), floorAt) ~= get() then set(copper, true) end
-		end)
-		-- a WoW input field keeps the keyboard when you click elsewhere: any click outside ends the input
-		box:SetScript("OnEvent", function(self)
-			if self:HasFocus() and not self:IsMouseOver() then self:ClearFocus() end
-		end)
-		box:SetScript("OnEnterPressed", function(self)
-			if not ParseMoney(self:GetText()) then
-				SetStatus(L["Amount not recognised. Examples: 50%s, 5%s, 1%s 20%s"]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER))
-			end
-			self:ClearFocus()
-		end)
-		box:SetScript("OnEscapePressed", function(self)
-			if self.before and self.before ~= get() then set(self.before, true) end
-			self.before = nil
-			self:ClearFocus()
-		end)
-		box:SetScript("OnEditFocusLost", function(self)
-			self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
-			-- text left unreadable ("50k"): back to the value from before the input, not the part
-			-- taken while typing ("50")
-			if self.before and not ParseMoney(self:GetText()) and self.before ~= get() then
-				set(self.before, true)
-			end
-			self.before = nil
-			self:SetText(PlainMoney(get()))
-		end)
-		box:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_TOP")
-			tooltip()
-			GameTooltip:AddLine(L["Examples: 50%s, 5%s, 1%s 20%s. The list follows as you type."]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER), 0.7, 0.7, 0.7, true)
-			GameTooltip:Show()
-		end)
-		box:SetScript("OnLeave", function(self)
-			if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-		end)
+	-- The minimums of the tab shown (ns.MinBox): profit per unit, in percent, net per find. The list
+	-- follows while you type; a right-click opens them for every kind in the settings.
+	local function MinInput(y, label, what)
+		local box = ns.MinBox(body, what, nil, LEFT_W - 28)
+		box:SetPoint("TOPLEFT", 10, y)
 		local text = body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		text:SetPoint("BOTTOMLEFT", box, "TOPLEFT", -4, 3)
 		text:SetText(label)
 		box.label = text
+		box:SetHitRectInsets(0, 0, -14, 0) -- a click on the label counts for the field
 		return box
 	end
-
-	-- Minimum profit per unit: how far below the vendor price an auction must be
-	f.profit = MoneyInput(-176, L["Min. profit/unit"], function() return db.minProfit end, SetMinProfit, 1, function()
-		GameTooltip:AddLine(L["Minimum profit per unit"])
-		GameTooltip:AddLine(db.tab == "de" and L["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."]
-			or db.tab == "flips" and L["Estimated profit per unit when posted again at the usual price, after the auction house cut."]
-			or L["How far below the vendor price an auction must be."], 1, 1, 1, true)
-	end)
-	-- Minimum net profit: what a find must bring with all its units together (0: off)
-	f.net = MoneyInput(-218, L["Min. net profit"], function() return db.minNet or 0 end, ns.SetMinNet, 0, function()
-		GameTooltip:AddLine(L["Minimum net profit"])
-		GameTooltip:AddLine(L["Hides finds whose net profit, all units together, is lower. 0 turns it off."], 1, 1, 1, true)
-	end)
+	f.profit = MinInput(-176, L["Min. profit/unit"], "unit")
+	f.pct = MinInput(-216, L["Min. profit in %"], "pct")
+	f.net = MinInput(-256, L["Min. net profit"], "net")
 
 	-- tabs: one list per kind of find, never mixed
 	f.tabs = {}
-	local labels = { vendor = L["Vendor"], de = L["Disenchant"], flips = L["Market Flips"], sell = L["Sell"], craft = L["Crafting"], wish = L["Watchlist"],
+	local labels = { vendor = L["Vendor"], sell = L["Sell"], craft = L["Crafting"],
 		auctions = L["Your auctions"], stats = L["Statistics"] }
-	local nav = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("auctionhouse-nav-button")
-	-- a category button like the auction house's list on the left (its atlas when the client has it)
-	local function NavButton()
-		if not nav or not blizz then return FlatButton(body, LEFT_W - 12, 22) end
-		local b = CreateFrame("Button", nil, body)
-		b:SetSize(LEFT_W - 12, 22)
-		b:SetNormalAtlas("auctionhouse-nav-button")
-		b:SetHighlightAtlas("auctionhouse-nav-button-highlight")
-		b.sel = b:CreateTexture(nil, "ARTWORK")
-		b.sel:SetAtlas("auctionhouse-nav-button-select")
-		b.sel:SetAllPoints()
-		b.sel:Hide()
-		local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		fs:SetPoint("LEFT", 10, 0)
-		fs:SetPoint("RIGHT", -6, 0)
-		fs:SetJustifyH("LEFT")
-		b:SetFontString(fs)
-		function b:SetOn(on)
-			self.sel:SetShown(on)
-			fs:SetFontObject(on and "GameFontHighlightSmall" or "GameFontNormalSmall")
-		end
-		return b
-	end
+	local function NavButton() return FlatButton(body, LEFT_W - 12, 22) end
 	-- the Sell side's pages (#113): your bags, your auctions, the statistics
 	for _, page in ipairs(ns.SIDE_TABS.sell) do
 		local tab = NavButton()
@@ -720,86 +586,43 @@ local function BuildUI()
 	end
 	ns.LayoutTabs(f.tabs)
 
-	-- minimum profit in percent: click for more, right-click for less
-	local PRESETS = { 0, 5, 10, 15, 20, 25, 35, 50 }
-	local pct = FlatButton(body, LEFT_W - 12, 22)
-	pct:SetPoint("TOPLEFT", 6, -246)
-	pct:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	local function ShowPct()
-		local v = db.minPercent or 0
-		pct:SetText(v > 0 and L["Min. profit %d%%"]:format(v) or L["Min. profit: any"])
-		pct:SetOn(v > 0)
-	end
-	pct:SetScript("OnClick", function(self, button)
-		local v, i = db.minPercent or 0, 1
-		for k, p in ipairs(PRESETS) do if p <= v then i = k end end
-		if button == "RightButton" then
-			i = PRESETS[i] == v and i - 1 or i
-			if i < 1 then i = 1 end
-		else
-			i = min(i + 1, #PRESETS)
+	-- Sell tab: the duration of the posts, one button for gear, one for everything else (#96; Ben, Dec 28);
+	-- a click sets the next one. Goods is anchored to Gear, so both move and hide together.
+	local function DurationButton(field, text, what, get)
+		local b = FlatButton(body, LEFT_W - 12, 22)
+		function b:Update()
+			self:SetText(text:format(ns.SellHours(get())))
+			if self.fitted then self:SetWidth(math.max(110, math.ceil(self:GetFontString():GetStringWidth() + 44))) end
 		end
-		db.minPercent = PRESETS[i]
-		ShowPct()
-		ns.Refresh()
-		if GameTooltip:GetOwner() == self then self:GetScript("OnEnter")(self) end
-	end)
-	pct:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Minimum profit in percent"])
-		GameTooltip:AddLine(L["Finds below this profit (in percent of the price) are hidden, also the ones already listed."], 1, 1, 1, true)
-		GameTooltip:AddLine(L["Click: more. Right-click: less."], 0.7, 0.7, 0.7)
-		GameTooltip:Show()
-	end)
-	pct:SetScript("OnLeave", function(self)
-		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-	end)
-	ShowPct()
-	f.pct, f.ShowPct = pct, ShowPct
-
-	-- watchlist and ignore list: windows of their own (Lists.lua)
-	f.editWish = FlatButton(body, LEFT_W - 12, 22)
-	f.editWish:SetPoint("TOPLEFT", 6, -280)
-	f.editWish:SetText(L["Edit watchlist"])
-	f.editWish:SetScript("OnClick", function() if ns.ToggleWishlist then ns.ToggleWishlist() end end)
-	-- Market Flips: check one item (Lists.lua), in the same place on the Market Flips tab (#95)
-	f.flipSearch = FlatButton(body, LEFT_W - 12, 22)
-	f.flipSearch:SetPoint("TOPLEFT", 6, -280)
-	f.flipSearch:SetText(L["Check an item"])
-	f.flipSearch:SetScript("OnClick", function() if ns.ToggleFlipSearch then ns.ToggleFlipSearch() end end)
-	f.flipSearch:Hide()
-	-- Sell tab: the duration of the posts, a click for the next one (#96)
-	f.sellDur = FlatButton(body, LEFT_W - 12, 22)
-	f.sellDur:SetPoint("TOPLEFT", 6, -134) -- under the Sell side's three tabs
-	function f.sellDur:Update() self:SetText(L["Post for %d h"]:format(ns.SellHours())) end
-	f.sellDur:SetScript("OnClick", function(self)
-		db.sellDuration = ns.SellDuration() % 3 + 1
-		self:Update()
-		ns.Refresh()
-	end)
-	f.sellDur:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Duration of your posts"])
-		GameTooltip:AddLine(L["2, 8 or 24 hours. Longer posts cost a higher deposit. Click for the next one."], 1, 1, 1, true)
-		GameTooltip:Show()
-	end)
-	f.sellDur:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
-	f.sellDur:Update()
-	f.sellDur:Hide()
-
-	-- scroll bar of the result list, like Blizzard's
-	local okSb, sb
-	if blizz then okSb, sb = pcall(CreateFrame, "Slider", "VendorFloorScrollBar", body, "UIPanelScrollBarTemplate") end
-	if not okSb or not sb then
-		-- flat: a thin track with a thumb in the accent colour
-		sb = CreateFrame("Slider", nil, body, "BackdropTemplate")
-		sb:SetOrientation("VERTICAL")
-		Flat(sb, C.well, C.line)
-		sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
-		local thumb = sb:GetThumbTexture()
-		thumb:SetSize(10, 24)
-		thumb:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 0.9)
+		b:SetScript("OnClick", function(self)
+			db[field] = get() % 3 + 1
+			self:Update()
+			ns.Refresh()
+		end)
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(what)
+			GameTooltip:AddLine(L["2, 8 or 24 hours. Longer posts cost a higher deposit. Click for the next one."], 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+		b:Update()
+		b:Hide()
+		return b
 	end
+	f.gearDur = DurationButton("gearDuration", L["Gear: %d h"], L["Duration of your posts: weapons and armour"], ns.GearDuration)
+	f.gearDur:SetPoint("TOPLEFT", 6, -158) -- under the Sell side's four tabs
+	f.sellDur = DurationButton("sellDuration", L["Goods: %d h"], L["Duration of your posts: materials and everything else"], ns.SellDuration)
+	f.sellDur:SetPoint("TOPLEFT", f.gearDur, "BOTTOMLEFT", 0, -6)
+
+	-- scroll bar of the result list: a thin track with a thumb in the accent colour
+	local sb = CreateFrame("Slider", nil, body, "BackdropTemplate")
+	sb:SetOrientation("VERTICAL")
+	Flat(sb, C.well, C.line)
+	sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+	local thumb = sb:GetThumbTexture()
+	thumb:SetSize(10, 24)
+	thumb:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 0.9)
 	sb:SetPoint("TOPRIGHT", body, "TOPRIGHT", -5, -AHT.top - 16)
 	sb:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -5, AHT.bottom + 14)
 	sb:SetWidth(16)
@@ -817,25 +640,13 @@ local function BuildUI()
 	end)
 	f.scrollBar = sb
 
-	-- Menu: opens the VendorFloor window with settings, lists and tools (Settings.lua)
-	local menuBtn = FlatButton(body, 80, 22)
-	menuBtn:SetPoint("TOPRIGHT", -4, -12)
-	menuBtn:SetText(L["Menu"])
-	menuBtn:SetScript("OnClick", function() ns.ToggleSettings() end)
-	f.menuBtn = menuBtn
-
 	-- progress bar under the buttons
 	f.bar = CreateFrame("StatusBar", nil, body)
-	f.bar:SetPoint("LEFT", loop, "RIGHT", 12, 0)
-	f.bar:SetPoint("RIGHT", menuBtn, "LEFT", -12, 0)
+	f.bar:SetPoint("TOPLEFT", 12, -110)
+	f.bar:SetPoint("TOPRIGHT", -12, -110)
 	f.bar:SetHeight(16)
-	if blizz then
-		f.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-		f.bar:SetStatusBarColor(0.85, 0.65, 0.15)
-	else
-		f.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-		f.bar:SetStatusBarColor(C.gold[1], C.gold[2], C.gold[3], 0.85)
-	end
+	f.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+	f.bar:SetStatusBarColor(C.gold[1], C.gold[2], C.gold[3], 0.85)
 	f.bar:SetMinMaxValues(0, 1)
 	f.bar.bg = f.bar:CreateTexture(nil, "BACKGROUND")
 	f.bar.bg:SetAllPoints()
@@ -867,17 +678,8 @@ local function BuildUI()
 		row.alert:Hide()
 		row.mark = row:CreateTexture(nil, "BACKGROUND")
 		row.mark:SetAllPoints()
-		if blizz then
-			hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-			hl:SetBlendMode("ADD")
-			hl:SetAlpha(0.5)
-			row.mark:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-			row.mark:SetBlendMode("ADD")
-			row.mark:SetVertexColor(1, 0.82, 0.3, 0.6)
-		else
-			hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.10)
-			row.mark:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.22)
-		end
+		hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.10)
+		ns.PaintMark(row.mark)
 		row.icon = row:CreateTexture(nil, "ARTWORK")
 		row.icon:SetSize(ROW_HEIGHT - 2, ROW_HEIGHT - 2)
 		row.icon:SetPoint("LEFT", 2, 0)
@@ -898,6 +700,10 @@ local function BuildUI()
 		row.name:SetJustifyH("LEFT")
 		row.name:SetWordWrap(false)
 		row:SetScript("OnClick", function(self, button)
+			local item = self.sell and (self.sell.link or self.sell.id) or self.craft and self.craft.out
+				or self.deal and (self.deal.link or self.deal.id)
+			local key = self.sell and self.sell.itemKey or self.deal and self.deal.key
+			if button == "LeftButton" and ns.ShiftSearch and ns.ShiftSearch(item, key) then return end
 			if self.sell then
 				ns.SellClick(self, button)
 				return
@@ -917,21 +723,7 @@ local function BuildUI()
 				Select(self.deal, true)
 				return
 			end
-			local d = self.deal
-			-- a small menu instead of hiding at once: a stray right-click hid items for good
-			if MenuUtil and MenuUtil.CreateContextMenu then
-				MenuUtil.CreateContextMenu(self, function(_, root)
-					root:CreateTitle(d.name or ("item:" .. d.id))
-					root:CreateButton(L["Hide this item"], function() Ignore(d) end)
-					if d.mode ~= "wish" then
-						root:CreateButton(L["Add to watchlist"], function() if ns.WishPrefill then ns.WishPrefill(d.id, d.price) end end)
-					end
-				end)
-			elseif IsShiftKeyDown() then
-				Ignore(d)
-			else
-				SetStatus(L["Shift + right-click hides an item."])
-			end
+			ns.DealMenu(self, self.deal)
 		end)
 		row:SetScript("OnEnter", function(self)
 			if self.sell then
@@ -953,35 +745,7 @@ local function BuildUI()
 				GameTooltip:Show()
 				return
 			end
-			local d = self.deal
-			if not d then return end
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetHyperlink(d.link or ("item:" .. d.id))
-			GameTooltip:AddLine(" ")
-			if d.mode == "de" then
-				GameTooltip:AddLine(L["Disenchanting brings about %s (estimate)"]:format(Money(d.vendor or 0)), 0.88, 0.66, 0.23)
-				ns.AddDeBreakdown(GameTooltip, d)
-				local n = ns.DeLearnedCount(d.link or d.id)
-				GameTooltip:AddLine(n and L["Disenchant table blended with your own %d disenchants of this item."]:format(n)
-					or L["Based on the general disenchant table (your own results count from 3 disenchants)."], 0.7, 0.7, 0.7, true)
-				local left, held, own = ns.DeCapLeft(d.id)
-				if left then
-					GameTooltip:AddLine(L["At most 5 in the disenchant basket until you have disenchanted 10 of this item or its kind (%d so far). In the basket: %d, may still buy: %d."]
-						:format(own, held, left), 1, 0.55, 0.4, true)
-				end
-			elseif d.mode == "flips" then
-				ns.FlipLines(d, function(text, r, g, b) GameTooltip:AddLine(text, r, g, b, true) end)
-			end
-			if d.count and (d.mode or "vendor") ~= "vendor" then
-				GameTooltip:AddLine(L["Below that: %d×, total profit %s"]:format(d.count, Money(d.profit or 0)), 0.25, 1, 0.25)
-			elseif d.count then
-				GameTooltip:AddLine(L["Below vendor price: %d×, total profit %s"]:format(d.count, Money(d.profit or 0)), 0.25, 1, 0.25)
-			else
-				GameTooltip:AddLine(L["Profit per unit %s, units not counted yet"]:format(Money(d.profit or 0)), 0.25, 1, 0.25)
-			end
-			GameTooltip:AddLine(L["Listed on the AH: %d"]:format(d.listed or 0), 0.7, 0.7, 0.7)
-			GameTooltip:AddLine(L["Click: buy. Right-click: hide or add to the watchlist. Alt+click: bug report."], 0.7, 0.7, 0.7, true)
-			GameTooltip:Show()
+			if self.deal then ns.DealTip(self, self.deal) end
 		end)
 		row:SetScript("OnLeave", function(self)
 			if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
@@ -996,7 +760,8 @@ local function BuildUI()
 	f.empty:SetSpacing(3)
 
 	f.action = FlatButton(body, 260, 24, "primary")
-	f.action:SetPoint("BOTTOMRIGHT", -4, 6)
+	f.action:SetPoint("BOTTOMRIGHT", -4, 6) -- clear of the resize grip
+	ns.CentreText(f.action)
 	f.action:SetScript("OnClick", function(self)
 		-- crafting tab: choose the professions to show; else the next buying step
 		if db.tab == "craft" then
@@ -1010,6 +775,33 @@ local function BuildUI()
 		end
 		VendorFloor_BuyNext()
 	end)
+	-- greyed on Your auctions (ns.DimAction): why, and that Shift-click still cancels
+	f.action:HookScript("OnEnter", function(self)
+		ns.OwnHover(self) -- cancelling: the line is kept free for the click
+		local why = self.dim and ns.OwnHeld()
+		if not why then return end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(why == "keep" and L["Keep: not worth cancelling (gap, cheaper units, deposits). Shift-click to cancel anyway."]
+			or L["Nothing left worth cancelling. Shift-click to cancel the selected auction anyway."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.action:HookScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
+
+	-- the Sell list only (Sides.lua places it and moves Share left of it)
+	f.scanAll = FlatButton(body, 100, 24)
+	f.scanAll:SetPoint("RIGHT", f.action, "LEFT", -8, 0)
+	f.scanAll:SetText(L["Scan all"])
+	f.scanAll:SetScript("OnClick", function() ns.ScanAllClick() end)
+	f.scanAll:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Scan all"])
+		GameTooltip:AddLine(L["Searches the current low of every item in the list, one after the other. Click again to stop. Your selection stays."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.scanAll:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	f.scanAll:Hide()
 
 	f.share = FlatButton(body, 70, 24)
 	f.share:SetPoint("RIGHT", f.action, "LEFT", -8, 0)
@@ -1057,7 +849,7 @@ local function BuildUI()
 	f.status = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	f.status:SetPoint("BOTTOMLEFT", 6, 12)
 	-- the whole row up to Share (round 22: the "Sharing prices" line went, the sharing pill sits in
-	-- the header; in Blizzard's look it takes this row's right end, Sides.lua sw:ShareInFooter)
+	-- the header)
 	f.status:SetPoint("RIGHT", f.share, "LEFT", -12, 0)
 	f.status:SetJustifyH("LEFT")
 	f.status:SetWordWrap(false)
@@ -1075,20 +867,24 @@ local function BuildUI()
 		if elapsed >= 0.1 then
 			elapsed = 0
 			ns.Tick()
+			if ns.Snipe then ns.Snipe.Mini.Update() end -- the small window on the other pages
 		elseif full.active and (full.phase == "reading" or full.phase == "loading" or full.phase == "finishing") then
 			FullTick(GetTime())
 		end
 	end)
 
-	ns.blizzardSkin = false
 	ns.BuildSides(f) -- the Buy | Profit | Sell switch (Sides.lua)
-	if not blizz then ns.LayoutModern(f) end
+	ns.LayoutModern(f)
 	if ns.BuildStats then ns.BuildStats(f) end -- the Sell side's statistics page (Stats.lua)
 	if ns.BuildShop then ns.BuildShop(f) end   -- the Buy side (Search.lua)
+	if ns.Snipe then ns.Snipe.Build(f) end     -- the Snipe page (Snipe.lua)
+	if ns.DayBar then ns.DayBar.Build(f) end   -- the bar for the day (DayBar.lua)
 	f:Hide()
 	ns.ui = f
+	ns.WinScale.Grip(f) -- resize at the bottom right (UI.lua)
 	ns.UpdateSideControls()
 	f:HookScript("OnShow", function() if ns.ShowIntro then ns.ShowIntro() end end)
+	f:HookScript("OnHide", function() if ns.Snipe then ns.Snipe.Mini.Update() end end)
 end
 
 -- A simple text window (statistics, your disenchants, your auctions).
@@ -1155,12 +951,137 @@ local function ShowWindow()
 end
 ns.ShowWindow = ShowWindow
 
+---------------------------------------------------------------------------
+-- The minimum fields (Ben, Dec 27): one input field per minimum (Finds.lua ns.MINS). In the auction
+-- house they belong to the tab shown, in the settings each to its own kind. All of them are drawn
+-- again by ns.ShowMins.
+---------------------------------------------------------------------------
+
+local minBoxes = {}
+local MIN_TITLE = { unit = L["Minimum profit per unit"], pct = L["Minimum profit in percent"], net = L["Minimum net profit"] }
+local MIN_TIP = {
+	unit = { vendor = L["What each unit must bring. Stackable goods that earn a copper or two apiece stay out, however many there are. 0 turns it off."],
+		de = L["Estimated profit per item from disenchanting: what its materials bring at auction house prices, minus the price."],
+		flips = L["What one unit must bring after the 5% auction house cut, minus its price."],
+		craft = L["Profit of one item the recipe makes. 0 turns it off."] },
+	pct = { vendor = L["Profit in percent of the price. 0 turns it off."],
+		de = L["Profit in percent of the price. The value of disenchanted materials is an estimate, so leave some room. 0 turns it off."],
+		flips = L["How far below its market value (median of the market value window) an auction must be to count as a flip."],
+		craft = L["Profit in percent of what the materials cost. 0 turns it off."] },
+	net = { vendor = L["What one click must bring: the profit of a find, all its units together. 0 shows every find below the vendor price."],
+		craft = L["Profit of one whole craft. 0 turns it off."] },
+}
+
+-- The kind of find whose minimums the window shows: its tab; nil on the watchlist, which goes by
+-- your price limits.
+function ns.MinMode()
+	local tab = ns.BuyTab()
+	return ns.MINS[tab] and tab or nil
+end
+
+-- what: "unit", "pct" or "net"; mode: the kind, nil: the one of the tab shown.
+function ns.MinBox(parent, what, mode, width)
+	local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate, BackdropTemplate")
+	box:SetFontObject("GameFontHighlight")
+	box:SetSize(width, 20)
+	box:SetAutoFocus(false)
+	box:SetMaxLetters(16)
+	-- a flat field in the style's colours instead of Blizzard's frame
+	for _, part in ipairs({ box.Left, box.Middle, box.Right }) do if type(part) == "table" then part:Hide() end end
+	Flat(box, C.well, C.line)
+	box:SetTextInsets(6, 6, 0, 0)
+	-- the kind stays the one the input began with, also when the tab changes meanwhile (a big find)
+	local function Mode() return box.typingFor or mode or ns.MinMode() or "vendor" end
+	local function Read(text)
+		if what ~= "pct" then return ParseMoney(text) end
+		return tonumber((text or ""):match("^%s*(%d+)%s*%%?%s*$"))
+	end
+	local function Text(v)
+		if v <= 0 then return L["off"] end
+		return what == "pct" and v .. "%" or PlainMoney(v)
+	end
+	function box:ShowValue()
+		if self:HasFocus() then return end
+		local text = Text(ns.GetMin(Mode(), what))
+		if self:GetText() ~= text then self:SetText(text) end
+	end
+	box:SetScript("OnEditFocusGained", function(self)
+		self.typingFor = Mode()
+		self.before = ns.GetMin(self.typingFor, what)
+		if self.before <= 0 then self:SetText("0") end
+		self:HighlightText()
+		self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+	end)
+	-- every readable value is taken and saved at once
+	box:SetScript("OnTextChanged", function(self)
+		if not self.typingFor then return end
+		local v = Read(self:GetText())
+		if v and floor(v) ~= ns.GetMin(self.typingFor, what) then ns.SetMin(self.typingFor, what, v, true) end
+	end)
+	-- a WoW input field keeps the keyboard when you click elsewhere: any click outside ends the input
+	box:SetScript("OnEvent", function(self)
+		if self:HasFocus() and not self:IsMouseOver() then self:ClearFocus() end
+	end)
+	box:SetScript("OnEnterPressed", function(self)
+		if not Read(self:GetText()) then
+			SetStatus(L["Amount not recognised. Examples: 50%s, 5%s, 1%s 20%s"]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER))
+		end
+		self:ClearFocus()
+	end)
+	box:SetScript("OnEscapePressed", function(self)
+		if self.before and self.typingFor then ns.SetMin(self.typingFor, what, self.before, true) end
+		self.before = nil
+		self:ClearFocus()
+	end)
+	box:SetScript("OnEditFocusLost", function(self)
+		self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+		-- text left unreadable ("50k"): back to the value from before the input, not the part
+		-- taken while typing ("50")
+		if self.before and self.typingFor and not Read(self:GetText()) then
+			ns.SetMin(self.typingFor, what, self.before, true)
+		end
+		self.before, self.typingFor = nil, nil
+		self:HighlightText(0, 0)
+		ns.ShowMins()
+	end)
+	box:SetScript("OnEnter", function(self)
+		local kind = Mode()
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(MIN_TITLE[what])
+		GameTooltip:AddLine(MIN_TIP[what][kind] or L["Hides finds whose net profit, all units together, is lower. 0 turns it off."], 1, 1, 1, true)
+		if what ~= "pct" then
+			GameTooltip:AddLine(L["Examples: 50%s, 5%s, 1%s 20%s. The list follows as you type."]:format(ns.COPPER, ns.SILVER, ns.GOLD, ns.SILVER), 0.7, 0.7, 0.7, true)
+		end
+		GameTooltip:Show()
+	end)
+	box:SetScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
+	minBoxes[#minBoxes + 1] = box
+	box:ShowValue()
+	return box
+end
+
+-- Every minimum field with its value of now; those of the window only on a Profit tab with minimums.
+function ns.ShowMins()
+	for _, box in ipairs(minBoxes) do box:ShowValue() end
+	local f = ns.ui
+	if not (f and f.profit) then return end
+	local on = ns.Side() == "buy" and ns.MinMode() ~= nil
+	for _, box in ipairs({ f.profit, f.pct, f.net }) do
+		box:SetShown(on)
+		box.label:SetShown(on)
+	end
+end
+
 function ns.RefreshWindow()
 	if ns.ui and ns.ui:IsShown() then ns.Refresh() end
 end
 
 -- Open the window on a tab (the crafting button in the profession window uses it).
 function ns.OpenTab(mode)
+	local side = mode == "craft" and "shop" or ns.SideOf(mode)
+	if not ns.SideOn(side) then return ns.FeatureOffLine(side == "shop" and "buy" or side) end
 	if ns.SideOf(mode) ~= ns.Side() then ns.SetSide(ns.SideOf(mode)) end
 	db.tab, ns.offset = mode, 0
 	ShowWindow()

@@ -61,6 +61,23 @@ choose the item key. Returns `low, usual, source, age`:
   the place `usual` came from. It is `nil` when VendorFloor knows nothing about the item.
 - `age`: seconds since `low` was seen (`nil` for shared prices).
 
+### `VF.GetDisenchantValue(itemLinkOrID)`
+
+The expected value of disenchanting one of these items, in copper: the value VendorFloor's item
+tooltip shows (expected materials from its table and your own disenchants, at current material
+prices, after the auction house cut and the deposits). It does not depend on the character's
+Enchanting skill.
+
+Returns `nil` when the item cannot be disenchanted (only green and blue weapons and armour can),
+when its item data is not loaded yet (the call requests it: ask again later) or when no material
+price is known. Added after the first version 1, so check that it is there:
+
+```lua
+local value = VF.GetDisenchantValue and VF.GetDisenchantValue(link)
+```
+
+The value changes with the material prices: ask again on `"PricesUpdated"`.
+
 ### `VF.RegisterCallback(owner, event, fn)` / `VF.UnregisterCallback(owner, event)`
 
 `owner` is any value (your addon's table or name). Each owner has one function per event.

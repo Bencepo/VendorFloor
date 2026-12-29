@@ -17,12 +17,13 @@ describe("Buy | Profit | Sell (#119)", function()
 		db = ns.db
 	end
 
-	it("a fresh install opens on Buy, an update on Profit, a saved buy means Profit", function()
+	it("without a saved side it opens on Snipe, a saved buy means Snipe", function()
 		Load(nil, nil)
-		assert.equal("shop", ns.Side())
+		assert.equal("buy", ns.Side())
+		assert.equal("vendor", ns.db.tab)
 		Load(nil, { tab = "de" })
 		assert.equal("buy", ns.Side())
-		assert.equal("de", db.tab)
+		assert.equal("vendor", db.tab)
 		Load("buy", { tab = "flips" })
 		assert.equal("buy", ns.Side())
 		Load("shop", { tab = "vendor" })
@@ -30,16 +31,16 @@ describe("Buy | Profit | Sell (#119)", function()
 		assert.equal("vendor", ns.BuyTab())
 	end)
 
-	it("Next side goes Buy, Profit, Sell, Buy; one key per side", function()
+	it("Next side goes Snipe, Buy, Sell, Snipe; one key per side", function()
 		Load(nil, { tab = "de" })
-		ns.SetSide("shop")
-		ns.ToggleSide()
 		assert.equal("buy", ns.Side())
-		assert.equal("de", db.tab)
+		ns.ToggleSide()
+		assert.equal("shop", ns.Side())
 		ns.ToggleSide()
 		assert.equal("sell", ns.Side())
 		ns.ToggleSide()
-		assert.equal("shop", ns.Side())
+		assert.equal("buy", ns.Side())
+		assert.equal("vendor", db.tab)
 		env.VendorFloor_SideProfit()
 		assert.equal("buy", ns.Side())
 		env.VendorFloor_SideSell()
@@ -136,6 +137,31 @@ describe("Buy | Profit | Sell (#119)", function()
 		assert.equal(50, S.Over(1500))
 		db.confirmOver = 0
 		assert.is_nil(S.Over(5000))
+	end)
+
+	-- Ben, Dec 28: ADDON_ACTION_BLOCKED StartCommoditiesPurchase from the question's button
+	it("far over the usual price: the yes buys nothing itself, the next click does, up to that price", function()
+		Load(nil, { tab = "vendor" })
+		ns.ahOpen = true
+		env.GetMoney = function() return 1000000 end
+		local S, asked, started = ns.shop, {}, 0
+		env.LibStub = function() return { Confirm = function(_, _, o) asked[#asked + 1] = o end } end
+		env.C_AuctionHouse.StartCommoditiesPurchase = function() started = started + 1 end
+		S.sel = { id = 1, name = "Runecloth", commodity = true, usual = 1000 }
+		S.listings, S.qty = { { unit = 5000, qty = 3, own = 0 }, { unit = 9000, qty = 9, own = 0 } }, 1
+		S.loading, S.inflight, S.buying = false, nil, nil
+		S.Action()
+		assert.equal(1, #asked)
+		asked[1].onAccept()
+		assert.equal(0, started)
+		S.Action()
+		assert.equal(1, #asked)
+		assert.equal(1, started)
+		-- dearer than allowed: asked again
+		S.buying, S.qty = nil, 12
+		S.Action()
+		assert.equal(2, #asked)
+		assert.equal(1, started)
 	end)
 
 	it("statistics: net, comparison, flips and vendor finds per period", function()

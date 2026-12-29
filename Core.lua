@@ -28,28 +28,31 @@ local CHECK_TIMEOUT = 1.2  -- seconds a check waits after send before it tries a
 local CACHE_WAIT = 0.35    -- results the auction house already holds come without an event: read them after this
 local FULL_COOLDOWN = 15 * 60  -- the auction house allows one full scan every 15 minutes
 local FULL_WAIT = 90           -- seconds a full scan waits for the auction house to answer
-local FULL_REUSE = 15          -- after this many seconds without an answer, read a list already there
+-- After this many seconds without an answer, read a list already there. Was 15: the answer to a big
+-- auction house can take longer, and the old list was then read in its place (Ben, Dec 28 and 29).
+local FULL_REUSE = 60
 local FULL_PER_TICK = 400      -- fallback auctions per tick when debugprofilestop is unavailable
 
 local MARKET_DAYS = 14         -- days of price history kept per item (one value per day)
 local AH_CUT = 0.95            -- what a sale on the auction house brings after the 5% cut
 local MAX_CHECKS = 150         -- checks per round at most
-local TABS = { "vendor", "de", "flips", "craft", "wish", "sell", "shop" }
+local TABS = { "vendor", "craft", "sell", "shop" }
 -- The window's three sides (#113, #119, Sides.lua). Internal keys: "shop" is the Buy side (the
 -- auction house's search, Search.lua), "buy" is the Profit side (a tab per kind of find; it was
 -- called Buy before #119, so saved data and the Buy* names keep "buy"), "sell" is Sell with your
 -- bags, your auctions and the statistics. db.tab is the tab shown; every Sell page shows as "sell",
 -- every Buy tab as "shop".
-ns.SIDE_TABS = { buy = { "vendor", "de", "flips", "craft", "wish" }, sell = { "sell", "auctions", "stats" }, shop = { "shop" } }
+ns.SIDE_TABS = { buy = { "vendor", "craft" }, sell = { "sell", "auctions", "stats" }, shop = { "shop" } }
 
 local defaults = {
-	minPercent = 0,       -- minimum profit in percent of the price (0: off)
-	deMargin = 20,        -- disenchant finds: minimum profit in percent of the price, on top (0: off)
-	minSlot = 0,          -- minimum profit per auction, i.e. per bag slot, in copper (0: off)
-	minNet = 0,           -- minimum net profit of a find, all its units together, in copper (0: off)
+	minPercent = 0,       -- vendor finds: minimum profit in percent of the price (0: off). Every kind has its own
+	                      -- minimums (Finds.lua ns.MINS); the others start from these (ns.SplitMins)
+	deMargin = 10,        -- disenchant finds: minimum profit in percent of the price (0: off)
+	minNet = 0,           -- old: once the net minimum of every kind (Finds.lua ns.SplitMins still reads it)
 	flash = true,         -- flash the taskbar icon on new finds while the game is in the background
 	tab = "vendor",       -- the tab shown: vendor, de (disenchant), flips (Market Flips), craft or wish
-	minProfit = 100,      -- minimum profit per unit in copper (distance to the vendor price): 1 silver
+	minProfit = 100,      -- Snipe: least profit of a find, all its units together, in copper: 1 silver
+	minEach = 10,         -- Snipe: least profit of one unit, in copper (Ben, Dec 29: 2c each times many units is no find)
 	minProfitSilver = 1,  -- the same in silver, for the slider in the settings
 	sound = true,         -- sound on a new find
 	style = "logo",       -- colours of the window and the settings (UI.lua ns.STYLES); applied at login
@@ -65,13 +68,18 @@ local defaults = {
 	keepSlots = 0,        -- bag slots to keep free, counting purchases still in the mail (0: off)
 	maxPrice = 0,         -- copper one purchase may cost at most; finds above it are hidden (0: off)
 	maxUnits = 0,         -- units of stackable goods bought per purchase at most (0: all below the price)
-	sellButton = true,    -- the "Sell purchases" button at merchants
+	sellButton = true,    -- the steps with the sell button at merchants
 	tooltip = true,       -- VendorFloor's values in item tooltips (#119, 8a: on by default)
 	useAuctionator = true, -- Auctionator's latest prices where VendorFloor has none of its own (Prices.lua)
 	confirmOver = 50,
 	bigOn = true,         -- big finds shown at once, the round waits (BigFind.lua, round 23)
 	bigProfit = 2500,     -- big find: profit from 25 silver (copper)
-	bigPercent = 50,      -- or a price at least this many percent below its value (0: off)     -- Buy side (#119 5a): ask first when the unit price is this many percent over the usual price (0: never)
+	groupLoopPause = 30,  -- Buy > Groups, continuous mode: seconds between two rounds
+	groupMinProfit = 0,   -- Buy > Groups: the least profit of a find, in copper; a group's own counts when it is higher
+	groupTied = 0,        -- Buy > Groups: the most gold in unsold gear of one suffix (0: no limit)
+	groupBelow = 20,      -- Buy > Groups: a row shows from this many percent below the group price     -- Buy side (#119 5a): ask first when the unit price is this many percent over the usual price (0: never)
+	groupLook = "compact", -- Buy > Groups, the list: "compact" or "classic"
+	groupClassChips = false, -- Buy > Groups: the class filter chips of the compact list
 }
 local db
 -- Every file keeps db as an upvalue of its own; ns.SetDB updates them all at once.
@@ -99,28 +107,24 @@ ns.offset = 0
 ns.statusText = ""
 ns.sideStatus = { buy = "", sell = "", shop = "" } -- the status line of each side (#113, Sides.lua)
 ns.refreshSoon = false -- the window is refreshed on the next tick
+ns.findsSoon = false -- the same for what shows Snipe's finds (ns.FindsChanged)
 
 -- Scratch tables and hoisted comparators (kept in ns to stay under Lua 5.1's 200-local limit).
 ns.viewList = {}
 ns.craftView = {}
-ns.tabCounts = { vendor = 0, de = 0, flips = 0, wish = 0 }
+ns.tabCounts = { vendor = 0, de = 0 }
 ns.qScratch = {}
 ns.pScratch = {}
-ns.CmpVariantPrice = function(a, b) return a.price < b.price end
 ns.CmpDealProfit = function(a, b)
 	local pa, pb = a.profit or 0, b.profit or 0
 	if pa ~= pb then return pa > pb end
 	return a.k < b.k
 end
 ns.CmpScore = function(x, y) return x.score > y.score end
--- Vendor, disenchant and watchlist finds are checked before Market Flips: flips have the
--- larger gap to their target and would otherwise use up the round's checks first.
 -- Big finds (BigFind.lua, round 23) go before everything else, the biggest first.
 ns.CmpQueue = function(a, b)
 	local ba, bb = ns.BigScore and ns.BigScore(a) or 0, ns.BigScore and ns.BigScore(b) or 0
 	if ba ~= bb then return ba > bb end
-	local fa, fb = a.mode == "flips", b.mode == "flips"
-	if fa ~= fb then return fb end
 	-- nil and false both mean "not a commodity": compared raw, nil ~= false made both orders
 	-- true, and table.sort stops with "invalid order function for sorting"
 	local ca, cb = a.commodity and true or false, b.commodity and true or false
@@ -133,25 +137,27 @@ ns.CmpListingPrice = function(p, q) return p[1] < q[1] end
 ns.CmpDeCount = function(a, b) return a.e.n > b.e.n end
 
 -- The finds of the tab shown, in list order.
--- A find passes the minimum profit per unit, in percent and net (all units). These are filters on
+-- A find passes the minimums of its kind (per unit, in percent, net: all units; Snipe: net only). These are filters on
 -- the list, so a change shows at once in both directions: raised, finds hide; lowered, they come back.
 local function Shown(d)
 	if ns.OverCap(d) then return false end -- above the max price per purchase (settings)
-	-- watchlist: your own price limit, no profit filter; gone with the item's watchlist entry
-	if d.mode == "wish" then return (db and db.wishlist and db.wishlist[d.id]) ~= nil end
-	if db and (db.minNet or 0) > 0 and d.profit and d.profit < db.minNet then return false end
-	if d.mode == "de" and ns.CanDisenchant and not ns.CanDisenchant(d.id) then return false end
-	if d.mode == "flips" then -- Market Flips: discount and net profit after the cut (Market settings)
-		return ns.FlipFast and ns.FlipFast(d.pk or d.key, d.price) and true or false
-	end
+	local net = db and ns.GetMin and ns.GetMin(d.mode, "net") or 0
+	local gain = d.profit or d.vendor and d.price and d.vendor - d.price
+	if net > 0 and gain and gain < net then return false end
 	if not (db and ns.Worth and d.price and d.vendor) or d.price <= 0 then return true end
-	return ns.Worth(d.vendor, d.price, nil, d.mode)
+	return ns.Worth(d.vendor, d.price, d.mode)
 end
 
-local function View()
-	local tab, list = db and db.tab or "vendor", {}
+-- Does a find of this kind show with this db.tab? (Snipe has vendor finds only since Dec 29; gear to
+-- disenchant is a list of Buy > Groups, GroupScan.lua O.De.)
+function ns.InTab(mode, tab) return mode == tab end
+
+-- tab: that tab's finds instead ("vendor": Snipe's, whichever side shows).
+local function View(tab)
+	local list = {}
+	tab = tab or db and db.tab or "vendor"
 	for _, d in ipairs(order) do
-		if (d.mode or "vendor") == tab and Shown(d) then list[#list + 1] = d end
+		if ns.InTab(d.mode or "vendor", tab) and Shown(d) then list[#list + 1] = d end
 	end
 	if ns.SortList then ns.SortList(list) end
 	return list
@@ -306,6 +312,46 @@ end
 
 -- The status line. Each side of the window keeps its own (#113): a message of the side not shown
 -- waits there until you switch. Without a side it belongs to the side shown.
+-- An item quality's colour (0 poor ... 5 legendary) from the game, or nil. Never a colour of our
+-- own (Ben, Dec 24: the game's quality colours of WoW Forever).
+function ns.QualityRGB(q)
+	if type(q) ~= "number" then return nil end
+	local get = C_Item and C_Item.GetItemQualityColor
+	if get then
+		local ok, r, g, b = pcall(get, q)
+		if ok and type(r) == "number" then return r, g, b end
+	end
+	local t = rawget(_G, "ITEM_QUALITY_COLORS")
+	t = type(t) == "table" and t[q]
+	if type(t) == "table" and type(t.r) == "number" then return t.r, t.g, t.b end
+	return nil
+end
+
+-- A name in its item quality's colour (group finds, Sell, Your auctions).
+function ns.Coloured(name, quality)
+	local r, g, b = ns.QualityRGB(quality)
+	if not r then return name end
+	return ("|cff%02x%02x%02x%s|r"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5), name)
+end
+
+-- An item's quality, from its link or ID; nil while its data is not loaded.
+function ns.ItemQuality(link, id)
+	local get = C_Item and C_Item.GetItemQualityByID
+	if get then
+		local ok, q = pcall(get, link or id)
+		if ok and type(q) == "number" then return q end
+	end
+	local q = select(3, ns.GetItemInfo(link or id))
+	return type(q) == "number" and q or nil
+end
+
+-- The name of a row: the link when it brings its own colour (and a name), else in the quality's.
+function ns.ColouredName(link, name, id)
+	local shown = link and not link:find("%[%]") and link or name
+	if not shown or shown:find("^|c") then return shown end
+	return ns.Coloured(shown, ns.ItemQuality(link, id))
+end
+
 -- A one-line text that never runs out of its room (Ben: texts are never cut): the whole text, the
 -- font made smaller (down to 8) only when it does not fit at its size.
 function ns.FitLine(fs, text)
@@ -321,10 +367,50 @@ function ns.FitLine(fs, text)
 	end
 	local w = fs:GetWidth()
 	if not (font and type(w) == "number" and w > 0) then return end
-	while fs:GetStringWidth() > w + 0.5 and size > 8 do
+	-- the unbounded width: GetStringWidth of a cut line can stop at the room's edge
+	while ((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()) > w + 0.5 and size > 8 do
 		size = size - 1
 		fs:SetFont(font, size, flags)
 	end
+end
+
+-- The status line at the bottom: a text too long for it even in the smallest font loses its last
+-- sentences instead of ending in "..."; the whole text is in the tooltip then.
+local function TooLong(fs)
+	if not (fs and fs.GetWidth and fs.GetStringWidth) then return false end
+	local w = fs:GetWidth()
+	local text = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()
+	return type(w) == "number" and w > 0 and type(text) == "number" and text > w + 0.5
+end
+function ns.FitStatus(msg)
+	local ui = ns.ui
+	if not (ui and ui.status) then return end
+	msg = msg or ""
+	ns.FitLine(ui.status, msg)
+	local cut = msg
+	while TooLong(ui.status) do
+		local shorter = cut:match("^(.+[%.!%?]) .+$")
+		if not shorter then break end
+		cut = shorter
+		ns.FitLine(ui.status, cut)
+	end
+	ui.statusFull = (cut ~= msg or TooLong(ui.status)) and msg or nil
+	if ui.statusFull and not ui.statusTip then
+		local tip = CreateFrame("Frame", nil, ui.status:GetParent())
+		tip:SetAllPoints(ui.status)
+		tip:EnableMouse(true)
+		if tip.SetMouseClickEnabled then tip:SetMouseClickEnabled(false) end
+		tip:SetScript("OnEnter", function(self)
+			if not ui.statusFull then return end
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(ui.statusFull, 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		tip:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+		ns.TipGone(tip)
+		ui.statusTip = tip
+	end
+	if ui.statusTip then ui.statusTip:SetShown(ui.statusFull ~= nil) end
 end
 
 local function SetStatus(msg, side)
@@ -334,7 +420,7 @@ local function SetStatus(msg, side)
 	ns.sideStatus[side] = msg
 	if side ~= shown then return end
 	ns.statusText = msg
-	if ns.ui then ns.FitLine(ns.ui.status, msg) end
+	ns.FitStatus(msg)
 end
 
 -- The character's key in db.recipes and db.craftOff: "Name-Realm". On Forever GetRealmName()
@@ -358,8 +444,19 @@ end
 ns.pendingAt = 0
 local SEND_FORCE = 10 -- seconds a query waits for the throttle before it is sent anyway
 
+-- The full scan's request goes first and alone (Ben, Dec 27): nothing else goes out until it was
+-- answered, or the auction house drops it without a word.
+-- The mouse on the Full scan button does the same for a few seconds: the line is free when the click
+-- comes, and the request goes out straight from it (Ben, Dec 28: one sent 0.4 s later got no answer).
+local HOVER_HOLD = 6
+function ns.FullHover(on) ns.fullHover = on and GetTime() or nil end
+function ns.FullFirst()
+	if ns.fullHover and GetTime() - ns.fullHover < HOVER_HOLD then return true end
+	return full and full.active and (full.phase == "sending" or full.phase == "waiting") or false
+end
+
 function ns.FlushSend()
-	if not ns.pendingSend then return false end
+	if not ns.pendingSend or ns.FullFirst() or (ns.CancelFirst and ns.CancelFirst()) then return false end
 	local now = GetTime()
 	if AH.IsThrottledMessageSystemReady() or now - ns.pendingAt > SEND_FORCE then
 		local fn = ns.pendingSend
@@ -386,15 +483,11 @@ end
 
 local SORTS = { { sortOrder = PRICE_SORT, reverseSort = false } }
 
--- The item list to read. The disenchant tab reads only green and blue weapons and armor.
-local function BrowseQuery(mode)
+-- The item list to read: all of it.
+local function BrowseQuery()
 	local qualities = { "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality",
 		"EpicQuality", "LegendaryQuality", "ArtifactQuality" }
 	local classes = {}
-	if mode == "de" then
-		qualities = { "UncommonQuality", "RareQuality" }
-		classes = { { classID = 2 }, { classID = 4 } } -- weapons, armor
-	end
 	local filters = {}
 	for _, name in ipairs(qualities) do
 		local value = Enum.AuctionHouseFilter and Enum.AuctionHouseFilter[name]
@@ -431,6 +524,11 @@ ns.Send = Send
 ns.SetStatus = SetStatus
 function ns.BuyStatus(msg) SetStatus(msg, "buy") end   -- the scan, checks and purchases
 function ns.SellStatus(msg) SetStatus(msg, "sell") end -- searches, posts, checks and cancels
+
+-- Features that can be switched off (Settings > General > Features): db.featureBuy, db.featureSell and so
+-- on, nil = on. Snipe is always there.
+function ns.FeatureKey(key) return "feature" .. key:sub(1, 1):upper() .. key:sub(2) end
+function ns.FeatureOn(key) return not (db and db[ns.FeatureKey(key)] == false) end
 function ns.ShopStatus(msg) SetStatus(msg, "shop") end -- the Buy side's searches and purchases (#119)
 ns.Shown = Shown
 ns.TABS = TABS
@@ -450,6 +548,16 @@ ns.queued = queued
 ns.scan = scan
 ns.triedBids = triedBids
 
+-- A frame that is hidden while its tooltip is up gets no OnLeave: the tooltip goes with it (a page
+-- change, a reused row, a closed window).
+function ns.TipGone(frame)
+	if not frame.HookScript then return end
+	frame:HookScript("OnHide", function(self)
+		local tip = GameTooltip
+		if tip and tip.GetOwner and tip:GetOwner() == self then tip:Hide() end
+	end)
+end
+
 -- After a list scrolled or redrew (Ben, Dec 24): the tooltip follows the row now under the cursor,
 -- and goes when no row is under it any more. rows: the list's row frames (array or table).
 function ns.Rehover(rows)
@@ -460,7 +568,11 @@ function ns.Rehover(rows)
 	for _, r in pairs(rows) do
 		if type(r) == "table" and r.IsShown then
 			if r == owner then ours = true end
-			if not over and r:IsShown() and r.IsMouseOver and r:IsMouseOver() then over = r end
+			-- IsVisible: a row of a page that is not on screen is "shown" too and would get a tooltip
+			-- that nothing takes away
+			local seen
+			if r.IsVisible then seen = r:IsVisible() else seen = r:IsShown() end
+			if not over and seen and r.IsMouseOver and r:IsMouseOver() then over = r end
 		end
 	end
 	if not (ours or (over and not tip:IsShown())) then return end

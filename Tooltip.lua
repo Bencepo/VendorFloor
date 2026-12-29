@@ -57,7 +57,7 @@ end
 -- The most recent auction price of an item and when it was seen: this session's full scan
 -- (API.lua), else the latest low of a full scan or a search (db.lows). Nil when none was seen.
 local function LatestScan(pk)
-	local c = ns.API and ns.API.current
+	local c = ns.API and ns.API.Here()
 	local e = c and c.entries and c.entries[pk]
 	local l = ns.db and ns.db.lows and ns.db.lows[pk]
 	if e and e.minBuyout and not (l and l[2] and l[2] > (c.time or 0)) then return e.minBuyout, c.time end
@@ -84,7 +84,6 @@ local function Cached(key, now, fn, ...)
 	e.v, e.at = Try(fn, ...), now
 	return e.v
 end
-function ns.TooltipCacheClear() wipe(cache) cached = 0 end
 
 -- Round 8 (Ben: "the rest only confuses"): Vendor, then Auction (only the most recent scan value,
 -- with its age), then Disenchant. The bag stack's best value and the
@@ -109,10 +108,10 @@ local function AddLines(tip, link)
 	-- depends on the player's skill (Disenchant.lua DeValue)
 	local now = GetTime and GetTime() or 0
 	local de = On(db, "de") and ns.DisenchantValue and Cached(link, now, ns.DisenchantValue, link) or nil
-	local want = db.wishlist and db.wishlist[id]
+	local want = ns.FeatureOn("buy") and db.wishlist and db.wishlist[id] -- the watchlist is part of Buy
 	-- a bag stack: which of its values counts (#100, the cheapest bag items)
 	local best
-	if On(db, "best") and ns.CheapSlot and ns.Cheap then
+	if On(db, "best") and ns.FeatureOn("sell") and ns.CheapSlot and ns.Cheap then
 		local bag, slot = SlotOf(tip)
 		best = bag and Cached(bag .. ":" .. slot .. ":" .. link, now, ns.CheapSlot, bag, slot)
 		if not (best and best.value) then best = nil end

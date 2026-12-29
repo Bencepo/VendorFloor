@@ -69,7 +69,9 @@ local function MatParts(itemID, live)
 	low = low or (usual and usual * 0.9) or sold -- without any listing: your own sold price
 	if not low then return nil end
 	local capped = usual and usual < low and usual or low
-	return low, capped, sold and sold < capped and sold or capped
+	local value = sold and sold < capped and sold or capped
+	if ns.ResalePrice then value = ns.ResalePrice(value, itemID) end -- yours ran out unsold at more
+	return low, capped, value
 end
 
 local function MatValue(itemID, live)
@@ -101,23 +103,6 @@ for _, t in ipairs({ DUST, ESS, SHARD }) do
 	for _, id in pairs(t) do DE_MATS[id] = true end
 end
 for id in pairs(DE_MATS) do ns.deMatKeys[PlainKey(id)] = true end
-
--- Disenchant materials whose price is older than 15 minutes and that were not searched in the
--- last 15 minutes (a material without auctions is not searched again every round).
-ns.matSearched = {}
-function ns.StaleMats(now)
-	now = now or GetTime()
-	local list, t = {}, time()
-	for _, tbl in ipairs({ DUST, ESS, SHARD }) do
-		for _, id in pairs(tbl) do
-			local l = db.lows and db.lows[PlainKey(id)]
-			local searched = ns.matSearched[id]
-			if not (l and t - l[2] < 900) and not (searched and now - searched < 900) then list[#list + 1] = id end
-		end
-	end
-	table.sort(list)
-	return list
-end
 
 local function BagCounts()
 	local counts = {}
@@ -164,7 +149,9 @@ local function FindTarget(before, mats)
 	for bag = 0, 4 do
 		for slot = 1, (CC and CC.GetContainerNumSlots and CC.GetContainerNumSlots(bag) or 0) do
 			local info = CC.GetContainerItemInfo(bag, slot)
-			if info and info.isLocked and info.itemID and DeGear(info.itemID) then return info.itemID, "locked" end
+			if info and info.isLocked and info.itemID and DeGear(info.itemID) then
+				return info.itemID, "locked", info.hyperlink
+			end
 		end
 	end
 	if not before then return nil end
@@ -176,7 +163,29 @@ end
 
 local deLoot -- loot of a disenchant whose item is not known yet: { mats, before, at }
 
-local function Learn(id, mats, how)
+-- One you had bought to sell leaves the books of the Buy side (Targets.lua): by its link, else the variant that
+-- is missing from the bags since the cast.
+local function BookOut(id, link, before, mats)
+	local P = ns.Paid
+	if not P then return end
+	local key = link and P.KeyOf(id, link)
+	if not link and before then
+		local now = P.InBags() or {}
+		for k, n in pairs(before) do
+			if tonumber(tostring(k):match("^%d+")) == id and (now[k] or 0) < n then key = k break end
+		end
+	end
+	if not key then return end
+	local value = 0
+	for mat, n in pairs(mats) do
+		local pk = ns.PlainKey and ns.PlainKey(mat)
+		value = value + (pk and ns.MarketValue and (ns.MarketValue(pk)) or 0) * n * (ns.AH_CUT or 0.95)
+	end
+	P.Book(key, P.Out(key, 1), value)
+end
+
+local function Learn(id, mats, how, link, paid)
+	BookOut(id, link, paid, mats)
 	local itemKey, kindKey = LearnKeys(id)
 	AddLearned(itemKey, mats)
 	AddLearned(kindKey, mats)
@@ -186,7 +195,7 @@ local function Learn(id, mats, how)
 end
 
 local function RecordDisenchant()
-	local before = deCast and deCast.bags
+	local before, paid = deCast and deCast.bags, deCast and deCast.paid
 	deCast = nil
 	local n = GetNumLootItems and GetNumLootItems() or 0
 	local mats, any = {}, false
@@ -206,11 +215,11 @@ local function RecordDisenchant()
 		DeDebug("loot window without items (%d slots)", n)
 		return
 	end
-	local id, how = FindTarget(before, mats)
+	local id, how, link = FindTarget(before, mats)
 	if id then
-		Learn(id, mats, how)
+		Learn(id, mats, how, link, paid)
 	else
-		deLoot = { mats = mats, before = before, at = GetTime() }
+		deLoot = { mats = mats, before = before, paid = paid, at = GetTime() }
 		if ns.SetDeLootWatch then ns.SetDeLootWatch(true) end
 		DeDebug("materials seen, waiting for the item to leave the bags (snapshot %s)", before and "yes" or "no")
 	end
@@ -225,8 +234,8 @@ local function RetryPending()
 		if ns.SetDeLootWatch then ns.SetDeLootWatch(false) end
 		return
 	end
-	local id, how = FindTarget(deLoot.before, deLoot.mats)
-	if id then Learn(id, deLoot.mats, how) end
+	local id, how, link = FindTarget(deLoot.before, deLoot.mats)
+	if id then Learn(id, deLoot.mats, how, link, deLoot.paid) end
 end
 
 local deEvents = CreateFrame("Frame")
@@ -276,7 +285,7 @@ deEvents:SetScript("OnEvent", function(_, event, unit, _, a3, a4)
 	elseif unit == "player" then
 		if event == "UNIT_SPELLCAST_SENT" then
 			if IsDisenchantCast(a4) then
-				deCast = { at = GetTime(), bags = BagCounts(), spell = a4 }
+				deCast = { at = GetTime(), bags = BagCounts(), spell = a4, paid = ns.Paid and ns.Paid.InBags() or nil }
 			end
 		elseif deCast then
 			local secret = issecretvalue and (issecretvalue(a3) or issecretvalue(deCast.spell))
@@ -422,7 +431,7 @@ local depositCache = {}
 -- dur: the post duration (1, 2, 3 = 2, 8, 24 h on WoW Forever); default the one the Sell tab posts
 -- with (round 18, Ben: weigh against the 2 h deposit you actually pay, not 24 h)
 local function MatDeposit(itemID, dur)
-	dur = dur or (ns.SellDuration and ns.SellDuration()) or 1
+	dur = dur or (ns.SellDuration and ns.SellDuration(itemID)) or 1
 	local ck = itemID * 4 + dur
 	local d = depositCache[ck]
 	if d then return d end

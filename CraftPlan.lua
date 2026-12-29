@@ -167,6 +167,9 @@ end
 -- The right-click menu of a craft row.
 function P.FillMenu(root, c)
 	root:CreateTitle(c.name or c.recipe or "?")
+	if ns.ShowCard then root:CreateButton(L["Item card"], function() ns.ShowCard({ id = c.out, name = c.name, link = c.link }) end) end
+	local keep = P.Keep(c)
+	root:CreateButton(keep and L["Stock: always %d"]:format(keep) or L["Keep a stock"], function() P.AskKeep(c) end)
 	root:CreateButton(L["Ignore this recipe"], function() ns.CraftHide(c) end)
 	root:CreateButton(L["Ignored recipes (%d)"]:format(P.HiddenCount()), function() ns.ShowIgnoredRecipes() end)
 end
@@ -219,6 +222,11 @@ function P.UpdateIgnored(show)
 	f.summary:SetPoint("RIGHT", show and b or f.share, "LEFT", -12, 0)
 end
 
+local function InBags(id)
+	local get = C_Item and C_Item.GetItemCount
+	return get and (get(id) or 0) or 0
+end
+
 ---------------------------------------------------------------------------
 -- How many to craft: about one day of sales of the product
 ---------------------------------------------------------------------------
@@ -233,20 +241,100 @@ local SOURCE_TEXT = {
 -- your own sales of the product, else 10% of the units listed a day (price history), else 10% of
 -- the units in this session's full scan. Divided by the products per craft, 1 to 999.
 function P.Suggest(c)
+	local short, have, keep = P.Short(c)
+	if short and short > 0 then
+		short = min(short, P.MAX)
+		return short, L["Suggested %d: you have %d of the %d you want in stock."]:format(short, have, keep)
+	end
 	local pk = ns.PlainKey and ns.PlainKey(c.out)
 	local perDay, source
 	if pk and ns.FlipVolume then
 		local _, d, src = ns.FlipVolume(pk)
 		if d and d > 0 then perDay, source = d, src end
 	end
-	if not perDay and pk and ns.API and ns.API.current then
-		local e = ns.API.current.entries and ns.API.current.entries[pk]
+	local scan = not perDay and pk and ns.API and ns.API.Here()
+	if scan then
+		local e = scan.entries and scan.entries[pk]
 		local share = ns.Market and ns.Market.VOLUME_SHARE or 0.1
 		if e and (e.quantity or 0) > 0 then perDay, source = e.quantity * share, "scan" end
 	end
 	if not perDay then return 1, L["Suggested 1: no sales data for this product yet, so start small."] end
 	local n = min(max(floor(perDay / max(c.qty or 1, 0.01) + 0.5), 1), P.MAX)
 	return n, (SOURCE_TEXT[source] or SOURCE_TEXT.listed):format(n)
+end
+
+---------------------------------------------------------------------------
+-- A stock per recipe (Ben, Dec 29): db.craftKeep[char][recipe ID] = products you always want to have, counted
+-- over bags, mail and auction house. The crafting tab shows "2 of 10", the prompt suggests what is missing.
+---------------------------------------------------------------------------
+
+function P.Keep(c)
+	local db = DB()
+	local mine = db and type(db.craftKeep) == "table" and db.craftKeep[ns.CharKey()]
+	return c and c.id and mine and mine[c.id] or nil
+end
+
+function P.SetKeep(c, n)
+	local db = DB()
+	if not (db and c and c.id) then return end
+	db.craftKeep = type(db.craftKeep) == "table" and db.craftKeep or {}
+	local char = ns.CharKey()
+	local mine = db.craftKeep[char] or {}
+	mine[c.id] = n and n > 0 and n or nil
+	db.craftKeep[char] = next(mine) and mine or nil
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- The products you have.
+function P.Have(c)
+	local stock = ns.Groups and ns.Groups.Stock
+	if not stock then return InBags(c.out) end
+	local here, mail, up = stock.Of({ id = c.out, name = c.name, mat = true })
+	return here + mail + up
+end
+
+-- Crafts missing to the stock, the products you have, the stock; nil without one set.
+function P.Short(c)
+	local keep = P.Keep(c)
+	if not keep then return nil end
+	local have = P.Have(c)
+	return max(math.ceil((keep - have) / max(c.qty or 1, 0.01) - 1e-9), 0), have, keep
+end
+
+-- The recipes with something missing: { { c, crafts, have, keep } ... }, the most gold first. Only recipes with a
+-- profit: a stock is never a reason to craft at a loss.
+function P.ShortList()
+	local list = {}
+	local db = DB()
+	if not (db and type(db.craftKeep) == "table" and db.craftKeep[ns.CharKey()] and ns.CraftResults) then return list end
+	for _, c in ipairs((ns.CraftResults())) do
+		local crafts, have, keep = P.Short(c)
+		if crafts and crafts > 0 then list[#list + 1] = { c = c, crafts = crafts, have = have, keep = keep } end
+	end
+	tsort(list, function(a, b) return a.c.profit * a.crafts > b.c.profit * b.crafts end)
+	return list
+end
+
+-- Behind the recipe's name: "2 / 10", in gold while something is missing.
+function P.StockText(c)
+	local short, have, keep = P.Short(c)
+	if not short then return "" end
+	return ("  |cff%s%d / %d|r"):format(short > 0 and "e0b45a" or "8fc48f", have, keep)
+end
+
+function P.AskKeep(c, again)
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Confirm) then return end
+	local text = L["How many of it do you always want to have, in your bags, the mail and the auction house? 0: no stock."]
+	if again then text = L["Enter a whole number from 0 to 999."] .. "\n" .. text end
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = c.name or c.recipe or "VendorFloor", key = "craftKeep", text = text,
+		edit = { default = tostring(P.Keep(c) or 10), max = 3 }, accept = L["Save"],
+		onAccept = function(_, typed)
+			local n = tonumber((tostring(typed or "")):match("^%s*(%d+)%s*$"))
+			if n then P.SetKeep(c, n) else P.AskKeep(c, true) end
+		end,
+	})
 end
 
 -- A whole number from 1 to 999, else nil.
@@ -259,11 +347,6 @@ end
 ---------------------------------------------------------------------------
 -- The reagents to buy, and the product's target
 ---------------------------------------------------------------------------
-
-local function InBags(id)
-	local get = C_Item and C_Item.GetItemCount
-	return get and (get(id) or 0) or 0
-end
 
 -- The reagents for n crafts minus what the bags hold: { { id, need, src } ... } for the auction
 -- house, and the ones a merchant sells cheaper apart (merchant).
@@ -316,10 +399,88 @@ local function CloseAsk()
 	end
 end
 
+---------------------------------------------------------------------------
+-- Crafted goods and what their materials cost (Ben, Dec 28: the balance on the statistics page)
+-- db.craftStock[product itemID] = { { units, cost, t }, ... }, oldest first, for 30 days: opened by
+-- the first reagent bought in a run (or at once when nothing has to be bought), at the calculation's
+-- reagent cost, then corrected by what the reagents really cost. Sales from the mail take from it.
+---------------------------------------------------------------------------
+
+local STOCK_LIFE = 30 * 86400
+
+local function Stock(id, now)
+	local db = DB()
+	local lots = db and db.craftStock and db.craftStock[id]
+	if not lots then return nil end
+	while lots[1] and (now - (lots[1].t or 0) > STOCK_LIFE or (lots[1].units or 0) <= 0) do table.remove(lots, 1) end
+	if not lots[1] then
+		db.craftStock[id] = nil
+		return nil
+	end
+	return lots
+end
+
+local function Arm(job)
+	local db = DB()
+	if not (db and job) or job.lot or job.units <= 0 then return end
+	local now = time()
+	db.craftStock = db.craftStock or {}
+	local lots = Stock(job.out, now) or {}
+	db.craftStock[job.out] = lots
+	job.lot = { units = job.units, cost = floor(job.unit * job.units + 0.5), t = now }
+	lots[#lots + 1] = job.lot
+end
+
+-- Search.lua: a purchase outside a group. Counts when it is the reagent the run is waiting for.
+function P.Record(id, qty, cost)
+	local e = stepper.list and stepper.list[stepper.i]
+	if not (e and e.id == id and not e.done and not e.product and cost and (qty or 0) > 0) then return end
+	if ns.RecordCraftBuy then ns.RecordCraftBuy(cost) end
+	local job = stepper.job
+	if not job then return end
+	Arm(job)
+	local price = job.price[id]
+	if job.lot and price then
+		-- the units the run needed, at the price paid instead of the calculated one
+		job.lot.cost = max(floor(job.lot.cost + (cost / qty - price) * min(qty, e.left) + 0.5), 0)
+	end
+end
+
+-- Sales.lua: qty units of itemID sold at unit copper each, posted at postedAt. Returns how many of
+-- them were crafted through a run and what they cost, and books them.
+function P.Sold(id, qty, unit, postedAt)
+	qty = floor(tonumber(qty) or 0)
+	if qty <= 0 or not (unit and unit > 0) then return 0, 0 end
+	local lots = Stock(id, time())
+	local taken, cost, i = 0, 0, 1
+	while lots and lots[i] and taken < qty do
+		local lot = lots[i]
+		-- an auction posted before the run cannot hold what the run made
+		if postedAt and postedAt < lot.t then
+			i = i + 1
+		else
+			local n = min(lot.units, qty - taken)
+			local part = floor(lot.cost / lot.units * n + 0.5)
+			lot.units, lot.cost, taken, cost = lot.units - n, max(lot.cost - part, 0), taken + n, cost + part
+			if lot.units <= 0 then table.remove(lots, i) else i = i + 1 end
+		end
+	end
+	if lots and not lots[1] then DB().craftStock[id] = nil end
+	if taken > 0 and ns.RecordCraftSale then
+		ns.RecordCraftSale(id, floor(unit * taken * (ns.AH_CUT or 0.95) + 0.5), cost)
+	end
+	return taken, cost
+end
+
 local function Done(msg)
 	stepper.list = nil
 	CloseAsk()
 	Status(msg)
+end
+
+-- A reagent run under way ends (Buy switched off).
+function P.Abort()
+	if stepper.list then Done(L["Stopped."]) end
 end
 
 -- The product step's question: skip to the reagents, or stop.
@@ -374,6 +535,11 @@ function P.Skip()
 		local ah = P.Needs(c, crafts)
 		for i = #stepper.list, stepper.i + 1, -1 do stepper.list[i] = nil end
 		for _, r in ipairs(ah) do stepper.list[#stepper.list + 1] = { id = r.id, left = r.need } end
+		local job = stepper.job
+		if job then
+			job.units = floor(crafts * (c.qty or 1) + 0.5)
+			if not ah[1] then Arm(job) end
+		end
 	end
 	P.Step()
 end
@@ -381,9 +547,11 @@ end
 -- Search.lua tells every purchase of the Buy side.
 function ns.CraftBought(id, qty)
 	local e = stepper.list and stepper.list[stepper.i]
-	if not (e and e.id == id) then return end
+	-- e.done: the next step is already on its way; a second purchase must not skip one
+	if not (e and e.id == id) or e.done then return end
 	e.left = e.left - (tonumber(qty) or 1)
 	if e.left > 0 then return end
+	e.done = true
 	if e.product then
 		-- every product bought ready-made: no reagents needed
 		return Done(L["Bought %s ready-made: no reagents needed."]:format(Name(e.id)))
@@ -399,11 +567,18 @@ function P.Start(c, n)
 	if ns.Targets and c.route == "ah" and (c.qty or 0) > 0 then
 		ns.Targets.Set(c.out, "craft", products, c.cost / c.qty, c.gross or (c.revenue / c.qty / (ns.AH_CUT or 0.95)))
 	end
+	local job
+	stepper.job = nil
+	if c.out and c.route == "ah" and (c.qty or 0) > 0 and c.cost then
+		job = { out = c.out, units = products, unit = c.cost / c.qty, price = {} }
+		for _, r in ipairs(c.parts or {}) do job.price[r.id] = r.unit end
+	end
 	local ah, merchant = P.Needs(c, n)
 	local parts = {}
 	for _, e in ipairs(merchant) do parts[#parts + 1] = ("%d× %s"):format(e.need, Name(e.id)) end
 	if parts[1] and ns.Print then ns.Print(L["Cheaper at a merchant: %s."]:format(tconcat(parts, ", "))) end
 	if not ah[1] then
+		Arm(job)
 		stepper.list = nil
 		Status(L["Everything for %d× %s is in your bags or sold by a merchant."]:format(n, c.name or "?"))
 		return ah
@@ -418,6 +593,7 @@ function P.Start(c, n)
 	CloseAsk()
 	stepper.list, stepper.i, stepper.name, stepper.c, stepper.n = {}, 0, c.name, c, n
 	stepper.compare = P.CompareText(c, n, products)
+	stepper.job = job
 	if c.out then stepper.list[1] = { id = c.out, left = products, product = true } end
 	for _, e in ipairs(ah) do stepper.list[#stepper.list + 1] = { id = e.id, left = e.need } end
 	P.Step()

@@ -9,6 +9,7 @@ on:
 jobs:
   luacheck:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
 
@@ -43,6 +44,7 @@ jobs:
   # busted comes as a Docker image (like luacheck): downloads from lua.org time out on the runners.
   busted:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - name: Install busted
@@ -59,6 +61,7 @@ jobs:
   # Any diagnostic fails the job.
   luals:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
 

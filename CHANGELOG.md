@@ -1,5 +1,49 @@
 # Changelog
 
+## 2.1.0-beta
+
+VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. This is a beta: please tell us what goes wrong (Settings > Report a bug).
+
+### New
+
+- **Snipe**, the first page now: auctions below what a merchant pays, the best one large on top with its buy button. It goes on while you are on Buy or Sell, in a small window with the same button. "Min. profit per find" counts all units one click buys, "per unit" keeps out goods that earn next to nothing apiece.
+- **Groups** (Buy > Groups): name what you want, such as one-hand weapons "of the Monkey", level 1-30, or a list of materials. A full scan or a live search shows what is on sale clearly below its value, learned from prices and from your own sales. Categories, folders, export and import as text, blue and epic gear, a limit for the gold tied up in one suffix.
+- **Disenchant** has a list of its own in Groups, filled by every full scan.
+- **Item card**: right-click an item in any list. What is left of it at the auction house, disenchanted or at a merchant, next to what you paid and your own sales.
+- **Today** (Settings > General, or `/vf today`): what is worth doing now, the most gold first.
+- **Sell** knows what you paid, the deposits you lost and how often an item ran out unsold, and sets the price by it. It says when a merchant or disenchanting brings more, and never gives up something you bought at a loss without good reason.
+- **Your auctions**: the check for undercuts takes seconds with 100 auctions, and cancels are offered only where they pay.
+- **Mailbox**: sold, bought, expired and cancelled auctions at a glance with the profit of every sale, collected with one click.
+- **Statistics**: what each day brought from Snipe, Groups and Crafting, and which goods, slots and suffixes sell.
+- **Crafting**: set a stock for a recipe, and VendorFloor tells you how many are missing.
+
+### Where things went
+
+- Profit is called Snipe. Crafting is a tab of Buy, and the watchlist and Market Flips are categories in Buy > Groups. Your entries and limits are kept.
+- Buy has four tabs: Search, Groups, Crafting and Waylaid. Search history and shopping lists are under the search box.
+- Snipe has two minimums, per find and per unit. Those in percent and per bag slot are gone.
+- Settings have six tabs. The look "Auction house (Blizzard)" is gone; who used it gets the default look.
+
+### Also new
+
+- The window can be resized at its bottom right corner.
+- One key or macro clicks the main button of every page.
+- Shift-click an item to search for it.
+- Click a column header to sort Sell and Your auctions.
+- Buy and Sell can be switched off for those who only want to snipe.
+- For other addons: `VendorFloorAPI.GetDisenchantValue(item)`.
+
+### Fixed
+
+- Sales were counted twice, so the sell rates shown were too high. Existing numbers are corrected.
+- Items with a random suffix are compared only with the same suffix, never with other variants or the plain item.
+- Your own auctions, also those of your other characters, no longer count as the lowest price of others.
+- An auction that sold or ran out is no longer reported as cancelled.
+- A full scan starts at once with your click and no longer slows the game down while it is evaluated.
+- Cancelling and buying work while the search runs in continuous mode.
+- "Buy anyway" for a price far over the usual was blocked by the game.
+- Texts that were cut off, tooltips that stayed on screen, item numbers instead of names.
+
 ## 2.0.0
 
 VendorFloor 2.0: VendorFloor becomes a full auction house addon. Three sides, Buy, Profit and Sell, a Waylaid tab with a goal planner, shopping lists, price history, statistics, cheapest bag items, a new look, and many fixes.

@@ -297,12 +297,22 @@ function CP.Product(itemID)
 	local info = {}
 	if ah and ns.RobustPrice then
 		local list = src == "listing" and select(3, ns.Lowest(itemID)) or nil
-		local v, vsrc, ignored, robust, _, _, vat = ns.RobustPrice(itemID, { pk = CP.PriceKey(itemID), low = ah, list = list, at = at, src = src })
-		info.ignored, info.robust = ignored, robust
+		local v, vsrc, ignored, robust, days, from, vat, high = ns.RobustPrice(itemID, { pk = CP.PriceKey(itemID), low = ah, list = list, at = at, src = src })
+		info.ignored, info.robust, info.tooHigh = ignored, robust, high
 		if v then
 			ah, at = v, vat
 			src = (vsrc == "lows" and "robust") or vsrc
+			-- gear whose only auctions ask a fantasy price brings what similar items do
+			local fantasy, worth
+			if ns.SellMarket then fantasy, worth = ns.SellMarket.Fantasy({ id = itemID }, ah, nil, robust, days, from) end
+			if fantasy then info.tooHigh, ah, at, src = ah, worth, nil, "usual" end
 		end
+	end
+	-- yours ran out unsold at that price (Sales.lua)
+	if ah and ns.ResalePrice then
+		local unsold
+		ah, unsold = ns.ResalePrice(ah, itemID)
+		info.unsold = unsold and unsold.failed or nil
 	end
 	local vendor = MerchantPays(itemID)
 	if vendor > 0 then
@@ -346,6 +356,8 @@ function CP.Recipe(reagents, out, qty, cache)
 		end
 		r.gross, r.net, r.route, r.src, r.at = p[1], p[2], p[3], p[4], p[5]
 		local info = p[6] or {}
+		r.unsold = info.unsold
+		r.tooHigh = info.tooHigh
 		r.ignored, r.ahValue, r.vendorLimit, r.robust = info.ignored, info.ahValue, info.limit, info.robust
 	end
 	if r.gross then
@@ -408,6 +420,10 @@ function CP.AddBreakdown(tip, r)
 		if r.ignored then
 			tip:AddLine("   " .. L["Ignored: a listing at %s, below half the market value %s"]:format(M(r.ignored), M(r.robust)), 0.6, 0.6, 0.6)
 		end
+		if r.tooHigh then
+			tip:AddLine("   " .. L["Ignored as unrealistic: %s, far above what it is worth."]:format(M(r.tooHigh)), 0.6, 0.6, 0.6)
+		end
+		if r.unsold then tip:AddLine("   " .. L["Lowered: yours ran out unsold at %s."]:format(M(r.unsold)), 0.6, 0.6, 0.6) end
 		if r.route == "vendor" and r.ahValue then
 			tip:AddLine("   " .. L["Auction house %s: no more than a merchant pays after the cut and deposit"]:format(M(r.ahValue)), 0.6, 0.6, 0.6)
 		end
@@ -438,6 +454,33 @@ end
 -- Craft results, best first; results.char marks the character they belong to.
 local results, missing = {}, 0
 
+-- Items the client had not loaded when the results were built (name, link and merchant price are
+-- unknown then): their data is asked for, and the results are built again when it arrives.
+local waiting = {}
+local events = CreateFrame("Frame")
+local ITEM_EVENTS = { "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }
+
+local function Await(id)
+	if not id or waiting[id] or GetItemInfo(id) then return end
+	if not (C_Item and C_Item.RequestLoadItemDataByID) then return end
+	if not next(waiting) then
+		for _, event in ipairs(ITEM_EVENTS) do pcall(events.RegisterEvent, events, event) end
+	end
+	waiting[id] = true
+	C_Item.RequestLoadItemDataByID(id)
+end
+
+local function Arrived(id, success)
+	if not waiting[id] then return end
+	waiting[id] = nil
+	if not next(waiting) then
+		for _, event in ipairs(ITEM_EVENTS) do pcall(events.UnregisterEvent, events, event) end
+	end
+	if success == false then return end
+	ns.craftDirty = true
+	ns.refreshSoon = true -- one redraw per tick, however many items arrive
+end
+
 ---@param a table
 ---@param b table
 local function byProfit(a, b) return a.profit > b.profit end
@@ -453,7 +496,8 @@ function ns.CraftResults()
 	local db = ns.db
 	local mine = db and db.recipes and db.recipes[char]
 	if not mine then return results, missing end
-	local minProfit = db.minProfit or 1
+	local Min = ns.GetMin or function(_, _) return 0 end
+	local minUnit, minPct, minNet = Min("craft", "unit"), Min("craft", "pct"), Min("craft", "net")
 	local off = db.craftOff and db.craftOff[char]
 	local hidden = db.craftHidden and db.craftHidden[char] -- right-click on a row (CraftPlan.lua)
 	local cache = {}
@@ -468,11 +512,16 @@ function ns.CraftResults()
 				local dup = rec.id and (seen[rec.id] or (hidden and hidden[rec.id]))
 				if rec.id then seen[rec.id] = true end
 				if not dup then
+					Await(rec.out)
+					for _, rg in ipairs(rec.r) do Await(rg[1]) end
 					local r = CP.Recipe(rec.r, rec.out, rec.qty, cache)
 					if not r.profit then
 						missing = missing + 1
-					elseif r.profit >= minProfit then
+					elseif r.profit >= max(minNet, 1) and r.profit >= minUnit * max(r.qty or 1, 1)
+						and r.profit * 100 >= minPct * r.cost then
 						local name, link, _, _, _, _, _, _, _, icon = GetItemInfo(rec.out)
+						-- the icon is known without the item's data
+						if not icon and C_Item and C_Item.GetItemIconByID then icon = C_Item.GetItemIconByID(rec.out) end
 						r.id, r.prof, r.recipe, r.name, r.link, r.icon = rec.id, prof, rec.name, name or rec.name, link, icon
 						results[#results + 1] = r
 					end
@@ -604,6 +653,7 @@ end
 
 -- Chat output for /vfloor craft.
 function ns.PrintCraft()
+	if not ns.FeatureOn("buy") then return ns.FeatureOffLine("buy") end
 	local list, miss = ns.CraftResults()
 	local out = DEFAULT_CHAT_FRAME
 	local db = ns.db
@@ -648,7 +698,6 @@ local function AddButton()
 	end)
 end
 
-local events = CreateFrame("Frame")
 for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED", "MERCHANT_SHOW", "MERCHANT_UPDATE" }) do
 	pcall(events.RegisterEvent, events, event)
 end
@@ -679,13 +728,21 @@ local function RunPendingScan()
 	-- only a list that was read counts: a window still loading is read again on its next update
 	if ok and read then force, lastSig, lastAt = false, sig, now end
 end
-local function OnEvent(_, event)
+local function OnEvent(_, event, arg1, arg2)
+	if event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then return Arrived(arg1, arg2) end
 	if not ns.db then return end
 	if event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
 		pcall(ScanMerchant)
 		return
 	end
-	if event == "TRADE_SKILL_SHOW" then pcall(AddButton) end
+	if not ns.FeatureOn("buy") then
+		if button then button:Hide() end
+		return
+	end
+	if event == "TRADE_SKILL_SHOW" then
+		pcall(AddButton)
+		if button then button:Show() end
+	end
 	if event ~= "TRADE_SKILL_LIST_UPDATE" then force = true end
 	-- the list arrives in parts: read it once it has settled
 	if not pending then
@@ -694,6 +751,13 @@ local function OnEvent(_, event)
 	end
 end
 events:SetScript("OnEvent", OnEvent)
+
+-- Buy switched off or on again (Sides.lua): the button and the panel in the profession window.
+function ns.CraftFeature(on)
+	if on and ProfessionsFrame then pcall(AddButton) end
+	if button then button:SetShown(on) end
+	if ns.CraftInfo then ns.CraftInfo.Update() end
+end
 ns.craftTest = { OnEvent = OnEvent, Reset = function() lastSig, lastAt, pending, force = nil, nil, false, false end }
 
 -- Shared with the files loaded after this one (CraftInfo.lua: the panel in the profession window).

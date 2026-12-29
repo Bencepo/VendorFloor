@@ -223,17 +223,13 @@ describe("big finds", function()
 		visible = false
 		BigMidRound()
 		assert.equal("check", T.Buy().purpose)     -- not made ready
-		assert.is_true(Printed("Open VendorFloor's Profit side"))
+		assert.is_true(Printed("Open VendorFloor's Snipe page"))
 		assert.same({ 7102, 7101 }, sent.search)  -- straight on with the next check
 	end)
 
-	it("triggers on a large percentage below the value", function()
-		-- 6 s profit (under 25 s) at 60 % below the vendor price: big
-		assert.equal(600, ns.BigScore({ vendor = 1000, browsePrice = 400 }))
-		-- 90 % below but only 90 copper: under a fifth of the profit threshold, not big
-		assert.is_nil(ns.BigScore({ vendor = 100, browsePrice = 10 }))
-		-- 40 % below: not big
-		assert.is_nil(ns.BigScore({ vendor = 1000, browsePrice = 600 }))
+	it("counts the profit only, not how far a price is below the value (2.1: one rule, seen on the page)", function()
+		assert.is_nil(ns.BigScore({ vendor = 1000, browsePrice = 100 }))
+		assert.equal(2500, ns.BigScore({ vendor = 4000, browsePrice = 1500 }))
 		-- checked: all units count for the profit
 		assert.equal(3000, ns.BigScore({ vendor = 1000, price = 900, profit = 3000 }, true))
 	end)
@@ -242,11 +238,9 @@ describe("big finds", function()
 		local d = { vendor = 4000, browsePrice = 1000 }
 		assert.equal(3000, ns.BigScore(d))
 		db.bigProfit = 5000                       -- 50 s
-		db.bigPercent = 0                         -- percent trigger off
+		db.bigPercent = 50                        -- the old second rule (75 % below its value) is gone
 		assert.is_nil(ns.BigScore(d))
-		db.bigPercent = 70                        -- 75 % below, 30 s >= a fifth of 50 s
-		assert.equal(3000, ns.BigScore(d))
-		db.bigPercent = 80
+		db.bigProfit = 0
 		assert.is_nil(ns.BigScore(d))
 		db.bigProfit = 2500
 		db.bigOn = false                          -- switched off: nothing is big

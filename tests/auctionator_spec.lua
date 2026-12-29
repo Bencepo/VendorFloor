@@ -69,11 +69,10 @@ describe("Auctionator prices", function()
 
 	it("makes no flip on Auctionator's latest price alone (#95)", function()
 		atr.prices[100], atr.ages[100] = 100000, 0
-		local r = ns.Flip(key(100), 20000)
+		local r = ns.FlipStats(key(100))
 		assert.is_true(r.ready)
 		assert.equal(100000, r.marketValue)
 		assert.equal("Auctionator", r.source)
-		assert.is_false(r.qualifying)
 		assert.equal("days", select(5, ns.Market:JudgeFlipFast(ns.db, ns.FlipStats(key(100)), 20000)))
 	end)
 
@@ -104,9 +103,7 @@ describe("Auctionator prices", function()
 		assert.equal(10000, st.marketValue)
 		assert.equal(5, st.days)
 		assert.equal("Medium", st.confidence)
-		local r = ns.Flip(key(100), 3000)
-		assert.is_true(r.qualifying)
-		assert.equal("AuctionatorHistory", r.source)
+		assert.is_true((ns.Market:JudgeFlipFast(ns.db, st, 3000)))
 	end)
 
 	it("counts a day without a separate low at its high", function()

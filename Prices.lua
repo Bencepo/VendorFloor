@@ -273,7 +273,10 @@ end
 --   unit is usually a mistake or bait that is gone before you get there. A stack below the line
 --   is real supply and counts.
 ---------------------------------------------------------------------------
-local R = { DAYS = 14, OUTLIER = 0.5, VENDOR_SHARE = 1.10, TINY = 1 }
+-- * fantasy price (R.TooHigh, Ben, Dec 27): the only auction left can cost anything ("Rageclaw Cloak of
+--   the Beast" at 25g, worth under 1g). A low over 4 times the robust value of at least 3 days is
+--   not matched; the robust value counts. Gear is also judged by similar items (Sell.lua).
+local R = { DAYS = 14, OUTLIER = 0.5, VENDOR_SHARE = 1.10, TINY = 1, HIGH = 4, HIGH_DAYS = 3 }
 ns.Robust = R
 
 local function Median(list)
@@ -284,18 +287,21 @@ local function Median(list)
 end
 
 -- The robust value of a price key, the number of days it rests on and its source ("lows" or "usual").
+local dayValues, kept = {}, {} -- reused: called for every similar item
+
 function R.Value(pk, now)
 	local days = pk and db and db.lowDays and db.lowDays[pk]
-	local list = {}
+	wipe(dayValues)
 	if type(days) == "table" then
 		local today = floor((now or time()) / 86400)
 		for d, v in pairs(days) do
-			if type(d) == "number" and d > today - R.DAYS and type(v) == "number" and v > 0 then list[#list + 1] = v end
+			if type(d) == "number" and d > today - R.DAYS and type(v) == "number" and v > 0 then dayValues[#dayValues + 1] = v end
 		end
 	end
-	if list[1] then
-		local med, kept = Median(list), {}
-		for _, v in ipairs(list) do if v >= med * R.OUTLIER then kept[#kept + 1] = v end end
+	if dayValues[1] then
+		local med = Median(dayValues)
+		wipe(kept)
+		for _, v in ipairs(dayValues) do if v >= med * R.OUTLIER then kept[#kept + 1] = v end end
 		return floor(Median(kept) + 0.5), #kept, "lows"
 	end
 	local mv, n = nil, 0
@@ -328,6 +334,11 @@ function R.Plausible(low, list, robust)
 	return nil, low
 end
 
+-- Is a low far above what the item went for? Only against daily lows of several days.
+function R.TooHigh(low, robust, days, from)
+	return low ~= nil and robust ~= nil and from == "lows" and (days or 0) >= R.HIGH_DAYS and low > robust * R.HIGH
+end
+
 -- A reagent's price: the cheapest listing, past lone single units below half the robust value.
 -- Returns the price (nil: every known listing was such a unit) and the first one passed over.
 function R.Buyable(low, list, robust)
@@ -353,7 +364,8 @@ end
 -- the cheapest listing seen, ns.Lowest), list (its listings), at, src (the low's source, default
 -- "listing"), fallback (a value taken as the robust value when there is none), now.
 -- Returns value, source (o.src / "listing", or "lows" / "usual" for the robust value), the
--- ignored outlier low, robust value, its days, its source ("lows" / "usual"), when the low was seen.
+-- ignored outlier low, robust value, its days, its source ("lows" / "usual"), when the low was seen,
+-- and the low left out as far too high (then the value is the robust one).
 local NO_OPTS = {}
 function ns.RobustPrice(itemID, o)
 	o = o or NO_OPTS
@@ -364,6 +376,7 @@ function ns.RobustPrice(itemID, o)
 	if low == nil and type(itemID) == "number" then low, at, list = ns.Lowest(itemID) end
 	if low then
 		local v, ignored = R.Plausible(low, list, robust)
+		if v and R.TooHigh(v, robust, days, from) then return robust, from, nil, robust, days, from, nil, v end
 		if v then return v, o.src or "listing", ignored, robust, days, from, at end
 		return robust, from, ignored, robust, days, from
 	end
@@ -546,7 +559,7 @@ end
 -- Scratch tables: use the result before the next call.
 local atrStats = { ready = true, days = 0, scans = 0, source = "Auctionator" }
 local atrHistStats = { ready = true, days = 0, scans = 0, source = "AuctionatorHistory" }
-function ns.FlipStats(pk)
+local function RawStats(pk)
 	local st = ns.Market and ns.Market:GetStats(db, pk)
 	local hv, hdays, hwindow = AuctionatorHistory(pk)
 	if hv and not (st and st.ready and (st.days or 0) >= hdays) then
@@ -563,13 +576,28 @@ function ns.FlipStats(pk)
 	return atrStats
 end
 
+-- market: the market value itself (the Sell side), not what you can count on getting for one.
+function ns.FlipStats(pk, market)
+	local st = RawStats(pk)
+	-- suffix gear: never above its cheapest substitute on offer (Groups.lua)
+	if ns.CapStats then st = ns.CapStats(pk, st, market) end
+	if market or not (st and st.ready and st.marketValue and ns.ResalePrice) then return st end
+	-- yours ran out unsold at that price: a flip is not counted with it (Sales.lua)
+	local value, unsold = ns.ResalePrice(st.marketValue, ns.HistoryKeyOf(pk))
+	if not unsold then return st end
+	local out = {}
+	for k, v in pairs(st) do out[k] = v end
+	out.marketValue = value
+	return out
+end
+
 ---------------------------------------------------------------------------
 -- Auction houses: your faction's and the neutral one (Booty Bay, Gadgetzan, Everlook) have
 -- their own auctions and prices, so each keeps its own price history, latest finds and full
 -- scan time (#63). db.house names the house whose data is in the usual fields; the data of
 -- the other one waits in db.houses[house]. Data from before the split counts as your faction's.
 ---------------------------------------------------------------------------
-local HOUSE_FIELDS = { "prices", "lows", "buyNow", "marketHistory", "marketDays", "lastFull", "lastFinds" }
+local HOUSE_FIELDS = { "prices", "lows", "lowDays", "buyNow", "marketHistory", "marketDays", "lastFull", "lastFinds" }
 
 local function Readable(v)
 	return type(v) == "string" and not (issecretvalue and issecretvalue(v))
@@ -589,6 +617,15 @@ end
 function ns.SwitchHouse(house)
 	if not db or (house ~= "faction" and house ~= "neutral") then return false end
 	db.house = db.house or "faction"
+	-- once: the daily lows were one table for both houses; they count as your faction's
+	if not db.lowDaysByHouse then
+		db.lowDaysByHouse = true
+		if db.house == "neutral" then
+			db.houses = type(db.houses) == "table" and db.houses or {}
+			db.houses.faction = type(db.houses.faction) == "table" and db.houses.faction or {}
+			db.houses.faction.lowDays, db.lowDays = db.lowDays, nil
+		end
+	end
 	if db.house == house then return false end
 	db.houses = type(db.houses) == "table" and db.houses or {}
 	local stash, load = {}, type(db.houses[house]) == "table" and db.houses[house] or {}
@@ -601,6 +638,8 @@ function ns.SwitchHouse(house)
 	db.house = house
 	wipe(matCache)
 	wipe(ns.noOffer)
+	if ns.Groups and ns.Groups.Forget then ns.Groups.Forget() end
+	ns.craftDirty = true
 	if ns.Market then
 		ns.Market:EnsureDB(db)
 		ns.Market:Prune(db)

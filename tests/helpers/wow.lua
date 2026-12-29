@@ -42,6 +42,7 @@ function M.Expand(files)
 			for _, c in ipairs(core) do out[#out + 1] = c end
 		else
 			out[#out + 1] = file
+			if file == "Groups.lua" then out[#out + 1] = "GroupsEdit.lua" end -- its second part
 		end
 	end
 	return out
@@ -94,6 +95,15 @@ function M.Load(addon, files, setup)
 	env.ERR_CANT_BE_DISENCHANTED = "Item cannot be disenchanted"
 	env.ERR_AUCTION_WON_S = "You won an auction for %s"
 	env.INVTYPE_NON_EQUIP_IGNORE = "Non-equippable"
+	-- The game runs Lua 5.1, where ipairs reads the table itself. From 5.3 on it goes through
+	-- __index: a loop over the stub would never end (the CI's busted image runs 5.4).
+	if not setfenv then
+		local function Next(t, i)
+			local v = rawget(t, i + 1)
+			if v ~= nil then return i + 1, v end
+		end
+		env.ipairs = function(t) return Next, t, 0 end
+	end
 	if setup then setup(env) end
 	-- Unknown globals (frames, Blizzard tables) are the stub, so loading works without a
 	-- full game API. Each one is recorded in env.missing: a test can check that the code

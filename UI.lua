@@ -17,29 +17,49 @@ local FullWait = ns.FullWait
 ---------------------------------------------------------------------------
 
 local TAB_HINT = {
-	wish = "Items you want, at or below your price limit. Add them with \"Edit watchlist\" (shift-click an item into the field). \"Scan\" searches each watched item; normal and full scans fill this list too.",
 	vendor = "Auctions below what a merchant pays. Scan, or a full scan every 15 minutes.",
-	flips = "Auctions far below their usual price, to buy and post again. The usual price (market value) is the median of the last 7 to 14 days of VendorFloor's own price history; net profit counts the 5% auction house cut. Minimum discount, net profit and the number of days: Settings > Market Flips. Full scans build the history fastest.",
-	de = "Green and blue weapons and armor below what disenchanting them brings (WoW Forever disenchant tables and your own results, materials at the cheapest listings). \"Scan\" on this tab reads only green and blue weapons and armor; full scans fill it too. Needs Enchanting (any skill: Forever lets you disenchant everything from skill 1).",
 	craft = "Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it. \"Professions\" picks which professions are shown.",
 }
 
--- The empty Market Flips tab while the price history is shorter than the 3 days a flip needs.
-function ns.FlipHint()
-	if not (db and db.tab == "flips" and ns.Market) then return nil end
-	local days, need = ns.Market:HistoryDays(db), ns.Market.MIN_DAYS
-	if days >= need then return nil end
-	return L["Market Flips need at least %d days of price history; VendorFloor has %d so far. Each item needs %d price readings too. Run a full scan once a day (or scan): flips appear from day %d on."]:format(
-		need, days, ns.Market.MIN_SCANS, need)
-end
-
 -- Result list columns (built in BuildUI): price, value, profit per unit, net profit and quantity per row.
 function ns.RowColumns(row, price, value, unit, profit, qty)
-	row.price:SetText(price)
-	row.value:SetText(value)
-	row.unit:SetText(unit)
-	row.profit:SetText(profit)
-	row.qty:SetText(qty)
+	-- smaller rather than cut (the verdict word too)
+	ns.FitLine(row.price, price)
+	ns.FitLine(row.value, value)
+	ns.FitLine(row.unit, unit)
+	ns.FitLine(row.profit, profit)
+	ns.FitLine(row.qty, qty)
+end
+
+-- Column widths of the list, from the right, each with COL_GAP px of air on its left. Your auctions
+-- needs more for "Undercut by" (amount, arrow and verdict) and less for the time left (Ben, Dec 28:
+-- the amounts of two columns touched).
+local COL_ORDER, COL_GAP = { "qty", "profit", "unit", "value", "price" }, 14
+ns.COL_GAP = COL_GAP
+ns.COL_WIDTHS = {
+	default = { qty = 44, profit = 100, unit = 96, value = 104, price = 104 },
+	auctions = { qty = 44, profit = 80, unit = 150, value = 104, price = 104 },
+	sell = { qty = 44, profit = 100, unit = 96, value = 104, price = 172 }, -- the price or why there is none
+}
+function ns.LayoutColumns(auctions, sell)
+	local ui = ns.ui
+	local kind = auctions and "auctions" or sell and "sell" or "default"
+	-- (Blizzard's look has a narrow list next to the categories: it keeps its columns)
+	if not (ui and ui.modern and ui.hdrCells and ui.hdrCells.price and ui.rows) or ui.colKind == kind then return end
+	ui.colKind = kind
+	local widths = ns.COL_WIDTHS[kind]
+	local x = -6
+	for _, key in ipairs(COL_ORDER) do
+		local w = widths[key]
+		ui.hdrCells[key]:SetWidth(w)
+		for _, row in ipairs(ui.rows) do
+			local fs = row[key]
+			fs:ClearAllPoints()
+			fs:SetPoint("RIGHT", x, 0)
+			fs:SetWidth(w - COL_GAP)
+		end
+		x = x - w
+	end
 end
 
 -- Profit per unit: net profit spread over the units (several price levels: the average),
@@ -52,10 +72,7 @@ end
 
 ns.HEADERS = {
 	vendor = { L["Price"], L["Vendor price"], L["Per unit"], L["Net profit"], L["Qty"] },
-	de = { L["Price"], L["Disenchant value"], L["Per unit"], L["Net profit"], L["Qty"] },
-	flips = { L["Price"], L["After cut"], L["Per unit"], L["Net profit"], L["Qty"] },
 	craft = { L["Reagents"], L["Sells for"], L["Per item"], L["Profit"], L["Via"] },
-	wish = { L["Price"], L["Your limit"], L["Per unit"], L["Below limit"], L["Qty"] },
 	sell = { L["Price"], L["Current low"], L["Break-even"], L["After cut"], L["Qty"] },
 	auctions = { L["Your price"], L["Lowest other"], L["Undercut by"], L["Time left"], L["Qty"] },
 }
@@ -70,9 +87,11 @@ function ns.UpdateScroll(total)
 	sb.updating = false
 	if sb.ScrollUpButton then sb.ScrollUpButton:SetEnabled(ns.offset > 0) end
 	if sb.ScrollDownButton then sb.ScrollDownButton:SetEnabled(ns.offset < maxOffset) end
-	if ns.ui.editWish then ns.ui.editWish:SetShown(db.tab == "wish") end
-	if ns.ui.flipSearch then ns.ui.flipSearch:SetShown(db.tab == "flips" and ns.FlipsOn()) end
-	if ns.ui.sellDur then ns.ui.sellDur:SetShown(db.tab == "sell" and ns.SellPage() == "sell") end
+	if ns.ui.sellDur then
+		local on = db.tab == "sell" and ns.SellPage() == "sell"
+		ns.ui.sellDur:SetShown(on)
+		ns.ui.gearDur:SetShown(on)
+	end
 end
 
 -- Sorting by a column header (click: sort, again: reverse). Unsorted: best profit first.
@@ -100,12 +119,31 @@ function ns.SortList(list)
 	if ns.PinBig then ns.PinBig(list) end -- a big find shown at once stays on top (BigFind.lua)
 end
 
+-- The best of a list of finds: a big one just shown (BigFind.lua), else the highest profit. A click on a
+-- column orders the list, never which find is the best (Dec 29: sorted by name, the button bought by name).
+function ns.BestFind(list)
+	local big = ns.big and buy.big and buy.deal
+	local best
+	for _, d in ipairs(list) do
+		if d == big then return d end
+		if not best or (d.profit or 0) > (best.profit or 0) then best = d end
+	end
+	return best
+end
+
+-- The bag list of the Sell tab keeps a sort of its own.
+local function SortSlot()
+	if db.tab ~= "sell" then return "sort" end
+	return ns.SellPage() == "auctions" and "ownSort" or "sellSort"
+end
+
 function ns.SortBy(key)
-	local s = db.sort
+	local slot = SortSlot()
+	local s = db[slot]
 	if s and s.key == key then
 		s.desc = not s.desc
 	else
-		db.sort = { key = key, desc = key ~= "name" and key ~= "price" }
+		db[slot] = { key = key, desc = key ~= "name" and key ~= "price" }
 	end
 	ns.offset = 0
 	ns.Refresh()
@@ -115,10 +153,12 @@ function ns.ListHeader(tab)
 	local auctions = tab == "sell" and ns.SellPage() == "auctions"
 	local h, t = ns.ui and ns.ui.hdr, ns.HEADERS[auctions and "auctions" or tab] or ns.HEADERS.vendor
 	if not h then return end
+	ns.LayoutColumns(auctions, tab == "sell")
+	local s = db[auctions and "ownSort" or tab == "sell" and "sellSort" or "sort"]
 	for key, cell in pairs(ns.ui.hdrCells) do
-		local on = db.sort and db.sort.key == key
+		local on = s and s.key == key
 		cell.arrow:SetShown(on and true or false)
-		if on then cell.arrow:SetTexCoord(0, 0.5625, db.sort.desc and 0 or 1, db.sort.desc and 1 or 0) end
+		if on then cell.arrow:SetTexCoord(0, 0.5625, s.desc and 0 or 1, s.desc and 1 or 0) end
 	end
 	h.price:SetText(t[1])
 	h.value:SetText(t[2])
@@ -175,46 +215,8 @@ end
 -- A profit in the list: coin colours with a small green up arrow (a loss: a small red down arrow).
 local function Gain(copper) return ns.Gain(copper) end
 
--- The disenchant value of a find as steps (#84), into the tooltip: the materials at the current
--- low, each change with its amount, then the value, the price and the margin.
-function ns.AddDeBreakdown(tt, d)
-	local b = ns.DeBreakdown and ns.DeBreakdown(d.link or d.id, full and full.items,
-		ns.DePlanned and ns.DePlanned(d.id, d.count))
-	if not b then return end
-	local function Line(label, amount, always)
-		amount = floor(amount + 0.5)
-		if amount == 0 and not always then return end
-		tt:AddDoubleLine(label, amount > 0 and Money(amount) or ("-" .. Money(-amount)), 0.7, 0.7, 0.7, 1, 1, 1)
-	end
-	tt:AddLine(L["How the value comes about, per item:"], 0.88, 0.66, 0.23)
-	Line(b.n and b.w and L["Disenchant table at the current low"] or L["Materials at the current low"], b.table, true)
-	if b.n and b.w then
-		Line(L["Your own %d disenchants (the table counts as %d)"]:format(b.n, b.w), b.own, true)
-	end
-	Line(L["Not above the usual price"], b.usual)
-	Line(L["Not above your own sold price"], b.sold)
-	Line(L["More than the market holds near its low (%d items)"]:format(b.planned), b.depth)
-	Line(L["Auction house cut (5%)"], b.cut, true)
-	Line(L["Deposits until the materials sell (relisting)"], b.deposit)
-	tt:AddDoubleLine(L["Value"], Money(floor(b.net + 0.5)), 1, 1, 1, 1, 1, 1)
-	if d.price and d.price > 0 then
-		tt:AddDoubleLine(L["Price"], Money(d.price), 1, 1, 1, 1, 1, 1)
-		local margin = (b.net - d.price) / d.price * 100
-		local need = db.deMargin or 0
-		local ok = margin >= need
-		tt:AddDoubleLine(L["Margin (minimum %d%%)"]:format(need), ("%d%%"):format(floor(margin + 0.5)), 1, 1, 1,
-			ok and 0.25 or 1, ok and 1 or 0.35, ok and 0.25 or 0.35)
-	end
-end
-
--- The units column: "?" before a check; disenchant finds held back by the basket limit (#84)
--- show what may still be bought of them, "2/7×".
-function ns.CountText(d)
-	if not d.count then return "?" end
-	local left = d.mode == "de" and ns.DeCapLeft and ns.DeCapLeft(d.id)
-	if left and left < d.count then return ("%d/%d×"):format(left, d.count) end
-	return d.count .. "×"
-end
+-- The units column: "?" before a check.
+function ns.CountText(d) return d.count and d.count .. "×" or "?" end
 
 -- Render only the visible rows from the cached view (for mousewheel and scrollbar drag).
 local function RenderRowsNow()
@@ -232,21 +234,26 @@ local function RenderRowsNow()
 				local name, price, low, breakEven, net, qty = ns.SellColumns(s)
 				row.icon:SetTexture(s.icon)
 				row.name:SetText(name)
+				-- the row Scan all is asking about right now
+				local search = ns.sell.search
+				if search and search.auto and search.row == s then price = "|cffffd100…|r" end
 				ns.RowColumns(row, price, low, breakEven, net, qty)
 				row.mark:SetShown(s == ns.sell.sel or (ns.own ~= nil and s == ns.own.sel))
-				row.alert:SetShown(s.auctionID ~= nil and ns.OwnState(s) == "under")
+				row.alert:SetShown(s.auctionID ~= nil and ns.OwnVerdict(s) == "cancel")
 				row:Show()
 			else
 				row:Hide()
 			end
+			if ns.DecorateRow then ns.DecorateRow(row, s) end
 		end
 	elseif ns.cachedCraft then
 		for i = 1, ns.ROWS do
 			local row, c = ns.ui.rows[i], list[i + ns.offset]
 			row.deal, row.craft, row.sell = nil, c, nil
+			if ns.DecorateRow then ns.DecorateRow(row, nil) end
 			if c then
 				row.icon:SetTexture(c.icon)
-				row.name:SetText((c.link or c.name) .. (c.qty ~= 1 and (" ×" .. c.qty) or ""))
+				row.name:SetText((c.link or c.name) .. (c.qty ~= 1 and (" ×" .. c.qty) or "") .. (ns.CraftPlan and ns.CraftPlan.StockText(c) or ""))
 				ns.RowColumns(row, Money(c.cost), Money(c.revenue), Gain(ns.UnitProfit(c)), Gain(c.profit),
 					c.route == "ah" and L["AH"] or L["merchant"])
 				row.mark:Hide()
@@ -260,10 +267,11 @@ local function RenderRowsNow()
 		for i = 1, ns.ROWS do
 			local row, d = ns.ui.rows[i], list[i + ns.offset]
 			row.deal, row.craft, row.sell = d, nil, nil
+			if ns.DecorateRow then ns.DecorateRow(row, nil) end
 			if d then
 				row.icon:SetTexture(d.icon)
 				row.name:SetText(d.link or d.name or ("item:" .. d.id))
-				ns.RowColumns(row, Money(d.price), ((d.mode == "de" or d.mode == "flips") and "~" or "") .. Money(d.vendor),
+				ns.RowColumns(row, Money(d.price), Money(d.vendor),
 					Gain(ns.UnitProfit(d)), Gain(d.profit or 0), ns.CountText(d))
 				row.mark:SetShown(d == ns.selected)
 				row.alert:Hide()
@@ -283,6 +291,15 @@ end
 
 -- Crafting tab: rows show recipes instead of auctions.
 local missShown = 0 -- recipes without prices last named in the status line
+local missNote      -- that line: it belongs to the crafting tab and goes with it
+
+local function DropMissNote()
+	if missNote and ns.sideStatus.buy == missNote then
+		ns.BuyStatus("")
+		missShown = 0 -- named again on the next visit
+	end
+	missNote = nil
+end
 local function RefreshCraft()
 	local src, miss = {}, 0
 	if ns.CraftResults then src, miss = ns.CraftResults() end
@@ -300,67 +317,134 @@ local function RefreshCraft()
 	local all = ns.CraftProfessions and ns.CraftProfessions() or {}
 	local on = ns.CraftProfessions and ns.CraftProfessions(true) or all
 	local profText = table.concat(on, ", ")
-	ns.FitLine(ns.ui.summary, #list == 0 and "" or profText == "" and L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
+	-- first: the button takes its room from the summary's line, which is fitted to what is left
+	if ns.CraftPlan then ns.CraftPlan.UpdateIgnored(true) end
+	local short = L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
+	local summary = ns.ui.summary
+	ns.FitLine(summary, #list == 0 and "" or profText == "" and short
 		or L[#list == 1 and "1 craft with profit; %s" or "%d crafts with profit; %s"]:format(#list, profText))
+	-- still too long in the smallest font: without the professions (the button's menu lists them)
+	local room = summary.GetWidth and summary:GetWidth()
+	local need = summary.GetUnboundedStringWidth and summary:GetUnboundedStringWidth()
+	if #list > 0 and type(room) == "number" and type(need) == "number" and room > 0 and need > room + 0.5 then
+		ns.FitLine(summary, short)
+	end
 	-- only when the number changes: a refresh must not overwrite other messages (#68)
 	if not craft.active and miss ~= missShown then
 		missShown = miss
-		if miss > 0 then SetStatus(L["%d recipes have no prices yet (reagent or product never seen in a full scan)."]:format(miss)) end
+		if miss > 0 then
+			missNote = L["%d recipes have no prices yet (reagent or product never seen in a full scan)."]:format(miss)
+			SetStatus(missNote)
+		else
+			DropMissNote()
+		end
 	end
 	-- with recipes read, the button picks the professions to show
 	ns.ui.action:SetText(#all == 0 and L["Read recipes: open a profession window"]
 		or L["Professions (%d of %d)"]:format(#on, #all))
 	ns.ui.action:SetEnabled(#all > 0)
-	if ns.CraftPlan then ns.CraftPlan.UpdateIgnored(true) end
 	ns.cueReady = false
-	ns.ui.loop:SetChecked(db.loop)
 end
 
 -- Sell tab: the items in the bags to post (Sell.lua), the button posts the selected one.
+-- The big button greyed but still clickable (a disabled button takes no Shift-click).
+function ns.DimAction(on)
+	local b = ns.ui and ns.ui.action
+	if not b or (b.dim or false) == on then return end
+	b.dim = on
+	b:Restyle()
+	if not on and GameTooltip and GameTooltip:GetOwner() == b then GameTooltip:Hide() end
+end
+
 -- The Sell tab with the "Your auctions" switch on (Auctions.lua, #97).
 local function RefreshOwnAuctions()
-	local rows, under = ns.OwnRefresh()
+	local rows, cancel, keep = ns.OwnRefresh()
+	if ns.OwnFind then ns.OwnFind.Update() end
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(ns.own.read and L["You have no auctions on the auction house."] or L["Reading your auctions …"])
 	ns.RenderRows()
-	ns.FitLine(ns.ui.summary, #rows == 0 and "" or L["%d auctions, %d of them undercut (someone is cheaper)."]:format(#rows, under))
+	ns.FitSummary(#rows == 0 and "" or L["%d auctions: %d worth cancelling, %d undercut but kept."]:format(#rows, cancel, keep))
 	local text, enabled = ns.OwnActionState()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
-	ns.ui.loop:SetChecked(db.loop)
+	ns.DimAction(ns.OwnHeld() ~= nil)
+end
+
+-- The frames counted, to know a second redraw in the same one (stays 0 in the automated tests).
+local frameNo, sellDrawn, sellAgain = 0, nil, false
+if CreateFrame then
+	CreateFrame("Frame"):SetScript("OnUpdate", function() frameNo = frameNo + 1 end)
 end
 
 function ns.RefreshSellTab()
 	local page = ns.SellPage()
 	if page == "stats" then return ns.RefreshStats() end
 	if page == "auctions" then return RefreshOwnAuctions() end
+	if frameNo > 0 and sellDrawn == frameNo then
+		-- a post draws the list two or three times in one frame, each time with every price worked out anew
+		-- (up to 144 ms, Ben, Dec 29): the first one shows, the last state follows in the next frame
+		ns.cachedView, ns.cachedCraft, ns.cachedSell = ns.sell.rows, false, true
+		if not sellAgain then
+			sellAgain = true
+			C_Timer.After(0, function()
+				sellAgain = false
+				if db.tab == "sell" and ns.SellPage() == "sell" then ns.RefreshWindow() end
+			end)
+		end
+		return
+	end
+	sellDrawn = frameNo
 	local rows, flips = ns.SellRefresh()
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(L["Nothing in your bags to post on the auction house. Items you can post appear here, your Market Flips purchases first."])
 	ns.RenderRows()
-	ns.FitLine(ns.ui.summary, #rows == 0 and "" or L["%d items to post, %d of them Market Flips. Click one for its current low."]:format(#rows, flips))
+	-- again: reading the bags can move the selection to another row
+	if ns.UpdateRestock then ns.UpdateRestock(true) end
+	if ns.PlaceSummary then ns.PlaceSummary(true) end
+	ns.FitSummary(#rows == 0 and "" or L["%d items to post, %d of them Market Flips. Click one for its current low."]:format(#rows, flips))
 	local text, enabled = ns.SellActionState()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
-	ns.ui.loop:SetChecked(db.loop)
+	ns.UpdateSellButton() -- "Scan all" goes by the rows just read
+end
+
+-- Something about Snipe's finds, its round or its purchase changed. With the Sell side on screen only the
+-- small window, the number at the switch and the progress show it: drawing the whole window worked out the
+-- price of every item in the bags again for each find (40 to 60 ms each, Ben, Dec 29).
+function ns.FindsChanged()
+	if not ns.ui then return end
+	if ns.Side() ~= "sell" then return ns.Refresh() end
+	if ns.Snipe then ns.Snipe.Mini.Update() end
+	local counts = ns.tabCounts
+	counts.vendor = 0
+	for _, d in ipairs(order) do
+		if Shown(d) then
+			local m = d.mode or "vendor"
+			if counts[m] ~= nil then counts[m] = counts[m] + 1 end
+		end
+	end
+	if ns.ui.side then ns.ui.side:Update() end
+	ns.UpdateProgress()
 end
 
 ns.Refresh = function()
 	if not ns.ui then return end
+	ns.DimAction(false) -- only Your auctions greys it (RefreshOwnAuctions)
+	if ns.Snipe then ns.Snipe.Mini.Update() end
 	local curTab = db.tab or "vendor"
 	ns.ListHeader(curTab)
-	-- Build current tab's view and count all 4 deal tabs in a single pass.
+	-- Build current tab's view and count the finds in a single pass.
 	local counts = ns.tabCounts
-	counts.vendor, counts.de, counts.flips, counts.wish = 0, 0, 0, 0
+	counts.vendor = 0
 	local view = ns.viewList
 	wipe(view)
 	for _, d in ipairs(order) do
 		if Shown(d) then
 			local m = d.mode or "vendor"
 			if counts[m] ~= nil then counts[m] = counts[m] + 1 end
-			if m == curTab then view[#view + 1] = d end
+			if ns.InTab(m, curTab) then view[#view + 1] = d end
 		end
 	end
 	for _, mode in ipairs(ns.SIDE_TABS.buy) do
@@ -369,18 +453,29 @@ ns.Refresh = function()
 		tab:SetText(n > 0 and ("%s (%d)"):format(tab.label, n) or tab.label)
 		tab:SetOn(curTab == mode)
 	end
+	if ns.ui.side then ns.ui.side:Update() end -- the number of finds next to Snipe
 	-- the Sell side's pages (#113): its tab is "sell" whichever page shows
 	local page = ns.SellPage()
 	for _, key in ipairs(ns.SIDE_TABS.sell) do
 		local tab = ns.ui.tabs[key]
-		tab:SetText(tab.label)
-		tab:SetOn(curTab == "sell" and page == key)
+		if tab then
+			tab:SetText(tab.label)
+			tab:SetOn(curTab == "sell" and page == key)
+		end
 	end
 	ns.UpdateProgress()
-	if curTab ~= "craft" and ns.CraftPlan then ns.CraftPlan.UpdateIgnored(false) end
+	if curTab ~= "craft" then
+		DropMissNote()
+		if ns.CraftPlan then ns.CraftPlan.UpdateIgnored(false) end
+	end
 	ns.cachedSell, ns.cachedStats = nil, nil
 	ns.ShowStats(curTab == "sell" and page == "stats")
 	if ns.ShowOwnSummary then ns.ShowOwnSummary(curTab == "sell" and page == "auctions") end
+	if ns.OwnFind then ns.OwnFind.Show(curTab == "sell" and page == "auctions") end
+	if ns.UpdateClearAll then ns.UpdateClearAll(curTab == "sell" and page == "sell") end
+	if ns.ShowMins then ns.ShowMins() end -- the minimums of the tab shown
+	if ns.UpdateRestock then ns.UpdateRestock(curTab == "sell" and page == "sell") end
+	if ns.PlaceSummary then ns.PlaceSummary(curTab == "sell" and page ~= "stats") end
 	if curTab == "shop" then
 		-- the Buy side draws its own panel over the list (Search.lua)
 		ns.cachedView, ns.cachedCraft = ns.viewList, false
@@ -401,7 +496,7 @@ ns.Refresh = function()
 	ns.cachedView, ns.cachedCraft = view, false
 	ns.ui.empty:SetShown(#view == 0)
 	ns.ui.empty:SetText(full.active and L["Full scan running: every auction is read at once. The first finds appear in about a minute."]
-		or ns.FlipHint and ns.FlipHint() or L[TAB_HINT[curTab] or TAB_HINT.vendor])
+		or L[TAB_HINT[curTab] or TAB_HINT.vendor])
 	ns.RenderRows()
 
 	-- summary: what the whole list of this tab would cost and bring
@@ -410,14 +505,19 @@ ns.Refresh = function()
 		local n = d.count or 1
 		cost, profit = cost + (d.price or 0) * n, profit + (d.profit or 0)
 	end
-	-- disenchanting and flips are forecasts: "estimated", so they are not taken for money already made
-	local estimate = curTab == "de" or curTab == "flips"
-	ns.FitLine(ns.ui.summary, #view == 0 and "" or estimate and (#view == 1 and L["1 find; cost %s; estimated profit %s"]:format(Money(cost), Money(profit))
-		or L["%d finds; cost %s; estimated profit %s"]:format(#view, Money(cost), Money(profit)))
+	ns.FitLine(ns.ui.summary, #view == 0 and ""
 		or #view == 1 and L["1 find; cost %s; profit %s"]:format(Money(cost), Money(profit))
 		or L["%d finds; cost %s; profit %s"]:format(#view, Money(cost), Money(profit)))
-	ns.ui.loop:SetChecked(db.loop)
 
+	local text, enabled = ns.BuyButtonState(view)
+	ns.ui.action:SetText(text)
+	ns.ui.action:SetEnabled(enabled)
+	ns.ReadyCue(enabled)
+	if ns.Snipe then ns.Snipe.Refresh(view, text, enabled) end
+end
+
+-- The buy button of Snipe's finds (view: those on screen): its text, and whether a click does something.
+function ns.BuyButtonState(view)
 	local state, text, enabled = buy.state, L["Click a find"], false
 	if not state or buy.purpose == "check" then
 		if ns.selected and deals[ns.selected.k] and Shown(ns.selected) then text, enabled = L["Check"], true
@@ -435,9 +535,7 @@ ns.Refresh = function()
 	else
 		text = L["Buying …"]
 	end
-	ns.ui.action:SetText(text)
-	ns.ui.action:SetEnabled(enabled)
-	ns.ReadyCue(enabled)
+	return text, enabled
 end
 
 -- Scan button: "Stop" while a round runs, while finds are checked and while continuous
@@ -451,7 +549,7 @@ local function UpdateScanButton()
 	elseif running then
 		ns.ui.scan:SetText(L["Stop"])
 	else
-		ns.ui.scan:SetText(ns.BuyTab() == "craft" and L["Prices"] or L["Scan"])
+		ns.ui.scan:SetText(db.tab == "craft" and L["Prices"] or L["Scan"])
 	end
 	ns.ui.scan:SetEnabled(not full.active and (running or not buy.state))
 	-- while something runs the button is shown switched on
@@ -474,6 +572,7 @@ end
 -- seconds after the end), "ready", "busy" (a purchase under way) or "wait" (with the seconds left).
 -- Kept apart for the tests.
 function ns.FullRoundState()
+	if ns.FullAgain() then return "again" end
 	if full.active then
 		return "run", ns.FullFraction()
 	end
@@ -582,11 +681,18 @@ function ns.BuildFullPill(f, UI)
 	-- what the pill reads; plain text for the tooltip and the tests
 	function b:Label(state, v)
 		if state == "run" then
-			return v and L["Full scan %s"]:format(("%d %%"):format(floor(v * 100))) or L["Full scan …"]
+			if v then return L["Full scan %s"]:format(("%d %%"):format(floor(v * 100))) end
+			-- the button is on every page: it says itself what the scan waits for (Ben, Dec 27)
+			if full.phase == "sending" or full.phase == "waiting" then
+				return L["Waiting %d s"]:format(floor(GetTime() - (full.began or GetTime())))
+			end
+			return L["Full scan …"]
 		elseif state == "wait" then
 			return L["Full scan %s"]:format(("%d:%02d"):format(floor((v or 0) / 60), (v or 0) % 60))
 		elseif state == "done" then
 			return L["Full scan done"]
+		elseif state == "again" then
+			return L["Click again"]
 		end
 		return L["Full scan"]
 	end
@@ -603,7 +709,7 @@ function ns.BuildFullPill(f, UI)
 	function b:Measure()
 		SetFontSize(PILL_FONT[self.compact and 2 or 1])
 		local widest = 0
-		for _, s in ipairs({ self:Label("ready"), self:Label("wait", 3599), self:Label("run", 1), self:Label("done"), self:Label("run") }) do
+		for _, s in ipairs({ self:Label("ready"), self:Label("wait", 3599), self:Label("run", 1), self:Label("done"), L["Full scan …"], L["Waiting %d s"]:format(88), self:Label("again") }) do
 			text:SetText(s)
 			widest = max(widest, text:GetStringWidth() or 0)
 		end
@@ -635,7 +741,7 @@ function ns.BuildFullPill(f, UI)
 		local w = self.w or PILL_W
 		self.fillW = PlaceFill(self.share, w - 2, PILL_H - 2)
 		local rc, tc, ic, fc, fa
-		if state == "ready" then
+		if state == "ready" or state == "again" then
 			rc, tc, ic = ac, ac, ac
 		elseif state == "run" then
 			rc, tc, ic, fc, fa = dim, C.text, C.text, ac, 0.38
@@ -663,13 +769,15 @@ function ns.BuildFullPill(f, UI)
 		icon:SetPoint("CENTER", self, "LEFT", floor((w - total) / 2 + PILL_ICON / 2 + 0.5), 0)
 		text:ClearAllPoints()
 		text:SetPoint("LEFT", self, "LEFT", floor((w - total) / 2 + PILL_ICON + PILL_GAP + 0.5), 0)
-		self:SetEnabled(state == "ready")
+		self:SetEnabled(state == "ready" or state == "again")
 	end
 	b:SetScript("OnClick", function()
-		if ns.FullRoundState() == "ready" then ns.StartFull() end
+		local state = ns.FullRoundState()
+		if state == "ready" or state == "again" then ns.StartFull() end
 	end)
 	b:SetScript("OnEnter", function(self)
 		local state, v = ns.FullRoundState()
+		if state == "ready" or state == "again" then ns.FullHover(true) end
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(L["Full scan"], 1, 1, 1)
 		GameTooltip:AddLine(L["Every auction of the auction house at once: prices, variants and Waylaid prices. The auction house allows one every 15 minutes."], nil, nil, nil, true)
@@ -681,6 +789,9 @@ function ns.BuildFullPill(f, UI)
 		elseif state == "done" then
 			GameTooltip:AddLine(L["Full scan done"], 1, 0.82, 0)
 			GameTooltip:AddDoubleLine(L["Available again in"], ("%d:%02d"):format(floor(FullWait() / 60), FullWait() % 60), 0.8, 0.8, 0.8, 1, 1, 1)
+		elseif state == "again" then
+			GameTooltip:AddLine(full.phase == "sending" and L["Full scan: a search was still under way. Click again."]
+				or L["The auction house has not answered for 45 seconds. Click again."], 1, 0.82, 0, true)
 		elseif state == "busy" then
 			GameTooltip:AddLine(L["Full scan: finish the purchase first."], 1, 0.82, 0, true)
 		else
@@ -689,8 +800,10 @@ function ns.BuildFullPill(f, UI)
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function(self)
+		ns.FullHover(false)
 		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 	end)
+	b:SetScript("OnHide", function() ns.FullHover(false) end)
 	-- the cooldown counts down every second, the running scan's share ten times a second
 	b:SetScript("OnUpdate", function(self, el)
 		self.tick = (self.tick or 0) + el
@@ -709,21 +822,6 @@ function ns.UpdateFullButton()
 	if not ns.ui then return end
 	UpdateScanButton()
 	ns.UpdateSellButton()
-	if full.active then
-		ns.ui.full:SetText(L["Full scan"])
-		ns.ui.full:SetEnabled(false)
-		if ns.ui.full.SetOn then ns.ui.full:SetOn(false) end
-	elseif ns.FullReady() then
-		ns.ui.full:SetText(L["Full scan"])
-		ns.ui.full:SetEnabled(not (buy.state and buy.purpose ~= "check"))
-		-- ready: shown switched on, it has to be clicked (the auction house wants a click)
-		if ns.ui.full.SetOn then ns.ui.full:SetOn(true) end
-	else
-		if ns.ui.full.SetOn then ns.ui.full:SetOn(false) end
-		local wait = FullWait()
-		ns.ui.full:SetText(L["Full scan (%s)"]:format(("%d:%02d"):format(floor(wait / 60), wait % 60)))
-		ns.ui.full:SetEnabled(false)
-	end
 end
 
 local function StopAll(msg)
@@ -765,6 +863,12 @@ function AHT.Embedded()
 	return AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() and AHT.Lib() ~= nil
 end
 
+-- The lower edge of the window's body in the menu look: above the bar for the day while that shows (DayBar.lua).
+function ns.PlaceBody()
+	ns.ui.body:SetPoint("BOTTOMRIGHT", 0, ns.DayBar and ns.DayBar.Room() or 0)
+end
+function ns.LayoutRows() AHT.Layout() end
+
 local function PlaceWindow()
 	ns.ui:ClearAllPoints()
 	local standalone = { ns.ui.title, ns.ui.version, ns.ui.head, ns.ui.close }
@@ -781,12 +885,11 @@ local function PlaceWindow()
 			ns.Flat(ns.ui, ns.C.bg, ns.C.line)
 			ns.ui.body:ClearAllPoints()
 			ns.ui.body:SetPoint("TOPLEFT", 0, -AHT.head)
-			ns.ui.body:SetPoint("BOTTOMRIGHT", 0, 0)
+			ns.PlaceBody()
 		else
 			ns.ui:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPLEFT", AHT.inset[1], AHT.inset[2])
 			ns.ui:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", AHT.inset[3], AHT.inset[4])
-			-- Blizzard's style shows the auction house's own background; the others cover it flat
-			if db.style == "blizzard" then ns.ui:SetBackdrop(nil) else ns.Flat(ns.ui, ns.C.bg, ns.C.bg) end
+			ns.Flat(ns.ui, ns.C.bg, ns.C.bg)
 			ns.ui.body:ClearAllPoints()
 			ns.ui.body:SetAllPoints(ns.ui)
 		end
@@ -802,16 +905,18 @@ local function PlaceWindow()
 		if ns.ui.modern then
 			ns.ui:SetSize(800, AHT.head + AHT.top + AHT.bottom + 12 * ROW_HEIGHT)
 			ns.ui.body:SetPoint("TOPLEFT", 0, -AHT.head)
-			ns.ui.body:SetPoint("BOTTOMRIGHT", 0, 0)
+			ns.PlaceBody()
 		else
 			ns.ui.body:SetPoint("TOPLEFT", 12, -30)
 			ns.ui.body:SetPoint("BOTTOMRIGHT", -12, 12)
 		end
+		ns.ui:SetScale(ns.WinScale.Saved()) -- before it is placed: offsets are in its own units
 		ns.PlaceSolo(ns.ui)
-		if db.style == "blizzard" then ns.ui:SetBackdrop(AHT.dialog) else ns.Flat(ns.ui, ns.C.bg, ns.ui.modern and ns.C.line or ns.C.gold) end
+		ns.Flat(ns.ui, ns.C.bg, ns.ui.modern and ns.C.line or ns.C.gold)
 		for _, r in ipairs(standalone) do r:SetShown(not ns.ui.modern) end
 	end
 	AHT.Layout()
+	ns.WinScale.Apply()
 end
 
 -- The window on its own (the crafting button of a profession window; round 11, Ben: it jumped to the
@@ -827,7 +932,10 @@ function ns.PlaceSolo(f)
 	local prof = rawget(_G, "ProfessionsFrame") or rawget(_G, "TradeSkillFrame")
 	if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
 		and (not (type(sw) == "number" and type(sh) == "number") or (p[1] > 0 and p[2] > 0 and p[1] < sw and p[2] < sh)) then
-		f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", p[1], p[2])
+		local ui = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+		local own = f.GetEffectiveScale and f:GetEffectiveScale()
+		local k = type(ui) == "number" and type(own) == "number" and own > 0 and ui / own or 1
+		f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", p[1] * k, p[2] * k)
 	elseif prof and prof.IsShown and prof:IsShown() then
 		f:SetPoint("TOPLEFT", prof, "TOPRIGHT", 8, 0)
 	else
@@ -923,6 +1031,206 @@ function AHT.SizeTab()
 end
 
 ---------------------------------------------------------------------------
+-- Window size (Ben, Dec 26): the grip at the bottom right scales the whole window, so every
+-- proportion, centre and alignment stays; nothing is laid out again. db.winScale, 0.7 to 1.6,
+-- double-click: 1. On its own VendorFloor's frame is scaled. In the auction house the window is
+-- the auction house (header, close button, tabs below it): BencepoUI scales it while our tab
+-- shows (UI:AHScaleHold), with one size shared by every addon with a tab there (db.winScale,
+-- db.winScaleAt = time of the save).
+---------------------------------------------------------------------------
+
+local Scale = { MIN = 0.7, MAX = 1.6 }
+ns.WinScale = Scale
+
+function Scale.Clamp(s)
+	return max(Scale.MIN, min(Scale.MAX, tonumber(s) or 1))
+end
+
+function Scale.Saved()
+	return Scale.Clamp(db and db.winScale)
+end
+
+local function Number(v)
+	return type(v) == "number" and v or nil
+end
+
+-- The top left corner and the screen's size, in screen pixels (nil while unknown).
+local function Corner(frame)
+	local l, t, e = Number(frame:GetLeft()), Number(frame:GetTop()), Number(frame:GetEffectiveScale())
+	if l and t and e then return l * e, t * e end
+end
+
+local function Screen()
+	local w, h, e = Number(UIParent:GetWidth()), Number(UIParent:GetHeight()), Number(UIParent:GetEffectiveScale())
+	if w and h and e then return w * e, h * e end
+end
+
+local function Pin(frame, x, y)
+	local e = frame:GetEffectiveScale()
+	frame:ClearAllPoints()
+	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / e, y / e)
+end
+
+-- The frame's size in screen pixels.
+local function Size(frame)
+	local w, h, e = Number(frame:GetWidth()), Number(frame:GetHeight()), Number(frame:GetEffectiveScale())
+	if w and h and e and w > 0 and h > 0 then return w * e, h * e end
+end
+
+-- frame at base * s, never larger than the screen; its top left corner stays, moved only as far
+-- as it takes to keep it on the screen. base: the frame's scale before ours.
+function Scale.Resize(frame, s, base)
+	if not (frame.GetScale and frame.GetEffectiveScale) then return end
+	local now = Number(frame:GetScale()) or 1
+	local w, h = Size(frame)
+	local sw, sh = Screen()
+	if w and sw then s = min(s, max(Scale.MIN, min(sw * now / (w * base), sh * now / (h * base)))) end
+	if math.abs(now - base * s) < 0.0005 then return end
+	local x, y = Corner(frame)
+	frame:SetScale(base * s)
+	if not x then return end
+	if w and sw then
+		local k = base * s / now
+		x = max(0, min(x, sw - w * k))
+		y = min(sh, max(y, h * k))
+	end
+	Pin(frame, x, y)
+end
+
+-- BencepoUI scales the auction house (minor 37): one size, shared with the other addons' tabs there
+function Scale.Lib()
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	return UI and UI.AHScaleHold and UI or nil
+end
+
+-- The saved size for the window as it stands now (PlaceWindow, and when it shows or hides).
+function Scale.Apply()
+	local f = ns.ui
+	if not f then return end
+	Scale.Raise(f)
+	local UI = Scale.Lib()
+	if UI then UI:AHScaleHold("VendorFloor", f.embedded and f:IsVisible()) end
+	if f.embedded then f:SetScale(1) else Scale.Resize(f, Scale.Saved(), 1) end
+end
+
+-- The grip's drag: the top left corner stays, the window grows to the bottom right, aspect locked.
+function Scale.StartDrag()
+	local f = ns.ui
+	if not f then return end
+	if f.embedded then
+		local UI = Scale.Lib()
+		if UI then UI:AHScaleStart() end
+		return
+	end
+	local x, y = Corner(f)
+	local w, h = Size(f)
+	local cx, cy = GetCursorPosition()
+	if not (x and w and Number(cx)) then return end
+	local s = Number(f:GetScale()) or 1
+	Scale.drag = { x = x, y = y, w = w, h = h, cx = cx, cy = cy, s = s, now = s }
+end
+
+function Scale.Drag()
+	local f = ns.ui
+	if f.embedded then
+		local UI = Scale.Lib()
+		if UI then UI:AHScaleMove() end
+		return
+	end
+	local d = Scale.drag
+	if not d then return end
+	local cx, cy = GetCursorPosition()
+	local dx, dy = cx - d.cx, d.cy - cy
+	local s = Scale.Clamp(d.s * (1 + (dx * d.w + dy * d.h) / (d.w * d.w + d.h * d.h)))
+	local sw = Screen()
+	-- no further than the screen's right and bottom edges
+	if sw then s = min(s, max(Scale.MIN, d.s * min((sw - d.x) / d.w, d.y / d.h))) end
+	if math.abs(s - 1) < 0.015 then s = 1 end
+	if s == d.now then return end
+	d.now = s
+	f:SetScale(s)
+	Pin(f, d.x, d.y)
+end
+
+local function Keep(s)
+	db.winScale = s ~= 1 and s or nil
+	local UI = Scale.Lib()
+	if UI then UI:AHScaleSave(s) end
+	ns.SaveSolo(ns.ui)
+end
+
+function Scale.StopDrag()
+	local d, UI = Scale.drag, Scale.Lib()
+	Scale.drag = nil
+	if d and d.now ~= d.s then Keep(d.now) end
+	if UI then UI:AHScaleStop() end
+end
+
+function Scale.Reset()
+	Scale.drag = nil
+	if ns.ui.embedded then
+		local UI = Scale.Lib()
+		if UI then UI:AHScaleReset() end
+		return
+	end
+	db.winScale = nil
+	Scale.Apply()
+	Keep(1)
+end
+
+-- The grip over everything in the window: the Buy side's panel and the statistics page lie dozens
+-- of levels above the window, and the window's level changes with where it is placed.
+function Scale.Raise(f)
+	if f.grip then f.grip:SetFrameLevel(f:GetFrameLevel() + 200) end
+end
+
+-- The grip, in the game's resize look and the style's accent colour.
+function Scale.Grip(f)
+	local g = CreateFrame("Button", nil, f)
+	-- the very corner, and small: the footers keep clear of it
+	g:SetSize(12, 12)
+	g:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+	local path = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
+	g:SetNormalTexture(path .. "Up")
+	g:SetPushedTexture(path .. "Down")
+	g:SetHighlightTexture(path .. "Highlight")
+	for _, t in ipairs({ g:GetNormalTexture(), g:GetPushedTexture(), g:GetHighlightTexture() }) do
+		t:SetVertexColor(ns.C.gold[1], ns.C.gold[2], ns.C.gold[3], 1)
+	end
+	g:SetScript("OnMouseDown", function(self, button)
+		if button ~= "LeftButton" then return end
+		GameTooltip:Hide()
+		Scale.StartDrag()
+		self:SetScript("OnUpdate", Scale.Drag)
+	end)
+	local function Stop(self)
+		self:SetScript("OnUpdate", nil)
+		Scale.StopDrag()
+	end
+	g:SetScript("OnMouseUp", Stop)
+	g:SetScript("OnHide", Stop)
+	g:SetScript("OnDoubleClick", function(self)
+		self:SetScript("OnUpdate", nil)
+		Scale.Reset()
+	end)
+	g:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+		GameTooltip:AddLine(L["Drag to resize, double-click to reset"])
+		GameTooltip:Show()
+	end)
+	g:SetScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
+	f:HookScript("OnShow", Scale.Apply)
+	f:HookScript("OnHide", function()
+		local UI = Scale.Lib()
+		if UI then UI:AHScaleHold("VendorFloor", false) end
+	end)
+	f.grip = g
+	Scale.Raise(f)
+end
+
+---------------------------------------------------------------------------
 -- Look: flat dark panels in the colours of bencepo.github.io
 ---------------------------------------------------------------------------
 
@@ -940,7 +1248,12 @@ local C = { -- taken from the logo (media/logo.png): warm black, gold rim, light
 }
 ns.C = C
 
--- Styles the player can pick (Settings > Appearance). "logo" is the default: the colours above.
+-- The selected row of a list (Profit, Sell, Buy > Groups): one look for all.
+function ns.PaintMark(mark)
+	mark:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.22)
+end
+
+-- Styles the player can pick (Settings > General > Look). "logo" is the default: the colours above.
 -- A style overwrites C's colours in place, at login, so every frame built later uses it.
 -- The names are written as L["..."] so tools/locales.py finds them for the translations.
 ns.STYLES = {
@@ -948,7 +1261,6 @@ ns.STYLES = {
 	{ "slate", L["Slate (blue grey)"] },
 	{ "graphite", L["Graphite (neutral)"] },
 	{ "copper", L["Copper"] },
-	{ "blizzard", L["Auction house (Blizzard)"] },
 }
 local STYLE_COLORS = {
 	slate = {
@@ -968,13 +1280,15 @@ local STYLE_COLORS = {
 	},
 }
 function ns.ApplyStyle()
+	-- the look "Auction house (Blizzard)" is gone (Ben, Dec 27): back to the default
+	if db and db.style == "blizzard" then db.style = nil end
 	local colors = STYLE_COLORS[db and db.style or "logo"]
 	if colors then
 		for key, rgba in pairs(colors) do
 			for i = 1, 4 do C[key][i] = rgba[i] end
 		end
 	end
-	-- the player's window look (Settings > Appearance): opacity, background and accent colour
+	-- the player's window look (Settings > General > Look): opacity, background and accent colour
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if UI and UI.ApplyLook and db then
 		ns.lookTheme = ns.lookTheme or { bg = C.bg, panel = C.panel, well = C.well, accent = C.gold }
@@ -1003,23 +1317,14 @@ ns.Flat = Flat
 -- A flat button. kind "primary": gold with dark text (the main action).
 -- :SetOn(true) shows it switched on (gold border and text), e.g. while a scan runs.
 local function FlatButton(parent, width, height, kind, name, template)
-	if ns.blizzardSkin then
-		-- Blizzard's red button; "on" (scan running, tab shown) keeps its highlight lit
-		local b = CreateFrame("Button", name, parent, template and (template .. ", UIPanelButtonTemplate") or "UIPanelButtonTemplate")
-		b:SetSize(width or 80, height or 22)
-		b.kind, b.on = kind, false
-		function b:Restyle() end
-		function b:SetOn(on)
-			self.on = on and true or false
-			if self.on then self:LockHighlight() else self:UnlockHighlight() end
-		end
-		return b
-	end
 	local b = CreateFrame("Button", name, parent, template and (template .. ", BackdropTemplate") or "BackdropTemplate")
 	b:SetSize(width or 80, height or 22)
 	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	fs:SetPoint("CENTER", 0, 0)
 	b:SetFontString(fs)
+	-- the game moves a pressed button's text by itself and takes that off again on release: on top of our
+	-- own move below the text stayed too high after every click (Ben, Dec 26)
+	b:SetPushedTextOffset(0, 0)
 	b.kind, b.on, b.hover = kind, false, false
 	if kind == "primary" then
 		fs:SetShadowOffset(0, 0)
@@ -1047,20 +1352,54 @@ local function FlatButton(parent, width, height, kind, name, template)
 		end
 		Flat(self, bg, border)
 		fs:SetTextColor(unpack(text))
-		self:SetAlpha(enabled and 1 or 0.45)
-		if self.kind == "primary" and self.hover and enabled then self:SetBackdropColor(0.95, 0.75, 0.32, 1) end
+		self:SetAlpha(enabled and not self.dim and 1 or 0.45)
+		if self.kind == "primary" and self.hover and enabled and not self.dim then self:SetBackdropColor(0.95, 0.75, 0.32, 1) end
 	end
 	function b:SetOn(on) self.on = on and true or false self:Restyle() end
 	b:HookScript("OnEnter", function(self) self.hover = true self:Restyle() end)
 	b:HookScript("OnLeave", function(self) self.hover = false self:Restyle() end)
 	b:HookScript("OnEnable", function(self) self:Restyle() end)
-	b:HookScript("OnDisable", function(self) self:Restyle() end)
+	-- greyed or hidden while pressed: no OnMouseUp comes
+	b:HookScript("OnDisable", function(self) self:Restyle() fs:SetPoint("CENTER", self.textX or 0, 0) end)
+	b:HookScript("OnHide", function(self) fs:SetPoint("CENTER", self.textX or 0, 0) end)
 	b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", 0, -1) end end)
 	b:SetScript("OnMouseUp", function() fs:SetPoint("CENTER", 0, 0) end)
 	b:Restyle()
 	return b
 end
 ns.FlatButton = FlatButton
+
+-- The big button and the one above it (Ben, Dec 26): the text (an arrow inside it counts as text)
+-- centred in the button both ways, and never cut: a long one gets a smaller font. most: the button
+-- grows with its text up to this width.
+function ns.CentreText(b, most)
+	local fs = b:GetFontString()
+	if not fs then return end
+	local setText, shown = b.SetText, ""
+	local function Fit()
+		fs:ClearAllPoints()
+		fs:SetPoint("CENTER", 0, 0)
+		fs:SetJustifyH("CENTER")
+		fs:SetJustifyV("MIDDLE")
+		fs:SetWordWrap(false)
+		local text = fs:GetText() or shown -- as the button wrote it (the primary one drops the colours)
+		if most then
+			fs:SetWidth(0)
+			ns.FitLine(fs, text) -- full size, so the text can be measured
+			local w = fs:GetStringWidth()
+			if type(w) == "number" then b:SetWidth(math.min(most, math.ceil(w) + 24)) end
+		end
+		local w = b:GetWidth()
+		if type(w) == "number" and w > 16 then fs:SetWidth(w - 16) end
+		ns.FitLine(fs, text)
+	end
+	function b:SetText(text)
+		setText(self, text)
+		shown = text or ""
+		Fit()
+	end
+	if not most then b:HookScript("OnSizeChanged", Fit) end
+end
 
 -- A switch with a label (checked = on), with SetChecked/GetChecked like a check button.
 local function FlatToggle(parent, label, width)

@@ -17,9 +17,11 @@ local buy, craft, full, scan = ns.buy, ns.craft, ns.full, ns.scan
 local MAX_RESULTS = 500   -- browse results read at most (more pages are asked for up to this)
 local SEND_WAIT = 0.6     -- seconds after a stopped Profit scan before our query goes out
 local ANSWER_WAIT = 10    -- seconds a query may take
+local LISTING_WAIT = 4    -- an item's auctions: no answer means none (the game sends none for an empty list), asked twice
 local HELD_WAIT = 0.8     -- listings the client already holds come without an event: read after this
 local QUOTE_KEEP = 10     -- seconds a price quote of stackable goods stays valid
 local RESUME_WAIT = 2     -- seconds without a Buy query before a paused Profit scan resumes
+local BUY_QUIET = 15      -- seconds the Profit side keeps still after an item was opened or bought here
 local ART = "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
 -- the width a text needs on one line
 local function TW(fs) return fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() end
@@ -34,11 +36,13 @@ ns.shop = S
 -- The Buy side's tabs: Search is built here, then the tabs of ns.BuyTabOrder (BuyKit.lua:
 -- ns.BuyTabs[name] = { label, icon, Build = fn(parent), Show = fn(), Hide = fn() }). A tab of the
 -- approved design without a module shows "Coming soon".
+-- 2.1 (Ben, Dec 28: "we have to reduce the number of entries", sketch VF-Tabs-Tagesknopf-Bilanz): four
+-- tabs, Search, Groups, Crafting, Waylaid. Modules with sub = true (Search history, Shopping lists, Price
+-- history) are pages of Search: opened from its start page (S.BuildHome) and from an item's auctions
+-- (S.PaintHistory), with a button back to Search.
 ns.BuyTabs = ns.BuyTabs or {}
 ns.BuyTabOrder = ns.BuyTabOrder or {}
 local FALLBACK = {
-	{ key = "Shopping lists", label = L["Shopping lists"], icon = "list" },
-	{ key = "Price history", label = L["Price history"], icon = "chart" },
 	{ key = "Waylaid", label = L["Waylaid"], icon = "basket" },
 }
 -- the short keys of #119's first draft
@@ -53,9 +57,10 @@ local function MakeTabs()
 	local seen = {}
 	for _, name in ipairs(ns.BuyTabOrder) do
 		local m = ns.BuyTabs[name]
-		if m and name ~= "Search" and not seen[name] then
+		if m and not m.sub and name ~= "Search" and not seen[name] then
 			seen[name] = true
 			TABS[#TABS + 1] = { key = name, label = m.label or name, icon = m.icon or "list" }
+			if name == "Groups" then TABS[#TABS + 1] = { key = "Crafting", label = L["Crafting"], icon = "layers" } end
 		end
 	end
 	for _, t in ipairs(FALLBACK) do
@@ -65,6 +70,12 @@ end
 S.MakeTabs = MakeTabs
 
 local function Module(t) return ns.BuyTabs[t.key] end
+-- The tab lit in the bar: a page of Search lights Search.
+local function BarKey()
+	local m = ns.BuyTabs[S.tab]
+	return m and m.sub and "Search" or S.tab
+end
+S.BarKey = BarKey
 
 local function Status(msg)
 	ns.ShopStatus(msg)
@@ -200,20 +211,7 @@ local RARITY = { { 1 }, { 2 }, { 3 }, { 4 }, { 5 } } -- the lowest quality shown
 S.RARITY = RARITY
 local QUALITY_NAMES = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic" } -- when the game has no name
 
--- An item quality's colour (0 poor ... 5 legendary) from the game, or nil. Never a colour of our
--- own (Ben, Dec 24: the game's quality colours of WoW Forever).
-local function QualityRGB(q)
-	if type(q) ~= "number" then return nil end
-	local get = C_Item and C_Item.GetItemQualityColor
-	if get then
-		local ok, r, g, b = pcall(get, q)
-		if ok and type(r) == "number" then return r, g, b end
-	end
-	local t = rawget(_G, "ITEM_QUALITY_COLORS")
-	t = type(t) == "table" and t[q]
-	if type(t) == "table" and type(t.r) == "number" then return t.r, t.g, t.b end
-	return nil
-end
+local QualityRGB = ns.QualityRGB -- Core.lua
 S.QualityRGB = QualityRGB
 
 -- A quality's name in the client's language (ITEM_QUALITY2_DESC = "Uncommon").
@@ -291,20 +289,28 @@ end
 local function Held()
 	if not ns.ahOpen then return "closed" end
 	if full.active then return L["Waiting for the full scan …"] end
-	if craft.active then return L["Waiting for the crafting price check …"] end
-	if buy.state then return L["Waiting for the Profit side's check or purchase …"] end
+	if craft.active then ns.CraftYield() end
+	if buy.state and not ns.CheckYields() then return L["Waiting for Snipe's check or purchase …"] end
 	local sell = ns.sell
-	if sell and (sell.search or sell.posting) or (ns.OwnBusy and ns.OwnBusy()) then return L["Waiting for the Sell side …"] end
+	if sell and (sell.search or sell.posting or sell.all and sell.all.quick) or (ns.OwnBusy and ns.OwnBusy() and not ns.OwnYield()) then return L["Waiting for the Sell side …"] end
 	return nil
+end
+
+-- A query of ours waits or is under way: the check of your auctions lets it by (ns.OwnYield).
+function S.Asking() return ns.ahOpen and (S.pending ~= nil or S.inflight ~= nil) or false end
+
+-- An item is open on the Buy side and was read or bought a moment ago: the Profit side's rounds and
+-- checks keep still, so that continuous mode does not get between your clicks (Ben, Dec 27).
+function S.Quiet()
+	if not (S.sel and ns.ahOpen and ns.Side() == "shop") then return false end
+	return S.buying ~= nil or GetTime() - max(S.doneAt or -BUY_QUIET, S.actAt or -BUY_QUIET) < BUY_QUIET
 end
 
 -- Queues a query: kind "browse", "more" or "listing". A newer one takes the place of one waiting.
 local function Ask(kind, fn)
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return end
 	S.pending = { kind = kind, fn = fn }
-	S.pendingAt = GetTime()
-	local held = Held()
-	if held and held ~= "closed" then Status(held) end
+	S.pendingAt, S.heldText, S.asked = GetTime(), nil, nil
 	S.Tick(GetTime()) -- out at once when the auction house is free
 end
 
@@ -326,6 +332,16 @@ function S.Tick(now)
 	if S.inflight then
 		local age = now - (S.sentAt or now)
 		if (S.inflight == "listing") and age > HELD_WAIT and S.ReadListings(true) then return true end
+		if S.inflight == "listing" and age > LISTING_WAIT and age <= ANSWER_WAIT and not ns.pendingSend and S.sentFn then
+			-- once more (another query may have taken its place), a further key of a find at once
+			if S.asked or S.sel and S.sel.keys and S.sel.keys[2] then
+				S.ReadListings(false)
+			else
+				S.asked, S.sentAt = true, now
+				ns.Send(S.sentFn)
+			end
+			return true
+		end
 		if age > ANSWER_WAIT then
 			local kind = S.inflight
 			S.inflight, S.doneAt = nil, now
@@ -344,7 +360,17 @@ function S.Tick(now)
 	end
 	if S.pending then
 		if not ns.ahOpen then S.pending = nil return false end
-		if Held() then return false end
+		-- what it waits for stands in the status line, not a search that never ends
+		local held = Held()
+		if held then
+			if S.heldText ~= held then
+				S.heldText = held
+				Status(held)
+			end
+			return false
+		end
+		-- a check of the Profit round goes back into its queue; the checks go on afterwards
+		if ns.YieldCheck() then S.resume = true end
 		if ns.pendingSend then return false end
 		if scan.active or scan.paused then
 			-- the Profit scan pauses for our query and starts again afterwards
@@ -358,14 +384,19 @@ function S.Tick(now)
 		local p = S.pending
 		S.pending, S.holdUntil = nil, nil
 		S.inflight, S.sentAt = p.kind, now
+		S.sentFn = p.fn
+		if S.heldText and p.kind == "listing" and S.sel then Status(L["Searching the auctions of %s …"]:format(S.sel.name or "?")) end
+		S.heldText = nil
 		ns.Send(p.fn)
 		return true
 	end
-	if S.resume and now - (S.doneAt or 0) > RESUME_WAIT then
+	if S.resume and now - (S.doneAt or 0) > RESUME_WAIT and not S.Quiet() then
 		S.resume = nil
-		if ns.ahOpen and not scan.active and not buy.state and not full.active then
+		if ns.GroupsHold and ns.GroupsHold() then
+			if db.loop or ns.queue[1] then scan.nextAt = now end -- once you leave the page
+		elseif ns.ahOpen and not scan.active and not buy.state and not full.active then
 			if ns.queue[1] then
-				ns.BuyStatus(L["The checks of the Profit scan go on."])
+				ns.BuyStatus(L["Sniping goes on."])
 			elseif ns.StartScan then
 				ns.StartScan()
 			end
@@ -387,6 +418,14 @@ function ns.BuyAsk(fn)
 	return true
 end
 
+-- Is a query handed to ns.BuyAsk still waiting or under way (not replaced by another one)?
+function ns.BuyWaiting(fn)
+	return (S.pending and S.pending.fn == fn) or (S.inflight == "ext" and S.sentFn == fn) or false
+end
+
+-- Nothing waits or is under way: a query that is gone was thrown out, no other search took its place.
+function ns.BuyIdle() return S.pending == nil and S.inflight == nil end
+
 function ns.BuyAnswered()
 	if S.inflight == "ext" then S.inflight, S.doneAt = nil, GetTime() end
 end
@@ -395,6 +434,9 @@ end
 -- double-click in the category tree.
 function S.Search(text, inBatch)
 	if not inBatch then S.batch, S.maxPrice = nil, nil end
+	-- a search of the player's own: no way back any more (one opened from elsewhere runs in the same frame)
+	if not inBatch and S.fromAt ~= GetTime() then S.from = nil end
+	S.variant = nil
 	if text ~= nil then S.text = text end
 	S.text = (S.text or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	if S.text ~= "" then
@@ -422,8 +464,8 @@ function S.Search(text, inBatch)
 	S.results, S.listOffset, S.searching, S.full = {}, 0, true, false
 	local q = S.Query()
 	S.queryAt = GetTime()
-	Ask("browse", function() AH.SendBrowseQuery(q) end)
 	Status(L["Searching …"])
+	Ask("browse", function() AH.SendBrowseQuery(q) end)
 	ns.RefreshWindow()
 end
 
@@ -617,7 +659,8 @@ function S.ReadBrowse()
 			if ns.WaylaidSeen and r.name then ns.WaylaidSeen(r.id, r.name) end
 			r.usual = Usual(key, r.id)
 			-- the cheapest listing now, for crafting costs (round 16): plain items only
-			if (key.itemSuffix or 0) == 0 and (key.battlePetSpeciesID or 0) == 0 and r.unit > 0 and ns.NoteLowest then
+			if (key.itemSuffix or 0) == 0 and (key.battlePetSpeciesID or 0) == 0 and r.unit > 0 and ns.NoteLowest
+				and not b.containsOwnerItem then -- (the lowest price may be your own)
 				ns.NoteLowest(r.id, r.unit)
 			end
 			out[#out + 1] = r
@@ -629,6 +672,7 @@ function S.ReadBrowse()
 			if out[i].unit > S.maxPrice then table.remove(out, i) end
 		end
 	end
+	if S.variant then S.VariantFilter(out) end
 	S.results = out
 	S.SortResults()
 	if AH.HasFullBrowseResults then S.full = AH.HasFullBrowseResults() and true or false else S.full = true end
@@ -657,6 +701,7 @@ function S.ReadBrowse()
 	if not S.full and #out < MAX_RESULTS and AH.RequestMoreBrowseResults then
 		Ask("more", AH.RequestMoreBrowseResults)
 	end
+	if S.variant and S.VariantDone() then return end
 	Status(#out == 0 and L["Nothing on sale for this search."] or (S.full or #out >= MAX_RESULTS) and L["Click an item for its auctions, cheapest first."]
 		or L["Reading more results …"])
 	ns.RefreshWindow()
@@ -740,12 +785,33 @@ end
 
 -- Opens the listings of a result (or of any item: ns.ShopOpenItem).
 function S.Open(r)
+	if S.mark and S.mark.id ~= r.id then S.mark = nil end
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.listOffset, S.loading = r, {}, nil, 0, true
 	S.qty = 1
+	if ns.Snipe then ns.Snipe.Mini.Release() end
 	local key = r.key
-	Ask("listing", function() AH.SendSearchQuery(key, ns.SORTS, true) end)
 	Status(L["Searching the auctions of %s …"]:format(r.name or "?"))
+	Ask("listing", function() AH.SendSearchQuery(key, ns.SORTS, true) end)
+	ns.RefreshWindow()
+end
+
+-- Nothing searched or opened: the start page shows (also while a category is picked, but not searched yet).
+function S.AtHome()
+	return not (S.sel or S.searching or S.loading or S.batch or S.queryAt) and S.results[1] == nil
+end
+
+-- Forgets the search shown and its category; the filters stay. A purchase under way is not touched.
+function S.Reset()
+	if S.buying == "confirming" then return end
+	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
+	S.sel, S.listings, S.pick, S.picked, S.batch, S.variant, S.maxPrice = nil, {}, nil, nil, nil, nil, nil
+	S.from = nil
+	S.results, S.listOffset, S.queryAt, S.node, S.text = {}, 0, nil, nil, ""
+	S.searching, S.loading, S.full = false, false, false
+	if S.pending and S.pending.kind ~= "ext" then S.pending = nil end -- not sent yet; Waylaid's own query stays
+	if S.box then S.box:SetText("") end
+	Status("")
 	ns.RefreshWindow()
 end
 
@@ -774,12 +840,13 @@ function S.ReadListings(held)
 		for i = 1, nc do
 			local info = AH.GetCommoditySearchResultInfo(r.id, i)
 			if info and info.unitPrice and info.quantity then
-				local own = info.numOwnerItems or (info.containsOwnerItem and info.quantity or 0)
+				local own = ns.OwnUnits(info)
 				out[#out + 1] = { auctionID = info.auctionID, unit = info.unitPrice, qty = info.quantity, own = own }
 			end
 		end
 	else
 		r.commodity = false
+		local mine = ns.OwnInResults and ns.OwnInResults(r.key) or {}
 		for i = 1, ni do
 			local info = AH.GetItemSearchResultInfo(r.key, i)
 			if info and info.buyoutAmount and info.buyoutAmount > 0 then
@@ -788,7 +855,8 @@ function S.ReadListings(held)
 				-- per: the units one purchase brings (the rest of the row are further auctions at that price)
 				local unit, q, per = ns.ItemResultUnit(info.itemLink or r.id, info.buyoutAmount, info.quantity)
 				out[#out + 1] = { auctionID = info.auctionID, buyout = info.buyoutAmount, qty = q, per = per, unit = floor(unit),
-					link = info.itemLink, timeLeft = info.timeLeft, own = info.containsOwnerItem and q or 0 }
+					link = info.itemLink, timeLeft = info.timeLeft,
+					own = min(q, (mine[i] or (info.containsOwnerItem and info.quantity) or 0) * (per or 1)) }
 			end
 		end
 	end
@@ -846,6 +914,7 @@ function S.ReadListings(held)
 		or r.commodity and L["Set how many to buy; the button shows the total."]
 		or L["The cheapest auction is picked; click another to buy that one."])
 	ns.RefreshWindow()
+	if ns.OnListings then ns.OnListings(r) end
 	return true
 end
 
@@ -874,6 +943,7 @@ end
 
 -- A quote of the Buy side waiting for its click is let go when the side is left.
 function ns.ShopLeave()
+	S.from = nil
 	if S.buying == "quote" or S.buying == "quoting" then
 		S.CancelQuote()
 		Status(L["Switched sides: the price waiting for its click was let go."])
@@ -894,7 +964,7 @@ function S.ButtonState()
 	local r = S.sel
 	if not r then return L["Buy …"], false end
 	if S.loading or S.inflight == "listing" then return L["Searching …"], false end
-	if buy.state then return L["Busy: the Profit side buys"], false end
+	if buy.state and not ns.CheckYields() then return L["Busy: a snipe is being bought"], false end
 	if r.commodity then
 		if S.buying == "quoting" then return L["Getting the price …"], false end
 		if S.buying == "confirming" then return L["Buying …"], false end
@@ -927,7 +997,7 @@ local function PlaceBid(a)
 	local per = a.per or a.qty
 	local more = a.qty > per
 	S.sent = S.sent or {}
-	S.sent[a.auctionID] = { name = r.name, qty = per, cost = a.buyout, at = GetTime(), id = r.id, more = more }
+	S.sent[a.auctionID] = { name = r.name, qty = per, cost = a.buyout, at = GetTime(), id = r.id, more = more, row = r }
 	if more then
 		a.qty, a.waitAt = a.qty - per, GetTime()
 	else
@@ -956,7 +1026,8 @@ end
 -- Asks first in our own popup when the price is far over the usual (setting); else at once.
 local function Guarded(unit, go)
 	local pct = S.Over(unit)
-	if not pct then return go() end
+	local yes = S.overOk
+	if not pct or yes and yes.r == S.sel and unit <= yes.unit then return go() end
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if not (UI and UI.Confirm) then return go() end
 	local r = S.sel
@@ -965,7 +1036,14 @@ local function Guarded(unit, go)
 		title = L["Far over the usual price"],
 		text = "|cffff5a4a" .. L["%s costs %s each: %d%% over its usual price of %s."]:format(r.name or "?", Money(unit), pct, Money(r.usual)) .. "|r",
 		accept = L["Buy anyway"], cancel = L["Cancel"],
-		onAccept = go,
+		-- the game refused a purchase started from the question's button (ADDON_ACTION_BLOCKED, Ben, Dec 28):
+		-- the yes is kept for this item up to this price, the next click on the big button buys
+		onAccept = function()
+			if S.sel ~= r then return end
+			S.overOk = { r = r, unit = unit }
+			Status(L["Allowed for this item: click the button once more to buy."])
+			ns.RefreshWindow()
+		end,
 	})
 end
 
@@ -973,6 +1051,8 @@ function S.Action()
 	local r = S.sel
 	local _, enabled = S.ButtonState()
 	if not (r and enabled and ns.ahOpen) then return end
+	S.actAt = GetTime()
+	ns.YieldCheck()
 	if r.commodity then
 		if S.buying == "quote" then
 			if GetMoney() < (S.quote or 0) then
@@ -981,6 +1061,8 @@ function S.Action()
 				return
 			end
 			S.buying, S.buyAt = "confirming", GetTime()
+			-- what is on its way: another item or amount may be picked before the answer
+			S.confirming = { r = r, qty = S.qty, total = S.quote }
 			AH.ConfirmCommoditiesPurchase(r.id, S.qty)
 			ns.RefreshWindow()
 			return
@@ -995,8 +1077,10 @@ end
 
 function S.SetQty(n)
 	n = floor(tonumber(n) or 1)
+	local old = S.qty
 	S.qty = max(1, min(n, 99999))
-	if S.buying == "quote" then S.CancelQuote() end
+	-- a price under way is for the old amount: it must not stand next to the new one
+	if S.buying == "quote" or (S.buying == "quoting" and S.qty ~= old) then S.CancelQuote() end
 	ns.RefreshWindow()
 end
 
@@ -1004,9 +1088,27 @@ end
 -- Events of our own (the main handlers only act on the Profit side's state)
 ---------------------------------------------------------------------------
 
+-- A purchase, for the books: the finds of the addon's own groups (GroupScan.lua), else what you paid, for
+-- the break-even on Sell.
+function S.Record(row, id, name, qty, cost)
+	local G = ns.Groups
+	-- to disenchant: never sold as it is, so not in the books of the groups
+	local group = not (row and row.de) and ns.GroupBook and ns.GroupBook.Bought(row, id, name, qty, cost) or nil
+	if not (G and G.Own and G.Own.Record(row, qty, cost)) and ns.Paid then ns.Paid.Add(id, name, qty, cost, nil, group) end
+	if G and G.Stock then G.Stock.Bought(id, name, qty) end
+	-- a reagent of the crafting tab's run, for the balance (CraftPlan.lua)
+	if not (row and row.group) and ns.CraftPlan and ns.CraftPlan.Record then ns.CraftPlan.Record(id, qty, cost) end
+end
+
 local ev = {}
 function ev.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
-	if S.inflight == "browse" or S.inflight == "more" then S.ReadBrowse() end
+	if S.inflight ~= "browse" and S.inflight ~= "more" then return end
+	if not S.queryAt then
+		-- the answer of a search cleared meanwhile (S.Reset)
+		S.inflight, S.doneAt = nil, GetTime()
+		return
+	end
+	S.ReadBrowse()
 end
 ev.AUCTION_HOUSE_BROWSE_RESULTS_ADDED = ev.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED
 function ev.COMMODITY_SEARCH_RESULTS_UPDATED(id)
@@ -1023,8 +1125,15 @@ function ev.ITEM_SEARCH_RESULTS_UPDATED(key)
 	end
 end
 ev.ITEM_SEARCH_RESULTS_ADDED = ev.ITEM_SEARCH_RESULTS_UPDATED
-function ev.COMMODITY_PRICE_UPDATED(_, total)
+function ev.COMMODITY_PRICE_UPDATED(unit, total)
 	if S.buying ~= "quoting" then return end
+	-- a material group's row: never above its limit (GroupsMat.lua)
+	if ns.QuoteRefused and ns.QuoteRefused(S.sel, S.qty, unit, total, S.estimate) then
+		S.CancelQuote()
+		Status(L["Not bought: the price is above the group's limit now."])
+		S.Open(S.sel)
+		return
+	end
 	S.buying, S.quote, S.quoteAt = "quote", total, GetTime()
 	if total and S.estimate and total > S.estimate then
 		Status(L["The price rose to %s meanwhile: confirm or change the amount."]:format(Money(total)))
@@ -1041,12 +1150,18 @@ function ev.COMMODITY_PRICE_UNAVAILABLE()
 end
 function ev.COMMODITY_PURCHASE_SUCCEEDED()
 	if S.buying ~= "confirming" then return end
-	local r = S.sel
-	S.buying = nil
-	Status(L["Bought: %s ×%d for %s."]:format(r and r.name or "?", S.qty, Money(S.quote or 0)))
+	local p = S.confirming
+	local r, bought = p and p.r, p and p.qty or S.qty
+	S.buying, S.confirming = nil, nil
+	Status(L["Bought: %s ×%d for %s."]:format(r and r.name or "?", bought, Money(p and p.total or 0)))
 	S.quote = nil
-	local bought = S.qty
-	if r then S.Open(r) end -- the auctions as they are now
+	if r and p then S.Record(r, r.id, r.name, bought, p.total) end
+	if ns.GroupBought then ns.GroupBought(r, bought) end
+	if r and S.sel == r then
+		S.Open(r) -- the auctions as they are now
+	else
+		ns.RefreshWindow()
+	end
 	if r and ns.OnShopBought then pcall(ns.OnShopBought, r.id, bought) end
 	if r and ns.CraftBought then pcall(ns.CraftBought, r.id, bought) end -- crafting tab (CraftPlan.lua)
 end
@@ -1060,11 +1175,15 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	local p = S.sent and S.sent[auctionID]
 	if not p then return end
 	S.sent[auctionID] = nil
+	S.Record(p.row, p.id, p.name, p.qty, p.cost)
 	Status(L["Bought: %s ×%d for %s."]:format(p.name or "?", p.qty, Money(p.cost)))
 	if ns.OnShopBought then pcall(ns.OnShopBought, p.id, p.qty) end
 	if ns.CraftBought then pcall(ns.CraftBought, p.id, p.qty) end
 	-- more auctions of the row at that price: read them again, the next click buys the next one
-	if p.more and S.sel and S.sel.id == p.id and not S.inflight then S.Open(S.sel) end
+	-- (a watched item or one of Market Flips: always, its limit is checked again)
+	local own = p.row and p.row.mat
+	if own and ns.GroupBought then ns.GroupBought(p.row, p.qty) end
+	if (p.more or own) and S.sel and S.sel.id == p.id and not S.inflight then S.Open(S.sel) end
 end
 -- Item data comes in bursts (hundreds of events a second while the auction house loads names,
 -- Auctionator and the bags ask for theirs; Ben's SpikeSpotter log, Dec 25: 40-86 ms per frame for a
@@ -1105,6 +1224,11 @@ function S.FlushArrived()
 	S.flushRow, S.flushChanged = nil, nil
 	wipe(arrived)
 	S.missing = next(S.waiting) ~= nil
+	if S.variant then
+		S.VariantFilter(S.results)
+		if S.VariantDone() then return end
+		changed = true
+	end
 	if not changed then return end
 	-- a sort by level or DPS takes the values that came in
 	if resort and (S.sort.key == "level" or S.sort.key == "dps") then S.SortResults() end
@@ -1140,9 +1264,38 @@ S.events = ev
 -- Opening an item or a search from elsewhere (other tabs, the tooltip, Waylaid)
 ---------------------------------------------------------------------------
 
-function ns.ShowBuyTab(name)
+-- Where the player comes from when an item or a search opens here from somewhere else: { label, go }; nil
+-- on Search and its own pages (2.1, Ben, Dec 28: Shift-click an item on Sell, look at its prices, go back).
+function S.Origin()
+	local side = ns.Side()
+	if side == "sell" then return { label = L["Sell"], go = function() ns.SetSide("sell") end } end
+	if db and db.tab == "craft" then return { label = L["Crafting"], go = ns.ShowCraft } end
+	if side == "buy" then return { label = L["Snipe"], go = function() ns.SetSide("buy") end } end
+	for _, t in ipairs(TABS) do
+		if t.key == S.tab and t.key ~= "Search" then return { label = t.label, go = function() S.SetTab(t.key) end } end
+	end
+end
+
+-- The Back button: the same as a click on that side or tab.
+function S.GoBack()
+	local from = S.from
+	S.from = nil
+	if from then from.go() end
+end
+
+-- fresh: opened on its own, without a way back.
+function ns.ShowBuyTab(name, fresh)
+	if not ns.FeatureOn("buy") then return end
+	S.from, S.fromAt = not fresh and (S.Origin() or S.from) or nil, GetTime()
 	if ns.Side() ~= "shop" then ns.SetSide("shop") end
 	S.SetTab(ALIAS[name] or name)
+end
+
+-- Buy switched off: what waits or goes on by itself is dropped.
+function ns.ShopOff()
+	ns.ShopLeave()
+	S.pending, S.batch, S.variant, S.holdUntil = nil, nil, nil, nil
+	S.loading, S.searching = false, false
 end
 
 -- The filters of a shopping list term (Shopping.lua S.Filters): exact, minLevel, maxLevel,
@@ -1160,7 +1313,7 @@ end
 -- Shows an item's auctions on the Search tab. qty: the amount to buy of a commodity (the Waylaid
 -- goal planner's buy list); the purchase stays the player's click.
 function ns.ShopOpenItem(itemID, qty)
-	if not itemID then return end
+	if not (itemID and ns.FeatureOn("buy")) then return end
 	ns.ShowBuyTab("Search")
 	local key = AH.MakeItemKey and AH.MakeItemKey(itemID) or { itemID = itemID }
 	local r = { key = key, id = itemID, qty = 0, unit = 0 }
@@ -1170,19 +1323,147 @@ function ns.ShopOpenItem(itemID, qty)
 	if tonumber(qty) and qty > 1 then S.qty = min(floor(qty), 99999) end
 end
 
--- Searches a name on the Search tab (exact: the exact match filter).
-function ns.ShopSearch(text, exact)
-	ns.ShowBuyTab("Search")
-	S.node = nil
-	if exact ~= nil then S.exact = exact and true or false end
-	S.Search(text)
-	if S.box then S.box:SetText(S.text or "") end
-end
-
 -- For the other tabs (BuyKit.lua, Shopping.lua, Waylaid.lua, History.lua):
 ns.BuySearchItem = ns.ShopOpenItem
+
+-- The name in the search box, as if typed (shift-click: the player sees what is searched).
+function S.ShowTerm(name)
+	S.text = name
+	if S.box then S.box:SetText(name) end
+end
+
+-- A plain item (or a variant whose exact item key is known): its auctions by that key, the name in
+-- the search box and the item as the result list behind them.
+function S.OpenNamed(id, name, key)
+	if not ns.FeatureOn("buy") then return end
+	ns.ShowBuyTab("Search")
+	S.node, S.batch, S.maxPrice, S.variant = nil, nil, nil, nil
+	if key then
+		local r = { key = key, id = id, qty = 0, unit = 0 }
+		if not KeyInfo(r) then r.name = name or ("item:" .. id) end
+		r.usual = Usual(key, id)
+		S.Open(r)
+	else
+		ns.BuySearchItem(id)
+	end
+	if name then S.ShowTerm(name) end
+	if S.sel and S.sel.id == id then S.results, S.full, S.searching = { S.sel }, true, false end
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- An item that has no key to hand (a link of a random-suffix variant, or gear, whose key carries
+-- the item level): a browse search by its full name, filtered to exactly this item. base: the
+-- item's own name without suffix, searched instead when the full name finds nothing.
+function S.SearchExact(id, name, base)
+	if not ns.FeatureOn("buy") then return end
+	ns.ShowBuyTab("Search")
+	S.node = nil
+	S.usable = false -- "Usable only" would hide the item asked for
+	S.ApplyFilters(nil)
+	S.Search(name)
+	S.ShowTerm(name)
+	S.variant = { id = id, name = name, plain = name == base, base = base ~= name and base or nil }
+end
+
+-- Keeps the rows of the item asked for. A row whose own name is not loaded yet stays until it is.
+function S.VariantFilter(out)
+	local v = S.variant
+	for i = #out, 1, -1 do
+		local r = out[i]
+		local keep = r.id == v.id
+		if keep then
+			local suffix = tonumber(r.key.itemSuffix) or 0
+			if v.plain then
+				keep = suffix == 0
+			else
+				local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(r.key)
+				if info and info.itemName then
+					keep = info.itemName == v.name
+				else
+					keep = suffix ~= 0
+					if keep then S.missing, S.waiting[r.id] = true, true end
+				end
+			end
+		end
+		if not keep then table.remove(out, i) end
+	end
+end
+
+local function NamesLoaded(out)
+	if S.variant.plain then return true end
+	for _, r in ipairs(out) do
+		local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(r.key)
+		if not (info and info.itemName) then return false end
+	end
+	return true
+end
+
+-- The browse answer is complete: one match opens its auctions, several stay listed, none says so
+-- (after one more search by the base name). true when it took over.
+function S.VariantDone()
+	local v = S.variant
+	if not (v and S.full and NamesLoaded(S.results)) then return false end
+	local n = #S.results
+	if n == 0 and v.base and not v.again then
+		v.again, S.searching, S.full = true, true, false
+		local q = S.Query()
+		q.searchString = v.base
+		Ask("browse", function() AH.SendBrowseQuery(q) end)
+		ns.RefreshWindow()
+		return true
+	end
+	S.variant = nil
+	if n == 0 then
+		Status(L["%s: none on sale."]:format(v.name))
+	elseif n == 1 then
+		S.Open(S.results[1])
+	else
+		return false
+	end
+	ns.RefreshWindow()
+	return true
+end
+
+-- Shift + left-click on an item (chat link, bag, VendorFloor's lists) searches it on the Buy side
+-- while VendorFloor is on screen at the auction house. item: an item ID or link, key: its item key
+-- when the list has one. true when searched.
+-- A focused edit box (chat, any field) keeps the game's own shift-click.
+-- WoW Forever writes a random suffix as a bonus ID in the link, not in its suffix field (see
+-- Variants.lua): a variant is told by its name differing from the item's own.
+function ns.ShiftSearch(item, key)
+	local f = ns.ui
+	-- Buy switched off: the game's own shift-click stays
+	if not (item and ns.ahOpen and f and f.IsVisible and f:IsVisible() and ns.FeatureOn("buy")) then return false end
+	if not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
+	if GetMouseButtonClicked and GetMouseButtonClicked() == "RightButton" then return false end
+	if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return false end
+	local active = _G["ChatEdit_GetActiveWindow"] -- older clients; by name: deprecated in the annotations
+	if active and active() then return false end
+	if ChatFrameUtil and ChatFrameUtil.GetActiveWindow and ChatFrameUtil.GetActiveWindow() then return false end
+	local link = type(item) == "string" and item or nil
+	local id = tonumber(item) or (link and tonumber(link:match("item:(%d+)")))
+	if not id then return false end
+	local base = ns.GetItemInfo(id)
+	local name = link and link:match("|h%[(.-)%]|h")
+	if not name or name == "" then name = base end
+	local suffix = type(key) == "table" and tonumber(key.itemSuffix) or 0
+	local gear = ns.KeepsLevel and ns.KeepsLevel(id)
+	if type(key) == "table" and key.itemID == id and (suffix ~= 0 or (gear and (tonumber(key.itemLevel) or 0) > 0)) then
+		ns.BuyOpenNamed(id, name, key)
+	elseif name and (gear or (base and name ~= base)) then
+		ns.BuySearchExact(id, name, base or name)
+	else
+		ns.BuyOpenNamed(id, name)
+	end
+	return true
+end
+ns.BuyOpenNamed, ns.BuySearchExact = S.OpenNamed, S.SearchExact
+if HandleModifiedItemClick and hooksecurefunc then
+	hooksecurefunc("HandleModifiedItemClick", function(link) ns.ShiftSearch(link) end)
+end
 -- One term with a shopping list's filters.
 function ns.BuySearchTerm(term, filters)
+	if not ns.FeatureOn("buy") then return end
 	ns.ShowBuyTab("Search")
 	S.node = nil
 	S.ApplyFilters(filters)
@@ -1193,7 +1474,7 @@ function ns.BuySearchTerm(term, filters)
 end
 -- A whole list in one go ({ { term, filters }, ... }), the results grouped per term.
 function ns.BuySearchList(terms, name)
-	if type(terms) ~= "table" or not terms[1] then return end
+	if type(terms) ~= "table" or not terms[1] or not ns.FeatureOn("buy") then return end
 	ns.ShowBuyTab("Search")
 	S.node = nil
 	S.ApplyFilters(terms[1].filters)
@@ -1290,34 +1571,18 @@ local COLS = { "name", "level", "dps", "qty", "usual", "unit" }
 -- narrow number columns in the small font, right-aligned, so the name gets one line where the
 -- window allows (Ben, Dec 24: every name wrapped)
 local COL_W = { level = 30, dps = 40, qty = 52, usual = 84, unit = 100 }
+-- one item's listings head this column "AVAILABLE": wider than the results' "ON SALE"
+local LISTING_QTY_W = 76
 local COL_GAP = 6
 S.COLS = COLS
 
-function ns.BuildShop(f)
-	if f.shop then return end
+-- The Buy side's tabs: icon and text, the open one (get()) gold with a line under it. Returns the buttons and
+-- the row.
+local function TabBar(parent, get)
 	local C = ns.C
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	local art = UI and UI.Art and UI:Art("VendorFloor") or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
-	local panel = CreateFrame("Frame", nil, f.body, "BackdropTemplate")
-	if f.modern then
-		panel:SetPoint("TOPLEFT", f.body, "TOPLEFT", 1, 0)
-		panel:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -1, 1)
-	else
-		panel:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -42)
-		panel:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", 0, 0)
-	end
-	panel:SetFrameLevel(f.body:GetFrameLevel() + 40)
-	ns.Flat(panel, C.bg, { 0, 0, 0, 0 })
-	panel:EnableMouse(true)
-	panel:EnableMouseWheel(true)
-	panel:SetScript("OnMouseWheel", function() end)
-	panel:Hide()
-	f.shop = panel
-	S.panel, S.win = panel, f
-	MakeTabs()
-
-	-- tabs: icon and text, the open one gold with a line under it
-	local tabRow = CreateFrame("Frame", nil, panel)
+	local tabRow = CreateFrame("Frame", nil, parent)
 	tabRow:SetPoint("TOPLEFT", 0, 0)
 	tabRow:SetPoint("TOPRIGHT", 0, 0)
 	tabRow:SetHeight(42)
@@ -1329,7 +1594,7 @@ function ns.BuildShop(f)
 	local holder = CreateFrame("Frame", nil, tabRow)
 	holder:SetPoint("TOP", 0, 0)
 	holder:SetHeight(42)
-	S.tabButtons = {}
+	local buttons = {}
 	local x = 0
 	for _, t in ipairs(TABS) do
 		local b = CreateFrame("Button", nil, holder)
@@ -1351,7 +1616,7 @@ function ns.BuildShop(f)
 		b.under:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
 		b.key = t.key
 		function b:Paint()
-			local on = S.tab == self.key
+			local on = get() == self.key
 			local c = on and C.gold or (self:IsMouseOver() and C.text or C.muted)
 			self.text:SetTextColor(c[1], c[2], c[3])
 			self.icon:SetVertexColor(c[1], c[2], c[3], 1)
@@ -1359,10 +1624,62 @@ function ns.BuildShop(f)
 		end
 		b:SetScript("OnEnter", function(self) self:Paint() end)
 		b:SetScript("OnLeave", function(self) self:Paint() end)
-		b:SetScript("OnClick", function(self) S.SetTab(self.key) end)
-		S.tabButtons[#S.tabButtons + 1] = b
+		b:SetScript("OnClick", function(self) S.GoTab(self.key) end)
+		buttons[#buttons + 1] = b
 	end
 	holder:SetWidth(x - 6)
+	-- wider than the window: smaller as a whole, never over its edge (Ben, Dec 28)
+	local wide = x - 6
+	local function FitBar()
+		local room = (parent:GetWidth() or 0) - 16
+		holder:SetScale(room > 0 and room < wide and room / wide or 1)
+	end
+	tabRow:SetScript("OnSizeChanged", FitBar)
+	FitBar()
+	return buttons, tabRow
+end
+
+-- A click on one of them: Crafting is drawn in the window itself (ns.ShowCraft), the others in the panel.
+function S.GoTab(key)
+	S.from = nil
+	if key == "Crafting" then return ns.ShowCraft() end
+	S.SetTab(key)
+	if ns.Side() ~= "shop" then ns.SetSide("shop") end
+end
+
+-- The same tabs above the crafting list.
+function ns.ShowCraftTabs(on)
+	local f = S.win
+	if not f then return end
+	if on and not S.craftBar then
+		S.craftButtons, S.craftBar = TabBar(f.body, function() return "Crafting" end)
+	end
+	if S.craftBar then S.craftBar:SetShown(on) end
+	for _, b in ipairs(on and S.craftButtons or {}) do b:Paint() end
+end
+
+function ns.BuildShop(f)
+	if f.shop then return end
+	local C = ns.C
+	local panel = CreateFrame("Frame", nil, f.body, "BackdropTemplate")
+	if f.modern then
+		panel:SetPoint("TOPLEFT", f.body, "TOPLEFT", 1, 0)
+		panel:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -1, 1)
+	else
+		panel:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -42)
+		panel:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", 0, 0)
+	end
+	panel:SetFrameLevel(f.body:GetFrameLevel() + 40)
+	ns.Flat(panel, C.bg, { 0, 0, 0, 0 })
+	panel:EnableMouse(true)
+	panel:EnableMouseWheel(true)
+	panel:SetScript("OnMouseWheel", function() end)
+	panel:Hide()
+	f.shop = panel
+	S.panel, S.win = panel, f
+	MakeTabs()
+
+	S.tabButtons = TabBar(panel, BarKey)
 
 	local content = CreateFrame("Frame", nil, panel)
 	content:SetPoint("TOPLEFT", 0, -43)
@@ -1383,23 +1700,36 @@ function S.SetTab(key)
 	if not S.panel then S.tab = key or "Search" return end
 	local t
 	for _, x in ipairs(TABS) do if x.key == key then t = x end end
+	local sub = ns.BuyTabs[key]
+	if not t and sub and sub.sub then t = { key = key, label = sub.label or key, sub = true } end
 	t = t or TABS[1]
 	local old = S.tab
 	S.tab = t.key
 	if not S.panel then return end
-	for _, x in ipairs(TABS) do
-		local page = S.pages[x.key]
-		local m = Module(x)
-		if x.key ~= t.key then
-			if page then page:Hide() end
-			if m and m.Hide and page and old == x.key then pcall(m.Hide) end
+	for name, page in pairs(S.pages) do
+		if name ~= t.key then
+			page:Hide()
+			local m = ns.BuyTabs[name]
+			if m and m.Hide and old == name then pcall(m.Hide) end
 		end
 	end
 	local page = S.pages[t.key]
 	local m = Module(t)
 	if not page and m and m.Build then
 		page = CreateFrame("Frame", nil, S.content)
-		page:SetAllPoints()
+		if t.sub then
+			-- a page of Search: the way back above it
+			page:SetPoint("TOPLEFT", 0, -40)
+			page:SetPoint("BOTTOMRIGHT", 0, 0)
+			local back = ns.FlatButton(page, 90, 24)
+			back:SetText("‹ " .. L["Search"])
+			back:SetWidth(ceil(back:GetFontString():GetStringWidth() + 28))
+			back:SetPoint("BOTTOMLEFT", page, "TOPLEFT", 16, 4)
+			back:SetScript("OnClick", function() S.SetTab("Search") end)
+			page.back = back
+		else
+			page:SetAllPoints()
+		end
 		local ok, err = pcall(m.Build, page)
 		if not ok then ns.Print(tostring(err)) end
 		S.pages[t.key] = page
@@ -1416,8 +1746,7 @@ end
 -- while the Buy side's panel lies over them: with the window look's opacity they showed through the
 -- panel (Ben, Dec 24: a faded "Share" behind the Buy button). What the Profit side shows or hides
 -- meanwhile is kept and applied when the panel goes.
-local function Cover(on)
-	local panel = S.panel
+function ns.CoverBody(panel, on)
 	local body = panel and panel:GetParent()
 	-- only in the modern look, where the panel covers the whole body (the old look keeps tabs above it)
 	if not (body and S.win and S.win.modern) then return end
@@ -1454,13 +1783,12 @@ local function Cover(on)
 		end
 	end
 end
-S.Cover = Cover
 
 function ns.ShowShop(on)
 	local panel = S.panel
 	if not panel or (panel:IsShown() and true or false) == on then return end
 	panel:SetShown(on)
-	Cover(on)
+	ns.CoverBody(panel, on)
 	if on then
 		if not S.nodes[1] then S.nodes = S.ReadCategories() end
 		S.SetTab(S.tab)
@@ -1486,8 +1814,34 @@ function S.BuildSearch(page)
 	glass:SetPoint("LEFT", 8, 0)
 	glass:SetTexture(ART .. "search")
 	glass:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
-	box:SetTextInsets(28, 8, 0, 0)
-	box:SetScript("OnTextChanged", function(self) hint:SetShown(self:GetText() == "") end)
+	box:SetTextInsets(28, 26, 0, 0)
+	-- the x empties the search: back to the start page with the recent searches and the lists
+	local clear = CreateFrame("Button", nil, box)
+	clear:SetSize(22, 22)
+	clear:SetPoint("RIGHT", -2, 0)
+	clear.tex = clear:CreateTexture(nil, "OVERLAY")
+	clear.tex:SetTexture(ART .. "close")
+	clear.tex:SetSize(12, 12)
+	clear.tex:SetPoint("CENTER")
+	clear.tex:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
+	clear:SetScript("OnEnter", function(self)
+		self.tex:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine(L["Clear the search"])
+		GameTooltip:AddLine(L["Shows your recent searches and lists again."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	clear:SetScript("OnLeave", function(self)
+		self.tex:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
+		GameTooltip:Hide()
+	end)
+	clear:SetScript("OnClick", function() box:ClearFocus() S.Reset() end)
+	ns.TipGone(clear)
+	S.clearBtn = clear
+	box:SetScript("OnTextChanged", function(self)
+		hint:SetShown(self:GetText() == "")
+		clear:SetShown(self:GetText() ~= "" or not S.AtHome())
+	end)
 	box:SetScript("OnEnterPressed", function(self)
 		self:ClearFocus()
 		S.Search(self:GetText())
@@ -1502,6 +1856,15 @@ function S.BuildSearch(page)
 	-- while typing the box suggests from that history first, then item names (the watchlist's index)
 	if ns.SearchSuggest then ns.SearchSuggest(box) end
 	S.row1, S.goBtn = row1, go
+	-- the way back to where the item was clicked (S.Origin), left of the search box
+	local from = ns.FlatButton(page, 80, 28)
+	from:SetPoint("TOPLEFT", 12, -12)
+	from:SetOn(true)
+	from:SetScript("OnClick", S.GoBack)
+	from:Hide()
+	S.fromBtn = from
+	-- the page has two gold buttons: Search is the one while there is nothing to buy from
+	ns.GoldButton(go, function() return not S.sel and not (S.results and S.results[1]) and box:GetText() ~= "" end)
 	-- the category selected in the tree as a small chip right of Search (Ben, Dec 25): it shows that
 	-- the filter is set; a click removes it
 	local chip = ns.FlatButton(row1, 80, 22)
@@ -1514,6 +1877,7 @@ function S.BuildSearch(page)
 		GameTooltip:Show()
 	end)
 	chip:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.TipGone(chip)
 	chip:Hide()
 	S.catChip = chip
 
@@ -1581,6 +1945,7 @@ function S.BuildSearch(page)
 	end)
 	S.rarityButton = rarity
 	rarity:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.TipGone(rarity)
 	PaintFilters()
 	S.PaintFilters = function()
 		minBox:SetText(S.minLevel or "")
@@ -1654,6 +2019,7 @@ function S.BuildSearch(page)
 			GameTooltip:Show()
 		end)
 		c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		ns.TipGone(c)
 		hdr.cells[i] = c
 	end
 	local back = ns.FlatButton(hdr, 90, 22)
@@ -1669,6 +2035,12 @@ function S.BuildSearch(page)
 	list.empty:SetPoint("RIGHT", -16, 0)
 	list.empty:SetJustifyH("CENTER")
 	list:SetScript("OnSizeChanged", function() if page:IsShown() then ns.RefreshShop() end end)
+	if ns.BuildSearchHome then S.home = ns.BuildSearchHome(list) end -- Shopping.lua
+	if ns.HistoryStrip then S.strip = ns.HistoryStrip(list) end       -- History.lua
+	if S.strip then
+		S.strip:SetPoint("TOPLEFT", 1, -27)
+		S.strip:SetPoint("TOPRIGHT", -1, -27)
+	end
 
 	-- footer: where you are and the status on the left, amount and Buy on the right
 	local line = page:CreateTexture(nil, "ARTWORK")
@@ -1679,7 +2051,7 @@ function S.BuildSearch(page)
 	local action = ns.FlatButton(page, 180, 32, "primary")
 	action:SetPoint("BOTTOMRIGHT", -12, 9)
 	action:SetScript("OnClick", function() S.Action() end)
-	S.action = action
+	S.action = ns.GoldButton(action)
 	local qty = Box(page, 56, true)
 	qty:SetPoint("RIGHT", action, "LEFT", -8, 0)
 	qty:SetHeight(28)
@@ -1695,6 +2067,7 @@ function S.BuildSearch(page)
 		GameTooltip:Show()
 	end)
 	qty:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.TipGone(qty)
 	S.qtyBox = qty
 	-- your gold left of the amount box and the Buy button, on their line (it sat on the button's top
 	-- edge, Ben, Dec 24); the texts on the left get what is left
@@ -1805,6 +2178,7 @@ local function TreeRow(i)
 		S.PaintTreeRow(self)
 		GameTooltip:Hide()
 	end)
+	ns.TipGone(r)
 	r.C = C
 	tree.rows[i] = r
 	return r
@@ -1926,15 +2300,24 @@ local function ListRow(i)
 		S.PaintListRow(self)
 		GameTooltip:Hide()
 	end)
+	ns.TipGone(r)
 	r.C = C
 	list.rows[i] = r
 	return r
 end
 
+local MARKED = { 0.25, 0.65, 0.35, 0.28 }
+
+-- Marks the listings of an item below a unit price (the Sell side's buy-below button).
+function ns.BuyMark(id, below) S.mark = { id = id, below = below } end
+
 function S.PaintListRow(r)
 	local C = ns.C
 	local picked = r.listing and (r.listing == S.pick or (S.sel and S.sel.commodity and r.inQty))
-	local bg = picked and C.goldDim or (r.hover and C.panel or { 0, 0, 0, 0 })
+	-- the listings the Sell side suggests to buy (ns.BuyMark)
+	local a, m = r.listing, S.mark
+	local marked = a and m and S.sel and S.sel.id == m.id and a.unit < m.below and (a.own or 0) < a.qty
+	local bg = picked and C.goldDim or (r.hover and C.panel or marked and MARKED or { 0, 0, 0, 0 })
 	ns.Flat(r, bg, { 0, 0, 0, 0 })
 end
 
@@ -1946,8 +2329,9 @@ local function Columns(w, dps, listing)
 		local key = COLS[i]
 		local skip = (key == "dps" and not dps) or (listing and (key == "dps" or key == "level"))
 		if not skip then
-			cols[key] = { r - COL_W[key], r }
-			r = r - COL_W[key] - COL_GAP
+			local cw = listing and key == "qty" and LISTING_QTY_W or COL_W[key]
+			cols[key] = { r - cw, r }
+			r = r - cw - COL_GAP
 		end
 	end
 	cols.name = { 36, r }
@@ -1965,7 +2349,7 @@ end
 
 function S.RowClick(r, button)
 	if r.result then
-		if button == "RightButton" then return end
+		if button == "RightButton" then return ns.ShowCard({ id = r.result.id, name = r.result.name, key = r.result.key, commodity = r.result.commodity }) end
 		S.Open(r.result)
 		return
 	end
@@ -2026,6 +2410,22 @@ local function RenderListNow()
 	if w <= 0 then return end
 	local hdr = list.hdr
 	local sel = S.sel
+	-- the start page instead of an empty list
+	local home = S.home ~= nil and S.AtHome()
+	if S.home then
+		S.home:SetShown(home)
+		if home then S.home:Refresh() end
+	end
+	if S.clearBtn then S.clearBtn:SetShown(S.box:GetText() ~= "" or not S.AtHome()) end
+	-- an item's price history above its auctions
+	local down = 0
+	if S.strip then
+		S.strip:SetShown(sel ~= nil)
+		if sel then
+			S.strip:SetItem(sel.id)
+			down = S.strip:GetHeight()
+		end
+	end
 	local items = sel and S.listings or S.results
 	local cols = Columns(w, not sel and AnyDps(items), sel ~= nil)
 	local labels
@@ -2051,7 +2451,7 @@ local function RenderListNow()
 			c.sortKey = nil
 		end
 	end
-	local fit = max(floor(((list:GetHeight() or 0) - 32) / ROW_H), 1)
+	local fit = max(floor(((list:GetHeight() or 0) - 32 - down) / ROW_H), 1)
 	S.listOffset = max(min(S.listOffset, #items - fit), 0)
 	local running = 0
 	for i = 1, S.listOffset do
@@ -2071,7 +2471,7 @@ local function RenderListNow()
 			r.result, r.listing, r.inQty = nil, nil, nil
 			if e then
 				r:ClearAllPoints()
-				r:SetPoint("TOPLEFT", list, "TOPLEFT", 1, -28 - (i - 1) * ROW_H)
+				r:SetPoint("TOPLEFT", list, "TOPLEFT", 1, -28 - down - (i - 1) * ROW_H)
 				r:SetPoint("RIGHT", list, "RIGHT", -1, 0)
 				local cells = r.cells
 				local m = C.muted
@@ -2091,7 +2491,7 @@ local function RenderListNow()
 					local others = e.qty - min(e.own or 0, e.qty)
 					running = running + others
 					local mine = (e.own or 0) > 0 and (" |cff9c8f78" .. L["(yours)"] .. "|r") or ""
-					SetCell(cells.name, cols.name[1], cols.name[2], (e.link or sel.name or "?") .. mine)
+					SetCell(cells.name, cols.name[1], cols.name[2], (e.link or sel.name or "?") .. mine, QualityColor(sel.quality))
 					Put(cells, "level", "")
 					Put(cells, "dps", "")
 					Put(cells, "qty", tostring(e.qty), C.text[1], C.text[2], C.text[3])
@@ -2139,7 +2539,9 @@ local function RenderListNow()
 			or L["Type a name and press Enter, or pick a category on the left. Click an item for its auctions."]))
 	end
 	list.empty:SetText(empty or "")
-	list.empty:SetShown(empty and true or false)
+	list.empty:SetPoint("TOPLEFT", 16, -44 - down)
+	list.empty:SetShown(empty and not home and true or false)
+	hdr:SetShown(not home)
 	if ns.UpdateScroll then ns.UpdateScroll(ns.ROWS) end
 end
 function S.RenderList()
@@ -2228,6 +2630,9 @@ function S.RarityMenu(anchor)
 	end
 	m:ClearAllPoints()
 	m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+	-- as large as the window it drops from (the resize grip, UI.lua ns.WinScale)
+	local own, ui = anchor:GetEffectiveScale(), UIParent:GetEffectiveScale()
+	if type(own) == "number" and type(ui) == "number" and ui > 0 then m:SetScale(own / ui) end
 	m:Show()
 end
 
@@ -2248,13 +2653,27 @@ local function RowWidth()
 	local w = S.box:GetWidth() + 8 + S.goBtn:GetWidth()
 	if S.catChip and S.catChip:IsShown() then w = w + 8 + S.catChip:GetWidth() end
 	S.row1:SetWidth(w)
+	-- centred, but never over the Back button
+	local x, from = 0, S.fromBtn
+	local origin = S.from ---@type { label: string, go: function }?
+	from:SetShown(origin ~= nil)
+	if origin then
+		from:SetText("‹ " .. L["Back to %s"]:format(origin.label))
+		from:SetWidth(ceil(TW(from:GetFontString()) + 24))
+		x = max(12 + from:GetWidth() + 10 - ((S.row1:GetParent():GetWidth() or 0) - w) / 2, 0)
+	end
+	S.row1:SetPoint("TOP", x, -12)
 end
 
 -- Redraws the Search tab (ns.Refresh on the Buy side, Search.lua's own changes).
 function ns.RefreshShop()
 	if not (S.panel and S.panel:IsShown()) then return end
 	for _, b in ipairs(S.tabButtons) do b:Paint() end
-	if S.tab ~= "Search" then return end
+	if S.tab ~= "Search" then
+		local m = ns.BuyTabs[S.tab]
+		if m and m.Refresh then m.Refresh() end
+		return
+	end
 	if not S.nodes[1] then S.nodes = S.ReadCategories() end
 	RowWidth()
 	S.RenderTree()

@@ -28,29 +28,6 @@ describe("review fixes (#49)", function()
 		end)
 	end)
 
-	describe("minimum profit per bag slot", function()
-		local d
-		before_each(function()
-			db.minSlot, db.maxUnits, db.minProfit = 5000, 5, 100
-			d = { k = "6000:0:0:0", id = 6000, vendor = 1000, price = 500, mode = "vendor", commodity = true }
-		end)
-		it("does not hold units per purchase to it, in the offer and the quote alike", function()
-			assert.is_true(ns.SlotOK(d, 5, 2500, true))
-			assert.is_false(ns.SlotOK(d, 5, 2500, false))
-			local buy = T.Buy()
-			buy.state, buy.deal, buy.qty = "quoting", d, 5
-			T.handlers.COMMODITY_PRICE_UPDATED(nil, 2500)
-			assert.equal("quote_ok", buy.state)
-		end)
-		it("still cancels a quote below it without the cap", function()
-			db.maxUnits = 0
-			local buy = T.Buy()
-			buy.state, buy.deal, buy.qty = "quoting", d, 5
-			T.handlers.COMMODITY_PRICE_UPDATED(nil, 2500)
-			assert.is_nil(buy.state)
-		end)
-	end)
-
 	describe("partial purchase of stackable goods", function()
 		local function Bought(left)
 			local d = { k = "6000:0:0:0", id = 6000, vendor = 1000, price = 500, count = 15, profit = 7500,
@@ -71,17 +48,6 @@ describe("review fixes (#49)", function()
 			Bought(nil)
 			assert.is_nil(T.Deals()[1])
 		end)
-	end)
-
-	it("a cheaper price for a known variant makes it the first one", function()
-		local d = {}
-		local a, b = { itemID = 1, itemLevel = 10 }, { itemID = 1, itemLevel = 20 }
-		ns.AddVariant(d, a, 100)
-		ns.AddVariant(d, b, 80)
-		assert.equal(b, d.key)
-		ns.AddVariant(d, a, 50)
-		assert.equal(a, d.key)
-		assert.equal(1, d.vi)
 	end)
 
 	it("sends a dropped query again at most three times", function()

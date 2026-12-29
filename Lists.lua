@@ -17,9 +17,6 @@ local C_Container, C_Item = C_Container, C_Item
 
 local ROW_H, ROWS = 24, 10
 
-local function Money(copper)
-	return ns.Money and ns.Money(copper) or tostring(floor(copper or 0))
-end
 
 local function Print(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99VendorFloor:|r " .. msg)
@@ -101,9 +98,33 @@ local function LoadMissing()
 	end)
 end
 
+-- List windows (watchlist, ignore list, hidden on the Sell tab) whose rows wait for an item's data:
+-- asked once per item, the shown windows filled again when it arrives.
+local listWindows, wanted, refill = {}, {}, false
+
+local function WantItem(id)
+	if wanted[id] ~= nil or not (C_Item and C_Item.RequestLoadItemDataByID) then return end
+	wanted[id] = true
+	C_Item.RequestLoadItemDataByID(id)
+end
+
+local function FillWindows()
+	refill = false
+	for _, w in ipairs(listWindows) do
+		if w:IsShown() then w:Fill() end
+	end
+end
+
 -- An item's data arrived: into the index and the name cache; open lists refresh once.
 local function Arrived(id, success)
 	id = tonumber(id)
+	if id and wanted[id] and success ~= false then
+		wanted[id] = false
+		if not refill and C_Timer and C_Timer.After then
+			refill = true
+			C_Timer.After(0.2, FillWindows)
+		end
+	end
 	if not (id and asked[id]) then return end
 	asked[id] = nil
 	if success == false then return end
@@ -261,7 +282,7 @@ local function Suggest(box, o)
 	o = o or {}
 	local source, delay = o.source or Matches, o.delay or 0.2
 	local list = CreateFrame("Frame", nil, box, "BackdropTemplate")
-	-- in VendorFloor's style colours (round 13), the game's tooltip look with the Blizzard style
+	-- in VendorFloor's style colours (round 13)
 	local modern = ns.DialogModern and ns.DialogModern() and ns.C and ns.Flat
 	if modern then
 		ns.Flat(list, ns.C.panel, ns.C.line)
@@ -377,14 +398,10 @@ local DIALOG_BACKDROP = {
 -- own look (round 13, Ben: "every extra window should match its parent addon"): with a VendorFloor
 -- style a BencepoUI window with the compact header (logo and name), the style's colours (ns.C,
 -- the same tables as the main window), the window look's opacity and background live through the
--- library's paint, the accent from the style; with the style "Auction house (Blizzard)" the game's
--- own frame, as the auction house window then has. w.dy: how much lower the content starts than
+-- library's paint, the accent from the style; without the library the game's own frame. w.dy: how much lower the content starts than
 -- under the game's title bar, so one layout serves both.
 local HEAD_H = 40
-local function Modern()
-	local db = ns.db
-	return not (db and db.style == "blizzard")
-end
+local function Modern() return ns.C ~= nil and ns.Flat ~= nil end
 ns.DialogModern = Modern
 
 local function LibUI() return _G.LibStub and _G.LibStub("BencepoUI-1.0", true) end
@@ -420,6 +437,7 @@ local function DialogWindow(name, width, height)
 	if Modern() and UI and type(UI.CreateWindow) == "function" and C then
 		local dy = HEAD_H + 6 - 30
 		w = UI:CreateWindow({ name = name, addon = "VendorFloor", title = "VendorFloor", compact = HEAD_H,
+			logo = "Interface\\AddOns\\VendorFloor\\Icons\\logo-small", -- readable at 26 px (Ben, Dec 28: variant A)
 			width = width, height = height + dy, theme = C, accent = C.gold })
 		w.modern, w.dy = true, dy
 		w.title = w.headTitle and TitleProxy(w, w.headTitle, width) or w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -450,7 +468,7 @@ local function DialogWindow(name, width, height)
 	return w
 end
 
--- A button of an extra window: VendorFloor's flat button in its styles, the game's in the Blizzard one.
+-- A button of an extra window: VendorFloor's flat button in its styles.
 local function DialogButton(parent, width, height)
 	if Modern() and ns.FlatButton then return ns.FlatButton(parent, width, height) end
 	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -458,7 +476,7 @@ local function DialogButton(parent, width, height)
 	return b
 end
 
--- An input field in the style's colours (the game's frame in the Blizzard style).
+-- An input field in the style's colours.
 local function StyleBox(box)
 	local C = ns.C
 	if not (Modern() and C and ns.Flat) then return box end
@@ -529,6 +547,7 @@ local function ListWindow(name, title, topHeight)
 		row:SetScript("OnLeave", function(self)
 			if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 		end)
+		ns.TipGone(row)
 		w.rows[i] = row
 	end
 	w.empty = w:CreateFontString(nil, "OVERLAY", "GameFontDisable")
@@ -552,10 +571,19 @@ local function ListWindow(name, title, topHeight)
 			row.removeFn = it and it.remove or nil
 			if it then
 				-- an entry without item (an ignored recipe whose product is unknown) shows its own text and icon
-				local link, icon
-				if it.id then _, link, _, _, _, _, _, _, _, icon = GetItemInfo(it.id) end
+				local link, icon, text
+				if it.id then
+					_, link, _, _, _, _, _, _, _, icon = GetItemInfo(it.id)
+					icon = icon or it.icon or (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(it.id))
+				end
+				text = link or it.text
+				if it.id and not link then
+					WantItem(it.id)
+					local cache = not text and NameCache()
+					text = text or cache and cache[it.id] or (wanted[it.id] and L["Loading…"])
+				end
 				row.icon:SetTexture(icon or it.icon or 134400)
-				row.text:SetText(link or it.text or ("item:" .. tostring(it.id)))
+				row.text:SetText(text or ("item:" .. tostring(it.id)))
 				row.detail:SetText(it.detail or "")
 				row:Show()
 			else
@@ -573,6 +601,7 @@ local function ListWindow(name, title, topHeight)
 		self.items = self:Items()
 		self:Render()
 	end
+	listWindows[#listWindows + 1] = w
 	w:HookScript("OnShow", function(self) self:Fill() end)
 	w:Hide()
 	return w
@@ -707,14 +736,6 @@ end
 -- Watchlist: itemID -> { max = copper per unit, qty = units still wanted (0: any), name }
 ---------------------------------------------------------------------------
 
-local wishWin
-local flipWin -- the item check of the Market Flips tab (below)
-
-local function WishDetail(want)
-	local text = L["up to %s"]:format(Money(want.max))
-	if (want.qty or 0) > 0 then text = text .. "; " .. L["%d× wanted"]:format(want.qty) end
-	return text
-end
 
 -- After a watchlist purchase: count down the units still wanted; done when none are left.
 function ns.WishBought(itemID, qty, mode)
@@ -725,10 +746,8 @@ function ns.WishBought(itemID, qty, mode)
 	want.qty = want.qty - (qty or 1)
 	if want.qty <= 0 then
 		db.wishlist[itemID] = nil
-		if ns.DropFinds then ns.DropFinds(itemID, "wish") end
 		Print(L["Watchlist: %s complete, removed from the list."]:format(select(2, GetItemInfo(itemID)) or want.name or itemID))
 	end
-	if wishWin and wishWin:IsShown() then wishWin:Fill() end
 end
 
 -- Shift-click on an item puts its link into the focused item field.
@@ -751,179 +770,129 @@ local function InsertLink(link)
 		ib:SetText(link)
 		return true
 	end
-	local cb = flipWin and flipWin.box
-	if cb and cb:HasFocus() then
-		cb:SetText(link)
-		return true
-	end
 end
 if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", InsertLink) end
 if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", InsertLink) end
 
-function ns.ToggleWishlist()
-	if not wishWin then
-		wishWin = ListWindow("VendorFloorWishlistFrame", L["VendorFloor: watchlist"], 58)
-		wishWin.empty:SetText(L["Nothing watched yet. Shift-click an item into the field above, set your price limit and click \"Add\"."])
-		function wishWin:RemoveItem(id)
-			local db = ns.db
-			if db and db.wishlist then db.wishlist[id] = nil end
-			if ns.DropFinds then ns.DropFinds(id, "wish") end
-		end
-		function wishWin:Items()
-			local db, list = ns.db, {}
-			if db and db.wishlist then
-				for id, want in pairs(db.wishlist) do
-					list[#list + 1] = { id = id, text = want.name or GetItemInfo(id), detail = WishDetail(want) }
-				end
-			end
-			return ByName(list)
-		end
-		itemBox = InputBox(wishWin, 170, L["Item (shift-click, name or ID)"])
-		itemBox:SetPoint("TOPLEFT", 22, -54 - wishWin.dy)
-		Suggest(itemBox)
-		local priceBox = InputBox(wishWin, 90, L["Max. price/unit"])
-		wishWin.priceBox = priceBox
-		priceBox:SetPoint("LEFT", itemBox, "RIGHT", 12, 0)
-		local qtyBox = InputBox(wishWin, 40, L["Units"])
-		qtyBox:SetPoint("LEFT", priceBox, "RIGHT", 12, 0)
-		qtyBox:SetNumeric(true)
-		local add = DialogButton(wishWin, 64, 22)
-		add:SetPoint("LEFT", qtyBox, "RIGHT", 8, 0)
-		add:SetText(L["Add"])
-		-- a longer button text (translations) widens the window instead of running over its edge
-		local addWidth = FitButton(add, 64)
-		if type(addWidth) == "number" then wishWin:SetWidth(max(420, 356 + addWidth)) end
-		add:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_TOP")
-			GameTooltip:AddLine(L["Add to watchlist"])
-			GameTooltip:AddLine(L["Price per unit, e.g. 50%s or 1%s 20%s. Units: how many you want in total, empty for any number."]:format(ns.SILVER or "s", ns.GOLD or "g", ns.SILVER or "s"), 1, 1, 1, true)
-			GameTooltip:Show()
-		end)
-		add:SetScript("OnLeave", function(self)
-			if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-		end)
-		local function Add()
-			local db = ns.db
-			if not db then return end
-			local id = ItemID(itemBox:GetText())
-			local price = ns.ParseMoney and ns.ParseMoney(priceBox:GetText())
-			if not id then
-				Print(L["Item not recognised. Shift-click it into the field, or type its exact name or ID."])
-				return
-			end
-			if not price or price < 1 then
-				Print(L["Amount not recognised. Examples: 50%s, 5%s, 1%s 20%s"]:format(ns.COPPER or "c", ns.SILVER or "s", ns.GOLD or "g", ns.SILVER or "s"))
-				return
-			end
-			db.wishlist = db.wishlist or {}
-			db.wishlist[id] = { max = price, qty = tonumber(qtyBox:GetText()) or 0, name = GetItemInfo(id) }
-			-- finds under an earlier limit go; the next round finds the item under this one
-			if ns.DropFinds then ns.DropFinds(id, "wish") end
-			itemBox:SetText("")
-			priceBox:SetText("")
-			qtyBox:SetText("")
-			itemBox:ClearFocus()
-			priceBox:ClearFocus()
-			qtyBox:ClearFocus()
-			wishWin:Fill()
-			if ns.RefreshWindow then ns.RefreshWindow() end
-		end
-		add:SetScript("OnClick", Add)
-		itemBox:SetScript("OnEnterPressed", function() OnEnter(itemBox, Add) end)
-		priceBox:SetScript("OnEnterPressed", Add)
-		qtyBox:SetScript("OnEnterPressed", Add)
+-- The watchlist lives in Buy > Groups (Ben, Dec 28; GroupScan.lua G.Own): its first category. The line
+-- under it adds an item or changes its limit: item, limit per unit, Add.
+local wishAdd
+function ns.WishAdder(parent)
+	if wishAdd then return wishAdd end
+	local w = CreateFrame("Frame", nil, parent)
+	wishAdd = w
+	local function Field(hint)
+		local box = CreateFrame("EditBox", nil, w, "InputBoxTemplate")
+		box:SetHeight(24)
+		box:SetAutoFocus(false)
+		box:SetFontObject("GameFontHighlightSmall")
+		StyleBox(box)
+		box:SetTextInsets(6, 4, 0, 0)
+		local fs = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+		fs:SetPoint("LEFT", 6, 0)
+		fs:SetPoint("RIGHT", -2, 0)
+		fs:SetJustifyH("LEFT")
+		fs:SetWordWrap(false)
+		fs:SetText(hint)
+		box.hint = fs
+		box:HookScript("OnTextChanged", function(self) fs:SetShown((self:GetText() or "") == "") end)
+		box:SetScript("OnEscapePressed", box.ClearFocus)
+		return box
 	end
-	wishWin:SetShown(not wishWin:IsShown())
-end
-
--- From a find's right-click menu: the watchlist with the item and its price filled in.
-function ns.WishPrefill(itemID, price)
-	if not itemID then return end
-	if not wishWin then ns.ToggleWishlist() end
-	wishWin:Show()
-	local _, link = GetItemInfo(itemID)
-	itemBox:SetText(link or tostring(itemID))
-	wishWin.priceBox:SetText(price and ns.PlainMoney and ns.PlainMoney(price) or "")
-	wishWin.priceBox:SetFocus()
-end
-
----------------------------------------------------------------------------
--- Market Flips item check (#95): one item against its market value, with the breakdown
----------------------------------------------------------------------------
-
--- The result lines ({ text, r, g, b }) as one text with colour codes.
-local function ColourLines(lines)
-	local out = {}
-	for i, line in ipairs(lines) do
-		out[i] = ("|cff%02x%02x%02x%s|r"):format(floor(line[2] * 255 + 0.5), floor(line[3] * 255 + 0.5), floor(line[4] * 255 + 0.5), line[1])
-	end
-	return table.concat(out, "\n\n")
-end
-ns.ColourLines = ColourLines
-
-local function ShowFlipResult(d, text)
-	if not flipWin then return end
-	local _, link, _, _, _, _, _, _, _, icon = GetItemInfo(d and d.id or 0)
-	flipWin.item:SetText(link or (d and d.name) or "")
-	flipWin.icon:SetTexture(icon or (d and d.icon) or nil)
-	flipWin.icon:SetShown(d ~= nil)
-	flipWin.result:SetText(text)
-end
-
--- From Buy.lua: the result of a search sent by the check.
-function ns.OnFlipSearch(d, lines)
-	if flipWin and flipWin:IsShown() and flipWin.id == d.id then ShowFlipResult(d, ColourLines(lines)) end
-end
-
-function ns.ToggleFlipSearch()
-	if not flipWin then
-		flipWin = DialogWindow("VendorFloorFlipCheckFrame", 440, 320)
-		flipWin:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
-		flipWin:SetToplevel(true)
-		flipWin.title:SetText(L["VendorFloor: check an item for a flip"])
-		local box = InputBox(flipWin, 260, L["Item (shift-click, name or ID)"])
-		box:SetPoint("TOPLEFT", 22, -54 - flipWin.dy)
-		Suggest(box)
-		flipWin.box = box
-		local check = DialogButton(flipWin, 90, 22)
-		check:SetPoint("LEFT", box, "RIGHT", 8, 0)
-		check:SetText(L["Check"])
-		FitButton(check, 90)
-		flipWin.icon = flipWin:CreateTexture(nil, "ARTWORK")
-		flipWin.icon:SetSize(20, 20)
-		flipWin.icon:SetPoint("TOPLEFT", 18, -88 - flipWin.dy)
-		flipWin.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		flipWin.icon:Hide()
-		flipWin.item = flipWin:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		flipWin.item:SetPoint("LEFT", flipWin.icon, "RIGHT", 6, 0)
-		flipWin.item:SetPoint("RIGHT", flipWin, "RIGHT", -18, 0)
-		flipWin.item:SetJustifyH("LEFT")
-		flipWin.item:SetWordWrap(false)
-		flipWin.result = flipWin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		flipWin.result:SetPoint("TOPLEFT", 18, -116 - flipWin.dy)
-		flipWin.result:SetPoint("BOTTOMRIGHT", -18, 14)
-		flipWin.result:SetJustifyH("LEFT")
-		flipWin.result:SetJustifyV("TOP")
-		local function Check()
-			local id = ItemID(box:GetText())
-			flipWin.id = id
+	itemBox = Field(L["Add an item"])
+	w.item, w.price = itemBox, Field(L["Limit"])
+	local add = DialogButton(w, 50, 24)
+	add:SetText(L["Add"])
+	local width = FitButton(add, 50)
+	add:SetPoint("RIGHT", 0, 0)
+	w.price:SetWidth(62)
+	w.price:SetPoint("RIGHT", add, "LEFT", -5, 0)
+	itemBox:SetPoint("LEFT", 0, 0)
+	itemBox:SetPoint("RIGHT", w.price, "LEFT", -5, 0)
+	if type(width) == "number" then add:SetWidth(width) end
+	Suggest(itemBox)
+	local function Add()
+		local id = ItemID(itemBox:GetText())
+		if not id then
+			Print(L["Item not recognised. Shift-click it into the field, or type its exact name or ID."])
+			return
+		end
+		local price = ns.ParseMoney and ns.ParseMoney(w.price:GetText())
+		if not price or price < 1 then
+			Print(L["Amount not recognised. Examples: 50%s, 5%s, 1%s 20%s"]:format(ns.COPPER or "c", ns.SILVER or "s", ns.GOLD or "g", ns.SILVER or "s"))
+			w.price:SetFocus()
+			return
+		end
+		ns.WishSet(id, price)
+		for _, box in ipairs({ itemBox, w.price }) do
+			box:SetText("")
 			box:ClearFocus()
-			local started, lines, message = ns.SearchFlip(id)
-			local d = id and { id = id }
-			if started then
-				ShowFlipResult(d, L["Checking the auction house …"])
-			elseif lines then
-				ShowFlipResult(d, ColourLines(lines))
-			else
-				ShowFlipResult(nil, message or "")
-			end
 		end
-		check:SetScript("OnClick", Check)
-		box:SetScript("OnEnterPressed", function() OnEnter(box, Check) end)
-		ShowFlipResult(nil, L["Type an item name, shift-click an item or enter its ID, then click Check. VendorFloor searches its auctions and shows whether it is a flip and which rule keeps or drops it. A flip is listed on the Market Flips tab."])
+		if ns.RefreshWindow then ns.RefreshWindow() end
 	end
-	flipWin:SetShown(not flipWin:IsShown())
-	if flipWin:IsShown() then flipWin.box:SetFocus() end
+	w.Add = Add
+	add:SetScript("OnClick", Add)
+	add:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Add to watchlist"])
+		GameTooltip:AddLine(L["Item: shift-click, name or ID. Limit per unit, e.g. 50%s or 1%s 20%s."]:format(ns.SILVER or "s", ns.GOLD or "g", ns.SILVER or "s"), 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	add:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+	ns.TipGone(add)
+	itemBox:SetScript("OnEnterPressed", function() OnEnter(itemBox, Add) end)
+	w.price:SetScript("OnEnterPressed", Add)
+	return w
+end
+
+-- What the watchlist holds changed: the finds of the full scan are read again for it.
+local function WishChanged()
+	local G = ns.Groups
+	if not (G and G.Own) then return end
+	G.found[G.Own.watch] = nil
+	if G.Scan then
+		G.Scan.done[G.Own.watch] = nil
+		G.Scan.Check()
+	end
+end
+
+-- An item with its limit per unit (copper); the units still wanted stay.
+function ns.WishSet(itemID, price)
+	local db = ns.db
+	if not (db and itemID and price) then return end
+	db.wishlist = db.wishlist or {}
+	local old = db.wishlist[itemID]
+	db.wishlist[itemID] = { max = price, qty = old and old.qty or 0, name = GetItemInfo(itemID) or old and old.name }
+	WishChanged()
+end
+
+function ns.WishRemove(itemID)
+	local db = ns.db
+	if not (db and db.wishlist and db.wishlist[itemID]) then return end
+	db.wishlist[itemID] = nil
+	WishChanged()
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- Buy > Groups with the watchlist open (menu; the name is older than its place).
+function ns.ToggleWishlist()
+	local db = ns.db
+	if not (db and ns.ShowBuyTab and ns.FeatureOn("buy")) then return end
+	db.groupCatOpen = db.groupCatOpen or {}
+	db.groupCatOpen.watch = true
+	if ns.ShowWindow and not (ns.ui and ns.ui:IsShown()) then ns.ShowWindow() end
+	ns.ShowBuyTab("Groups")
+end
+
+-- From a find's right-click menu or a click on a watched item: item and limit filled in.
+function ns.WishPrefill(itemID, price)
+	if not (itemID and ns.FeatureOn("buy")) then return end
+	ns.ToggleWishlist()
+	if not wishAdd then return end
+	local _, link = GetItemInfo(itemID)
+	wishAdd.item:SetText(link or tostring(itemID))
+	wishAdd.price:SetText(price and ns.PlainMoney and ns.PlainMoney(price) or "")
+	wishAdd.price:SetFocus()
 end
 
 ---------------------------------------------------------------------------
@@ -931,13 +900,13 @@ end
 ---------------------------------------------------------------------------
 
 local copyWin
-function ns.ShowCopy(title, text)
+function ns.ShowCopy(title, text, hintText)
 	if not copyWin then
 		local w = DialogWindow("VendorFloorCopyFrame", 560, 400)
 		w:SetPoint("CENTER")
 		local hint = w:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 		hint:SetPoint("BOTTOMLEFT", 16, 12)
-		hint:SetText(L["Ctrl+C copies the text. Paste it into your bug report."])
+		w.hint = hint
 		local sf = CreateFrame("ScrollFrame", nil, w, "UIPanelScrollFrameTemplate")
 		sf:SetPoint("TOPLEFT", 16, -32 - w.dy)
 		sf:SetPoint("BOTTOMRIGHT", -34, 30)
@@ -954,6 +923,7 @@ function ns.ShowCopy(title, text)
 		copyWin = w
 	end
 	copyWin.title:SetText(title)
+	copyWin.hint:SetText(hintText or L["Ctrl+C copies the text. Paste it into your bug report."])
 	copyWin.text = text ~= "" and text or L["Nothing logged yet. Buy something first."]
 	copyWin.box:SetText(copyWin.text)
 	copyWin:Show()
@@ -969,6 +939,7 @@ ns.FitButton = FitButton
 
 -- For the Buy side's search box (SearchHistory.lua): the item name matches and the index behind them.
 ns.ItemMatches, ns.ItemIndexBuild = Matches, BuildIndex
+ns.SuggestBox = Suggest -- an item field of another file (GroupsMat.lua)
 -- For the Buy side's tabs: item from a typed text, the suggestion list, Enter in an item field.
 ns.ItemFromText = ItemID
 ns.ItemSuggest = Suggest

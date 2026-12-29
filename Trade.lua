@@ -99,9 +99,19 @@ local function Item(itemID)
 	return it
 end
 
+-- The purchases of the Snipe page one by one, newest last (2.1, sketch VF-Snipe-Seite): the page lists
+-- today's while there is no find. db.snipeLog = { { t, id, link (or name), n, cost, value, de } }.
+local KEEP_LOG = 100
+local function LogSnipe(itemID, qty, cost, value, link)
+	db.snipeLog = type(db.snipeLog) == "table" and db.snipeLog or {}
+	local log = db.snipeLog
+	log[#log + 1] = { t = time(), id = itemID, link = link, n = qty, cost = cost or 0, value = value or 0 }
+	while #log > KEEP_LOG do table.remove(log, 1) end
+end
+
 -- A purchase: qty units of itemID for cost copper, worth value copper at a vendor.
 -- Disenchant purchases are kept apart: they are not sold to a merchant, only the spending counts.
-local function RecordOther(itemID, qty, cost)
+local function RecordOther(itemID, qty, cost, value)
 	-- to be collected from the mail: units per item until they are taken out
 	db.debought = db.debought or {}
 	db.debought[itemID] = (db.debought[itemID] or 0) + qty
@@ -111,17 +121,25 @@ local function RecordOther(itemID, qty, cost)
 	db.detotal = db.detotal or { buys = 0, spent = 0 }
 	Add(db.detotal, "buys", 1)
 	Add(db.detotal, "spent", cost or 0)
+	-- per day (2.1): value is the estimate of the materials when bought
+	local day = Day()
+	Add(day, "deBuys", 1)
+	Add(day, "deSpent", cost or 0)
+	Add(day, "deValue", value or 0)
 	Changed()
 end
 
-function ns.RecordBuy(itemID, qty, cost, value, mode)
+-- link: the find's link or name, for the list of today's purchases (a random suffix is not in the ID).
+function ns.RecordBuy(itemID, qty, cost, value, mode, link)
 	if not db or not itemID then return end
 	qty = max(floor(qty or 1), 1)
 	-- every purchase counts for the spending limit and the bag slots it will take
 	Add(session, "allSpent", cost or 0)
+	if (ns.mailWaiting or 0) == 0 then ns.mailGot = 0 end -- a new round of purchases
+	ns.mailWaiting = (ns.mailWaiting or 0) + qty -- in the mail until the mailbox was read (DayBar.lua)
 	ns.mailSlots = (ns.mailSlots or 0) + (ns.SlotsFor and ns.SlotsFor(itemID, qty) or 1)
 	if mode == "de" then
-		RecordOther(itemID, qty, cost)
+		RecordOther(itemID, qty, cost, value)
 		return
 	end
 	if mode == "flips" then
@@ -172,6 +190,7 @@ function ns.RecordBuy(itemID, qty, cost, value, mode)
 		Add(t, "value", value or 0)
 	end
 	Add(Item(itemID), "units", qty)
+	LogSnipe(itemID, qty, cost, value, link)
 	Changed()
 end
 
@@ -239,6 +258,31 @@ function ns.RecordFlipDeposit(itemID, deposit)
 	local day = Day()
 	Add(day, "fDep", deposit)
 	DayItem(day, itemID, -deposit, 0, true)
+	Changed()
+end
+
+-- Materials bought for crafting (CraftPlan.lua), for the balance on the statistics page.
+function ns.RecordCraftBuy(cost)
+	if not (db and cost and cost > 0) then return end
+	db.crafttotal = db.crafttotal or {}
+	Add(db.crafttotal, "spent", cost)
+	local day = Day()
+	Add(day, "cBuys", 1)
+	Add(day, "cSpent", cost)
+	Changed()
+end
+
+-- Crafted goods sold at auction: income after the cut, cost = what their materials cost.
+function ns.RecordCraftSale(itemID, income, cost)
+	if not db then return end
+	db.crafttotal = db.crafttotal or {}
+	Add(db.crafttotal, "sold", income)
+	Add(db.crafttotal, "soldCost", cost)
+	local day = Day()
+	Add(day, "cSold", income)
+	Add(day, "cCost", cost)
+	Add(day, "cSales", 1)
+	DayItem(day, itemID, income - cost, 1)
 	Changed()
 end
 
@@ -378,6 +422,16 @@ local function FreeSlots()
 	return free
 end
 
+ns.FreeSlots = FreeSlots
+
+-- A purchase taken out of the mail by the mailbox window (Mailbox.lua).
+function ns.MailTaken(itemID, count)
+	ns.mailGot = (ns.mailGot or 0) + count -- for the steps at a merchant (DayBar.lua)
+	local waiting = db and db.debought and db.debought[itemID]
+	if not waiting then return end
+	db.debought[itemID] = waiting > count and waiting - count or nil
+end
+
 -- Is this mail an auction house purchase? Reject C.O.D., empty mails, and non-buyer invoices.
 -- Returns true and the attachment count (when available) so callers can stop scanning empty slots early.
 local function IsPurchase(index)
@@ -482,6 +536,7 @@ local function ConfirmPendingTake()
 		db.debought[id] = left > 0 and left or nil
 	end
 	taken = taken + cnt
+	ns.mailGot = (ns.mailGot or 0) + cnt
 	if numMails < pendingTake.numMails then
 		scanIdx, scanNum = pendingTake.i - 1, numMails
 	else
@@ -583,6 +638,13 @@ local function ContainerItem(bag, slot)
 	return nil
 end
 
+-- One you bought to sell in the auction house, though its item ID is also on the list for the merchant (Targets.lua).
+local function Kept(bag, slot, itemID)
+	if not ns.Paid then return false end
+	local info = C_Container.GetContainerItemInfo(bag, slot)
+	return ns.Paid.Keeps(itemID, info and info.hyperlink)
+end
+
 local function NumSlots(bag)
 	return C_Container.GetContainerNumSlots(bag) or 0
 end
@@ -600,7 +662,8 @@ local function SellableUnits()
 	for _, bag in ipairs(BAGS) do
 		for slot = 1, NumSlots(bag) do
 			local itemID, count, locked = ContainerItem(bag, slot)
-			if itemID and left[itemID] and not locked and count <= left[itemID] and (SellPrice(itemID) or 0) > 0 then
+			if itemID and left[itemID] and not locked and count <= left[itemID] and (SellPrice(itemID) or 0) > 0
+				and not Kept(bag, slot, itemID) then
 				left[itemID] = left[itemID] - count
 				n = n + count
 			end
@@ -609,11 +672,14 @@ local function SellableUnits()
 	return n
 end
 
+ns.SellableUnits = SellableUnits
+
 -- Sales are counted from the bags, not from the button: whatever sells a bought item at a
 -- merchant (this button, a junk seller addon, a right-click) lowers its count in the bags.
 -- The counts are kept up to date outside the merchant, so a sale right when the merchant
 -- opens is counted as well.
 local bagCounts, merchantOpen = nil, false
+local visitSold = 0 -- bought units sold at this merchant
 -- Items handed to the merchant (right-click or dropped on the merchant window): only their
 -- count going down is a sale. Splitting, destroying or moving items is not.
 local handed = {}
@@ -681,17 +747,57 @@ local function CountBought()
 	return c
 end
 
+-- Purchases of the Buy side sold to the merchant leave their books; bought back, they return (Targets.lua).
+local paidBags, paidGone = nil, {}
+local function TrackPaid(t)
+	local P = ns.Paid
+	local went = {} -- [item ID] = units: not a sale of what Snipe bought
+	if not (merchantOpen and paidBags and P) then return went end
+	local now = {}
+	for _, bag in ipairs(BAGS) do
+		for slot = 1, NumSlots(bag) do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			local name = info and type(info.hyperlink) == "string" and info.hyperlink:match("|h%[(.-)%]|h")
+			local key = info and info.itemID and ns.HistoryKey and ns.HistoryKey(info.itemID, name)
+			if key and (paidBags[key] or paidGone[key]) then now[key] = (now[key] or 0) + (info.stackCount or 1) end
+		end
+	end
+	for key, before in pairs(paidBags) do
+		local gone, id = before - (now[key] or 0), tonumber(tostring(key):match("^%d+"))
+		if gone > 0 and handed[id] and handed[id] >= t then
+			local out, old = P.Out(key, gone), paidGone[key]
+			if out and id then went[id] = (went[id] or 0) + out.units end
+			if out and old then P.Join(old, out) elseif out then paidGone[key] = out end
+		end
+	end
+	for key, old in pairs(paidGone) do
+		local more = (now[key] or 0) - (paidBags[key] or 0)
+		if more > 0 then P.Back(key, old, more) end
+		if old.units <= 0 then paidGone[key] = nil end
+	end
+	paidBags = now
+	return went
+end
+
+-- The merchant closes: nothing can be bought back into the books any more.
+local function BookPaid()
+	for key, old in pairs(paidGone) do ns.Paid.Book(key, old, SellPrice(tonumber(tostring(key):match("^%d+")))) end
+	paidBags, paidGone = nil, {}
+end
+
 local function TrackBags()
 	local now = CountBought()
 	local t = GetTime()
+	local went = TrackPaid(t)
 	if merchantOpen and bagCounts then
 		local sold = false
 		for itemID, before in pairs(bagCounts) do
-			local gone = before - (now[itemID] or 0)
+			local gone = before - (now[itemID] or 0) - (went[itemID] or 0)
 			local exp = handed[itemID]
 			local price = gone > 0 and exp and exp >= t and SellPrice(itemID)
 			if price and price > 0 then
 				ns.RecordSale(itemID, gone, price * gone)
+				visitSold = visitSold + gone
 				sold = true
 				if not (db and db.bought and db.bought[itemID]) then
 					now[itemID] = nil
@@ -716,7 +822,8 @@ local function Sell()
 			if stacks >= MAX_SELL then break end
 			local itemID, count, locked = ContainerItem(bag, slot)
 			local price = itemID and SellPrice(itemID)
-			if itemID and left[itemID] and not locked and count <= left[itemID] and price and price > 0 then
+			if itemID and left[itemID] and not locked and count <= left[itemID] and price and price > 0
+				and not Kept(bag, slot, itemID) then
 				UseItem(bag, slot)
 				local bought = db.bought[itemID]
 				profit = profit + price * count - (bought and bought.units > 0 and bought.cost / bought.units * count or 0)
@@ -756,7 +863,7 @@ local function MakeButton(parent, onClick, tooltip, label)
 	b:HookScript("OnLeave", function(self)
 		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 	end)
-	return b
+	return ns.GoldButton(b)
 end
 
 function ns.UpdateTradeButtons()
@@ -769,22 +876,22 @@ function ns.UpdateTradeButtons()
 			mailButton:SetEnabled(n > 0)
 		end
 	end
-	if sellButton and sellButton:IsShown() then
-		local n = SellableUnits()
-		sellButton:SetText(L["Sell purchases (%d)"]:format(n))
-		sellButton:SetEnabled(n > 0)
-	end
+	if sellButton and merchantOpen then sellButton:Update(SellableUnits(), visitSold) end
 end
 
--- The sell button at an open merchant, unless it is switched off in the settings. Sales are
+-- The steps of the day at an open merchant, with the button that sells (DayBar.lua), unless it is switched off in the settings. Sales are
 -- counted from the bags (TrackBags), so they reach the ledger without the button as well.
 local function ShowSellButton()
 	local show = merchantOpen and db.sellButton ~= false
-	if show and not sellButton and MerchantFrame then
-		sellButton = MakeButton(MerchantFrame, Sell,
-			L["Sells the items VendorFloor bought, at most as many as it bought."], L["Sell purchases (%d)"]:format(0))
+	if show and not sellButton and MerchantFrame and ns.DayBar then
+		sellButton = ns.DayBar.Merchant(MerchantFrame, Sell)
+		-- MERCHANT_SHOW fires before the window is visible: look again once it is
+		MerchantFrame:HookScript("OnShow", function() ns.UpdateTradeButtons() end)
 	end
-	if sellButton then sellButton:SetShown(show) end
+	if sellButton then
+		sellButton.on = show
+		if not show then sellButton:Hide() end
+	end
 end
 
 -- Settings: the button appears or disappears at once, also while a merchant is open.
@@ -813,8 +920,10 @@ events:SetScript("OnEvent", function(_, event, _, msg)
 			mailButton = MakeButton(MailFrame, StartCollecting,
 				L["VendorFloor takes the items it bought out of the auction house mail."], L["Collect purchases (%d)"]:format(0))
 		end
-		if mailButton then mailButton:Show() end
+		-- the mailbox window has its own (Mailbox.lua)
+		if mailButton then mailButton:SetShown(not (ns.MailboxOn and ns.MailboxOn())) end
 	elseif event == "MAIL_INBOX_UPDATE" then
+		ns.mailWaiting = MailCount()
 		if collecting then
 			if pendingTake then ConfirmPendingTake() end
 			return
@@ -828,10 +937,12 @@ events:SetScript("OnEvent", function(_, event, _, msg)
 	elseif event == "MERCHANT_SHOW" then
 		-- the bags as they are when the merchant opens are the starting point for sales
 		bagCounts = CountBought()
-		merchantOpen = true
+		paidBags, paidGone = ns.Paid and ns.Paid.InBags() or nil, {}
+		merchantOpen, visitSold = true, 0
 		ShowSellButton()
 	elseif event == "MERCHANT_CLOSED" then
 		TrackBags()
+		BookPaid()
 		wipe(handed)
 		cursorItem = nil
 		merchantOpen = false

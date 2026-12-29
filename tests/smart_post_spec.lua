@@ -112,6 +112,12 @@ describe("Sell tab: smart posting (#87)", function()
 		Bag(1, 7001, 10)
 		local r = Row(7001)
 		db.prices = { [ns.PlainKey(7001)] = { 5000, 5000, 5000 } }
+		-- a floor needs daily lows of 3 days
+		db.lowDays = {}
+		for pk, v in pairs(db.prices) do
+			local day = math.floor(env.time() / 86400)
+			db.lowDays[pk] = { [day] = v[1], [day - 1] = v[1], [day - 2] = v[1] }
+		end
 		S.lows[r.key] = { low = 3000 }
 		local p = ns.SellPlan(r)
 		assert.equal(4000, p.floor)
@@ -131,10 +137,43 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.is_false(ns.SellPlan(r).hold)
 	end)
 
+	-- Ben, Dec 26: "Spiked Club of the Monkey" was held against a market value from 2 days
+	it("the market value holds nothing back on fewer than 3 days of daily lows", function()
+		env.items[7005] = { name = "Spiked Club of the Monkey", quality = 2, sell = 610, stack = 1, classID = 2 }
+		rawset(AH, "CalculateItemDeposit", function() return 90 end)
+		rawset(AH, "CalculateCommodityDeposit", function() return 30 end)
+		Bag(1, 7005, 1)
+		local r = Row(7005)
+		local day = math.floor(env.time() / 86400)
+		db.lowDays = { [ns.PlainKey(7005)] = { [day] = 4805, [day - 1] = 4805 } }
+		S.lows[r.key] = { low = 2410, near = 16 }
+		local p = ns.SellPlan(r)
+		assert.equal(4805, p.robust)
+		assert.equal(2, p.robustDays)
+		assert.equal(674, p.breakEven)
+		assert.equal(2410, p.price)
+		assert.equal("low", p.rule)
+		assert.is_false(p.hold)
+		local lines = {}
+		local tt = { AddLine = function() end, AddDoubleLine = function(_, a) lines[#lines + 1] = a end }
+		ns.SellTip(tt, r)
+		assert.truthy(table.concat(lines, "\n"):find("(daily lows, 2 days, not used yet)", 1, true))
+		db.lowDays[ns.PlainKey(7005)][day - 2] = 4805
+		p = ns.SellPlan(r)
+		assert.equal("market", p.floorBy)
+		assert.is_true(p.hold)
+	end)
+
 	it("your own floor per item replaces the default, Shift-right-click asks for it", function()
 		Bag(1, 7001, 10)
 		local r = Row(7001)
 		db.prices = { [ns.PlainKey(7001)] = { 5000, 5000, 5000 } }
+		-- a floor needs daily lows of 3 days
+		db.lowDays = {}
+		for pk, v in pairs(db.prices) do
+			local day = math.floor(env.time() / 86400)
+			db.lowDays[pk] = { [day] = v[1], [day - 1] = v[1], [day - 2] = v[1] }
+		end
 		S.lows[r.key] = { low = 3000 }
 		local asked
 		env.LibStub = function() return { Confirm = function(_, _, o) asked = o end } end
@@ -158,7 +197,7 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.is_true(ns.SellPost(r))
 	end)
 
-	it("Post next selects the next item that is not held and searches it, the post takes a click (5a)", function()
+	it("Post next selects the next item of the list, a held one too, the post takes a click", function()
 		Bag(1, 7000, 20) -- Silk Cloth
 		Bag(2, 7004, 20) -- Linen Cloth: held below its floor
 		Bag(3, 7001, 20) -- Iron Ore
@@ -167,25 +206,36 @@ describe("Sell tab: smart posting (#87)", function()
 		assert.same({ 7001, 7004, 7000 }, { rows[1].id, rows[2].id, rows[3].id }) -- by name
 		local ore, linen = Row(7001), Row(7004)
 		db.prices = { [ns.PlainKey(7004)] = { 9000, 9000, 9000 } }
+		-- a floor needs daily lows of 3 days
+		db.lowDays = {}
+		for pk, v in pairs(db.prices) do
+			local day = math.floor(env.time() / 86400)
+			db.lowDays[pk] = { [day] = v[1], [day - 1] = v[1], [day - 2] = v[1] }
+		end
 		S.lows[linen.key] = { low = 6000 } -- below the floor (7200), no outlier (round 14: not under half of 9000)
 		S.lows[ore.key] = { low = 4500 }
 		S.sel = ore
 		ns.SellAction()
 		assert.equal(1, #posts)
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
-		assert.equal(7000, S.sel.id) -- Linen Cloth skipped
+		assert.equal(7004, S.sel.id) -- held Linen Cloth is stopped at, its button skips it
 		assert.equal(1, #sent)
-		assert.equal(7000, sent[1].itemID)
+		assert.equal(7004, sent[1].itemID)
 		assert.equal(1, #posts) -- nothing more posted
-		-- the last item: nothing after it
 		S.search = nil -- as if answered
+		assert.equal("Hold · next", (ns.SellActionState()))
+		ns.SellAction()
+		assert.equal(7000, S.sel.id)
+		-- the last item: the ore is posted and the linen skipped, nothing is left
+		S.search = nil
 		S.lows[S.sel.key] = { low = 4500 }
 		ns.SellPlan(S.sel)
 		ns.SellAction()
 		ns.sellTest.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 1)
 		assert.is_nil(S.sel)
 		assert.equal(2, #posts)
-		assert.equal(1, #sent)
+		assert.equal(2, #sent)
+		assert.truthy(ns.sideStatus.sell:find("All items done", 1, true))
 	end)
 
 	it("Post next can be switched off", function()

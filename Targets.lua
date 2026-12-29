@@ -18,6 +18,7 @@ ns.Targets = T
 ns.ShareDB(function(value)
 	db = value
 	if T.Prune then T.Prune() end
+	if ns.Paid then ns.Paid.Prune() end
 end)
 
 local function Now() return time() end
@@ -99,4 +100,232 @@ end
 function T.FromNet(value, qty)
 	qty = max(floor(tonumber(qty) or 1), 1)
 	return (tonumber(value) or 0) / qty / (ns.AH_CUT or 0.95)
+end
+
+---------------------------------------------------------------------------
+-- What you paid on the Buy side (Ben, Dec 28: "buying more of an item at a higher price should raise its
+-- break-even"): Search, Groups and the buy offer of the Sell tab. Market Flips keep their own book.
+-- db.paid[history key] = { { units, cost, time }, ... }, oldest first, for 90 days (30 until Dec 29:
+-- what does not sell for a month must not lose its cost, or a merchant would get it at a loss).
+---------------------------------------------------------------------------
+
+local P = { LIFE = 90 * 86400, MOST = 30 }
+ns.Paid = P
+
+local function Lots(key, now)
+	local all = db and db.paid
+	local lots = type(all) == "table" and key and all[key]
+	if type(lots) ~= "table" then return nil end
+	now = now or Now()
+	while lots[1] and (now - (lots[1][3] or 0) > P.LIFE or (lots[1][1] or 0) <= 0 or #lots > P.MOST) do tremove(lots, 1) end
+	if not lots[1] then
+		all[key] = nil
+		return nil
+	end
+	return lots
+end
+
+function P.Add(id, name, units, cost, now, group)
+	if not (db and id) then return end
+	if name and name:find("^item:") then name = nil end -- its data was not there yet
+	local key = ns.HistoryKey and ns.HistoryKey(id, name) or id
+	units, cost = floor(tonumber(units) or 0), tonumber(cost) or 0
+	if units <= 0 or cost <= 0 then return end
+	if ns.FeesFresh then ns.FeesFresh(id, key) end
+	db.paid = type(db.paid) == "table" and db.paid or {}
+	local lots = Lots(key, now) or {}
+	db.paid[key] = lots
+	lots[#lots + 1] = { units, cost, now or Now(), group } -- group: its number (ns.GroupBook)
+end
+
+-- The purchases behind the units held: the newest first (older ones may be used up or sold to a
+-- merchant). Returns units and what they cost, 0 without any.
+function P.Of(key, held, now)
+	local units, cost = 0, 0
+	local lots = Lots(key, now) or {}
+	for i = #lots, 1, -1 do
+		local take = min(lots[i][1], (held or 1) - units)
+		if take <= 0 then break end
+		units, cost = units + take, cost + lots[i][2] / lots[i][1] * take
+	end
+	return units, cost
+end
+
+-- Is this piece of gear one you bought to sell again (Ben, Dec 29: "that must never happen")? By its full name:
+-- several variants share an item ID, and the lists of what goes to a merchant or is disenchanted go by the ID. A
+-- name not known yet counts as yes when any variant of the ID was bought.
+function P.Keeps(id, link)
+	if not (db and type(db.paid) == "table" and id) then return false end
+	local name = type(link) == "string" and link:match("|h%[(.-)%]|h") or nil
+	if name == "" then name = nil end
+	if name then return db.paid[id .. ":" .. name] ~= nil end
+	local start = id .. ":"
+	for key in pairs(db.paid) do
+		if type(key) == "string" and key:sub(1, #start) == start then return true end
+	end
+	return false
+end
+
+-- fn(name, units, cost, time) for each purchase of a variant ("id:name") still in the books.
+function P.Each(fn)
+	for key, lots in pairs(db and type(db.paid) == "table" and db.paid or {}) do
+		local id, name = tostring(key):match("^(%d+):(.+)$")
+		if name and type(lots) == "table" then
+			for _, lot in ipairs(lots) do fn(name, lot[1] or 0, lot[2] or 0, lot[3] or 0, tonumber(id)) end
+		end
+	end
+end
+
+-- units sold: off the oldest purchases. sold(group, units, cost): told of each part bought through a group.
+function P.Take(key, units, sold)
+	local lots = Lots(key)
+	units = floor(tonumber(units) or 0)
+	while lots and lots[1] and units > 0 do
+		local lot = lots[1]
+		local take = min(lot[1], units)
+		local cost = lot[2] / lot[1] * take
+		if sold and lot[4] then sold(lot[4], take, cost) end
+		lot[2], lot[1], units = lot[2] - cost, lot[1] - take, units - take
+		if lot[1] <= 0 then tremove(lots, 1) end
+	end
+	if lots and not lots[1] then db.paid[key] = nil end
+end
+
+-- What of your purchases is in the bags: [key] = units. nil without purchases (or without bags to read).
+function P.InBags()
+	local CC = C_Container
+	if not (db and type(db.paid) == "table" and next(db.paid) and CC and CC.GetContainerNumSlots and CC.GetContainerItemInfo) then return nil end
+	local have = {}
+	for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do
+		for slot = 1, CC.GetContainerNumSlots(bag) or 0 do
+			local info = CC.GetContainerItemInfo(bag, slot)
+			local key = info and info.itemID and P.KeyOf(info.itemID, info.hyperlink)
+			if key then have[key] = (have[key] or 0) + (info.stackCount or 1) end
+		end
+	end
+	return have
+end
+
+-- The key of an item in the bags when it is in the books; a name that is not there yet: nil.
+function P.KeyOf(id, link)
+	local name = type(link) == "string" and link:match("|h%[(.-)%]|h") or nil
+	local key = ns.HistoryKey and ns.HistoryKey(id, name ~= "" and name or nil)
+	return key and db and type(db.paid) == "table" and db.paid[key] and key or nil
+end
+
+-- Units that went to a merchant or were disenchanted leave the books, else they would count as gold tied up and
+-- as the cost of the next one (Ben, Dec 29). Returns what P.Back needs when it is bought back.
+function P.Out(key, units)
+	local lots = Lots(key)
+	units = floor(tonumber(units) or 0)
+	if not lots or units <= 0 then return nil end
+	local had, first = 0, lots[1]
+	for _, lot in ipairs(lots) do had = had + lot[1] end
+	units = min(units, had)
+	local gone, cost, left = { units = units, time = first[3], group = first[4] }, 0, units
+	for _, lot in ipairs(lots) do
+		local take = min(lot[1], left)
+		cost, left = cost + lot[2] / lot[1] * take, left - take
+	end
+	gone.cost, gone.had, gone.parts = cost, units, {}
+	P.Take(key, units, function(group, n, c) gone.parts[#gone.parts + 1] = { group, n, c } end)
+	return gone
+end
+
+-- More of the same went.
+function P.Join(old, more)
+	old.units, old.cost, old.had = old.units + more.units, old.cost + more.cost, old.had + more.had
+	for _, part in ipairs(more.parts) do old.parts[#old.parts + 1] = part end
+end
+
+-- What went for good: its loss (or gain) into the books of the groups it came from. unit: what one brought.
+function P.Book(key, gone, unit)
+	if not (gone and gone.units > 0 and gone.had > 0) then return end
+	local id, name = tostring(key):match("^(%d+):?(.*)$")
+	for _, part in ipairs(gone.parts) do
+		local n = floor(part[2] * gone.units / gone.had + 0.5)
+		if n > 0 then ns.GroupBook.Out(part[1], tonumber(id), name ~= "" and name or ns.GetItemInfo(tonumber(id)), n, part[3] / part[2] * n, (unit or 0) * n) end
+	end
+end
+
+function P.Back(key, gone, units)
+	units = min(units, gone.units)
+	if units <= 0 then return end
+	local cost = gone.cost / gone.units * units
+	db.paid = type(db.paid) == "table" and db.paid or {}
+	db.paid[key] = db.paid[key] or {}
+	tinsert(db.paid[key], 1, { units, cost, gone.time, gone.group })
+	gone.units, gone.cost = gone.units - units, gone.cost - cost
+end
+
+function P.Prune(now)
+	if not (db and type(db.paid) == "table") then return end
+	local keys = {}
+	for key in pairs(db.paid) do keys[#keys + 1] = key end
+	for _, key in ipairs(keys) do Lots(key, now) end
+end
+
+---------------------------------------------------------------------------
+-- What came through which group (Ben, Dec 28; the page showing it comes later): db.groupBook.log[i] =
+--   "buy;time;group;item;units;cost;counted sale price per unit;counted hours to a sale;name"
+--   "sold;time;group;item;units;cost;income after the cut;;name"
+--   "out;time;group;item;units;cost;income;;name" (Dec 29: given to a merchant, or disenchanted: what its materials bring)
+-- group: the number in group.uid (a name may change), "watch" or "rest" for the addon's own groups;
+-- db.groupBook.names[group] = its latest name.
+---------------------------------------------------------------------------
+
+local B = { MOST = 4000 }
+ns.GroupBook = B
+
+local function Line(...)
+	local log = db.groupBook.log
+	log[#log + 1] = table.concat({ ... }, ";")
+	if #log > B.MOST + 200 then
+		local keep = {}
+		for i = #log - B.MOST + 1, #log do keep[#keep + 1] = log[i] end
+		db.groupBook.log = keep
+	end
+end
+
+local function Book()
+	if not db then return nil end
+	if type(db.groupBook) ~= "table" then db.groupBook = {} end
+	local b = db.groupBook
+	b.log, b.names, b.last = type(b.log) == "table" and b.log or {}, type(b.names) == "table" and b.names or {}, b.last or 0
+	return b
+end
+
+-- The number of a find's group, given at its first purchase; nil for a row without a group.
+function B.Of(row)
+	local group = row and row.group
+	if type(group) ~= "table" then return nil end
+	local book = Book()
+	if not book then return nil end
+	local uid = group.virtual or group.uid
+	if not uid then
+		book.last = book.last + 1
+		uid = book.last
+		group.uid = uid
+	end
+	book.names[uid] = (group.folder and group.folder .. " / " or "") .. (group.name or "?")
+	return uid
+end
+
+function B.Bought(row, id, name, units, cost)
+	local uid = B.Of(row)
+	if not uid then return nil end
+	local learn = ns.Groups and ns.Groups.Learn
+	local hours = learn and learn.Of(id, name)
+	Line("buy", Now(), uid, id, units, floor(cost + 0.5), floor(row.price or row.value or 0), hours and ("%.1f"):format(hours) or "", name or "")
+	return uid
+end
+
+function B.Out(uid, id, name, units, cost, income)
+	if not Book() then return end
+	Line("out", Now(), uid, id, units, floor(cost + 0.5), floor((income or 0) + 0.5), "", name or "")
+end
+
+function B.Sold(uid, id, name, units, cost, unit)
+	if not Book() then return end
+	Line("sold", Now(), uid, id, units, floor(cost + 0.5), floor((unit or 0) * units * (ns.AH_CUT or 0.95) + 0.5), "", name or "")
 end

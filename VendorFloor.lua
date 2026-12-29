@@ -13,8 +13,8 @@ local Shown, TABS, buy, craft, deals, defaults = ns.Shown, ns.TABS, ns.buy, ns.c
 local full, noOffer, order, pendingBuys, pendingInfo, queue = ns.full, ns.noOffer, ns.order, ns.pendingBuys, ns.pendingInfo, ns.queue
 local queued, scan, triedBids = ns.queued, ns.scan, ns.triedBids
 -- from Finds.lua
-local Confirm, DeText, Evaluate, IsIgnored, NextVariant, Process = ns.Confirm, ns.DeText, ns.Evaluate, ns.IsIgnored, ns.NextVariant, ns.Process
-local RemoveDeal, SetMinProfit, SortDeals, VendorPrice, Worth = ns.RemoveDeal, ns.SetMinProfit, ns.SortDeals, ns.VendorPrice, ns.Worth
+local Confirm, Evaluate, IsIgnored, Process = ns.Confirm, ns.Evaluate, ns.IsIgnored, ns.Process
+local RemoveDeal, SortDeals, VendorPrice, Worth = ns.RemoveDeal, ns.SortDeals, ns.VendorPrice, ns.Worth
 -- from Scan.lua
 local ContinueScan, FinishScan, StartQuick = ns.ContinueScan, ns.FinishScan, ns.StartQuick
 -- from Buy.lua
@@ -24,7 +24,7 @@ local ListingLow, ListingQuantile, Today, matCache = ns.ListingLow, ns.ListingQu
 -- from Disenchant.lua
 local AddLearned, IsDisenchantCast, ItemID = ns.AddLearned, ns.IsDisenchantCast, ns.ItemID
 -- from FullScan.lua
-local CraftTick, FinishFull, FullTick, ReadCraftPrice, SendFull, StopCraftScan = ns.CraftTick, ns.FinishFull, ns.FullTick, ns.ReadCraftPrice, ns.SendFull, ns.StopCraftScan
+local CraftTick, FinishFull, FullTick, ReadCraftPrice, StopCraftScan = ns.CraftTick, ns.FinishFull, ns.FullTick, ns.ReadCraftPrice, ns.StopCraftScan
 -- from UI.lua
 local AHT, PlaceWindow = ns.AHT, ns.PlaceWindow
 -- from Window.lua
@@ -41,17 +41,24 @@ function ns.Tick()
 	if ns.findsDirty and now - (ns.findsAt or 0) >= 2 then ns.FlushFinds() end
 	-- at most every 0.2 s: item data during a scan sets it hundreds of times a second (round 11)
 	if ns.refreshSoon and now - (ns.refreshAt or -1) >= 0.2 then
-		ns.refreshSoon, ns.refreshAt = false, now
+		ns.refreshSoon, ns.findsSoon, ns.refreshAt = false, false, now
 		ns.Refresh()
+	end
+	if ns.findsSoon and now - (ns.refreshAt or -1) >= 0.2 then
+		ns.findsSoon, ns.refreshAt = false, now
+		ns.FindsChanged()
 	end
 	if ns.big then ns.BigTick() end -- a big find shown at once: done? (BigFind.lua)
 	if full.active then
 		FullTick(now)
+		ns.FlushSend() -- what waited for the scan's request (ns.FullFirst)
 		return
 	end
+	if ns.Snipe then ns.Snipe.KeepOn(now) end
 	-- Watchdog: checks waiting and nothing happened for 30 s. The state goes to the purchase
 	-- log, then whatever holds the queue is let go.
-	if queue[1] and not scan.active and not craft.active and now - (ns.logAt or now) > 30 and now - (ns.dogAt or 0) > 30 then
+	local groups = ns.GroupsHold and ns.GroupsHold() or false
+	if queue[1] and not groups and not scan.active and not craft.active and now - (ns.logAt or now) > 30 and now - (ns.dogAt or 0) > 30 then
 		ns.dogAt = now
 		ns.Log("watchdog: queue stuck, state=%s pendingSend=%s sentAt=%s scan=%s", tostring(buy.state),
 			tostring(ns.pendingSend ~= nil), ns.sentAt and ("%.0f"):format(now - ns.sentAt) or "-", tostring(scan.active))
@@ -65,7 +72,8 @@ function ns.Tick()
 		ns.FlushSend()
 		return
 	end
-	if craft.active then
+	-- a query of the Buy side goes before the crafting tab's price check, which goes on afterwards
+	if craft.active and not (ns.shop and ns.shop.Asking()) then
 		CraftTick(now)
 		return
 	end
@@ -103,11 +111,11 @@ function ns.Tick()
 			wipe(buy)
 			ns.pendingSend, ns.sentAt = nil, nil
 			if db.loop and not queue[1] then scan.nextAt = now + 1 end
-			ns.Refresh()
+			ns.FindsChanged()
 			return
 		end
 	end
-	if not state and not scan.active and queue[1] then
+	if not state and not scan.active and queue[1] and not groups then
 		ns.PumpCheck()
 		return
 	end
@@ -128,8 +136,6 @@ function ns.Tick()
 			-- an empty answer is asked once more before the item counts as gone
 			d.askedAgain = true
 			ns.Log("no answer for %s, asking again", tostring(d.name))
-			ns.Verify(d, "buy")
-		elseif d and NextVariant(d) then
 			ns.Verify(d, "buy")
 		elseif d and d.plainKey and not d.triedPlain then
 			d.key, d.triedPlain = d.plainKey, true
@@ -158,7 +164,8 @@ function ns.Tick()
 	end
 	-- a Sell search or check that waited for the Buy scan (#113)
 	if ns.SellPendingTick then ns.SellPendingTick() end
-	if scan.nextAt and not scan.active and not buy.state and not queue[1] and now >= scan.nextAt then
+	if scan.nextAt and not scan.active and not buy.state and not queue[1] and now >= scan.nextAt
+		and not groups and not (ns.shop and ns.shop.Quiet()) then
 		scan.nextAt = nil
 		ns.NextRound()
 	end
@@ -197,6 +204,16 @@ function ns.PruneDB()
 			if type(pk) ~= "string" or pk:find("^table:") or type(l) ~= "table" or type(l[2]) ~= "number" or l[2] < lowCutoff then
 				db.lows[pk] = nil
 			end
+		end
+	end
+	-- the daily lows of items not seen for as long as they count (group searches keep thousands)
+	if type(db.lowDays) == "table" then
+		for pk, days in pairs(db.lowDays) do
+			local kept = false
+			for d in pairs(type(days) == "table" and days or {}) do
+				if type(d) == "number" and d > priceCutoff then kept = true else days[d] = nil end
+			end
+			if not kept then db.lowDays[pk] = nil end
 		end
 	end
 	if type(db.buyNow) == "table" then
@@ -278,11 +295,13 @@ function handlers.ADDON_LOADED(name)
 		db.deBasket = {}
 		for itemID, n in pairs(db.debought or {}) do db.deBasket[itemID] = n end
 	end
-	db.minSlotSilver = floor((db.minSlot or 0) / 100)
+	ns.SplitMins()
+	ns.DropHiddenMins()
+	ns.StartDeMin()
 	db.perf, db.fullperf = nil, nil -- timing logs of test builds
 	local known = false
 	for _, mode in ipairs(TABS) do known = known or db.tab == mode end
-	if not known or (db.tab == "flips" and not ns.FlipsOn()) then db.tab = "vendor" end
+	if not known then db.tab = "vendor" end
 	if ns.InitSide then ns.InitSide() end -- Buy or Sell, per character (#113)
 	if ns.Market then
 		local ok, err = pcall(function()
@@ -296,6 +315,7 @@ function handlers.ADDON_LOADED(name)
 	-- the whole auction house moves by its header; one spot shared with other Bencepo addons
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if UI and UI.AHMovable then pcall(UI.AHMovable, UI, db, "ahPos") end
+	if UI and UI.AHScaleShare then pcall(UI.AHScaleShare, UI, db, "winScale") end -- and one size
 	if ns.events then pcall(ns.events.UnregisterEvent, ns.events, "ADDON_LOADED") end
 	local ok, err = pcall(RegisterSettings)
 	if not ok then Print(tostring(err)) end
@@ -310,7 +330,7 @@ local function RestoreFinds()
 	local n = 0
 	for _, g in ipairs(last.list) do
 		local refused = g.mode == "vendor" and ns.NoVendor and ns.NoVendor(g.id)
-		if not deals[g.k] and not IsIgnored(g.id) and not refused and (g.mode == "vendor" or g.mode == "de" or g.mode == "flips") then
+		if not deals[g.k] and not IsIgnored(g.id) and not refused and (g.mode or "vendor") == "vendor" then
 			local d = {}
 			for field, value in pairs(g) do d[field] = value end
 			d.fullAt, d.stale = GetTime() - age, false
@@ -330,6 +350,8 @@ function handlers.AUCTION_HOUSE_SHOW()
 	-- your faction's and the neutral auction house keep their own prices and finds (#63)
 	local switched = ns.SwitchHouse and ns.SwitchHouse(ns.HouseOfNpc())
 	pcall(RestoreFinds)
+	-- a side switched off since (imported settings): not shown
+	if not ns.SideOn(ns.ShownSide()) then ns.SetSide("buy") end
 	-- the side and page chosen in Settings > Start on, before the window is drawn
 	if ns.ApplyStartTab then ns.ApplyStartTab() end
 	if switched then
@@ -355,6 +377,7 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	ns.ahOpen = false
 	if ns.SetAHEvents then ns.SetAHEvents(false) end
 	StopCraftScan()
+	if full.active then ns.FullLog("auction house closed in phase %s", tostring(full.phase)) end
 	-- a full scan not sent or not answered yet did not use up the 15 minutes (as in FinishFull)
 	if full.active and (full.phase == "sending" or full.phase == "waiting") then db.lastFull = full.prevLast end
 	-- the full scan's auction list can be large: let it go
@@ -365,6 +388,10 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	ns.pendingSend, ns.sentAt = nil, nil
 	scan.active, scan.nextAt = false, nil
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
+	if ns.Snipe then
+		ns.Snipe.Mini.Reset()
+		ns.Snipe.on, ns.Snipe.back = nil, nil
+	end
 	if ns.ui then ns.ui:Hide() end
 	-- prices change while the auction house is closed: start the next visit empty
 	for _, d in ipairs(order) do d.dropped = true end
@@ -398,6 +425,8 @@ end
 function handlers.REPLICATE_ITEM_LIST_UPDATE()
 	if full.active and full.phase == "waiting" then
 		full.phase, full.count, full.stableAt = "arriving", AH.GetNumReplicateItems(), GetTime()
+		ns.FullMark("answer")
+		ns.FullLog("answer after %.1f s (%d auctions)", GetTime() - (full.t0 or GetTime()), full.count or 0)
 	elseif not full.active and not craft.active then
 		ns.ReadForeignFull()
 	end
@@ -410,7 +439,7 @@ end
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY()
 	if not ns.ahOpen then return end
 	if full.active and full.phase == "sending" then
-		SendFull(GetTime())
+		ns.UpdateFullButton() -- the line is free: "Click again" (the request goes out from a click only)
 		return
 	end
 	if ns.pendingSend then
@@ -429,9 +458,10 @@ end
 handlers.AUCTION_HOUSE_THROTTLED_SYSTEM_READY = handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY
 
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
-	-- the full scan request was dropped: send it again (three tries)
+	-- the full scan request was dropped: the button asks for another click (three tries)
 	if full.active and full.phase == "waiting" and (full.sends or 0) < 3 and GetTime() - full.t0 < 10 then
 		full.phase, full.t0 = "sending", GetTime()
+		ns.FullLog("request dropped by the auction house")
 		return
 	end
 	-- our last query again: at most three times (the drop may also be another addon's message)
@@ -452,7 +482,7 @@ function handlers.GET_ITEM_INFO_RECEIVED(id, success)
 	if success and VendorPrice(id) ~= nil then
 		local before = #queue
 		for _, result in ipairs(results) do Evaluate(result) end
-		ns.refreshSoon = true -- hundreds of items can arrive during a scan: one refresh per tick
+		ns.findsSoon = true -- hundreds of items can arrive during a scan: one refresh per tick
 		-- new candidates while the browse waits for nothing: check strong ones now. With a
 		-- request in flight, the ContinueScan of its answer picks them up.
 		if #queue > before and scan.active and not scan.paused and not ns.pendingSend and not ns.sentAt then
@@ -492,7 +522,7 @@ function ns.RecordPending(auctionID)
 	local p = pendingBuys[auctionID]
 	if not p then return end
 	pendingBuys[auctionID] = nil
-	ns.RecordBuy(p.id, p.qty, p.cost, p.value, p.mode)
+	ns.RecordBuy(p.id, p.qty, p.cost, p.value, p.mode, p.link)
 	ns.WishBought(p.id, p.qty, p.mode)
 	ns.LearnBuy(p.id, p.key, p.cost, p.value, p.mode)
 end
@@ -530,12 +560,12 @@ function handlers.COMMODITY_PRICE_UPDATED(_, total)
 		return
 	end
 	local qty = buy.qty or 0
-	-- per unit as in the check; the minimum per bag slot follows the same rule as the offer
-	local ok = total and qty > 0 and ns.Fits(d, d.vendor, total / qty) and ns.SlotOK(d, qty, total, true)
+	-- per unit as in the check
+	local ok = total and qty > 0 and ns.Fits(d, d.vendor, total / qty)
 	if ok then
 		buy.state, buy.total, buy.t = "quote_ok", total, GetTime()
-		SetStatus(L[DeText(d, "Quote: %d× for %s, vendor pays %s.")]:format(qty, Money(total), Money(qty * d.vendor)))
-		ns.Refresh()
+		SetStatus(L["Quote: %d× for %s, vendor pays %s."]:format(qty, Money(total), Money(qty * d.vendor)))
+		ns.FindsChanged()
 	else
 		CancelQuote()
 		ns.ResetBuy(L["The price has risen meanwhile. Not bought."])
@@ -553,9 +583,9 @@ function handlers.COMMODITY_PURCHASE_SUCCEEDED()
 		ns.ResetBuy()
 		return
 	end
-	Print(L[DeText(d, "Bought: %s ×%d for %s (vendor pays %s).")]:format(d.link or d.name, buy.qty, Money(buy.total),
+	Print(L["Bought: %s ×%d for %s (vendor pays %s)."]:format(d.link or d.name, buy.qty, Money(buy.total),
 		Money(buy.qty * d.vendor)))
-	ns.RecordBuy(d.id, buy.qty, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor")
+	ns.RecordBuy(d.id, buy.qty, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor", d.link or d.name)
 	ns.WishBought(d.id, buy.qty, d.mode)
 	ns.LearnBuy(d.id, d.key, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor")
 	if buy.left then
@@ -662,17 +692,17 @@ end)
 ---------------------------------------------------------------------------
 
 BINDING_HEADER_VENDORFLOOR = "VendorFloor"
-BINDING_NAME_VENDORFLOOR_BUYNEXT = L["Buy next find (Profit side)"]
-BINDING_NAME_VENDORFLOOR_SIDE = L["Next side (Buy, Profit, Sell)"]
+BINDING_NAME_VENDORFLOOR_BUYNEXT = L["Main button (buy, post, cancel)"]
+BINDING_NAME_VENDORFLOOR_SIDE = L["Next side (Snipe, Buy, Sell)"]
 BINDING_NAME_VENDORFLOOR_SIDE_BUY = L["Show the Buy side"]
-BINDING_NAME_VENDORFLOOR_SIDE_PROFIT = L["Show the Profit side"]
+BINDING_NAME_VENDORFLOOR_SIDE_PROFIT = L["Show the Snipe page"]
 BINDING_NAME_VENDORFLOOR_SIDE_SELL = L["Show the Sell side"]
 
 local function Help()
 	Print(L["VendorFloor %s: everything is in the auction house tab and its menu."]:format(ns.VERSION))
 	for _, line in ipairs({
 		L["/vf – show or hide VendorFloor at the auction house"],
-		L["/vf buy – check and buy the next find (also a key binding)"],
+		L["/vf click – click the main button on screen: buy, post, cancel (also a key binding)"],
 		L["/vf menu – settings, lists and tools (also /vf settings)"],
 	}) do
 		DEFAULT_CHAT_FRAME:AddMessage("  " .. line)
@@ -723,6 +753,13 @@ local function DebugState()
 	ns.Print(("full: sends=%s waiting=%s replicate=%s lastFull=%ss ago"):format(tostring(full.sends),
 		full.active and full.t0 and (floor(GetTime() - full.t0) .. "s") or "-", tostring(AH.GetNumReplicateItems and AH.GetNumReplicateItems()),
 		tostring(db.lastFull and time() - db.lastFull)))
+	local t = ns.fullTimes
+	if t and t[1] then
+		ns.Print("full, seconds after the click: " .. table.concat(t, ", ") .. (full.active and (", now %.1f"):format(GetTime() - (full.began or GetTime())) or ""))
+	end
+	-- the last tries, also those before a /reload
+	local log = type(db.fullLog) == "table" and db.fullLog or {}
+	for i = max(#log - 14, 1), #log do ns.Print("full log: " .. log[i]) end
 end
 
 SLASH_VENDORFLOOR1 = "/vf"
@@ -733,15 +770,20 @@ SlashCmdList.VENDORFLOOR = function(msg)
 	_G.LibStub("BencepoUI-1.0"):Trail("VendorFloor", "/vf " .. (msg or ""))
 	local num, money = tonumber(arg), ParseMoney(arg)
 	if cmd == "profit" and money then
-		SetMinProfit(money)
-		Print(L["Minimum profit per unit: %s"]:format(Money(db.minProfit)))
+		local mode = ns.MinMode() or "vendor"
+		ns.SetMin(mode, mode == "vendor" and "net" or "unit", money)
+		if mode == "vendor" then
+			Print(L["Minimum profit per find: %s"]:format(Money(ns.GetMin(mode, "net"))))
+		else
+			Print(L["Minimum profit per unit: %s"]:format(Money(ns.GetMin(mode, "unit"))))
+		end
 	elseif cmd == "interval" and num then
 		db.interval = max(floor(num), 1)
 		Print(L["Pause between rounds: %d seconds"]:format(db.interval))
 	elseif cmd == "sound" then
 		db.sound = not db.sound
 		Print(L["Alert sound: %s"]:format(db.sound and L["on"] or L["off"]))
-	elseif cmd == "buy" then
+	elseif cmd == "click" or cmd == "buy" then
 		VendorFloor_BuyNext()
 	elseif cmd == "ignore" and arg == "clear" then
 		wipe(db.ignore)
@@ -755,19 +797,13 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		Print(ns.TotalLine())
 	elseif cmd == "export" then
 		ns.ShowExport()
-	elseif cmd == "percent" and num then
-		db.minPercent = max(floor(num), 0)
-		Print(L["Minimum profit in percent: %d%%"]:format(db.minPercent))
-		if ns.ui then ns.ui.ShowPct() ns.Refresh() end
-	elseif cmd == "slot" and money then
-		db.minSlot = max(floor(money), 0)
-		db.minSlotSilver = floor(db.minSlot / 100)
-		Print(L["Minimum profit per bag slot: %s"]:format(Money(db.minSlot)))
 	elseif cmd == "flash" then
 		db.flash = not db.flash
 		Print(L["Taskbar flash: %s"]:format(db.flash and L["on"] or L["off"]))
 	elseif cmd == "craft" then
 		ns.PrintCraft()
+	elseif cmd == "today" then
+		ns.ToggleToday()
 	elseif cmd == "sales" then
 		ns.PrintSales()
 	elseif cmd == "de" and arg == "debug" then
@@ -776,7 +812,7 @@ SlashCmdList.VENDORFLOOR = function(msg)
 	elseif cmd == "de" then
 		for _, line in ipairs(ns.DeLines(15)) do Print(line) end
 	elseif cmd == "quick" then
-		if not StartQuick() then Print(L["The watch list needs at least 5 items. They come from finds below vendor price."]) end
+		if not StartQuick() then Print(L["A quick round needs at least 5 items that were worth buying before."]) end
 	elseif cmd == "debug" and arg == "log" then
 		ns.ShowDebugLog()
 	elseif cmd == "debug" and arg == "dps" then
