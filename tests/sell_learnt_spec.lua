@@ -121,7 +121,7 @@ describe("the Sell price and what sells", function()
 			assert.is_falsy(p.hold)
 			assert.is_false(ns.SellReady(row))
 			assert.equal("One is up · next", (ns.SellActionState()))
-			assert.truthy(select(2, ns.SellColumns(row)):find("waits", 1, true))
+			assert.truthy(select(2, ns.SellColumns(row)):find("already listed", 1, true))
 			ns.ahOpen = true
 			assert.is_false(ns.SellPost(row))
 			ns.SellSkip(row)

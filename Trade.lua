@@ -638,6 +638,13 @@ local function ContainerItem(bag, slot)
 	return nil
 end
 
+-- One you bought to sell in the auction house, though its item ID is also on the list for the merchant (Targets.lua).
+local function Kept(bag, slot, itemID)
+	if not ns.Paid then return false end
+	local info = C_Container.GetContainerItemInfo(bag, slot)
+	return ns.Paid.Keeps(itemID, info and info.hyperlink)
+end
+
 local function NumSlots(bag)
 	return C_Container.GetContainerNumSlots(bag) or 0
 end
@@ -655,7 +662,8 @@ local function SellableUnits()
 	for _, bag in ipairs(BAGS) do
 		for slot = 1, NumSlots(bag) do
 			local itemID, count, locked = ContainerItem(bag, slot)
-			if itemID and left[itemID] and not locked and count <= left[itemID] and (SellPrice(itemID) or 0) > 0 then
+			if itemID and left[itemID] and not locked and count <= left[itemID] and (SellPrice(itemID) or 0) > 0
+				and not Kept(bag, slot, itemID) then
 				left[itemID] = left[itemID] - count
 				n = n + count
 			end
@@ -775,7 +783,8 @@ local function Sell()
 			if stacks >= MAX_SELL then break end
 			local itemID, count, locked = ContainerItem(bag, slot)
 			local price = itemID and SellPrice(itemID)
-			if itemID and left[itemID] and not locked and count <= left[itemID] and price and price > 0 then
+			if itemID and left[itemID] and not locked and count <= left[itemID] and price and price > 0
+				and not Kept(bag, slot, itemID) then
 				UseItem(bag, slot)
 				local bought = db.bought[itemID]
 				profit = profit + price * count - (bought and bought.units > 0 and bought.cost / bought.units * count or 0)

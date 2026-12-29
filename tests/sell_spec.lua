@@ -218,7 +218,7 @@ describe("Sell tab: prices, search and posting (#96)", function()
 		assert.is_true(p.hold)
 		assert.truthy(ns.SellHoldText(p):find("price paid, deposit and cut", 1, true))
 		local _, price = ns.SellColumns(r)
-		assert.truthy(price:find("hold", 1, true))
+		assert.truthy(price:find("below cost", 1, true))
 		S.sel = r
 		local text, enabled = ns.SellActionState()
 		-- round 22: the held row's button goes on to the next item (SellPost itself still refuses)

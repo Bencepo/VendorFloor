@@ -150,6 +150,21 @@ function P.Of(key, held, now)
 	return units, cost
 end
 
+-- Is this piece of gear one you bought to sell again (Ben, Dec 29: "that must never happen")? By its full name:
+-- several variants share an item ID, and the lists of what goes to a merchant or is disenchanted go by the ID. A
+-- name not known yet counts as yes when any variant of the ID was bought.
+function P.Keeps(id, link)
+	if not (db and type(db.paid) == "table" and id) then return false end
+	local name = type(link) == "string" and link:match("|h%[(.-)%]|h") or nil
+	if name == "" then name = nil end
+	if name then return db.paid[id .. ":" .. name] ~= nil end
+	local start = id .. ":"
+	for key in pairs(db.paid) do
+		if type(key) == "string" and key:sub(1, #start) == start then return true end
+	end
+	return false
+end
+
 -- fn(name, units, cost, time) for each purchase of a variant ("id:name") still in the books.
 function P.Each(fn)
 	for key, lots in pairs(db and type(db.paid) == "table" and db.paid or {}) do

@@ -4,7 +4,9 @@
 
 - Snipe: today's purchases are one line with their number and profit. A click opens the last five, the rest scrolls. The room goes to the find.
 - Groups: a limit for the gold tied up in unsold gear of one suffix ("Max. per suffix", off until you set it). Finds that would go over it wait under Held back until something sells.
-- Sell: lost deposits no longer send an expensive item to the merchant or to be disenchanted when that would cost far more than the deposits did.
+- Sell: something you paid for is no longer given up to a merchant or to be disenchanted at a loss, unless the deposits it lost are already as much, or it ran out three times and even its usual price would not bring more.
+- Sell: the price column says what is going on: "1 already listed", "below cost", "below usual price", or what a merchant or disenchanting brings.
+- The merchant's sell button and the disenchant basket never take a variant of an item that you bought to sell again. The cheapest bag items count what you paid.
 - Groups: a long list shows its first 30 finds, in the order you sort by. A line below them opens all.
 - Snipe: the find at the top is always the one with the highest profit, however you sort the list below it.
 - Snipe is about one thing: auctions below what a vendor pays. Every round looks for them, half as many again as before.

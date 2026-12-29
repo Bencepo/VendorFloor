@@ -545,7 +545,6 @@ local ru = {
 	["Hand in"] = "Сдать",
 	["Hidden on the Sell tab"] = "Скрыто на вкладке «Продажа»",
 	["Hide from this list"] = "Скрыть из этого списка",
-	["hold"] = "придержать",
 	["Hold: %s is below the break-even %s (%s)."] = "Придержать: %s ниже точки безубыточности %s (%s).",
 	["Hold: %s is below the floor %s (80%% of the market value)."] = "Придержать: %s ниже минимума %s (80%% рыночной цены).",
 	["Hold: %s is below your floor %s."] = "Придержать: %s ниже вашего минимума %s.",

@@ -371,9 +371,35 @@ function M.GiveUp(row, p, vendor, held)
 	end
 	if not why then return end
 	p.deOut = de > vendor and de or nil
-	p.vendor, p.ahPrice, p.vendorPrice = why, p.price, vendor
+	p.vendor, p.ahPrice, p.vendorPrice, p.was = why, p.price, vendor, p.rule
 	p.price, p.rule = out, why
 	p.lowered, p.lead, p.raised, p.worked, p.other, p.learnt, p.below = nil, nil, nil, nil, nil, nil, nil
+end
+
+-- The last word on giving up something you paid for (Ben, Dec 29: "that must never happen", the turban above).
+-- Whatever said merchant or disenchant: when that loses more than M.LOSS of the price paid, it stands only
+--   "fees": the deposits lost are already as much as the loss,
+--   else:   yours ran out M.PROOFS times, and what giving it up brings still wins against the BEST value known for
+--           it (its usual price, not one cheap listing of the moment), the deposits until a sale included.
+-- Otherwise it goes on: posted where that pays, else held.
+M.LOSS, M.PROOFS = 0.1, 3
+function M.Keep(p, vendor)
+	if not (p.vendor and p.cost) or p.rule == "yours" or p.basis == "vendor" then return end
+	local out = max(p.deOut or 0, vendor)
+	local paid = p.cost
+	local net = floor(max(p.ahPrice or 0, p.robust or 0) * AH_CUT)
+	if paid - out <= paid * M.LOSS then return end
+	if p.vendor == "fees" and (p.fees or 0) >= paid - out then return end
+	local fails = p.history and p.history.fails or 0
+	if fails >= M.PROOFS and out + (p.odds or 0) >= net then return end
+	p.kept = paid - out
+	local ask = p.ahPrice or p.low or p.robust or 0
+	-- nobody else lists it: tried at the break-even at least
+	if not p.low and not p.ignored then ask = max(ask, p.breakEven) end
+	p.rule = p.was or p.low and "low" or ask == p.breakEven and "new" or p.vendor ~= "slow" and p.vendor ~= "de" and p.vendor ~= "odds" and p.vendor ~= "fees" and p.vendor or "market"
+	p.newRatio = p.rule == "new" and vendor > 0 and ask / vendor or p.newRatio
+	p.price, p.vendor, p.deOut, p.ahPrice, p.odds, p.oddsFails = max(ask, COPPER), nil, nil, nil, nil, nil
+	if (p.floor or 0) < p.breakEven then p.floor, p.floorBy = p.breakEven, "breakeven" end
 end
 
 -- The deposits lost so far end the posting (Ben, Dec 28): once they reach what a sale would earn, or leave less
@@ -406,7 +432,7 @@ function M.Fees(row, p, vendor, key, held)
 	if lost < limit then return end
 	if max(de, vendor) <= 0 then return end
 	p.deOut = de > vendor and floor(de) or nil
-	p.vendor, p.ahPrice, p.vendorPrice = "fees", p.price, vendor
+	p.vendor, p.ahPrice, p.vendorPrice, p.was = "fees", p.price, vendor, p.rule
 	p.price, p.rule = p.deOut or vendor, "fees"
 	p.lowered, p.lead, p.raised, p.worked, p.other, p.learnt, p.below = nil, nil, nil, nil, nil, nil, nil
 end
@@ -439,7 +465,7 @@ function ns.SellPlan(row)
 	local up, upCount
 	if ns.OwnUp then up, upCount = ns.OwnUp(row) end
 	p.breakEven, p.basis, p.cost, p.paid = ns.BreakEven(row.id, p.deposit, units, ns.OwnKey(row), (row.count or 1) + (upCount or 0))
-	p.breakEven = Coin(p.breakEven, true)
+	p.breakEven, p.up = Coin(p.breakEven, true), upCount
 	p.perDay, p.perDayFrom = PerDay(row)
 	-- everything goes up (round 8, Ben: with many of an item only a few were posted): a commodity in
 	-- one auction of the whole quantity, other items one auction per click until none is left
@@ -711,6 +737,7 @@ function ns.SellPlan(row)
 		local de = M.Disenchant(row)
 		if de > vendor then p.deOut, p.price = de, de end
 	end
+	M.Keep(p, vendor)
 	if p.price then
 		p.price = max(p.price, COPPER)
 		p.hold = p.vendor and true or ns.SellHold(p.price, p.floor)
@@ -2100,6 +2127,9 @@ function ns.SellTip(tt, row)
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
 		if p.vendor and p.ahPrice then Line(L["Auction house price left out"], p.ahPrice) end
 		if hold then tt:AddLine(ns.SellHoldText(p), 1, 0.35, 0.35, true) end
+		if p.kept then
+			tt:AddLine(L["Not given up: a merchant or disenchanting would lose %s of what you paid for it."]:format(Money(floor(p.kept))), 1, 0.82, 0, true)
+		end
 		if p.waits then tt:AddLine(ns.SellWaitText(), 1, 0.82, 0, true) end
 		local net = floor(p.price * AH_CUT * p.post + 0.5) - p.postDeposit
 		if p.vendor then
@@ -2151,14 +2181,23 @@ local function PlainCoins(copper)
 	return (Money(copper):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
--- The columns of a row: price (or "hold"), current low, break-even, after cut, units.
+-- Why there is no price to post at, in the price column (Ben, Dec 29: "waits" and "hold" said too little): what is
+-- up already, what the price would be below of, and what giving it up brings.
+local function NoPrice(p)
+	if p.vendor then
+		return "|cffb0b0b0" .. (p.deOut and L["disenchant"] .. "|r ~" or L["vendor"] .. "|r ") .. Money(p.price)
+	elseif p.hold then
+		return "|cffff5555" .. (p.floorBy == "yours" and L["below your floor"] or p.floorBy == "market" and L["below usual price"] or L["below cost"]) .. "|r"
+	elseif p.waits then
+		return "|cffe0b45a" .. L["%d already listed"]:format(max(p.up or 1, 1)) .. "|r"
+	end
+end
+
+-- The columns of a row: price (or why there is none), current low, break-even, after cut, units.
 function ns.SellColumns(row)
 	if row.auctionID then return ns.OwnColumns(row) end
 	local p = ns.SellPlan(row)
-	local price = not p.price and "–" or p.vendor and ("|cffb0b0b0" .. (p.deOut and L["disenchant"] or L["vendor"]) .. "|r")
-		or p.hold and ("|cffff5555" .. L["hold"] .. "|r")
-		or p.waits and ("|cffb0b0b0" .. L["waits"] .. "|r")
-		or Money(p.price)
+	local price = not p.price and "–" or NoPrice(p) or Money(p.price)
 	-- a listing left out (far too high or too low) shows in grey and brackets: it is there, but sets no price
 	local left = not p.low and (p.tooHigh or p.ignored)
 	local low = p.low and ((p.lowOld and "~" or "") .. (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low)))

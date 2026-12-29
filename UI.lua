@@ -39,10 +39,11 @@ ns.COL_GAP = COL_GAP
 ns.COL_WIDTHS = {
 	default = { qty = 44, profit = 100, unit = 96, value = 104, price = 104 },
 	auctions = { qty = 44, profit = 80, unit = 150, value = 104, price = 104 },
+	sell = { qty = 44, profit = 100, unit = 96, value = 104, price = 172 }, -- the price or why there is none
 }
-function ns.LayoutColumns(auctions)
+function ns.LayoutColumns(auctions, sell)
 	local ui = ns.ui
-	local kind = auctions and "auctions" or "default"
+	local kind = auctions and "auctions" or sell and "sell" or "default"
 	-- (Blizzard's look has a narrow list next to the categories: it keeps its columns)
 	if not (ui and ui.modern and ui.hdrCells and ui.hdrCells.price and ui.rows) or ui.colKind == kind then return end
 	ui.colKind = kind
@@ -152,7 +153,7 @@ function ns.ListHeader(tab)
 	local auctions = tab == "sell" and ns.SellPage() == "auctions"
 	local h, t = ns.ui and ns.ui.hdr, ns.HEADERS[auctions and "auctions" or tab] or ns.HEADERS.vendor
 	if not h then return end
-	ns.LayoutColumns(auctions)
+	ns.LayoutColumns(auctions, tab == "sell")
 	local s = db[auctions and "ownSort" or tab == "sell" and "sellSort" or "sort"]
 	for key, cell in pairs(ns.ui.hdrCells) do
 		local on = s and s.key == key

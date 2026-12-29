@@ -4,7 +4,9 @@ local _, ns = ...
 ns.WhatsNew = {
 	{ 1, "Snipe: today's purchases are one line with their number and profit. A click opens the last five, the rest scrolls. The room goes to the find." },
 	{ 1, "Groups: a limit for the gold tied up in unsold gear of one suffix (\"Max. per suffix\", off until you set it). Finds that would go over it wait under Held back until something sells." },
-	{ 1, "Sell: lost deposits no longer send an expensive item to the merchant or to be disenchanted when that would cost far more than the deposits did." },
+	{ 1, "Sell: something you paid for is no longer given up to a merchant or to be disenchanted at a loss, unless the deposits it lost are already as much, or it ran out three times and even its usual price would not bring more." },
+	{ 1, "Sell: the price column says what is going on: \"1 already listed\", \"below cost\", \"below usual price\", or what a merchant or disenchanting brings." },
+	{ 1, "The merchant's sell button and the disenchant basket never take a variant of an item that you bought to sell again. The cheapest bag items count what you paid." },
 	{ 1, "Groups: a long list shows its first 30 finds, in the order you sort by. A line below them opens all." },
 	{ 1, "Snipe: the find at the top is always the one with the highest profit, however you sort the list below it." },
 	{ 1, "Snipe is about one thing: auctions below what a vendor pays. Every round looks for them, half as many again as before." },
@@ -258,4 +260,4 @@ ns.WhatsNew = {
 	{ 1, "The window opened from the profession window closes with its X and Esc." },
 	{ 1, "Waylaid: costs name their source, and the planner no longer makes the game stutter." },
 }
-ns.WhatsNewSum = "30f92b67"
+ns.WhatsNewSum = "bfb6b247"

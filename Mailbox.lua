@@ -91,8 +91,9 @@ function M.Kind(i)
 end
 
 -- Where a purchase goes: "vendor", "de", "post" or nil (yours to keep).
-function M.Way(itemID)
+function M.Way(itemID, link)
 	if not (db and itemID) then return nil end
+	if link and ns.Paid and ns.Paid.Keeps(itemID, link) then return "post" end -- another variant of it is for the merchant
 	if db.bought and db.bought[itemID] then return "vendor" end
 	if db.deBasket and (db.deBasket[itemID] or 0) > 0 then return "de" end
 	if db.flipBought and db.flipBought[itemID] then return "post" end
@@ -466,7 +467,7 @@ local function Rows()
 		if (m.count or 1) > 1 then name = name .. " |cff9d9180×" .. m.count .. "|r" end
 		local last
 		if m.kind == "sold" then last = m.profit and ns.Gain(m.profit) or "–"
-		elseif m.kind == "bought" then last = WAY[M.Way(m.id)] or L["yours"]
+		elseif m.kind == "bought" then last = WAY[M.Way(m.id, m.link)] or L["yours"]
 		elseif m.kind == "expired" or m.kind == "cancelled" then last = L["to post"]
 		elseif m.kind == "pending" then last = L["gold on its way"]
 		elseif m.kind == "other" then last = L["stays here"]
