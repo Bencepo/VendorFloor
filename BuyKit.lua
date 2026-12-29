@@ -331,6 +331,7 @@ function Kit.Table(parent, cols, rowH)
 	local t = Kit.Panel(parent, C().panel)
 	rowH = rowH or 34
 	t.cols, t.rowH, t.offset, t.data, t.lines = cols, rowH, 0, {}, {}
+	t.top = 25 -- where the rows start; t:HideHead(): right at the top
 	local head = CreateFrame("Frame", nil, t)
 	head:SetPoint("TOPLEFT", 1, -1)
 	head:SetPoint("TOPRIGHT", -1, -1)
@@ -343,6 +344,10 @@ function Kit.Table(parent, cols, rowH)
 	local lc = C().line or { 0.3, 0.3, 0.3, 1 }
 	hline:SetVertexColor(lc[1], lc[2], lc[3], 1)
 	t.head, t.heads = head, {}
+	function t:HideHead()
+		head:Hide()
+		self.top = 1
+	end
 
 	-- column x positions from the widths (one column without width takes the rest)
 	function t:Columns()
@@ -481,7 +486,7 @@ function Kit.Table(parent, cols, rowH)
 		return r
 	end
 
-	function t:Visible() return max(floor((self:GetHeight() - 26) / rowH), 1) end
+	function t:Visible() return max(floor((self:GetHeight() - self.top - 1) / rowH), 1) end
 
 	function t:Scroll(delta)
 		local maxOff = max(#self.data - self:Visible(), 0)
@@ -510,7 +515,7 @@ function Kit.Table(parent, cols, rowH)
 	function t:Render()
 		local n = self:Visible()
 		self.bar = self.bar or Kit.ScrollBar(self)
-		self.barRoom = self.bar:Update(25, #self.data - n, self.offset, n, #self.data)
+		self.barRoom = self.bar:Update(self.top, #self.data - n, self.offset, n, #self.data)
 		local pos = self:Columns()
 		for i, b in ipairs(self.heads) do
 			b:ClearAllPoints()
@@ -526,7 +531,7 @@ function Kit.Table(parent, cols, rowH)
 				r.row = row or nil
 				if row then
 					r:ClearAllPoints()
-					r:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -25 - (i - 1) * rowH)
+					r:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -self.top - (i - 1) * rowH)
 					r:SetWidth(lineW)
 					if r.SetAlpha then r:SetAlpha(row.dim and 0.7 or 1) end
 					local tint = row.tint

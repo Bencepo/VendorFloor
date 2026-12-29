@@ -1,8 +1,8 @@
 -- VendorFloor: the Snipe page (2.1; Ben, Dec 28: "that is our actual core feature, it should be shown
 -- prominently"; sketch VF-Snipe-Skizze). It replaces the Profit side's list: auctions below what a vendor pays,
 -- nothing else (Ben, Dec 29: gear to disenchant moved to Buy > Groups). Top to bottom:
--- a band that says whether it watches and what the day brought, the best find large with its buy button, the
--- next finds below (today's purchases while there are none), the least profit and big finds at the bottom
+-- a band that says whether it watches, the best find large with its buy button, the
+-- next finds below, today's purchases as one line that opens (Ben, Dec 29: "rather details"), the least profit and big finds at the bottom
 -- (sketch VF-Snipe-Seite, Dec 28). Heights: P.H; in a larger window only the list grows. Scanning, checking and buying are the Profit side's own (Scan.lua, Buy.lua);
 -- the page only draws ns.Refresh's view. Crafting moved to the Buy side's tabs (ns.ShowCraft).
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
@@ -17,7 +17,8 @@ ns.ShareDB(function(value) db = value end)
 
 local P = {}
 ns.Snipe = P
-P.H = { band = 60, best = 104, foot = 38 }
+P.H = { band = 60, best = 104, foot = 38, fold = 30, bought = 26 }
+P.BOUGHT = 5 -- rows of today's purchases at once, the rest scrolls
 
 function P.Running()
 	return (scan.active or scan.nextAt or queue[1] or buy.purpose == "check") and true or false
@@ -159,7 +160,7 @@ function P.Build(f)
 	panel:Hide()
 	P.panel = panel
 
-	-- the band: does it watch, what the day brought, Start / Stop
+	-- the band: does it watch, Start / Stop
 	local band = Kit.Panel(panel, C.panel)
 	band:SetPoint("TOPLEFT", 11, -12)
 	band:SetPoint("TOPRIGHT", -11, -12)
@@ -180,10 +181,6 @@ function P.Build(f)
 	P.go = ns.FlatButton(band, 120, 36, "primary")
 	P.go:SetPoint("RIGHT", -12, 0)
 	P.go:SetScript("OnClick", function() if P.Running() then P.Stop() else P.Start() end end)
-	P.day = Kit.Text(band, { color = C.muted, justify = "RIGHT" })
-	P.day:SetPoint("BOTTOMRIGHT", P.go, "LEFT", -16, 3)
-	P.gain = Kit.Text(band, { template = "GameFontHighlightLarge", justify = "RIGHT" })
-	P.gain:SetPoint("TOPRIGHT", P.go, "LEFT", -16, 0)
 	P.head = Kit.Text(band, { template = "GameFontHighlightLarge" })
 	P.head:SetPoint("TOPLEFT", P.ring, "TOPRIGHT", 13, 0)
 	P.status = Kit.Text(band, { color = C.muted })
@@ -200,9 +197,6 @@ function P.Build(f)
 
 	-- the best find
 	local best = Kit.Panel(panel, C.panel)
-	best:SetPoint("TOPLEFT", band, "BOTTOMLEFT", 0, -8)
-	best:SetPoint("TOPRIGHT", band, "BOTTOMRIGHT", 0, -8)
-	best:SetHeight(P.H.best)
 	P.best = best
 	best.icon = best:CreateTexture(nil, "ARTWORK")
 	best.icon:SetSize(64, 64)
@@ -228,16 +222,12 @@ function P.Build(f)
 	best:SetScript("OnMouseUp", function(self, button) if P.shown then P.Click(self, P.shown, button) end end)
 	best:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	ns.TipGone(best)
-	-- without a find: the mark and what it waits for, in the middle, in the same height
+	-- without a find: the mark and what it waits for, in the middle (P.PlaceIdle)
 	local idle = CreateFrame("Frame", nil, best)
 	idle:SetPoint("CENTER")
-	idle:SetHeight(72)
 	idle.ring, idle.mark = Mark(idle, 72)
-	idle.ring:SetPoint("LEFT")
 	idle.title = Kit.Text(idle, { template = "GameFontHighlightLarge" })
-	idle.title:SetPoint("BOTTOMLEFT", idle.ring, "RIGHT", 20, 2)
 	idle.text = Kit.Text(idle, { template = "GameFontHighlight", color = C.muted })
-	idle.text:SetPoint("TOPLEFT", idle.ring, "RIGHT", 20, -3)
 	best.idle = idle
 
 	-- the bottom row: the least profit and big finds
@@ -275,24 +265,48 @@ function P.Build(f)
 	P.gold:SetPoint("RIGHT", -12, 0)
 	P.gold:SetPoint("LEFT", at, "RIGHT", 12, 0)
 
-	-- the next finds; without any, today's purchases in their place
-	local function List(first, second)
-		local t = Kit.Table(panel, {
-			{ title = first, sort = second.sort and "name" },
-			second,
-			{ title = L["Price"], width = 92, justify = "RIGHT", sort = second.sort and "price" },
-			{ title = L["Worth"], width = 92, justify = "RIGHT", sort = second.sort and "value" },
-			{ title = L["Profit"], width = 92, justify = "RIGHT", sort = second.sort and "profit" },
-		}, 30)
-		t.zebra = true
-		t:SetPoint("TOPLEFT", best, "BOTTOMLEFT", 0, -8)
-		t:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 8)
-		return t
-	end
-	P.list = List(L["Next finds"], { title = L["Units"], width = 56, justify = "RIGHT", sort = "qty" })
+	-- the next finds
+	P.list = Kit.Table(panel, {
+		{ title = L["Next finds"], sort = "name" },
+		{ title = L["Units"], width = 56, justify = "RIGHT", sort = "qty" },
+		{ title = L["Price"], width = 92, justify = "RIGHT", sort = "price" },
+		{ title = L["Worth"], width = 92, justify = "RIGHT", sort = "value" },
+		{ title = L["Profit"], width = 92, justify = "RIGHT", sort = "profit" },
+	}, 30)
+	P.list.zebra = true
 	P.list.onSort = ns.SortBy
-	P.bought = List(L["Bought today"], { title = L["Time"], width = 56, justify = "RIGHT" })
+
+	-- today's purchases: one line with their number and profit, a click opens up to P.BOUGHT rows below it
+	local fold = CreateFrame("Button", nil, panel, "BackdropTemplate")
+	ns.Flat(fold, C.panel, C.line)
+	fold:SetHeight(P.H.fold)
+	fold.chev = fold:CreateTexture(nil, "ARTWORK")
+	fold.chev:SetSize(12, 12)
+	fold.chev:SetPoint("LEFT", 12, 0)
+	fold.chev:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+	fold.text = Kit.Text(fold, { template = "GameFontHighlight" })
+	fold.text:SetPoint("LEFT", fold.chev, "RIGHT", 8, 0)
+	fold.gain = Kit.Text(fold, { template = "GameFontHighlight", justify = "RIGHT" })
+	fold.gain:SetPoint("RIGHT", -12, 0)
+	fold:SetScript("OnEnter", function(self) ns.Flat(self, C.panel, C.gold) end)
+	fold:SetScript("OnLeave", function(self) ns.Flat(self, C.panel, C.line) end)
+	fold:SetScript("OnClick", function()
+		db.snipeBoughtOpen = not db.snipeBoughtOpen or nil
+		ns.RefreshWindow()
+	end)
+	P.fold = fold
+	P.bought = Kit.Table(panel, {
+		{ title = L["Bought today"] },
+		{ title = L["Time"], width = 56, justify = "RIGHT" },
+		{ title = L["Price"], width = 92, justify = "RIGHT" },
+		{ title = L["Profit"], width = 92, justify = "RIGHT" },
+	}, P.H.bought)
+	P.bought:HideHead()
+	P.bought.zebra = true
+	P.bought:SetPoint("BOTTOMLEFT", foot, "TOPLEFT", 0, 8)
+	P.bought:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 8)
 	P.bought:Hide()
+	P.foot = foot
 
 	panel:SetScript("OnUpdate", function(_, passed)
 		P.wait = (P.wait or 0) + passed
@@ -308,10 +322,7 @@ function P.PaintBand()
 	local c = full.active and C.gold or on and green or C.muted
 	local idle = P.best.idle
 	for _, tex in ipairs({ P.ring, P.mark, idle.ring, idle.mark }) do tex:SetVertexColor(c[1], c[2], c[3], 1) end
-	local n, _, gain = P.Today()
-	P.day:SetText(n and L["Today: %d bought"]:format(n) or "")
-	P.gain:SetText(n and Kit.Hex(C.muted) .. L["Profit"] .. "|r " .. ns.Money(gain) or "")
-	local side = P.go:GetWidth() + max(P.day:GetStringWidth() or 0, P.gain:GetStringWidth() or 0) + 12 + 16 + 14 + 13 + 42 + 13
+	local side = P.go:GetWidth() + 12 + 16 + 13 + 42 + 13
 	local room = max((P.band:GetWidth() or 0) - side, 80)
 	P.head:SetWidth(room)
 	P.status:SetWidth(room)
@@ -337,11 +348,14 @@ local function BoughtRows()
 		local name = not link and e.link or ns.GetItemInfo(e.id) or ("item:" .. tostring(e.id))
 		rows[#rows + 1] = { icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(e.id) or 134400, link = link, itemID = e.id,
 			cells = { (ns.ColouredName(link, name, e.id) or "?") .. ((e.n or 1) > 1 and " |cff9d9180×" .. e.n .. "|r" or ""), date("%H:%M", e.t),
-				ns.Money(e.cost or 0), ns.Money(e.value or 0), ns.Money((e.value or 0) - (e.cost or 0)) },
+				ns.Money(e.cost or 0), ns.Money((e.value or 0) - (e.cost or 0)) },
 			enter = function(frame)
 				GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
 				if not (link and pcall(GameTooltip.SetHyperlink, GameTooltip, link)) then pcall(GameTooltip.SetItemByID, GameTooltip, e.id) end
 				GameTooltip:AddLine(L["Bought to sell to a vendor."], 1, 1, 1, true)
+				for _, x in ipairs({ { L["Price"], e.cost or 0 }, { L["Worth"], e.value or 0 }, { L["Profit"], (e.value or 0) - (e.cost or 0) } }) do
+					GameTooltip:AddDoubleLine(x[1], ns.Money(x[2]), 0.8, 0.8, 0.8, 1, 1, 1)
+				end
 				GameTooltip:Show()
 			end }
 	end
@@ -355,6 +369,54 @@ function P.Click(owner, d, button)
 	ns.Select(d, true)
 end
 
+-- Today's purchases above the bottom row; returns the frame the area above them ends at.
+local function PlaceBought()
+	local n, _, gain = P.Today()
+	local fold, open = P.fold, n ~= nil and db.snipeBoughtOpen or false
+	fold:SetShown(n ~= nil)
+	P.bought:SetShown(open)
+	if not n then return P.foot end
+	fold.chev:SetTexture(P.art .. (open and "chevron_down" or "chevron_right"))
+	fold.gain:SetText(Kit.Hex(ns.C.muted) .. L["Profit"] .. "|r " .. ns.Money(gain))
+	fold.text:SetWidth(max((fold:GetWidth() or 0) - (fold.gain:GetStringWidth() or 0) - 32 - 28, 80))
+	Kit.Fit(fold.text, L["Bought today"] .. " " .. Kit.Hex(ns.C.muted) .. "(" .. n .. ")|r")
+	fold:ClearAllPoints()
+	local under, gap = open and P.bought or P.foot, open and -1 or 8 -- open: one box with the rows
+	fold:SetPoint("BOTTOMLEFT", under, "TOPLEFT", 0, gap)
+	fold:SetPoint("BOTTOMRIGHT", under, "TOPRIGHT", 0, gap)
+	if open then
+		local rows = BoughtRows()
+		P.bought:SetHeight(max(min(#rows, P.BOUGHT), 1) * P.H.bought + 2)
+		P.bought:SetRows(rows)
+		-- purchases of the day before the list was kept (update to 2.1): in the total only
+		P.bought:SetEmpty(L["Today's earlier purchases are only in the total above. New ones are listed here."])
+	end
+	return fold
+end
+
+-- Without a find: the ring above its text where there is room, else next to it.
+function P.PlaceIdle()
+	local idle = P.best.idle
+	local ring, title, line = idle.ring, idle.title, idle.text
+	local tall = (P.best:GetHeight() or 0) >= 190
+	local size = tall and 96 or 72
+	local wide = max(title:GetStringWidth() or 0, line:GetStringWidth() or 0)
+	ring:SetSize(size, size)
+	idle.mark:SetSize(size * 0.52, size * 0.52)
+	for _, w in ipairs({ ring, title, line }) do w:ClearAllPoints() end
+	if tall then
+		idle:SetSize(max(wide, size), size + 60)
+		ring:SetPoint("TOP")
+		title:SetPoint("TOP", ring, "BOTTOM", 0, -14)
+		line:SetPoint("TOP", title, "BOTTOM", 0, -5)
+	else
+		idle:SetSize(size + 20 + wide, size)
+		ring:SetPoint("LEFT")
+		title:SetPoint("BOTTOMLEFT", ring, "RIGHT", 20, 2)
+		line:SetPoint("TOPLEFT", ring, "RIGHT", 20, -3)
+	end
+end
+
 -- Draws the view ns.Refresh made. text, enabled: the buy button's.
 function P.Refresh(view, text, enabled)
 	if not (P.panel and P.panel:IsShown()) then return end
@@ -364,7 +426,17 @@ function P.Refresh(view, text, enabled)
 	for _, x in ipairs(view) do found = found or x == d end
 	if not found then d = view[1] end
 	P.shown = d
-	local best = P.best
+	local best, low = P.best, PlaceBought()
+	-- a find always stands at the top in the same height, so that its button never moves; without one the area
+	-- takes the whole room
+	best:ClearAllPoints()
+	best:SetPoint("TOPLEFT", P.band, "BOTTOMLEFT", 0, -8)
+	best:SetPoint("TOPRIGHT", P.band, "BOTTOMRIGHT", 0, -8)
+	if d then best:SetHeight(P.H.best) else best:SetPoint("BOTTOM", low, "TOP", 0, 8) end
+	P.list:ClearAllPoints()
+	P.list:SetPoint("TOPLEFT", best, "BOTTOMLEFT", 0, -8)
+	P.list:SetPoint("BOTTOMRIGHT", low, "TOPRIGHT", 0, 8)
+	P.list:SetShown(d ~= nil)
 	for _, w in ipairs({ best.icon, best.what, best.profit, best.name, best.deal, P.action }) do w:SetShown(d ~= nil) end
 	best.idle:SetShown(d == nil)
 	ns.Flat(best, ns.C.panel, d and ns.C.gold or ns.C.line)
@@ -386,7 +458,7 @@ function P.Refresh(view, text, enabled)
 		local idle = best.idle
 		idle.title:SetText(P.Running() and L["Watching the auction house"] or L["No find right now"])
 		idle.text:SetText(P.Running() and L["The next find appears here, ready to buy."] or L["Start sniping or run a full scan."])
-		idle:SetWidth(72 + 20 + max(idle.title:GetStringWidth() or 0, idle.text:GetStringWidth() or 0))
+		P.PlaceIdle()
 	end
 	local rows = {}
 	for _, x in ipairs(view) do
@@ -403,17 +475,6 @@ function P.Refresh(view, text, enabled)
 	P.list:SetSort(s and s.key or "profit", not s or s.desc)
 	P.list:SetRows(rows)
 	P.list:SetEmpty(L["No further finds."])
-	-- nothing to list: what was bought today
-	local bought = rows[1] == nil and BoughtRows() or {}
-	local swap = rows[1] == nil and (d == nil or bought[1] ~= nil)
-	P.list:SetShown(not swap)
-	P.bought:SetShown(swap)
-	if swap then
-		P.bought:SetRows(bought)
-		-- purchases of the day before the list was kept (update to 2.1): in the total only
-		P.bought:SetEmpty(P.Today() and L["Today's earlier purchases are only in the total above. New ones are listed here."]
-			or L["Nothing bought today yet. What you buy here is listed with its profit."])
-	end
 end
 
 function ns.ShowSnipe(on)
