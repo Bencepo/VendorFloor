@@ -1721,6 +1721,12 @@ local de = {
 	["Tick Disenchant to fill it from the full scan."] = "Hake Entzaubern an, dann füllt es sich aus dem Vollscan.",
 	["Nobody asks less than you."] = "Niemand verlangt weniger als du.",
 	["Paused while you sell."] = "Pausiert, während du verkaufst.",
+	["Best find"] = "Bester Fund",
+	["Close"] = "Schließen",
+	["It comes back when you start sniping or open the auction house again. For good: Settings > Snipe."] = "Kommt wieder, sobald du das Snipen startest oder das Auktionshaus neu öffnest. Dauerhaft: Einstellungen > Snipen.",
+	["Paused"] = "Pausiert",
+	["Small window on the other pages"] = "Kleines Fenster auf den anderen Seiten",
+	["While you are on Buy or Sell, sniping goes on in a small window with the best find and its buy button. Drag it anywhere, the corner at the bottom right changes its size. It rests on Buy > Groups and Buy > Crafting."] = "Während du auf Kaufen oder Verkaufen bist, läuft das Snipen in einem kleinen Fenster mit dem besten Fund und Kaufknopf weiter. Frei verschiebbar, die Ecke unten rechts ändert die Größe. Unter Kaufen > Gruppen und Herstellen ruht es.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

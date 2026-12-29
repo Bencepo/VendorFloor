@@ -26,6 +26,7 @@ end
 function P.Start()
 	if not ns.ahOpen then return ns.BuyStatus(L["The auction house must be open."]) end
 	db.loop = true
+	P.Mini.Reset()
 	scan.nextAt = GetTime() -- ns.Tick starts the round as soon as nothing else is under way
 	ns.BuyStatus(L["Looking for auctions below what a vendor pays …"])
 	ns.RefreshWindow()
@@ -421,3 +422,312 @@ function ns.ShowSnipe(on)
 	panel:SetShown(on)
 	ns.CoverBody(panel, on)
 end
+
+---------------------------------------------------------------------------
+-- The small window (Ben, Dec 29, sketch VF-Sniper-Fenster): sniping goes on while Buy or Sell is on screen, and
+-- its best find can be bought there. One line without a find. Drag to move, the grip at the bottom right scales
+-- it; both are kept (db.miniPos, db.miniScale). It buys with Buy.lua's own steps, one click each. What you do
+-- on the page itself goes first: a click there lets a find waiting for its click go (M.Release).
+---------------------------------------------------------------------------
+
+local M = { W = 270, HEAD = 28, BODY = 82, MIN = 0.7, MAX = 1.8, WAITS = 8 }
+P.Mini = M
+local READY = { item_ready = true, commodity_ready = true, quote_ok = true }
+
+local function OnSnipe() return ns.ShownSide() == "buy" end
+
+-- Is it to be seen now? Closed with the x: until sniping is started again or the next visit.
+function M.Wanted()
+	return ns.ahOpen and db ~= nil and db.miniSnipe ~= false and (db.loop or M.held) and not M.closed
+		and ns.ui ~= nil and ns.ui:IsVisible() and not OnSnipe() or false
+end
+
+function M.Shown() return M.frame ~= nil and M.frame:IsShown() and not M.edit end
+
+-- A purchase of this window waits for its click or is on its way.
+function M.Buying() return buy.state ~= nil and buy.purpose ~= "check" and not OnSnipe() end
+
+-- You act on the page: a find waiting for its click is let go. False when there was none, or when its
+-- purchase is already on its way.
+function M.Release()
+	if not M.Buying() then return false end
+	if not (READY[buy.state] or buy.state == "verifying") then return false end
+	if buy.state == "quote_ok" then ns.CancelQuote() end
+	if buy.state == "verifying" then ns.pendingSend, ns.sentAt = nil, nil end
+	ns.ResetBuy()
+	return true
+end
+
+-- The find it shows: the one being bought, the one picked, else the best.
+function M.Find()
+	if M.Buying() and buy.deal then return buy.deal end
+	local view = ns.View("vendor")
+	for _, d in ipairs(view) do if d == ns.selected then return d end end
+	return view[1]
+end
+
+-- Something of the page that a purchase must not cross: a post, a cancel, a search or purchase of the Buy side.
+local function Blocked()
+	local sell, own, S = ns.sell or {}, ns.own or {}, ns.shop
+	return sell.posting ~= nil or own.cancelling ~= nil or full.active or S ~= nil and (S.buying ~= nil or S.Asking()) or false
+end
+
+function M.Click()
+	local d = M.Find()
+	if not d or Blocked() then return end
+	ns.cueClick = GetTime()
+	if READY[buy.state] then
+		ns.BuyAction()
+	else
+		ns.Select(d, true)
+	end
+	-- what the page was asking goes on after it
+	if M.Buying() then
+		if ns.SellMakeWay then ns.SellMakeWay(L["Waiting for Snipe's check or purchase …"]) end
+		if ns.OwnYield then ns.OwnYield() end
+	end
+	M.Update()
+end
+
+local function Line()
+	if full.active then return L["Full scan running"], ns.C.gold end
+	if not db.loop then return L["Sniping stopped."], ns.C.muted end
+	if P.Resting() then return L["Paused"], ns.C.muted end
+	local _, left = P.Progress(GetTime())
+	if ns.SellBusy and ns.SellBusy() then return L["Paused while you sell."], ns.C.muted end
+	local n = ns.SnipeCount()
+	local finds = n == 1 and L["1 find"] or L["%d finds"]:format(n)
+	if left then return finds .. " · " .. L["next round in %d s"]:format(left), Kit.GREEN end
+	return L["Sniping"] .. " · " .. finds, Kit.GREEN
+end
+
+local function Paint()
+	local f, C = M.frame, ns.C
+	local text, color = Line()
+	Kit.Fit(f.line, text)
+	f.mark:SetVertexColor(color[1], color[2], color[3], 1)
+	f.pause.icon:SetTexture(P.art .. (db.loop and "pause" or "play"))
+	local d = not M.edit and not P.Resting() and not full.active and M.Find() or nil
+	M.shown = d
+	f.body:SetShown(d ~= nil or M.edit == true)
+	f:SetHeight(M.HEAD + (f.body:IsShown() and M.BODY or 0))
+	ns.Flat(f, C.bg, d and C.gold or C.line)
+	if not d then return end
+	f.icon:SetTexture(d.icon or 134400)
+	local n = d.count or 1
+	Kit.Fit(f.name, (ns.ColouredName(d.link, d.name, d.id) or "?") .. (n > 1 and " |cff9d9180×" .. n .. "|r" or ""))
+	Kit.Fit(f.deal, "|cff9d9180" .. L["Profit"] .. "|r " .. ns.Money(d.profit or 0) .. "   |cff9d9180" .. L["Price"] .. "|r " .. ns.Money(d.price or 0))
+	local label, on = ns.BuyButtonState({ d })
+	on = on and not Blocked()
+	if f.buy.said ~= label then
+		f.buy.said = label
+		f.buy:SetText(label)
+	end
+	f.buy:SetEnabled(on and true or false)
+end
+
+-- Every tick of the window's clock and with each redraw.
+function M.Update()
+	if M.edit then return end
+	-- the page waits for the find made ready here: let go at once for a search of the Buy side (always yours),
+	-- after a few seconds for the Sell side's scan
+	if M.Buying() and READY[buy.state] and (P.Resting() or ns.shop and ns.shop.Asking()
+		or GetTime() - (buy.t or 0) > M.WAITS and ns.SellBusy and ns.SellBusy()) then M.Release() end
+	local on = M.Wanted()
+	if not on and not M.frame then return end
+	M.Create()
+	if on ~= M.frame:IsShown() then
+		if on then M.Place() end
+		M.frame:SetShown(on)
+	end
+	if on then Paint() end
+end
+
+local function Clamp(s) return max(M.MIN, min(M.MAX, tonumber(s) or 1)) end
+
+-- Where it was left, else to the right of the window.
+function M.Place()
+	local f, pos = M.frame, type(db.miniPos) == "table" and db.miniPos or nil
+	local s = Clamp(db.miniScale)
+	f:SetScale(s)
+	f:ClearAllPoints()
+	if pos and tonumber(pos[1]) and tonumber(pos[2]) then
+		f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos[1] / s, pos[2] / s)
+	elseif ns.ui then
+		f:SetPoint("TOPLEFT", ns.ui, "TOPRIGHT", 8, 0)
+	else
+		f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+	end
+end
+
+-- The top left corner in the screen's own units, so that it stays with another size.
+local function Save()
+	local f = M.frame
+	local x, y = f:GetLeft(), f:GetTop()
+	if x and y then db.miniPos = { x * f:GetScale(), y * f:GetScale() } end
+end
+
+local function Drag()
+	local f, g = M.frame, M.drag
+	if not g then return end
+	local x = GetCursorPosition()
+	local s = Clamp(g.scale * (g.width + x - g.x) / g.width)
+	if math.abs(s - 1) < 0.02 then s = 1 end
+	if s == f:GetScale() then return end
+	db.miniScale = s ~= 1 and s or nil
+	M.Place()
+end
+
+function M.Create()
+	if M.frame then return M.frame end
+	local C = ns.C
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	P.art = UI and UI.Art and UI:Art("VendorFloor") or "Interface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\"
+	local f = CreateFrame("Frame", "VendorFloorMiniFrame", UIParent, "BackdropTemplate")
+	M.frame = f
+	f:SetSize(M.W, M.HEAD)
+	f:SetFrameStrata("HIGH")
+	f:SetClampedToScreen(true)
+	f:SetMovable(true)
+	f:EnableMouse(true)
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		if UI and UI.Snap then UI:Snap(self) end
+		Save()
+	end)
+	f.mark = f:CreateTexture(nil, "ARTWORK")
+	f.mark:SetTexture(ns.SNIPE_ICON)
+	f.mark:SetSize(15, 15)
+	f.mark:SetPoint("TOPLEFT", 9, -7)
+	local function Small(icon, x, tip, onClick)
+		local b = CreateFrame("Button", nil, f)
+		b:SetSize(20, 20)
+		b:SetPoint("TOPRIGHT", x, -4)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetTexture(P.art .. icon)
+		b.icon:SetSize(13, 13)
+		b.icon:SetPoint("CENTER")
+		b.icon:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
+		b:SetScript("OnClick", onClick)
+		b:SetScript("OnEnter", function(self)
+			self.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			for i, text in ipairs(tip()) do
+				if i == 1 then GameTooltip:AddLine(text) else GameTooltip:AddLine(text, 1, 1, 1, true) end
+			end
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function(self)
+			self.icon:SetVertexColor(C.muted[1], C.muted[2], C.muted[3], 1)
+			GameTooltip:Hide()
+		end)
+		return b
+	end
+	f.close = Small("close", -5, function()
+		return { L["Close"], L["It comes back when you start sniping or open the auction house again. For good: Settings > Snipe."] }
+	end, function() M.closed = true M.Update() end)
+	f.pause = Small("pause", -26, function() return { db.loop and L["Stop"] or L["Start sniping"] } end, function()
+		if db.loop then
+			M.held = true
+			P.Stop()
+		else
+			P.Start()
+		end
+		M.Update()
+	end)
+	f.line = Kit.Text(f)
+	f.line:SetPoint("TOPLEFT", 30, -8)
+	f.line:SetWidth(M.W - 30 - 52)
+	-- the find
+	local body = CreateFrame("Button", nil, f)
+	f.body = body
+	body:SetPoint("TOPLEFT", 0, -M.HEAD)
+	body:SetSize(M.W, M.BODY)
+	body:RegisterForClicks("RightButtonUp")
+	body:RegisterForDrag("LeftButton")
+	body:SetScript("OnDragStart", function() f:StartMoving() end)
+	body:SetScript("OnDragStop", function() f:GetScript("OnDragStop")(f) end)
+	body:SetScript("OnClick", function(self) if M.shown then ns.DealMenu(self, M.shown) end end)
+	body:SetScript("OnEnter", function(self) if M.shown then ns.DealTip(self, M.shown) end end)
+	body:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	f.icon = body:CreateTexture(nil, "ARTWORK")
+	f.icon:SetSize(34, 34)
+	f.icon:SetPoint("TOPLEFT", 10, -2)
+	f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	f.name = Kit.Text(body, { template = "GameFontHighlight" })
+	f.name:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 9, -2)
+	f.name:SetWidth(M.W - 64)
+	f.deal = Kit.Text(body)
+	f.deal:SetPoint("BOTTOMLEFT", f.icon, "BOTTOMRIGHT", 9, 2)
+	f.deal:SetWidth(M.W - 64)
+	f.buy = ns.FlatButton(body, M.W - 20, 30, "primary")
+	f.buy:SetPoint("BOTTOM", 0, 10)
+	f.buy:SetScript("OnClick", M.Click)
+	-- the grip
+	local g = CreateFrame("Button", nil, f)
+	f.grip = g
+	g:SetSize(12, 12)
+	g:SetPoint("BOTTOMRIGHT")
+	g:SetFrameLevel(f:GetFrameLevel() + 10)
+	for _, state in ipairs({ { "Normal", "Up" }, { "Pushed", "Down" }, { "Highlight", "Highlight" } }) do
+		g["Set" .. state[1] .. "Texture"](g, "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-" .. state[2])
+		g["Get" .. state[1] .. "Texture"](g):SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+	end
+	local function Stop(self)
+		self:SetScript("OnUpdate", nil)
+		M.drag = nil
+	end
+	g:SetScript("OnMouseDown", function(self, button)
+		if button ~= "LeftButton" then return end
+		Save() -- the corner that stays
+		M.drag = { x = GetCursorPosition(), width = f:GetWidth() * f:GetEffectiveScale(), scale = f:GetScale() }
+		self:SetScript("OnUpdate", Drag)
+	end)
+	g:SetScript("OnMouseUp", Stop)
+	g:SetScript("OnHide", Stop)
+	g:SetScript("OnDoubleClick", function(self)
+		Stop(self)
+		Save()
+		db.miniScale = nil
+		M.Place()
+	end)
+	g:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+		GameTooltip:AddLine(L["Drag to resize, double-click to reset"])
+		GameTooltip:Show()
+	end)
+	g:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	f:Hide()
+	-- the game's Edit Mode: shown there with an example
+	if UI and UI.EditMode then
+		UI:EditMode(f, { addon = "VendorFloor", label = "VendorFloor: " .. L["Snipe"],
+			onEnter = function()
+				if InCombatLockdown() or db.miniSnipe == false then return false end
+				M.edit = true
+				M.Place()
+				Paint()
+				f.icon:SetTexture(134400)
+				Kit.Fit(f.name, L["Best find"])
+				Kit.Fit(f.deal, L["Profit"] .. " –")
+				f.buy.said = nil
+				f.buy:SetText(L["Buy"])
+				f:Show()
+			end,
+			onExit = function()
+				M.edit = nil
+				f:Hide()
+				M.Update()
+			end,
+			onMoved = Save })
+	end
+	return f
+end
+
+-- A new visit: it may show again.
+function M.Reset() M.closed, M.held = nil, nil end
+
+local login = CreateFrame("Frame")
+login:RegisterEvent("PLAYER_LOGIN")
+login:SetScript("OnEvent", function() if db then M.Create() end end)

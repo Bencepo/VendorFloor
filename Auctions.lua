@@ -966,16 +966,17 @@ local function QuickAnswered()
 	local check = own.check
 	local k = check and check.quick or nil
 	if not (check and k and k.sent) then return end
+	local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
+	-- the last page of the round that stepped aside, not our answer: ours still comes (Ben, Dec 29: it took a
+	-- second click). Without it QUICK.WAIT ends the look.
+	if not list[1] then return end
+	for _, b in ipairs(list) do
+		if not (type(b.itemKey) == "table" and k.ids[b.itemKey.itemID]) then return end
+	end
 	if AH.HasFullBrowseResults and AH.HasFullBrowseResults() == false and AH.RequestMoreBrowseResults then
 		return ns.Send(AH.RequestMoreBrowseResults)
 	end
-	local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
 	k.turn = nil
-	-- not our answer, or an empty one: one by one
-	if not list[1] then return QuickEnd(check) end
-	for _, b in ipairs(list) do
-		if not (type(b.itemKey) == "table" and k.ids[b.itemKey.itemID]) then return QuickEnd(check) end
-	end
 	local done = {}
 	for _, q in ipairs(k.items) do
 		local low
@@ -998,7 +999,7 @@ NextSearch = function(check)
 	if not ns.ahOpen then return Finish(check, L["The auction house must be open."]) end
 	-- the full scan goes first, and so does an item you open on the Buy side: on with it afterwards
 	local scanning = ns.full and ns.full.active
-	if scanning or ns.shop and ns.shop.Asking and ns.shop.Asking() then
+	if scanning or ns.shop and ns.shop.Asking and ns.shop.Asking() or ns.Snipe and ns.Snipe.Mini.Buying() then
 		if check.waits or not (C_Timer and C_Timer.After) then return end
 		check.waits = true
 		if scanning then ns.SellStatus(L["Waiting for the full scan …"]) end
@@ -1063,6 +1064,7 @@ end
 function ns.OwnCheck()
 	if own.check then return Finish(own.check, L["Check stopped."]) end
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
+	if ns.Snipe then ns.Snipe.Mini.Release() end
 	local buy, full = ns.buy or {}, ns.full or {}
 	if (buy.state and buy.purpose ~= "check") or full.active or sell.search or sell.posting then
 		if ns.BuyScanHolds and ns.BuyScanHolds() then

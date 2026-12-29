@@ -230,10 +230,12 @@ describe("Sell tab: your auctions (#97)", function()
 			assert.truthy(select(3, ns.OwnColumns(Row(108))):find("≥", 1, true))
 		end)
 
-		it("another answer or none: one by one as before", function()
+		it("a page of the stopped round is not the answer; without one it goes one by one", function()
 			ns.OwnCheck()
 			browse = { { itemKey = { itemID = 1 }, minPrice = 5 } }
 			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+			assert.equal(0, #sent)
+			for i = 1, #timers do timers[i]() end
 			assert.equal(1, #sent)
 			assert.equal(1, #asked)
 		end)

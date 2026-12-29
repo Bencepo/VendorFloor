@@ -159,6 +159,96 @@ describe("the Snipe page", function()
 		assert.equal(2, ns.SnipeCount())
 	end)
 
+	-- Ben, Dec 29: sniping goes on in a small window while Buy or Sell is on screen
+	describe("the small window", function()
+		local M, d
+		before_each(function()
+			M = P.Mini
+			ns.ui.IsVisible = function() return true end
+			ns.shop.Asking = function() return false end
+			ns.db.loop = true
+			d = Find("Gauntlet", "vendor", 950, 2140)
+			ns.SetSide("sell")
+			M.Update()
+		end)
+
+		it("shows on the other pages only, one line without a find, and stays closed until the next start", function()
+			assert.is_true(M.Shown())
+			assert.is_true(M.frame.body:IsShown())
+			assert.equal(d, M.shown)
+			assert.equal(M.HEAD + M.BODY, M.frame.h)
+			ns.deals[d.k], ns.order[1] = nil, nil
+			M.Update()
+			assert.is_false(M.frame.body:IsShown())
+			assert.equal(M.HEAD, M.frame.h)
+			ns.SetSide("buy")
+			M.Update()
+			assert.is_false(M.Shown())
+			ns.SetSide("sell")
+			M.frame.close.scripts.OnClick()
+			assert.is_false(M.Shown())
+			P.Start()
+			M.Update()
+			assert.is_true(M.Shown())
+			ns.db.miniSnipe = false
+			M.Update()
+			assert.is_false(M.Shown())
+		end)
+
+		it("rests on Groups and Crafting", function()
+			ns.Groups.OnScreen = function() return true end
+			M.Update()
+			assert.is_true(M.Shown())
+			assert.is_false(M.frame.body:IsShown())
+			assert.equal("Paused", M.frame.line.text)
+		end)
+
+		it("buys with the same steps: a click checks, the next one buys, the page's own click lets it go", function()
+			local verified, bought = 0, 0
+			ns.Select = function(x) verified = verified + 1 ns.buy.state, ns.buy.deal, ns.buy.purpose, ns.buy.t = "verifying", x, "buy", 0 end
+			ns.BuyAction = function() bought = bought + 1 end
+			M.frame.buy.scripts.OnClick()
+			assert.equal(1, verified)
+			assert.is_true(M.Buying())
+			ns.buy.state, ns.buy.qty, ns.buy.buyout, ns.buy.t = "item_ready", 1, 950, env.GetTime()
+			M.Update()
+			assert.truthy(M.frame.buy.text:find("Buy", 1, true))
+			M.frame.buy.scripts.OnClick()
+			assert.equal(1, bought)
+			assert.equal(0, verified - 1)
+			assert.is_true(M.Release())
+			assert.is_nil(ns.buy.state)
+			-- one on its way is never let go
+			ns.buy.state, ns.buy.deal, ns.buy.purpose = "bought", d, "buy"
+			assert.is_false(M.Release())
+			assert.equal("bought", ns.buy.state)
+		end)
+
+		it("does not hold up the page: a find not clicked is let go once the page waits", function()
+			ns.buy.state, ns.buy.deal, ns.buy.purpose, ns.buy.t, ns.buy.qty, ns.buy.buyout = "item_ready", d, "buy", env.GetTime(), 1, 950
+			ns.SellBusy = function() return true end
+			M.Update()
+			assert.equal("item_ready", ns.buy.state)
+			env.now = env.now + M.WAITS + 1
+			M.Update()
+			assert.is_nil(ns.buy.state)
+		end)
+
+		it("keeps its place and size", function()
+			local at, scale
+			M.frame.SetPoint = function(_, ...) at = { ... } end
+			M.frame.SetScale = function(_, s) scale = s end
+			ns.db.miniPos, ns.db.miniScale = { 360, 540 }, 5
+			M.Place()
+			assert.equal(M.MAX, scale)
+			assert.same({ 200, 300 }, { at[4], at[5] })
+			ns.db.miniPos, ns.db.miniScale = nil, nil
+			M.Place()
+			assert.equal(1, scale)
+			assert.equal(ns.ui, at[2]) -- next to the window
+		end)
+	end)
+
 	it("Buy has four tabs; history, lists and prices are pages of Search with a way back", function()
 		local S, keys = ns.shop, {}
 		for _, t in ipairs(S.TABS) do keys[#keys + 1] = t.key end

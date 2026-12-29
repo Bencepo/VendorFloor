@@ -95,6 +95,12 @@ describe("Sell tab: one query for all items", function()
 				browse = how == "empty" and {} or { { itemKey = { itemID = 9 }, minPrice = 1 } }
 				Answer()
 				browse = list
+				-- a page of another search: ours still comes, until the wait is over
+				if how == "foreign" then
+					ns.SellScanTick()
+					assert.equal(0, #sent)
+					env.now = 5
+				end
 			end
 			ns.SellScanTick()
 			assert.equal(1, #sent, how)

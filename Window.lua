@@ -930,6 +930,7 @@ local function BuildUI()
 		if elapsed >= 0.1 then
 			elapsed = 0
 			ns.Tick()
+			if ns.Snipe then ns.Snipe.Mini.Update() end -- the small window on the other pages
 		elseif full.active and (full.phase == "reading" or full.phase == "loading" or full.phase == "finishing") then
 			FullTick(GetTime())
 		end
@@ -946,6 +947,7 @@ local function BuildUI()
 	ns.WinScale.Grip(f) -- resize at the bottom right (UI.lua)
 	ns.UpdateSideControls()
 	f:HookScript("OnShow", function() if ns.ShowIntro then ns.ShowIntro() end end)
+	f:HookScript("OnHide", function() if ns.Snipe then ns.Snipe.Mini.Update() end end)
 end
 
 -- A simple text window (statistics, your disenchants, your auctions).

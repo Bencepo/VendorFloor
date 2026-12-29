@@ -383,6 +383,7 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	ns.pendingSend, ns.sentAt = nil, nil
 	scan.active, scan.nextAt = false, nil
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
+	if ns.Snipe then ns.Snipe.Mini.Reset() end
 	if ns.ui then ns.ui:Hide() end
 	-- prices change while the auction house is closed: start the next visit empty
 	for _, d in ipairs(order) do d.dropped = true end

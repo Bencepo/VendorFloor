@@ -383,6 +383,7 @@ end
 ns.Refresh = function()
 	if not ns.ui then return end
 	ns.DimAction(false) -- only Your auctions greys it (RefreshOwnAuctions)
+	if ns.Snipe then ns.Snipe.Mini.Update() end
 	local curTab = db.tab or "vendor"
 	ns.ListHeader(curTab)
 	-- Build current tab's view and count the finds in a single pass.
@@ -460,6 +461,15 @@ ns.Refresh = function()
 		or L["%d finds; cost %s; profit %s"]:format(#view, Money(cost), Money(profit)))
 	ns.ui.loop:SetChecked(db.loop)
 
+	local text, enabled = ns.BuyButtonState(view)
+	ns.ui.action:SetText(text)
+	ns.ui.action:SetEnabled(enabled)
+	ns.ReadyCue(enabled)
+	if ns.Snipe then ns.Snipe.Refresh(view, text, enabled) end
+end
+
+-- The buy button of Snipe's finds (view: those on screen): its text, and whether a click does something.
+function ns.BuyButtonState(view)
 	local state, text, enabled = buy.state, L["Click a find"], false
 	if not state or buy.purpose == "check" then
 		if ns.selected and deals[ns.selected.k] and Shown(ns.selected) then text, enabled = L["Check"], true
@@ -477,10 +487,7 @@ ns.Refresh = function()
 	else
 		text = L["Buying …"]
 	end
-	ns.ui.action:SetText(text)
-	ns.ui.action:SetEnabled(enabled)
-	ns.ReadyCue(enabled)
-	if ns.Snipe then ns.Snipe.Refresh(view, text, enabled) end
+	return text, enabled
 end
 
 -- Scan button: "Stop" while a round runs, while finds are checked and while continuous

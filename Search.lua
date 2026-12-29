@@ -789,6 +789,7 @@ function S.Open(r)
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.listOffset, S.loading = r, {}, nil, 0, true
 	S.qty = 1
+	if ns.Snipe then ns.Snipe.Mini.Release() end
 	local key = r.key
 	Status(L["Searching the auctions of %s …"]:format(r.name or "?"))
 	Ask("listing", function() AH.SendSearchQuery(key, ns.SORTS, true) end)

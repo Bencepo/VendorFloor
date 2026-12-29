@@ -519,7 +519,10 @@ function ns.Gone(msg)
 	local chain = buy.chain and not buy.big
 	ns.ResetBuy(msg)
 	if not (chain and ns.ahOpen and ns.ui and ns.ui:IsShown()) then return end
-	local d = View()[1]
+	-- off the Snipe page the small window goes on (Snipe.lua), unless the Sell side waits for the line
+	local mini = ns.Snipe and ns.Snipe.Mini.Shown()
+	if mini and ns.SellBusy and ns.SellBusy() then return end
+	local d = View(mini and "vendor" or nil)[1]
 	if d then
 		ns.selected = d
 		buy.chain = true -- a find that turns out gone moves on to the next one too
@@ -607,3 +610,4 @@ ns.FinishCheck = FinishCheck
 ns.ReadCommodity = ReadCommodity
 ns.ReadItem = ReadItem
 ns.Select = Select
+ns.BuyAction = Action

@@ -54,8 +54,10 @@ function ns.TakeBig(list)
 	return nil
 end
 
--- A big find can be clicked only on the Profit side of a shown window.
+-- A big find can be clicked on the Snipe page, and on the others in the small window (Snipe.lua).
+local function Mini() return ns.Snipe ~= nil and ns.Snipe.Mini.Shown() end
 local function OnScreen()
+	if Mini() then return true end
 	return ns.ahOpen and ns.ui and ns.ui:IsVisible() and (not ns.Side or ns.Side() == "buy") and true or false
 end
 
@@ -86,9 +88,10 @@ function ns.PresentBig(d)
 	if not scan.paused and not scan.active and not queue[1] and ns.RoundDone then ns.RoundDone() end
 	-- on its tab, on top of the list (ns.PinBig), selected
 	local tab, prev = d.mode or "vendor", nil
-	if db.tab ~= tab then prev, db.tab = db.tab, tab end
+	if db.tab ~= tab and not Mini() then prev, db.tab = db.tab, tab end
 	ns.big = { d = d, tab = prev }
-	ns.selected, ns.offset = d, 0
+	ns.selected = d
+	if not Mini() then ns.offset = 0 end
 	-- the check's results are fresh: read them again as a purchase, which makes the buy button
 	-- ready (or says why it cannot buy: gold, max price, ...). No query of its own.
 	buy.purpose, buy.big, buy.chain, buy.deal, buy.t = "buy", true, nil, d, now

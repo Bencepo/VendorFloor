@@ -148,8 +148,10 @@ end
 -- disenchant is a list of Buy > Groups, GroupScan.lua O.De.)
 function ns.InTab(mode, tab) return mode == tab end
 
-local function View()
-	local tab, list = db and db.tab or "vendor", {}
+-- tab: that tab's finds instead ("vendor": Snipe's, whichever side shows).
+local function View(tab)
+	local list = {}
+	tab = tab or db and db.tab or "vendor"
 	for _, d in ipairs(order) do
 		if ns.InTab(d.mode or "vendor", tab) and Shown(d) then list[#list + 1] = d end
 	end

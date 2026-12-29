@@ -1226,14 +1226,15 @@ local function DropAuto()
 	end
 end
 
--- The full scan starts: what the Sell side was searching is asked again after it.
-function ns.SellMakeWay()
+-- The full scan or a purchase in the small Snipe window starts: what the Sell side was searching is asked
+-- again after it.
+function ns.SellMakeWay(why)
 	local s, all = sell.search, sell.all
 	if s and s.auto then
 		DropAuto()
 	elseif s then
 		sell.search = nil
-		ns.SellWait(ns.SellSearch, s.row, L["Waiting for the full scan …"])
+		ns.SellWait(ns.SellSearch, s.row, why or L["Waiting for the full scan …"])
 	end
 	local q = all and all.quick
 	if q and q.keys then
@@ -1256,9 +1257,10 @@ function ns.SellSearch(row, auto)
 	if not row then return false end
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
 	if not auto and ns.SnipeRest then ns.SnipeRest() end
+	if not auto and ns.Snipe then ns.Snipe.Mini.Release() end
 	-- sniping steps aside at once (Ben, Dec 29); a full scan is waited for
 	if Busy() and not (ns.SnipePause and ns.SnipePause() and not Busy()) then
-		if ns.BuyScanHolds() then
+		if ns.BuyScanHolds() or ns.Snipe and ns.Snipe.Mini.Buying() then
 			ns.SellWait(ns.SellSearch, row, L["Sniping: the search waits until the round is done."])
 		else
 			ns.SellStatus(L["Busy: try again once the scan, the checks or the purchase are done."])
@@ -1512,6 +1514,11 @@ end
 local function QuickAnswered()
 	local all = sell.all
 	if not (all and all.quick and all.quick.sent) then return end
+	-- a page of the round that stepped aside: ours still comes, or QUICK.WAIT ends the quick look
+	local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
+	for _, b in ipairs(list) do
+		if not (type(b.itemKey) == "table" and all.quick.ids[b.itemKey.itemID]) then return end
+	end
 	if AH.HasFullBrowseResults and AH.HasFullBrowseResults() == false and AH.RequestMoreBrowseResults then
 		all.quick.at = GetTime()
 		return ns.Send(AH.RequestMoreBrowseResults)
