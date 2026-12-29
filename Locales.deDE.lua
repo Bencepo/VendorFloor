@@ -1548,7 +1548,6 @@ local de = {
 	["Takes you there. Posting and buying stay your click on the gold button."] = "Bringt dich hin. Einstellen und Kaufen bleiben dein Klick auf den goldenen Knopf.",
 	["Next: post 1 item"] = "Weiter: 1 Gegenstand einstellen",
 	["Next: post %d items"] = "Weiter: %d Gegenstände einstellen",
-	["Next: start sniping"] = "Weiter: Snipen starten",
 	["Mail"] = "Post",
 	["Expired"] = "Abgelaufen",
 	["Cancelled"] = "Abgebrochen",
@@ -1727,6 +1726,8 @@ local de = {
 	["Paused"] = "Pausiert",
 	["Small window on the other pages"] = "Kleines Fenster auf den anderen Seiten",
 	["While you are on Buy or Sell, sniping goes on in a small window with the best find and its buy button. Drag it anywhere, the corner at the bottom right changes its size. It rests on Buy > Groups and Buy > Crafting."] = "Während du auf Kaufen oder Verkaufen bist, läuft das Snipen in einem kleinen Fenster mit dem besten Fund und Kaufknopf weiter. Frei verschiebbar, die Ecke unten rechts ändert die Größe. Unter Kaufen > Gruppen und Herstellen ruht es.",
+	["Steps of the day"] = "Schritte des Tages",
+	["The bar at the bottom of the Snipe page while you have something to post."] = "Die Leiste unten auf der Snipen-Seite, solange du etwas einzustellen hast.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

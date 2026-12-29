@@ -393,6 +393,7 @@ local function BuildSettings()
 		{ "buy", L["Buy"], L["Off: Search, Groups, Crafting and Waylaid go, with their searches, alerts and tooltip lines, and shift-click is the game's own again. Nothing saved is lost."] },
 		{ "sell", L["Sell"], L["Off: your bags, your auctions and the statistics go; bags are not read and your auctions are not checked. Sales from the mail are still recorded. Nothing saved is lost."] },
 		{ "mail", L["Mailbox"], L["Off: the game's own mail window as always, with a button that collects your purchases. Sales from the mail are still recorded."] },
+		{ "day", L["Steps of the day"], L["The bar at the bottom of the Snipe page while you have something to post."] },
 	}
 	local rows = math.ceil(#FEATURES / 2)
 	sec = genPages.ah:Section("features", L["Features"], 28 + rows * 26, "grid")
@@ -606,7 +607,7 @@ local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
 	"marketSettings", "sellDuration", "gearDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellOne", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden",
-	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit", "featureBuy", "featureSell", "featureMail" }
+	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit", "featureBuy", "featureSell", "featureMail", "featureDay" }
 local function RegisterShared()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	if not (UI and UI.Register and db) then return end

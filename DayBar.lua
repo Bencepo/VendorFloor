@@ -1,7 +1,7 @@
 -- VendorFloor: the bar for the day (2.1; Ben, Dec 28, sketch VF-BigFinds-Tagesknopf): Mail, Vendor, Post,
--- Snipe at the bottom of the window, on every side, with one button for the next step. The button only leads
--- there (Sell with its top row selected, or Snipe and starts it); buying and posting stay a click on the gold
--- button. Nothing to post and sniping runs: the bar goes and the list has its room back.
+-- Snipe at the bottom of the Snipe page while something is left to post, with a button that leads to Sell and
+-- its top row. Nowhere else (Ben, Dec 29: it came and went under Your auctions), and off for good in the settings
+-- (Features). Posting stays a click on the gold button.
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 
 local _, ns = ...
@@ -23,7 +23,7 @@ B.STEPS = {
 	{ key = "snipe", label = L["Snipe"] },
 }
 
--- What is left of each step, and whether sniping runs. waiting: units bought this session and not seen in the
+-- What is left of each step. waiting: units bought this session and not seen in the
 -- mailbox since (Trade.lua); the game only tells that there is new mail, not what.
 function B.State()
 	local s = {
@@ -32,24 +32,17 @@ function B.State()
 		vendor = ns.SellableUnits and ns.SellableUnits() or 0,
 		post = ns.SellTodo and ns.SellTodo() or 0,
 		finds = ns.SnipeCount(),
-		sniping = ns.Snipe ~= nil and ns.Snipe.Running(),
 	}
-	s.next = s.post > 0 and "post" or not s.sniping and "snipe" or nil
-	-- without Sell, "start sniping" alone on the Snipe page: the page has that button itself
-	if s.next == "snipe" and not ns.FeatureOn("sell") and ns.ShownSide() == "buy" then s.next = nil end
+	s.next = s.post > 0 and ns.ShownSide() == "buy" and ns.FeatureOn("day") and "post" or nil
 	return s
 end
 
--- The next step, from anywhere at the auction house.
+-- To the next step.
 function B.Go()
-	local step = B.state and B.state.next
-	if step == "post" then
+	if B.state and B.state.next == "post" then
 		if ns.SetSellPage then ns.SetSellPage("sell") end
 		if ns.Side() ~= "sell" then ns.SetSide("sell") end
 		if ns.SellTop then ns.SellTop() end
-	elseif step == "snipe" then
-		if ns.ShownSide() ~= "buy" then ns.SetSide("buy") end
-		if ns.Snipe and not ns.Snipe.Running() then ns.Snipe.Start() end
 	end
 	B.Update()
 end
@@ -126,7 +119,7 @@ end
 function B.Paint()
 	local bar, s, C = B.bar, B.state, ns.C
 	local go = bar.go
-	go:SetText(s.next == "post" and (s.post == 1 and L["Next: post 1 item"] or L["Next: post %d items"]:format(s.post)) or L["Next: start sniping"])
+	go:SetText(s.post == 1 and L["Next: post 1 item"] or L["Next: post %d items"]:format(s.post))
 	go:SetWidth(ceil((go:GetFontString():GetStringWidth() or 0) + 26))
 	-- narrow window: without the numbers behind the steps
 	local function Lay(short)

@@ -276,20 +276,24 @@ describe("features switched off", function()
 		assert.same({ max = 100 }, db.wishlist[2589])
 	end)
 
-	it("the bar for the day has no Post step without Sell, and no lone start on the Snipe page", function()
+	it("the bar for the day shows on the Snipe page only, and not without Sell or when switched off", function()
 		local todo = ns.SellTodo
 		ns.SellTodo = function() return 3 end
+		assert.equal("post", ns.DayBar.State().next)
+		for _, side in ipairs({ "sell", "shop" }) do
+			ns.SetSide(side)
+			assert.is_nil(ns.DayBar.State().next)
+		end
+		ns.SetSide("buy")
+		Off("day")
+		assert.is_nil(ns.DayBar.State().next)
+		On("day")
 		assert.equal("post", ns.DayBar.State().next)
 		ns.SellTodo = todo
 		Off("sell")
 		assert.equal(0, ns.DayBar.State().post)
 		assert.is_nil(ns.DayBar.State().next)
-		ns.SetSide("shop")
-		assert.equal("snipe", ns.DayBar.State().next)
 		On("sell")
-		ns.SetSide("buy")
-		ns.SellTodo = function() return 0 end
-		assert.equal("snipe", ns.DayBar.State().next)
 	end)
 
 	it("leaves the Snipe page as it is", function()

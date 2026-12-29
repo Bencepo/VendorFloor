@@ -95,6 +95,7 @@ end
 
 -- What has to stop or come back when a feature is switched: key -> function(on).
 ns.FEATURE_APPLY = {
+	day = function() if ns.DayBar then ns.DayBar.Update() end end,
 	mail = function() if ns.MailboxChanged then ns.MailboxChanged() end end,
 	buy = function(on)
 		if ns.CraftFeature then ns.CraftFeature(on) end

@@ -364,7 +364,7 @@ describe("the Snipe page", function()
 		assert.is_table(P.mins.big)
 	end)
 
-	it("the bar for the day leads to the next step and goes when there is none", function()
+	it("the bar for the day leads to the next step and goes when there is none, only on Snipe", function()
 		local B = ns.DayBar
 		local todo, topped = 6, false
 		ns.SellTodo = function() return todo end
@@ -379,15 +379,15 @@ describe("the Snipe page", function()
 		B.Go()
 		assert.equal("sell", ns.Side())
 		assert.is_true(topped)
-		-- nothing to post: on to sniping, then the bar goes
-		todo = 0
-		B.Update()
-		assert.equal("snipe", B.state.next)
-		B.Go()
-		assert.equal("buy", ns.Side())
-		assert.is_true(P.Running())
+		-- it stays on the Snipe page, and goes there too once nothing is left to post
 		assert.is_false(B.bar:IsShown())
 		assert.equal(0, B.Room())
+		ns.SetSide("buy")
+		B.Update()
+		assert.is_true(B.bar:IsShown())
+		todo = 0
+		B.Update()
+		assert.is_false(B.bar:IsShown())
 		-- not away from the auction house
 		todo, ns.ahOpen = 3, false
 		B.Update()
