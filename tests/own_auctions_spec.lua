@@ -191,6 +191,84 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.equal(0, #cancels)
 	end)
 
+	-- Ben, Dec 29: 102 auctions one by one, with sniping on, took minutes
+	describe("the quick look", function()
+		local asked, browse
+		before_each(function()
+			asked, browse = {}, {}
+			rawset(AH, "SearchForItemKeys", function(keys) asked[#asked + 1] = keys end)
+			rawset(AH, "HasFullBrowseResults", function() return true end)
+			rawset(AH, "GetBrowseResults", function() return browse end)
+			for i = 1, 60 do
+				env.items[8000 + i] = { name = ("Ring %02d"):format(i), quality = 2, sell = 100, stack = 1, classID = 4 }
+				Owned(100 + i, 8000 + i, 1, 5000)
+			end
+			Show()
+		end)
+		local function Look(under)
+			browse = {}
+			for i, key in ipairs(asked[#asked]) do browse[i] = { itemKey = key, minPrice = under[key.itemID] or 5000 } end
+			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+		end
+
+		it("asks for 50 at once, one by one only what has a lower price", function()
+			assert.is_true(ns.OwnCheck())
+			assert.equal(50, #asked[1])
+			assert.equal(0, #sent)
+			Look({ [8007] = 4000 })
+			assert.equal(10, #asked[2])
+			Look({})
+			assert.equal(1, #sent)
+			assert.equal(8007, sent[1].itemID)
+			local list = { { auctionID = 9, buyoutAmount = 4000, quantity = 1 } }
+			rawset(AH, "GetNumItemSearchResults", function() return #list end)
+			rawset(AH, "GetItemSearchResultInfo", function(_, i) return list[i] end)
+			ns.ownTest.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 8007 })
+			assert.is_false(ns.OwnChecking())
+			assert.equal("under", (ns.OwnState(Row(107))))
+			assert.equal("lowest", (ns.OwnState(Row(108))))
+			assert.truthy(select(3, ns.OwnColumns(Row(108))):find("≥", 1, true))
+		end)
+
+		it("another answer or none: one by one as before", function()
+			ns.OwnCheck()
+			browse = { { itemKey = { itemID = 1 }, minPrice = 5 } }
+			ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+			assert.equal(1, #sent)
+			assert.equal(1, #asked)
+		end)
+
+		it("the full scan goes first, the same items are asked again after it", function()
+			ns.OwnCheck()
+			ns.OwnMakeWay()
+			timers[#timers]()
+			assert.equal(2, #asked)
+			assert.equal(50, #asked[2])
+			assert.equal(asked[1][1].itemID, asked[2][1].itemID)
+		end)
+
+		it("a click before your auctions were read starts the check by itself", function()
+			ns.own.read = false
+			assert.is_false(ns.OwnCheck())
+			assert.is_false(ns.OwnChecking())
+			ns.ownTest.ReadNow()
+			assert.is_true(ns.OwnChecking())
+		end)
+	end)
+
+	it("sniping steps aside for a search of the Sell list and comes back after it", function()
+		ns.SetSellPage("sell")
+		ns.scan.active, db.loop = true, true
+		assert.is_true(ns.SnipePause())
+		assert.is_false(ns.scan.active)
+		assert.is_true(ns.scan.nextAt >= env.GetTime() + 8)
+		-- without continuous mode nothing is stopped, and a full scan is waited for
+		ns.scan.active, db.loop = true, false
+		assert.is_false(ns.SnipePause())
+		db.loop, ns.full.active = true, true
+		assert.is_false(ns.SnipePause())
+	end)
+
 	it("skips an item without an answer and stops on a second click", function()
 		Owned(11, 7000, 20, 1500)
 		Owned(14, 7004, 5, 300)

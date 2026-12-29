@@ -1255,7 +1255,9 @@ end
 function ns.SellSearch(row, auto)
 	if not row then return false end
 	if not ns.ahOpen then ns.SellStatus(L["The auction house must be open."]) return false end
-	if Busy() then
+	if not auto and ns.SnipeRest then ns.SnipeRest() end
+	-- sniping steps aside at once (Ben, Dec 29); a full scan is waited for
+	if Busy() and not (ns.SnipePause and ns.SnipePause() and not Busy()) then
 		if ns.BuyScanHolds() then
 			ns.SellWait(ns.SellSearch, row, L["Sniping: the search waits until the round is done."])
 		else
@@ -1559,7 +1561,8 @@ end
 -- The next row, once nothing else is under way (the query itself waits for the game's throttle).
 function ns.SellScanTick()
 	local all = sell.all
-	if not all or sell.search or sell.posting or sell.pending or Busy() then return end
+	if not all or sell.search or sell.posting or sell.pending then return end
+	if Busy() and not (ns.SnipePause and ns.SnipePause() and not Busy()) then return end
 	local q = all.quick
 	if q then
 		if not q.keys then
@@ -1689,6 +1692,7 @@ function ns.SellPost(row, all)
 		if have and have > 0 then units = min(units, have) end
 	end
 	DropAuto()
+	if ns.SnipeRest then ns.SnipeRest() end
 	local post = { row = row, loc = loc, dur = dur, units = units, price = p.price, at = GetTime() }
 	sell.posting = post
 	if row.commodity then

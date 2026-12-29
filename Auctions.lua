@@ -828,7 +828,7 @@ local function ReadAnswer(q)
 	return a, seller
 end
 
-local NextSearch
+local NextSearch, QuickSend
 
 local function Answered(q)
 	local check = own.check
@@ -843,8 +843,10 @@ local function Answered(q)
 	NextSearch(check)
 end
 
--- The check goes first (Ben, 2.0.2): a running Profit scan stops with its item checks. True when
--- continuous mode was on: then it goes on after the check.
+-- What you do on the Sell side goes first (Ben, 2.0.2; Dec 29 for every search there, before they waited for
+-- the end of the round): a running round stops with its item checks. True when continuous mode is on:
+-- then the next round comes REST seconds after your last search, post or check (Scan.lua NextRound).
+local REST = 8
 local function StopProfit()
 	local buy, scan, craft, S = ns.buy or {}, ns.scan or {}, ns.craft or {}, ns.shop
 	local running = scan.active or craft.active or (ns.queue and ns.queue[1]) or buy.purpose == "check" or (S and S.resume)
@@ -855,12 +857,26 @@ local function StopProfit()
 	if ns.queued then wipe(ns.queued) end
 	if S then S.resume = nil end
 	if ns.StopScan then ns.StopScan() end
-	if ns.BuyStatus then ns.BuyStatus(L["Stopped for the check of your auctions."]) end
+	if ns.BuyStatus then ns.BuyStatus(L["Paused while you sell."]) end
 	return ns.db and ns.db.loop and true or false
 end
 
+-- The same for a search of the Sell list. False when nothing was stopped (no continuous mode, a full scan).
+function ns.SnipePause()
+	if not (ns.db and ns.db.loop) or ns.full and ns.full.active or not ns.BuyScanHolds() then return false end
+	StopProfit()
+	ns.scan.nextAt = GetTime() + REST
+	return true
+end
+
+-- You did something on the Sell side: the next round comes a little later.
+function ns.SnipeRest()
+	local scan = ns.scan
+	if ns.db and ns.db.loop and scan and scan.nextAt then scan.nextAt = max(scan.nextAt, GetTime() + REST) end
+end
+
 local function Resume(wanted)
-	if wanted and ns.ahOpen and ns.db and ns.db.loop and ns.scan then ns.scan.nextAt = GetTime() + (ns.RESUME_WAIT or 2) end
+	if wanted and ns.ahOpen and ns.db and ns.db.loop and ns.scan then ns.scan.nextAt = GetTime() + REST end
 end
 
 local function Finish(check, text)
@@ -880,6 +896,103 @@ local function Finish(check, text)
 	Refresh()
 end
 
+---------------------------------------------------------------------------
+-- The quick look (Ben, Dec 29: 102 auctions one by one took minutes): one query for up to 50 items gives the
+-- lowest price of each, yours included. Nobody below yours: done. Searched one by one are only those with
+-- a lower price, with several prices of your own, or whose key does not tell the suffix.
+---------------------------------------------------------------------------
+
+local QUICK = { MOST = 50, LEAST = 3, WAIT = 4, UNSENT = 12 } -- as in Sell.lua
+
+-- The price all your auctions of an item stand at; nil when they differ or it cannot be told.
+local function OnePrice(skey)
+	local price
+	for _, r in ipairs(own.rows) do
+		if r.skey == skey then
+			if not r.unit or price and price ~= r.unit then return nil end
+			price = r.unit
+		end
+	end
+	return price
+end
+
+local function QuickKnows(q)
+	if q.commodity then return true end
+	return not (q.name and (q.key.itemSuffix or 0) == 0) and (not ns.StackOf or ns.StackOf(q.id) <= 1)
+end
+
+local function IsHit(q, k)
+	if type(k) ~= "table" or k.itemID ~= q.id then return false end
+	if q.commodity then return true end
+	local a, b = q.key.itemLevel or 0, k.itemLevel or 0
+	return (q.key.itemSuffix or 0) == (k.itemSuffix or 0) and (a == 0 or b == 0 or a == b)
+end
+
+-- One by one from here on, with what is left.
+local function QuickEnd(check)
+	check.quick, check.fn = nil, nil
+	NextSearch(check)
+end
+
+QuickSend = function(check)
+	local k = check.quick
+	k.keys, k.items, k.ids, k.sent = {}, {}, {}, false
+	while k.todo[1] and #k.keys < QUICK.MOST do
+		local q = table.remove(k.todo, 1)
+		k.keys[#k.keys + 1], k.items[#k.items + 1], k.ids[q.id] = q.key, q, true
+	end
+	if not k.keys[1] then return QuickEnd(check) end
+	local turn = {}
+	k.turn = turn
+	check.fn = function()
+		if own.check ~= check or k.turn ~= turn then return end
+		k.sent = true
+		AH.SearchForItemKeys(k.keys, ns.SORTS)
+		if C_Timer and C_Timer.After then
+			C_Timer.After(QUICK.WAIT, function() if own.check == check and k.turn == turn and check.quick == k then QuickEnd(check) end end)
+		end
+	end
+	ns.SellStatus(L["Checking your auctions: %d of %d …"]:format(k.total - #k.todo, k.total))
+	ns.Send(check.fn)
+	if C_Timer and C_Timer.After then
+		C_Timer.After(QUICK.UNSENT, function()
+			if own.check == check and k.turn == turn and check.quick == k and not k.sent then QuickEnd(check) end
+		end)
+	end
+	Refresh()
+end
+
+local function QuickAnswered()
+	local check = own.check
+	local k = check and check.quick
+	if not (k and k.sent) then return end
+	if AH.HasFullBrowseResults and AH.HasFullBrowseResults() == false and AH.RequestMoreBrowseResults then
+		return ns.Send(AH.RequestMoreBrowseResults)
+	end
+	local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
+	k.turn = nil
+	-- not our answer, or an empty one: one by one
+	if not list[1] then return QuickEnd(check) end
+	for _, b in ipairs(list) do
+		if not (type(b.itemKey) == "table" and k.ids[b.itemKey.itemID]) then return QuickEnd(check) end
+	end
+	local done = {}
+	for _, q in ipairs(k.items) do
+		local low
+		for _, b in ipairs(list) do
+			local price = IsHit(q, b.itemKey) and Num(b.minPrice) or nil
+			if price and price > 0 and (not low or price < low) then low = floor(price) end
+		end
+		local mine = OnePrice(q.skey)
+		if low and mine and low >= mine then
+			own.results[q.skey] = { at = GetTime(), levels = {}, commodity = q.commodity, quick = true }
+			done[q] = true
+		end
+	end
+	for i = #check.list, 1, -1 do if done[check.list[i]] then table.remove(check.list, i) end end
+	NextSearch(check)
+end
+
 NextSearch = function(check)
 	if own.check ~= check then return end
 	if not ns.ahOpen then return Finish(check, L["The auction house must be open."]) end
@@ -892,6 +1005,7 @@ NextSearch = function(check)
 		C_Timer.After(1, function() check.waits = nil NextSearch(check) end)
 		return
 	end
+	if check.quick then return QuickSend(check) end
 	check.i = check.i + 1
 	local q = check.list[check.i]
 	if not q then return Finish(check) end
@@ -915,11 +1029,20 @@ function ns.OwnStop()
 	if own.check then Finish(own.check, L["Check stopped."]) end
 end
 
+-- The quick look under way is asked again.
+local function QuickAgain(check)
+	local k = check.quick
+	if not (k and k.turn) then return end
+	for i, q in ipairs(k.items) do table.insert(k.todo, i, q) end
+	k.turn, k.items, k.sent = nil, {}, false
+end
+
 -- The full scan starts: the item asked for now is asked again after it.
 function ns.OwnMakeWay()
 	local check = own.check
-	if not (check and check.q) then return end
-	check.q, check.i = nil, check.i - 1
+	if not (check and (check.q or check.quick)) then return end
+	QuickAgain(check)
+	if check.q then check.q, check.i = nil, check.i - 1 end
 	if C_Timer and C_Timer.After then C_Timer.After(1, function() NextSearch(check) end) end
 end
 
@@ -930,6 +1053,7 @@ function ns.OwnYield()
 	if own.cancelling then return false end
 	if not check then return true end
 	if check.fn and ns.pendingSend == check.fn then ns.pendingSend = nil end
+	QuickAgain(check)
 	if check.q then check.q, check.i = nil, check.i - 1 end
 	NextSearch(check)
 	return true
@@ -951,7 +1075,8 @@ function ns.OwnCheck()
 	if not own.read or own.stale then
 		Resume(StopProfit())
 		ns.OwnQuery()
-		ns.SellStatus(L["Reading your auctions … click Check for undercuts again in a moment."])
+		own.checkAt = GetTime() -- it starts by itself once they are read (ReadNow)
+		ns.SellStatus(L["Reading your auctions …"])
 		return false
 	end
 	-- results are kept for this visit: items checked in the last RECHECK_AGE seconds are left out,
@@ -973,6 +1098,11 @@ function ns.OwnCheck()
 	if not all[1] then ns.SellStatus(L["You have no auctions to check."]) return false end
 	if not list[1] then list = all end
 	own.check = { list = list, i = 0, done = 0, resume = StopProfit() }
+	if type(AH.SearchForItemKeys) == "function" and #list >= QUICK.LEAST then
+		local todo = {}
+		for _, q in ipairs(list) do if QuickKnows(q) and OnePrice(q.skey) then todo[#todo + 1] = q end end
+		if #todo >= QUICK.LEAST then own.check.quick = { todo = todo, total = #todo } end
+	end
 	NextSearch(own.check)
 	return true
 end
@@ -1233,7 +1363,7 @@ local FLIP_ICON = "|TInterface\\AddOns\\VendorFloor\\Libs\\BencepoUI\\art\\flame
 -- The columns: your price, lowest other price, undercut by (red arrow) or matched (yellow), time left, units.
 function ns.OwnColumns(row)
 	local state, low, gap, _, _, newer = ns.OwnState(row)
-	local lowText = not state and "–" or low and Money(low) or L["none"]
+	local lowText = not state and "–" or low and Money(low) or own.results[row.skey].quick and "≥ " .. Money(row.unit) or L["none"]
 	local gapText = "–"
 	if state == "under" then
 		-- coin colours and a small red arrow (Ben, Dec 24), not the whole number in red; the word
@@ -1295,6 +1425,8 @@ function ns.OwnTip(tt, row)
 		else
 			tt:AddLine(L["Yours is the lowest price."], 0.25, 1, 0.25, true)
 		end
+	elseif own.results[row.skey].quick then
+		tt:AddLine(L["Nobody asks less than you."], 0.25, 1, 0.25, true)
 	else
 		tt:AddLine(L["No auctions by other players."], 0.25, 1, 0.25, true)
 	end
@@ -1379,10 +1511,14 @@ end
 ---------------------------------------------------------------------------
 
 local readDue = false
+local CHECK_WAITS = 10 -- seconds a click on Check waits for the list of your auctions
 
 local function ReadNow()
 	readDue = false
 	ReadOwned()
+	local asked = own.checkAt
+	own.checkAt = nil
+	if asked and GetTime() - asked < CHECK_WAITS and sell.page == "auctions" and not own.check then ns.OwnCheck() end
 	if sell.page == "auctions" then Refresh() end
 end
 
@@ -1401,6 +1537,8 @@ local function OnEvent(_, event, arg, second, third)
 		-- not a late answer for another suffix of the same item (as on the Sell list)
 		if q and not q.commodity and type(arg) == "table" and arg.itemID == q.id
 			and (not arg.itemSuffix or not q.key.itemSuffix or arg.itemSuffix == q.key.itemSuffix) then Answered(q) end
+	elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
+		QuickAnswered()
 	elseif event == "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION" then
 		local kinds = Enum and Enum.AuctionHouseNotification or {}
 		local kind = Num(arg) and (arg == (kinds.AuctionSold or 4) and "sold" or arg == (kinds.AuctionExpired or 5) and "expired")
@@ -1466,7 +1604,7 @@ end
 
 if CreateFrame then
 	local frame = CreateFrame("Frame")
-	for _, e in ipairs({ "OWNED_AUCTIONS_UPDATED", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
+	for _, e in ipairs({ "OWNED_AUCTIONS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
 		"AUCTION_CANCELED", "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_CLOSED",
 		"AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY",
 		"AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",

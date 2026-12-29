@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Snipe is about one thing: auctions below what a vendor pays. Every round looks for them, half as many again as before.
+- Your auctions: "Check for undercuts" asks for 50 items at once and searches one by one only those somebody offers for less. With 100 auctions that is a few seconds instead of minutes, and one click is enough even before your auctions were read.
+- Sniping steps aside at once when you search, post or check on the Sell side, instead of making you wait for the end of its round. It goes on 8 seconds after the last thing you did there.
 - Gear to disenchant has a list of its own, Buy > Groups > Disenchant. Every full scan fills it: price, what the materials bring, profit, with a minimum profit of its own next to it (it starts at 1s 50c). The live price is checked before you buy, and purchases go to the disenchant basket.
 - Sell > Statistics shows disenchanting in a row of its own: what you spent and what the materials were worth, as an estimate that is not part of the sum.
 - Settings: tidied up. A minimum profit stands only where its finds are (Snipe, Groups, Crafting), Market Flips with its own minimums is a page of Buying, and watchlist, statistics and your auctions are no longer listed a second time under "Lists and tools".

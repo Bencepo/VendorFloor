@@ -835,7 +835,6 @@ local de = {
 	["Reach"] = "Erreichen",
 	["Reading more results …"] = "Lese weitere Ergebnisse …",
 	["Reading the crates and writs found …"] = "Lese die gefundenen Kisten und Aufträge …",
-	["Reading your auctions … click Check for undercuts again in a moment."] = "Lese deine Auktionen … klick gleich nochmal „Auf Unterbietungen prüfen“.",
 	["Reading your auctions …"] = "Lese deine Auktionen …",
 	["reagent cost, deposit and cut"] = "Reagenzkosten, Anzahlung und Gebühr",
 	["Reagent"] = "Reagenz",
@@ -1334,7 +1333,6 @@ local de = {
 	["Nothing below the group price."] = "Nichts unter dem Gruppenpreis.",
 	["Now above the group price"] = "Jetzt über dem Gruppenpreis",
 	["Select an item"] = "Item auswählen",
-	["Stopped for the check of your auctions."] = "Für die Prüfung deiner Auktionen angehalten.",
 	["This group comes from a newer VendorFloor: please update."] = "Diese Gruppe stammt aus einem neueren VendorFloor: bitte aktualisieren.",
 	["This is not a VendorFloor group."] = "Das ist keine VendorFloor-Gruppe.",
 	["%d groups searched together"] = "%d Gruppen zusammen durchsucht",
@@ -1721,6 +1719,8 @@ local de = {
 	["Snipe: auctions below what a vendor pays."] = "Snipen: Auktionen unter dem Händlerpreis.",
 	["Sold: at a merchant."] = "Verkauft: beim Händler.",
 	["Tick Disenchant to fill it from the full scan."] = "Hake Entzaubern an, dann füllt es sich aus dem Vollscan.",
+	["Nobody asks less than you."] = "Niemand verlangt weniger als du.",
+	["Paused while you sell."] = "Pausiert, während du verkaufst.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end
