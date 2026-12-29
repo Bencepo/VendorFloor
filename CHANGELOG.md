@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Groups: the list of a live search follows the ticks. Untick a category and its finds leave the list, tick it again and they are back, without a new search.
 - Groups: weapons are found again. A live search asks for weapons and armor separately (asked together, the auction house left the weapons out), and the evaluation of a full scan waits for items the game has to load first instead of leaving them out. Suffixes missing from an item's name are told by its link.
 - Groups: a group with many suffixes or items shows finds again. Every suffix with at least 5 known prices has a value of its own, and only auctions a buyer would take instead (the same suffix, the same kind of item, at most 5 item levels apart) lower a find's price. Before, all auctions of the group counted, and in a large group there were always dozens of cheaper ones.
 - At a merchant: the steps of the day (Mail, Vendor, Post, Snipe) stand next to the window, with one button that sells what you bought and a line that says where to go next. It replaces "Sell purchases" and only shows while there is something to sell.

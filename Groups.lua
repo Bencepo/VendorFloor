@@ -2283,6 +2283,10 @@ local function Finish(run)
 	end
 	if (run.left or 0) > 0 then msg = msg .. " " .. L["%d items not opened yet: search again."]:format(run.left) end
 	if (run.skipped or 0) > 0 then msg = msg .. " " .. L["%d items skipped (no answer)."]:format(run.skipped) end
+	-- a tick changed while it ran
+	local ran = false
+	for _, g in ipairs(run.groups) do ran = ran or g.ticked and true or false end
+	if ran then Outside(G.FollowTicks) end
 	Outside(G.SelectFirst)
 	if run.reused > 0 then msg = msg .. " " .. L["Queries: %d, reused: %d."]:format(run.asked, run.reused) end
 	Status(msg)
@@ -3884,7 +3888,35 @@ function G.TickAll(list)
 	G.TicksChanged()
 end
 
+-- The list of a live search follows the ticks (Ben, Dec 29: cloaks stood in the list with only Weapons ticked,
+-- both had been searched): the ticked ones among the groups searched, all of them again without a tick. The
+-- list from the full scan does the same through G.Scan.Check.
+function G.FollowTicks()
+	local r = G.result
+	if not r or r.scan or G.run then return end
+	r.from = r.from or { groups = r.groups, list = r.list, all = r.all }
+	local ticked, on, groups = G.Ticked(), {}, {}
+	for _, g in ipairs(ticked) do on[g] = true end
+	for _, g in ipairs(r.from.groups) do
+		if not ticked[1] or on[g] then groups[#groups + 1] = g end
+	end
+	r.only, r.groups, r.all = nil, groups, not ticked[1] and r.from.all or false
+	r.list = G.Union(groups)
+	tsort(r.list, ByProfit)
+	local at = groups[1] or ticked[1]
+	local shown = false
+	for _, g in ipairs(groups[1] and groups or ticked) do shown = shown or g == G.sel end
+	if at and not (shown and not G.folderSel) then G.sel, G.folderSel = at, nil end
+	local kept = false
+	for _, c in ipairs(r.list) do kept = kept or c == G.pick end
+	if not kept then
+		G.pick = nil
+		G.SelectFirst()
+	end
+end
+
 function G.TicksChanged()
+	G.FollowTicks()
 	if ns.RefreshWindow then ns.RefreshWindow() end
 	if G.Scan then G.Scan.Check() end
 end

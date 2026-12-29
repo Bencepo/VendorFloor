@@ -88,6 +88,32 @@ describe("groups, round 2", function()
 		assert.equal(2, #G.Queries({ a, { type = "1h", min = 21, max = 30 } }))
 	end)
 
+	it("the list of a live search follows the ticks", function()
+		local a = G.Save(nil, { name = "A", text = "of the Monkey", type = "1h", min = 1, max = 20 })
+		local b = G.Save(nil, { name = "B", text = "", type = "cloak", min = 1, max = 20 })
+		local c = G.Save(nil, { name = "C", text = "", type = "a:1", min = 1, max = 20 })
+		local sword, cloak = { id = 1, name = "Sword", key = {}, unit = 1, price = 10000, group = a, profit = 9000 },
+			{ id = 2, name = "Cloak", key = {}, unit = 1, price = 10000, group = b, profit = 9500 }
+		G.found[a], G.found[b] = { sword }, { cloak }
+		G.result = { groups = { a, b }, list = { cloak, sword }, at = 1 }
+		G.sel, G.pick = b, cloak
+		a.ticked = true
+		G.TicksChanged()
+		assert.same({ sword }, G.Rows(G.sel))
+		assert.equal(a, G.sel)
+		assert.are_not.equal(cloak, G.pick)
+		b.ticked = true
+		G.TicksChanged()
+		assert.equal(2, #G.Rows(G.sel))
+		-- a group that was not searched: nothing of the others
+		a.ticked, b.ticked, c.ticked = nil, nil, true
+		G.TicksChanged()
+		assert.is_nil(G.Rows(G.sel))
+		c.ticked = nil
+		G.TicksChanged()
+		assert.same({ cloak, sword }, G.result.list)
+	end)
+
 	it("weapons and armour are never asked for in one query", function()
 		local q = G.Queries({ { type = "1h", min = 1, max = 20 }, { type = "a:1", min = 1, max = 20 }, { type = "a:2", min = 1, max = 20 },
 			{ type = "any", qmin = 3, min = 1, max = 20 } })
