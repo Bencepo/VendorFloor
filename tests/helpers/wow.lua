@@ -42,6 +42,7 @@ function M.Expand(files)
 			for _, c in ipairs(core) do out[#out + 1] = c end
 		else
 			out[#out + 1] = file
+			if file == "Groups.lua" then out[#out + 1] = "GroupsEdit.lua" end -- its second part
 		end
 	end
 	return out

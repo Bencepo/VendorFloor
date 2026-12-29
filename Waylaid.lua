@@ -322,7 +322,7 @@ local function BuildList(f)
 		W.goalStatus = false
 		W.FastScanKind(view.mode == 2 and "writ" or "crate")
 	end)
-	Kit.Tip(fast, L["Fast scan"], L["A fresh price round: one auction house search finds every crate (or writ) on sale with its lowest price at once; the ones not listed count as not on sale. Afterwards it offers to scan their materials too; the Goal planner scans the materials of its plan. A running Profit scan pauses for it and goes on afterwards."])
+	Kit.Tip(fast, L["Fast scan"], L["A fresh price round: one auction house search finds every crate (or writ) on sale with its lowest price at once; the ones not listed count as not on sale. Afterwards it offers to scan their materials too; the Goal planner scans the materials of its plan. Sniping pauses for it and goes on afterwards."])
 	ui.fast = fast
 	local favor = Kit.Text(lists, { template = "GameFontHighlightSmall" })
 	-- a line of its own: next to the switch there is no room for it

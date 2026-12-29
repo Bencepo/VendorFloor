@@ -314,11 +314,7 @@ function ns.UpdateSideControls()
 	local f = ns.ui
 	if not f then return end
 	local crafting = db ~= nil and db.tab == "craft"
-	-- (without Snipe.lua, loaded only after a full restart of the game: the old controls)
-	local old = ns.Snipe == nil and ns.Side() == "buy"
-	f.scan:SetShown(crafting or old)
-	f.full:SetShown(false) -- the pill in the header
-	f.loop:SetShown(old and not crafting) -- the Snipe page's Start
+	f.scan:SetShown(crafting) -- Snipe has its own Start, the full scan its pill in the header
 	if ns.ShowMins then ns.ShowMins() end
 	if f.side then f.side:Update() end
 	-- first what goes, then what comes: each covers the window's own parts while it shows

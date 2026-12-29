@@ -3,20 +3,22 @@
 how complete each Locales.xxXX.lua is. Run from the repo root: python3 tools/locales.py
 
 Keys are the texts in L["..."] in the code, plus the ones the code builds at run time
-(they are taken from the existing translation files)."""
+(they are taken from the existing translation files, as long as the code still holds them)."""
 import glob, re
 
 KEY = re.compile(r'L\[("(?:[^"\\]|\\.)*")\]')
 ENTRY = re.compile(r'^\s*\[("(?:[^"\\]|\\.)*")\]\s*=', re.M)
 
-code = set()
-for f in glob.glob("*.lua"):
-    if not f.startswith("Locales."):
-        code |= set(KEY.findall(open(f, encoding="utf-8").read()))
+code, source = set(), ""
+for f in sorted(glob.glob("*.lua")):
+    if not re.match(r"Locales\.....\.lua|WhatsNew", f):
+        text = open(f, encoding="utf-8").read()
+        code |= set(KEY.findall(text))
+        source += text
 
 files = sorted(glob.glob("Locales.????.lua"))
 langs = {f[8:12]: set(ENTRY.findall(open(f, encoding="utf-8").read())) for f in files}
-dynamic = set().union(*langs.values()) - code if langs else set()
+dynamic = {k for k in set().union(*langs.values()) - code if k in source} if langs else set()  # a text the code no longer holds is stale
 keys = sorted(code | dynamic, key=lambda k: (k.lower(), k))  # same order on every run
 
 out = ["-- VendorFloor translation template. Copy this file to Locales.xxXX.lua (your client language,",

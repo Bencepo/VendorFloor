@@ -566,7 +566,7 @@ local function BuildSettings()
 		return n
 	end
 	local hiddenRows = {
-		{ L["Ignored finds"], function() return db.ignore end, ns.ToggleIgnoreList, L["Items Profit never shows as a find."] },
+		{ L["Ignored finds"], function() return db.ignore end, ns.ToggleIgnoreList, L["Items Snipe never shows as a find."] },
 		{ L["Hidden on the Sell tab"], function() return db.sellHidden end, ns.ToggleSellHidden, L["Items the Sell tab leaves out of your bags."] },
 		{ L["Ignored recipes"], function() return db.craftHidden and db.craftHidden[ns.CharKey()] end, ns.ToggleIgnoredRecipes, L["Recipes the crafting tab leaves out, per character."] },
 		{ L["Ignored bag items"], function() return db.cheapIgnore end, ns.ToggleCheapest, L["Items the list of cheapest bag items leaves out. Restore them with the button in that list."] },

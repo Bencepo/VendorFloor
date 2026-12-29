@@ -65,6 +65,7 @@ BuyKit.lua
 SearchHistory.lua
 GroupList.lua
 Groups.lua
+GroupsEdit.lua
 GroupsMat.lua
 GroupScan.lua
 GroupLearn.lua

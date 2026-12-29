@@ -31,7 +31,7 @@ local function Target(ui, name)
 	if S and S.panel and name ~= "menu" then return name == "scan" and S.go or name == "action" and S.best or S.list end
 	if name == "scan" then return ui.scan end
 	if name == "action" then return ui.action end
-	if name == "menu" then return ui.menuRound or ui.menuBtn end -- the menu look hides menuBtn
+	if name == "menu" then return ui.menuRound end
 	return ui.rows and ui.rows[1] or ui.body
 end
 

@@ -331,7 +331,6 @@ local function RefreshCraft()
 		or L["Professions (%d of %d)"]:format(#on, #all))
 	ns.ui.action:SetEnabled(#all > 0)
 	ns.cueReady = false
-	ns.ui.loop:SetChecked(db.loop)
 end
 
 -- Sell tab: the items in the bags to post (Sell.lua), the button posts the selected one.
@@ -357,7 +356,6 @@ local function RefreshOwnAuctions()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
 	ns.DimAction(ns.OwnHeld() ~= nil)
-	ns.ui.loop:SetChecked(db.loop)
 end
 
 function ns.RefreshSellTab()
@@ -376,7 +374,6 @@ function ns.RefreshSellTab()
 	local text, enabled = ns.SellActionState()
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
-	ns.ui.loop:SetChecked(db.loop)
 	ns.UpdateSellButton() -- "Scan all" goes by the rows just read
 end
 
@@ -459,7 +456,6 @@ ns.Refresh = function()
 	ns.FitLine(ns.ui.summary, #view == 0 and ""
 		or #view == 1 and L["1 find; cost %s; profit %s"]:format(Money(cost), Money(profit))
 		or L["%d finds; cost %s; profit %s"]:format(#view, Money(cost), Money(profit)))
-	ns.ui.loop:SetChecked(db.loop)
 
 	local text, enabled = ns.BuyButtonState(view)
 	ns.ui.action:SetText(text)
@@ -774,22 +770,6 @@ function ns.UpdateFullButton()
 	if not ns.ui then return end
 	UpdateScanButton()
 	ns.UpdateSellButton()
-	if full.active then
-		local again = ns.FullAgain()
-		ns.ui.full:SetText(again and L["Click again"] or L["Full scan"])
-		ns.ui.full:SetEnabled(again)
-		if ns.ui.full.SetOn then ns.ui.full:SetOn(false) end
-	elseif ns.FullReady() then
-		ns.ui.full:SetText(L["Full scan"])
-		ns.ui.full:SetEnabled(not (buy.state and buy.purpose ~= "check"))
-		-- ready: shown switched on, it has to be clicked (the auction house wants a click)
-		if ns.ui.full.SetOn then ns.ui.full:SetOn(true) end
-	else
-		if ns.ui.full.SetOn then ns.ui.full:SetOn(false) end
-		local wait = FullWait()
-		ns.ui.full:SetText(L["Full scan (%s)"]:format(("%d:%02d"):format(floor(wait / 60), wait % 60)))
-		ns.ui.full:SetEnabled(false)
-	end
 end
 
 local function StopAll(msg)

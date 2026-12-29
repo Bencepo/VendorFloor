@@ -41,8 +41,8 @@
 
 ## How to use
 
-- Open the auction house and click the VendorFloor tab, then pick Buy, Profit or Sell at the top.
-- Profit: pick a list, press Scan, click a find to check it against the live auctions, then Buy. At the mailbox: Collect purchases; at a merchant: Sell.
+- Open the auction house and click the VendorFloor tab, then pick Snipe, Buy or Sell at the top.
+- Snipe: press Start. The best find shows on top; the first click checks it against the live auctions, the next one buys it. At the mailbox: Collect purchases; at a merchant: Sell.
 - One key for everything: a key binding or a macro clicks the main button on screen: check, buy, post, skip, cancel.
 - `/vf` shows or hides VendorFloor at the auction house, `/vf menu` opens the menu with all settings.
 

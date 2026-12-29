@@ -16,7 +16,7 @@ local CancelQuote, Select = ns.CancelQuote, ns.Select
 -- from FullScan.lua
 local FullTick, StopCraftScan = ns.FullTick, ns.StopCraftScan
 -- from UI.lua
-local AHT, C, Flat, FlatButton, FlatToggle, PlaceWindow = ns.AHT, ns.C, ns.Flat, ns.FlatButton, ns.FlatToggle, ns.PlaceWindow
+local AHT, C, Flat, FlatButton, PlaceWindow = ns.AHT, ns.C, ns.Flat, ns.FlatButton, ns.PlaceWindow
 local StopAll = ns.StopAll
 
 -- Lists and tools, shown in the menu window (Settings.lua) next to the settings: { label, open, icon }. Only
@@ -111,7 +111,6 @@ function ns.LayoutModern(f)
 	menu:SetPoint("RIGHT", head, "RIGHT", -48, 0)
 	-- above the header, which takes the mouse for dragging the auction house
 	menu:SetFrameLevel(head:GetFrameLevel() + 5)
-	f.menuBtn:Hide()
 	f.menuRound = menu -- the first steps point at it (Intro.lua)
 	-- Full scan in the header, between the sharing pill and the gear (Ben, Dec 24; round 21, design
 	-- D: a pill reading "Full scan" that fills): one click runs the full scan (ns.StartFull,
@@ -236,37 +235,12 @@ function ns.LayoutModern(f)
 	end
 	f.segment = tabsRow
 
-	-- row 2: Scan, Full scan, Continuous
+	-- row 2: the price check of the crafting tab, the Sell side's Search
 	local btnRow = row(-44)
+	btnRow:SetWidth(340)
 	addIcon(f.scan, "scan")
-	addIcon(f.full, "layers")
-	local loopLabel = L["Continuous"]
-	addIcon(f.loop, "infinity", function(self) return self.checked and C.gold or C.muted end)
-	function f.loop:SetChecked(v)
-		self.checked = v and true or false
-		self:SetText(loopLabel)
-		self:SetOn(self.checked)
-	end
-	f.loop:SetChecked(db.loop)
-	local x = 0
-	for _, b in ipairs({ f.scan, f.full, f.loop }) do
-		b:ClearAllPoints()
-		b:SetHeight(26)
-		local w = b:GetFontString():GetStringWidth()
-		if b == f.full then
-			-- wide enough for the countdown text too ("Full scan (14:59)")
-			local was = b:GetText()
-			b:SetText(L["Full scan (%s)"]:format("14:59"))
-			w = math.max(w, b:GetFontString():GetStringWidth())
-			b:SetText(was)
-		end
-		b:SetWidth(math.max(110, math.ceil(w + 44)))
-		b:SetPoint("LEFT", btnRow, "LEFT", x, 0)
-		x = x + b:GetWidth() + 8
-	end
-	btnRow:SetWidth(x - 8)
-	-- the crafting tab has only the price check in this row
 	f.scan:ClearAllPoints()
+	f.scan:SetSize(math.max(110, math.ceil(f.scan:GetFontString():GetStringWidth() + 44)), 26)
 	f.scan:SetPoint("CENTER", btnRow, "CENTER", 0, 0)
 	-- the Sell side's button alone in the middle of the same row (#113)
 	addIcon(f.sellBtn, "search")
@@ -279,7 +253,7 @@ function ns.LayoutModern(f)
 
 	-- row 3: the filters, centred
 	local filterRow = row(-78)
-	x = 0
+	local x = 0
 	for _, box in ipairs({ f.profit, f.pct, f.net }) do
 		box:ClearAllPoints()
 		box.label:ClearAllPoints()
@@ -305,13 +279,7 @@ function ns.LayoutModern(f)
 	f.gearDur:SetPoint("RIGHT", body, "TOP", -4, -78 - 13)
 	f.sellDur:SetPoint("LEFT", body, "TOP", 4, -78 - 13)
 
-	-- the progress bar across the width, under the filters
-	f.bar:ClearAllPoints()
-	f.bar:SetPoint("TOPLEFT", body, "TOPLEFT", 12, -110)
-	f.bar:SetPoint("TOPRIGHT", body, "TOPRIGHT", -12, -110)
-
 	-- the list across the whole width
-	f.catInset:Hide()
 	f.listInset:ClearAllPoints()
 	f.listInset:SetPoint("TOPLEFT", 8, -(AHT.top - 30))
 	f.listInset:SetPoint("BOTTOMRIGHT", -8, AHT.bottom - 4)
@@ -479,10 +447,6 @@ local function BuildUI()
 		inset:SetFrameLevel(body:GetFrameLevel())
 		return inset
 	end
-	local catInset = Inset()
-	f.catInset = catInset
-	catInset:SetPoint("TOPLEFT", 0, -46)
-	catInset:SetPoint("BOTTOMRIGHT", body, "BOTTOMLEFT", LEFT_W, AHT.bottom - 4)
 	local listInset = Inset()
 	f.listInset = listInset
 	listInset:SetPoint("TOPLEFT", LIST_X - 4, -46)
@@ -554,21 +518,6 @@ local function BuildUI()
 		end
 	end)
 
-	-- full scan: every auction at once, allowed every 15 minutes
-	f.full = FlatButton(body, 116, 22)
-	f.full:SetPoint("LEFT", f.scan, "RIGHT", 6, 0)
-	f.full:SetScript("OnClick", function() ns.StartFull() end)
-	f.full:HookScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Full scan"])
-		GameTooltip:AddLine(L["Reads every auction at once: complete, without checking each item."], 1, 1, 1, true)
-		GameTooltip:AddLine(L["The full scan is available every 15 minutes."], 0.7, 0.7, 0.7, true)
-		GameTooltip:Show()
-	end)
-	f.full:HookScript("OnLeave", function(self)
-		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-	end)
-
 	-- the Sell side's button in the scan button's place (#113): Search on Sell (Your auctions checks
 	-- with its big button, #119); the Buy side's scan keeps running behind it (Sides.lua)
 	f.sellBtn = FlatButton(body, 110, 22)
@@ -576,15 +525,6 @@ local function BuildUI()
 	f.sellBtn:SetText(L["Search"])
 	f.sellBtn:SetScript("OnClick", function() ns.SellButtonClick() end)
 	f.sellBtn:Hide()
-
-	local loop = FlatToggle(body, L["Continuous"], 116)
-	loop:SetPoint("LEFT", f.full, "RIGHT", 6, 0)
-	loop:SetChecked(db.loop)
-	loop:SetScript("OnClick", function(self)
-		db.loop = self:GetChecked() and true or false
-		if not db.loop then scan.nextAt = nil end
-	end)
-	f.loop = loop
 
 	f.count = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.count:SetPoint("BOTTOMRIGHT", -6, AHT.bottom + 2)
@@ -696,17 +636,10 @@ local function BuildUI()
 	end)
 	f.scrollBar = sb
 
-	-- Menu: opens the VendorFloor window with settings, lists and tools (Settings.lua)
-	local menuBtn = FlatButton(body, 80, 22)
-	menuBtn:SetPoint("TOPRIGHT", -4, -12)
-	menuBtn:SetText(L["Menu"])
-	menuBtn:SetScript("OnClick", function() ns.ToggleSettings() end)
-	f.menuBtn = menuBtn
-
 	-- progress bar under the buttons
 	f.bar = CreateFrame("StatusBar", nil, body)
-	f.bar:SetPoint("LEFT", loop, "RIGHT", 12, 0)
-	f.bar:SetPoint("RIGHT", menuBtn, "LEFT", -12, 0)
+	f.bar:SetPoint("TOPLEFT", 12, -110)
+	f.bar:SetPoint("TOPRIGHT", -12, -110)
 	f.bar:SetHeight(16)
 	f.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
 	f.bar:SetStatusBarColor(C.gold[1], C.gold[2], C.gold[3], 0.85)
