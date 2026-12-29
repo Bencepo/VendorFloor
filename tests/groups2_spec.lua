@@ -428,6 +428,38 @@ describe("groups, round 2", function()
 		assert.equal(350, (G.Price(901, 200, 6, G.Comparables(group, list)))) -- 6 or more: 30 %
 	end)
 
+	it("only what competes lowers the price: same suffix, kind and level range", function()
+		local group = G.Save(nil, { name = "", text = "of the Monkey|of the Tiger", type = "1h", min = 0, max = 0, useful = false })
+		local function E(suffix, level, price)
+			return { key = Key(901, level, 1), name = "Gladius of the " .. suffix, low = price, qty = 1 }
+		end
+		local list = { E("Monkey", 20, 500) }
+		for i = 1, 8 do list[#list + 1] = E("Tiger", 20, 200 + i) end -- another suffix
+		for i = 1, 8 do list[#list + 1] = E("Monkey", 30 + i, 200 + i) end -- far other levels
+		local comps = G.Comparables(group, list)
+		assert.equal(1, #G.Rivals(comps, 901, "Gladius of the Monkey", 20))
+		assert.equal(8, #G.Rivals(comps, 901, "Gladius of the Tiger", 20))
+		local found
+		for _, c in ipairs(G.Candidates(group, list, 6, 17, comps)) do if c.unit == 500 then found = c end end
+		assert.equal(1200, found.grouped)
+		assert.equal(0, found.below)
+	end)
+
+	it("a suffix with enough samples has a value of its own, else the group's counts", function()
+		local group, now = Group(), env.time()
+		group.samples = {}
+		for i = 1, 5 do
+			group.samples["901:" .. i .. ":1:0"] = { ratio = 10 + i, at = now, q = 2, sx = " of the Monkey" }
+			group.samples["901:" .. i .. ":2:0"] = { ratio = 1 + i / 10, at = now, q = 2, sx = " of the Tiger" }
+		end
+		group.samples["901:9:3:0"] = { ratio = 50, at = now, q = 2, sx = " of the Bear" }
+		local by = G.fit.Ratios(group, 2)
+		assert.equal(12, by[" of the Monkey"][1])
+		assert.equal(1.2, by[" of the Tiger"][1])
+		assert.is_nil(by[" of the Bear"])
+		assert.equal(11, by.all[2])
+	end)
+
 	it("a find tells how many are below, and that the price was lowered for supply", function()
 		local group = Group()
 		local found = G.Candidates(group, Monkeys({ 100, 200, 300, 600, 900 }), 6, 5)

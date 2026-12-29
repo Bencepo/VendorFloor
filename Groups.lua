@@ -841,20 +841,78 @@ function G.Ratio(group, now, quality)
 	return G.Quarter(list), #list
 end
 
+-- The ratios of a group for one quality, by suffix (Ben, Dec 29): one group holds a dozen suffixes now, and
+-- "of the Sorcerer" goes for many times what "of the Elder" does. out[suffix] = { ratio, samples }, out.all for the
+-- whole group. On his 214 ended auctions of armour the suffix's own value told what sells (32 % at or below it, 12 %
+-- far above), the group's did not.
+G.SUFFIX_MIN = 5 -- samples of a suffix for a value of its own; with fewer the group's counts
+function G.fit.Ratios(group, quality, now)
+	local lists, oldest = { all = {} }, (now or time()) - G.KEEP_DAYS * 86400
+	for pk, s in pairs(group.samples or {}) do
+		if (s.at or 0) >= oldest and (s.ratio or 0) > 0 and (not quality or SampleQuality(pk, s) == quality) then
+			lists.all[#lists.all + 1] = s.ratio
+			if s.sx then
+				lists[s.sx] = lists[s.sx] or {}
+				table.insert(lists[s.sx], s.ratio)
+			end
+		end
+	end
+	local out = {}
+	for key, list in pairs(lists) do
+		if #list >= (key == "all" and G.MIN_SAMPLES or G.SUFFIX_MIN) then out[key] = { G.Quarter(list), #list } end
+	end
+	return out
+end
+
 -- The group that prices an item: the first that fits and has enough samples.
 function G.For(id, name, link)
 	for _, group in ipairs(db and db.groups or {}) do
 		if G.Matches(group, id, name, link) then
-			local ratio, n = G.Ratio(group, nil, G.Quality(id))
-			if ratio and n >= G.MIN_SAMPLES then return group, ratio, n end
+			local by = G.fit.Ratios(group, G.Quality(id))
+			local r = by[G.fit.Suffix(id, name) or ""] or by.all
+			if r then return group, r[1], r[2] end
 		end
 	end
 end
 
+local function Level(key, id)
+	local level = key and key.itemLevel or 0
+	if level > 0 then return level end
+	return select(4, GetItemInfo(id)) or 0
+end
+
+-- " of the Knight": what the name adds to the item's own.
+local function SuffixOf(id, name)
+	local base = GetItemInfo(id)
+	if not (base and name) or name:sub(1, #base) ~= base then return nil end
+	local suffix = name:sub(#base + 1)
+	return suffix ~= "" and suffix or nil
+end
+
+local function SlotOf(loc) return loc == "INVTYPE_ROBE" and "INVTYPE_CHEST" or loc end
+
+-- What can replace what: armour of the same type and slot, weapons of the same hand. nil: no gear.
+local function KindOf(id)
+	if not id then return nil end
+	local kind = G.facts.kind[id]
+	if kind ~= nil then return kind or nil end
+	local loc, classID, sub = G.facts.Instant(id)
+	if not classID then return nil end
+	if classID == ARMOR then kind = "a:" .. tostring(sub) .. ":" .. tostring(SlotOf(loc))
+	elseif classID == WEAPON and HAND[loc] then kind = "w:" .. HAND[loc] end
+	G.facts.kind[id] = kind or false
+	return kind
+end
+
+G.fit.Suffix = SuffixOf
 local function OwnId(id, name, level) return id .. ":" .. (name or "") .. ":" .. (level or 0) end
 
+-- What competes with each other: kind of item and suffix.
+function G.fit.RivalKey(id, name) return (KindOf(id) or "-") .. "|" .. (G.fit.Suffix(id, name) or "") end
+
 -- What is on sale of a group, each listing as a multiple of its item's vendor price, cheapest first:
--- { r, n (listings at that price), more (units the item list gives no price for), of, q (quality) }.
+-- { r, n (listings at that price), more (units the item list gives no price for), of, q (quality), lv (item level) }.
+-- by: the same ones by what competes with each other (G.Rivals).
 function G.Comparables(group, list)
 	local out = {}
 	for _, e in ipairs(list) do
@@ -862,16 +920,33 @@ function G.Comparables(group, list)
 		local id = e.key.itemID
 		local vendor = select(11, GetItemInfo(id)) or 0
 		if vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link)) then
-			local of, q = OwnId(id, e.name, e.key.itemLevel), G.Quality(id)
+			local of, q, lv, key = OwnId(id, e.name, e.key.itemLevel), G.Quality(id), Level(e.key, id), G.fit.RivalKey(id, e.name)
 			if e.ladder then
-				for _, a in ipairs(e.ladder) do out[#out + 1] = { r = a[1] / vendor, n = a[2], more = 0, of = of, q = q } end
+				for _, a in ipairs(e.ladder) do out[#out + 1] = { r = a[1] / vendor, n = a[2], more = 0, of = of, q = q, lv = lv, key = key } end
 			else
 				-- the item list tells the lowest price only: the other units may cost anything
-				out[#out + 1] = { r = e.low / vendor, n = 1, more = (e.qty or 1) - 1, of = of, q = q }
+				out[#out + 1] = { r = e.low / vendor, n = 1, more = (e.qty or 1) - 1, of = of, q = q, lv = lv, key = key }
 			end
 		end
 	end
 	tsort(out, function(x, y) return x.r < y.r end)
+	out.by = {}
+	for _, x in ipairs(out) do
+		local same = out.by[x.key] or {}
+		out.by[x.key] = same
+		same[#same + 1] = x
+	end
+	return out
+end
+
+-- The listings a buyer would take instead of this item: the same suffix on the same kind of item (armour type and
+-- slot, weapon hand) within WIDE_LEVELS item levels, cheapest first. Ben, Dec 29: all of the group's counted before;
+-- in groups of 300 items with a dozen suffixes about 80 were always cheaper, so no find was left.
+function G.Rivals(comps, id, name, level)
+	local out = {}
+	for _, x in ipairs(comps and comps.by and comps.by[G.fit.RivalKey(id, name)] or {}) do
+		if not (x.lv and level) or abs(x.lv - level) <= WIDE_LEVELS then out[#out + 1] = x end
+	end
 	return out
 end
 
@@ -955,35 +1030,6 @@ end
 local function Fresh()
 	local c = ns.API and ns.API.Here and ns.API.Here() -- the scan of the auction house you are at
 	return c and time() - (c.time or 0) < SCAN_FRESH and c or nil
-end
-
-local function Level(key, id)
-	local level = key and key.itemLevel or 0
-	if level > 0 then return level end
-	return select(4, GetItemInfo(id)) or 0
-end
-
--- " of the Knight": what the name adds to the item's own.
-local function SuffixOf(id, name)
-	local base = GetItemInfo(id)
-	if not (base and name) or name:sub(1, #base) ~= base then return nil end
-	local suffix = name:sub(#base + 1)
-	return suffix ~= "" and suffix or nil
-end
-
-local function SlotOf(loc) return loc == "INVTYPE_ROBE" and "INVTYPE_CHEST" or loc end
-
--- What can replace what: armour of the same type and slot, weapons of the same hand. nil: no gear.
-local function KindOf(id)
-	if not id then return nil end
-	local kind = G.facts.kind[id]
-	if kind ~= nil then return kind or nil end
-	local loc, classID, sub = G.facts.Instant(id)
-	if not classID then return nil end
-	if classID == ARMOR then kind = "a:" .. tostring(sub) .. ":" .. tostring(SlotOf(loc))
-	elseif classID == WEAPON and HAND[loc] then kind = "w:" .. HAND[loc] end
-	G.facts.kind[id] = kind or false
-	return kind
 end
 
 -- Does a low stored at that time still count as on offer? Not once a later group run read the item's
@@ -1546,7 +1592,7 @@ function G.Sample(group, list, now)
 			local value = not e.drilled and select(4, ns.RobustPrice(id, { pk = pk, low = false })) or e.low
 			if e.drilled then pk = pk .. ":" .. e.name end
 			if value and value > 0 then
-				group.samples[pk] = { ratio = value / vendor, at = now, q = G.Quality(id) }
+				group.samples[pk] = { ratio = value / vendor, at = now, q = G.Quality(id), sx = SuffixOf(id, e.name) or "" }
 				n = n + 1
 			end
 		end
@@ -2008,7 +2054,7 @@ end
 -- What of the items found is listed below its group price, the most profitable first. The margins
 -- are applied to what is shown (G.View), so a change of them needs no new search.
 -- profit: the group price after the 5 % cut and the deposit, minus the listing price.
--- ratio: one for all, or a function (quality) -> ratio, samples.
+-- ratio: one for all, or a function (quality, suffix) -> ratio, samples.
 -- What a blue or epic item itself goes for (Ben, Dec 27): each is an item of its own, and many always
 -- sit far below what others of their kind cost. The median of its daily lows; nil for greens and with
 -- fewer than OWN_DAYS days (then only the group's price is known).
@@ -2029,16 +2075,18 @@ function G.Candidates(group, list, ratio, samples, comps)
 		local id = e.key.itemID
 		local vendor = select(11, GetItemInfo(id)) or 0
 		if each then ratio, samples = nil, nil end
-		if each and vendor > 0 then ratio, samples = each(G.Quality(id)) end
+		if each and vendor > 0 then ratio, samples = each(G.Quality(id), SuffixOf(id, e.name) or "") end
 		if ratio and vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link)) then
 			-- how fast yours of this kind sell (GroupLearn.lua) is part of the group value
 			local learnt = G.Learn and G.Learn.Factor(id, e.name) or 1
 			local used = ratio * learnt
 			local full = floor(vendor * used)
 			local own = OwnId(id, e.name, e.key.itemLevel)
-			local price = G.Price(id, vendor, used, comps, own)
+			-- only what competes with it; at or above the group value it is no find anyway
+			local rivals = e.low < full and G.Rivals(comps, id, e.name, Level(e.key, id)) or {}
+			local price = G.Price(id, vendor, used, rivals, own)
 			local grouped = price
-			local lowered = price < full and G.Under(comps, vendor, full, id) or nil
+			local lowered = price < full and G.Under(rivals, vendor, full, id) or nil
 			local suffix, cap, ref = SuffixOf(id, e.name), nil, nil
 			if suffix and e.low < price then
 				cap, ref = G.Cap({ id = id, suffix = suffix, num = e.key.itemSuffix or 0, level = Level(e.key, id),
@@ -2054,13 +2102,13 @@ function G.Candidates(group, list, ratio, samples, comps)
 				local _, _, quality, _, level = GetItemInfo(id)
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
 					price = price, full = full, vendor = vendor, ratio = used, plain = ratio, grouped = grouped, learnt = learnt, group = group, samples = samples,
-					comps = comps, own = own, lowered = lowered,
+					comps = rivals, own = own, lowered = lowered,
 					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
 					unsold = unsold and unsold.failed or nil,
 					keys = e.keys, cap = cap, substitute = ref, market = market, marketDays = market and days, quality = e.quality or quality, link = e.link, drilled = e.drilled,
 					icon = e.icon, commodity = e.commodity, level = level,
 					usual = ns.shop and ns.shop.Usual and ns.shop.Usual(e.key, id) or nil }
-				c.below, c.more = G.Cheaper(comps, vendor, full, id)
+				c.below, c.more = G.Cheaper(rivals, vendor, full, id)
 				c.profit = G.Profit(c, e.low)
 				out[#out + 1] = c
 			end
@@ -2150,8 +2198,12 @@ local function Finish(run)
 			if count < G.MIN_SAMPLES then all = nil end
 			if most then ratio, total = by[most][1], by[most][2] else ratio, total = all, count end
 			G.comps[group] = G.Comparables(group, list)
-			found = G.Candidates(group, list, function(q)
+			local own = {} -- quality -> the ratios by suffix
+			found = G.Candidates(group, list, function(q, suffix)
 				if not (q and by[q]) then return all, count end
+				own[q] = own[q] or G.fit.Ratios(group, q)
+				local r = own[q][suffix]
+				if r then return r[1], r[2] end
 				return by[q][1], by[q][2]
 			end, total, G.comps[group])
 		end
@@ -2371,8 +2423,9 @@ local function PlanDrill(run)
 				-- its cheapest auction, whatever the suffix, is above the group's price: nothing to find
 				if useful then
 					if ratios[group] == nil then
-						local r, n = G.Ratio(group, nil, G.Quality(id))
-						ratios[group] = n >= G.MIN_SAMPLES and r or false
+						local best = 0 -- the suffix that is worth most
+						for _, r in pairs(G.fit.Ratios(group, G.Quality(id))) do best = max(best, r[1]) end
+						ratios[group] = best > 0 and best or false
 					end
 					if ratios[group] and vendor > 0 and (e.low or 0) >= vendor * ratios[group] then useful = false end
 				end

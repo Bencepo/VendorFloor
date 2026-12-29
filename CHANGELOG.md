@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Groups: a group with many suffixes or items shows finds again. Every suffix with at least 5 known prices has a value of its own, and only auctions a buyer would take instead (the same suffix, the same kind of item, at most 5 item levels apart) lower a find's price. Before, all auctions of the group counted, and in a large group there were always dozens of cheaper ones.
 - At a merchant: the steps of the day (Mail, Vendor, Post, Snipe) stand next to the window, with one button that sells what you bought and a line that says where to go next. It replaces "Sell purchases" and only shows while there is something to sell.
 - Full scan: while the auction house takes its time, the list of an earlier scan is no longer read in place of the new one after 15 seconds.
 - Groups: senseless combinations are left out even when the group names the suffix: leather "of the Knight", "of the Champion" or "of the Defender", "of the Channeler", "of the Hierophant", "of Defense" and "of Nature's Wrath" anywhere, "of the Elder" on leather, mail, plate and shields, strength on daggers and bows, tank and paladin stats on staves, and armour of a type the class no longer wears at that level. Two sales of your own bring a combination back.

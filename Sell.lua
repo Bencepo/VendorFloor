@@ -508,7 +508,7 @@ function ns.SellPlan(row)
 			price, rule = Coin(vendor * ratio), "similar"
 		elseif group then
 			p.group, p.groupRatio = group.name, groupRatio
-			price, rule = Coin(ns.Groups.Price(row.id, vendor, groupRatio, ns.Groups.comps[group])), "group"
+			price, rule = Coin(ns.Groups.Price(row.id, vendor, groupRatio, ns.Groups.Rivals(ns.Groups.comps[group], row.id, row.name, row.itemKey and row.itemKey.itemLevel))), "group"
 		end
 		if price then
 			p.vendorPrice = vendor
