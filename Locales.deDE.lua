@@ -1048,7 +1048,6 @@ local de = {
 	["Sniping: the check waits until the round is done."] = "Snipen läuft: Die Prüfung wartet, bis die Runde fertig ist.",
 	["Sniping: the search waits until the round is done."] = "Snipen läuft: Die Suche wartet, bis die Runde fertig ist.",
 	["Click again"] = "Nochmal klicken",
-	["The auction house has not answered for 45 seconds. Click again."] = "Das Auktionshaus hat seit 45 Sekunden nicht geantwortet. Klicke nochmal.",
 	["Stopped: the full scan goes first."] = "Gestoppt: Der Vollscan geht vor.",
 	["The side and page VendorFloor shows when you open the auction house; its tab is selected even when another addon (Auctionator) selects its own. Last used keeps the one you had open."] = "Die Seite und Unterseite, die VendorFloor zeigt, wenn du das Auktionshaus öffnest; sein Reiter wird gewählt, auch wenn ein anderes Addon (Auctionator) seinen eigenen wählt. „Zuletzt benutzt“ behält die, die du offen hattest.",
 	["This auction cannot be cancelled."] = "Diese Auktion kann nicht abgebrochen werden.",
@@ -1691,6 +1690,8 @@ local de = {
 	["How many of it do you always want to have, in your bags, the mail and the auction house? 0: no stock."] = "Wie viele davon willst du immer haben, in Taschen, Post und Auktionshaus zusammen? 0: kein Vorrat.",
 	["Enter a whole number from 0 to 999."] = "Gib eine ganze Zahl von 0 bis 999 ein.",
 	["Suggested %d: you have %d of the %d you want in stock."] = "Vorschlag %d: Du hast %d von %d, die du auf Vorrat willst.",
+	["Full scan: the auction house needs a moment after a long break. It starts by itself, usually within two minutes."] = "Vollscan: Das Auktionshaus braucht nach längerer Pause einen Moment. Er startet von selbst, meist innerhalb von zwei Minuten.",
+	["Click: ask again now."] = "Klick: sofort noch einmal fragen.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

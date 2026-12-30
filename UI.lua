@@ -579,6 +579,7 @@ function ns.FullRoundState()
 	if full.doneAt and GetTime() - full.doneAt < (ns.FULL_DONE_SHOW or 5) then return "done" end
 	if not ns.FullReady() then return "wait", FullWait() end
 	if buy.state and buy.purpose ~= "check" then return "busy" end
+	if ns.fullWarm then return "warm", GetTime() - ns.fullWarm.at end
 	return "ready"
 end
 
@@ -693,6 +694,8 @@ function ns.BuildFullPill(f, UI)
 			return L["Full scan done"]
 		elseif state == "again" then
 			return L["Click again"]
+		elseif state == "warm" then
+			return L["Waiting %d s"]:format(floor(v))
 		end
 		return L["Full scan"]
 	end
@@ -709,7 +712,7 @@ function ns.BuildFullPill(f, UI)
 	function b:Measure()
 		SetFontSize(PILL_FONT[self.compact and 2 or 1])
 		local widest = 0
-		for _, s in ipairs({ self:Label("ready"), self:Label("wait", 3599), self:Label("run", 1), self:Label("done"), L["Full scan …"], L["Waiting %d s"]:format(88), self:Label("again") }) do
+		for _, s in ipairs({ self:Label("ready"), self:Label("wait", 3599), self:Label("run", 1), self:Label("done"), L["Full scan …"], L["Waiting %d s"]:format(88), self:Label("again"), self:Label("warm", 188) }) do
 			text:SetText(s)
 			widest = max(widest, text:GetStringWidth() or 0)
 		end
@@ -741,7 +744,7 @@ function ns.BuildFullPill(f, UI)
 		local w = self.w or PILL_W
 		self.fillW = PlaceFill(self.share, w - 2, PILL_H - 2)
 		local rc, tc, ic, fc, fa
-		if state == "ready" or state == "again" then
+		if state == "ready" or state == "again" or state == "warm" then
 			rc, tc, ic = ac, ac, ac
 		elseif state == "run" then
 			rc, tc, ic, fc, fa = dim, C.text, C.text, ac, 0.38
@@ -769,11 +772,11 @@ function ns.BuildFullPill(f, UI)
 		icon:SetPoint("CENTER", self, "LEFT", floor((w - total) / 2 + PILL_ICON / 2 + 0.5), 0)
 		text:ClearAllPoints()
 		text:SetPoint("LEFT", self, "LEFT", floor((w - total) / 2 + PILL_ICON + PILL_GAP + 0.5), 0)
-		self:SetEnabled(state == "ready" or state == "again")
+		self:SetEnabled(state == "ready" or state == "again" or state == "warm")
 	end
 	b:SetScript("OnClick", function()
 		local state = ns.FullRoundState()
-		if state == "ready" or state == "again" then ns.StartFull() end
+		if state == "ready" or state == "again" or state == "warm" then ns.StartFull() end
 	end)
 	b:SetScript("OnEnter", function(self)
 		local state, v = ns.FullRoundState()
@@ -790,8 +793,10 @@ function ns.BuildFullPill(f, UI)
 			GameTooltip:AddLine(L["Full scan done"], 1, 0.82, 0)
 			GameTooltip:AddDoubleLine(L["Available again in"], ("%d:%02d"):format(floor(FullWait() / 60), FullWait() % 60), 0.8, 0.8, 0.8, 1, 1, 1)
 		elseif state == "again" then
-			GameTooltip:AddLine(full.phase == "sending" and L["Full scan: a search was still under way. Click again."]
-				or L["The auction house has not answered for 45 seconds. Click again."], 1, 0.82, 0, true)
+			GameTooltip:AddLine(L["Full scan: a search was still under way. Click again."], 1, 0.82, 0, true)
+		elseif state == "warm" then
+			GameTooltip:AddLine(L["Full scan: the auction house needs a moment after a long break. It starts by itself, usually within two minutes."], 1, 0.82, 0, true)
+			GameTooltip:AddLine(L["Click: ask again now."], 0.7, 0.7, 0.7, true)
 		elseif state == "busy" then
 			GameTooltip:AddLine(L["Full scan: finish the purchase first."], 1, 0.82, 0, true)
 		else
