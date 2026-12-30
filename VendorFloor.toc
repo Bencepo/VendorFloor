@@ -72,6 +72,8 @@ GroupLearn.lua
 Snipe.lua
 DayBar.lua
 Mailbox.lua
+MailSend.lua
+MailLetter.lua
 Shopping.lua
 History.lua
 ItemCard.lua

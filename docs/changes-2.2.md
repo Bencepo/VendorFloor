@@ -5,3 +5,8 @@
 - A find on Snipe has a line for the better way. Which finds show and how they are sorted has not changed.
 - Statistics: such an item counts once. Sold in the auction house it is a sale of Snipe, disenchanted it moves to Disenchant, also when you did it by hand.
 - Sell: gear nobody else lists comes down by 25 % after every try that ran out (before: 5 % after two tries). At least 10 % of what you paid is left as profit after the cut and the deposit. After a sale the next one starts at the full price again. With a competitor nothing changes.
+- Mailbox, Send: a list of your characters of this faction (from the first login on, or named by the game's own suggestions) and the last recipients. Right-click takes a character off the list. The recipient written to most in the last 40 letters is chosen when the page opens; letters sent elsewhere count, too.
+- The subject follows gold, items and message until you type one; emptied it follows again. Over several letters each gets its own, a typed one is numbered.
+- Right-click in the bags attaches, a click takes out. Beyond 12 items the next letter goes out after the server has confirmed the last. Gold and message go with the first. A refusal or a missing answer stops the run, nothing is sent again by itself.
+- Gold to somebody else than your own characters, C.O.D. and an unknown recipient ask once more. The key and the macro never press Send.
+- Letters open in the window: take, pay (asks), reply, return (asks), delete (asks, only when empty). Collect all still leaves them alone.

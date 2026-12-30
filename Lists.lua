@@ -277,7 +277,8 @@ local SUGGEST_BACKDROP = {
 -- Attaches a suggestion list to an item field. Up/Down choose, Tab or Enter take one, Esc closes.
 -- o (round 13, the Buy side's search box): source(text) -> items { name, link, icon, sub } instead
 -- of the item names, delay (seconds after the last key, default 0.2), noPreselect (nothing chosen
--- until Up/Down or the mouse: Enter then runs the box's own action), onTake(item) after a pick.
+-- until Up/Down or the mouse: Enter then runs the box's own action), onTake(item) after a pick, names (no
+-- items: the item index is not built).
 local function Suggest(box, o)
 	o = o or {}
 	local source, delay = o.source or Matches, o.delay or 0.2
@@ -361,6 +362,7 @@ local function Suggest(box, o)
 	end)
 	box:HookScript("OnEscapePressed", function() list:Hide() end)
 	box:HookScript("OnEditFocusGained", function()
+		if o.names then return end
 		focused[box] = list
 		BuildIndex(function() if box:HasFocus() then list:Update() end end)
 	end)
