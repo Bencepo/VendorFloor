@@ -154,6 +154,7 @@ local function FinishCheck(d, offer)
 		if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
 		if deals[d.k] then
 			ns.LearnFind(d, "gone")
+			ns.FindGone(d)
 			RemoveDeal(d)
 			changed = true
 		end
@@ -279,6 +280,7 @@ local function ReadCommodity()
 			return
 		end
 		if not buy.chain then ns.LearnFind(d, "gone") end
+		ns.FindGone(d)
 		RemoveDeal(d)
 		ns.Gone(L["Nothing below vendor price any more."])
 		return
@@ -310,11 +312,12 @@ local function ReadItem()
 			return
 		end
 		if not buy.chain then ns.LearnFind(d, "gone") end
+		ns.FindGone(d)
 		RemoveDeal(d)
 		ns.Gone(L["Nothing below vendor price any more."])
 		return
 	end
-	d.askedAgain = nil
+	d.askedAgain, d.mine = nil, nil
 	local best = offer.best
 	ns.Log("offer %s: auction %s, %s for %d", tostring(d.name), tostring(best.auctionID), tostring(best.buyout), best.quantity)
 	if d.triedPlain and d.plainKey then keyStyle[d.id] = "plain" end
@@ -384,6 +387,7 @@ local function Action()
 		Print(L["Purchase sent: %s ×%d for %s (vendor pays %s)."]:format(buy.link or d.link or d.name, buy.qty,
 			Money(buy.buyout), Money(buy.vendor * buy.qty)))
 		buy.state, buy.t, buy.chain, buy.confirmed, buy.dbErrorAt = "bought", GetTime(), true, nil, nil
+		d.mine = true -- gone after this: bought by you, not missed (Snipe.lua ns.FindGone)
 	elseif state == "commodity_ready" then
 		local stop = ns.Guard(buy.cost or 0, ns.SlotsFor(d.id, buy.qty))
 		if stop then
@@ -558,10 +562,12 @@ function ns.PurchaseFailed(msg)
 	local d = buy.deal
 	ns.Log("purchase failed: %s (auction %s)", tostring(msg), tostring(buy.auctionID))
 	if d then
+		d.mine = nil
 		-- the auction house keeps listing auctions that are gone: three refusals and the find is dropped
 		d.fails = (d.fails or 0) + 1
 		if d.fails >= 3 then
 			ns.Log("%s dropped after %d refused auctions", tostring(d.name), d.fails)
+			ns.FindGone(d)
 			RemoveDeal(d)
 			ns.Gone(L["Nothing below vendor price any more."])
 			return

@@ -75,6 +75,7 @@ local defaults = {
 	confirmOver = 50,
 	bigOn = true,         -- big finds shown at once, the round waits (BigFind.lua, round 23)
 	bigProfit = 2500,     -- big find: profit from 25 silver (copper)
+	snipeGone = true,     -- missed finds stay on the Snipe page for 30 s (Snipe.lua P.GONE)
 	groupLoopPause = 30,  -- Buy > Groups, continuous mode: seconds between two rounds
 	groupMinProfit = 0,   -- Buy > Groups: the least profit of a find, in copper; a group's own counts when it is higher
 	groupTied = 0,        -- Buy > Groups: the most gold in unsold gear of one suffix (0: no limit)

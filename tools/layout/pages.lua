@@ -169,6 +169,21 @@ Try("main_snipe_find", function()
 	ns.Refresh()
 	return ns.ui
 end)
+-- missed finds below the ones to buy, and with nothing to buy
+Try("main_snipe_gone", function()
+	local at = env.GetTime()
+	for i, x in ipairs({ { "Conk Hammer", 19000, 32298, 24 }, { "Naga Scale", 1430, 1650, 11 }, { "Small Silk Pack", 1500, 2000, 3 } }) do
+		table.insert(ns.Snipe.gone, 1, { k = "gone" .. i, id = 5000 + i, name = x[1], price = x[2], vendor = x[3], count = 1, at = at - x[4] })
+	end
+	ns.Refresh()
+	return ns.ui
+end)
+Try("main_snipe_gone_only", function()
+	for i = #ns.order, 1, -1 do ns.RemoveDeal(ns.order[i], true) end
+	ns.selected, db.loop, ns.scan.nextAt = nil, true, env.GetTime() + 4
+	ns.Refresh()
+	return ns.ui
+end)
 Try("sell_bags", function() ns.SetSide("sell") ns.SetSellPage("sell") ns.Refresh() return ns.ui end)
 Try("sell_auctions", function() ns.SetSellPage("auctions") ns.ownTest.ReadNow() ns.Refresh() return ns.ui end)
 Try("sell_stats", function() ns.SetSellPage("stats") ns.Refresh() return ns.ui end)

@@ -8,7 +8,7 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 
 local _, ns = ...
-local ceil, max, min = math.ceil, math.max, math.min
+local ceil, floor, max, min = math.ceil, math.floor, math.max, math.min
 local L = ns.L
 local Kit = ns.Kit
 local buy, craft, full, queue, scan = ns.buy, ns.craft, ns.full, ns.queue, ns.scan
@@ -126,9 +126,91 @@ function P.Line(left)
 	if left and (said == "" or now - (P.saidAt or 0) > 4) then
 		local n = ns.SnipeCount()
 		local finds = n == 1 and L["1 find"] or L["%d finds"]:format(n)
-		return Kit.Hex(Kit.GREEN) .. finds .. "|r · " .. L["next round in %d s"]:format(left)
+		local missed = #P.Gone()
+		return Kit.Hex(Kit.GREEN) .. finds .. "|r · " .. (missed > 0 and L["%d gone"]:format(missed) .. " · " or "") .. L["next round in %d s"]:format(left)
 	end
 	return said
+end
+
+---------------------------------------------------------------------------
+-- Missed finds (Ben, Dec 30, sketch vendorfloor_snipe_gone): with much going on a find is sold again within
+-- seconds and the page looked as if it found nothing. One that vanished without your purchase stays below the
+-- others for P.GONE.keep seconds, struck through, not clickable. db.snipeGone = false: off. Session only.
+---------------------------------------------------------------------------
+
+P.GONE = { keep = 30, most = 5 }
+local gone = {} -- newest first: { k, id, name, link, icon, price, vendor, count, at }
+P.gone = gone
+
+function P.ShowsGone() return db.snipeGone ~= false end
+
+-- Called right before the find leaves the list. Not for your own purchase (d.mine, Buy.lua), what the list
+-- hid anyway, or a find kept from an earlier visit (no d.foundAt).
+function ns.FindGone(d)
+	if not (d and d.k and d.foundAt) or d.mine or (d.mode or "vendor") ~= "vendor" or not ns.Shown(d) then return end
+	for i = #gone, 1, -1 do
+		if gone[i].k == d.k and gone[i].price == d.price then table.remove(gone, i) end
+	end
+	table.insert(gone, 1, { k = d.k, id = d.id, name = d.name, link = d.link, icon = d.icon, price = d.price,
+		vendor = d.vendor, count = d.count, at = GetTime() })
+end
+
+-- The missed finds still to be seen, newest first. One that is on offer again at the same price was not gone.
+function P.Gone()
+	local now, out = GetTime(), {}
+	for i = #gone, 1, -1 do
+		if now - gone[i].at >= P.GONE.keep then table.remove(gone, i) end
+	end
+	if not P.ShowsGone() then return out end
+	for _, g in ipairs(gone) do
+		local live = ns.deals[g.k]
+		if not (live and live.price == g.price) then out[#out + 1] = g end
+	end
+	return out
+end
+
+local function GoneRows(list)
+	local rows, C, now = {}, ns.C, GetTime()
+	for i = 1, min(#list, P.GONE.most) do
+		local g = list[i]
+		rows[i] = { icon = g.icon or 134400, link = g.link, itemID = g.id, dim = true, struck = true,
+			cells = { g.name or "?", (g.count or 1) .. "×", ns.Money(g.price or 0), ns.Money(g.vendor or 0),
+				L["gone %d s"]:format(max(floor(now - g.at), 0)) },
+			colors = { C.muted, C.muted, nil, nil, C.muted },
+			enter = function(frame)
+				GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+				if not (g.link and pcall(GameTooltip.SetHyperlink, GameTooltip, g.link)) then pcall(GameTooltip.SetItemByID, GameTooltip, g.id) end
+				GameTooltip:AddLine(L["No longer on sale: somebody else bought it, or the seller took it back."], 1, 1, 1, true)
+				GameTooltip:Show()
+			end }
+	end
+	return rows
+end
+
+-- The list: the finds you can buy, the missed ones below them.
+function P.FillList()
+	local list = P.Gone()
+	P.goneShown = #list
+	local rows = {}
+	for _, row in ipairs(P.live or {}) do rows[#rows + 1] = row end
+	for _, row in ipairs(GoneRows(list)) do rows[#rows + 1] = row end
+	P.list:SetRows(rows)
+end
+
+local function IdleText()
+	if not P.Running() then return L["Start sniping or run a full scan."] end
+	local n = P.goneShown or 0
+	if n == 0 then return L["The next find appears here, ready to buy."] end
+	return n == 1 and L["1 find is already gone. The next one appears here."] or L["%d finds are already gone. The next one appears here."]:format(n)
+end
+
+-- Twice a second with the page on screen: the seconds count on. Only the list is drawn; the page is laid out
+-- anew when the last one goes and nothing else is there.
+function P.TickGone()
+	if (P.goneShown or 0) == 0 then return end
+	if #P.Gone() == 0 and not P.shown then return ns.RefreshWindow() end
+	P.FillList()
+	if not P.shown then P.best.idle.text:SetText(IdleText()) end
 end
 
 -- The switch at the bottom for big finds: they are shown at once instead of at the end of the round.
@@ -354,6 +436,7 @@ function P.Build(f)
 		if P.wait < 0.5 then return end
 		P.wait = 0
 		P.PaintBand()
+		P.TickGone()
 	end)
 end
 
@@ -478,11 +561,14 @@ function P.Refresh(view, text, enabled)
 	best:ClearAllPoints()
 	best:SetPoint("TOPLEFT", P.band, "BOTTOMLEFT", 0, -8)
 	best:SetPoint("TOPRIGHT", P.band, "BOTTOMRIGHT", 0, -8)
-	if d then best:SetHeight(P.H.best) else best:SetPoint("BOTTOM", low, "TOP", 0, 8) end
+	-- with missed finds below the area keeps that height, too
+	P.goneShown = #P.Gone()
+	local listed = d ~= nil or P.goneShown > 0
+	if listed then best:SetHeight(P.H.best) else best:SetPoint("BOTTOM", low, "TOP", 0, 8) end
 	P.list:ClearAllPoints()
 	P.list:SetPoint("TOPLEFT", best, "BOTTOMLEFT", 0, -8)
 	P.list:SetPoint("BOTTOMRIGHT", low, "TOPRIGHT", 0, 8)
-	P.list:SetShown(d ~= nil)
+	P.list:SetShown(listed)
 	for _, w in ipairs({ best.icon, best.what, best.profit, best.name, best.deal, P.action }) do w:SetShown(d ~= nil) end
 	local way = d and ns.Better and ns.Better.Of({ id = d.id, link = d.link or d.name, key = type(d.key) == "table" and d.key or nil, pk = d.pk,
 		commodity = d.commodity }, true) or nil
@@ -514,7 +600,7 @@ function P.Refresh(view, text, enabled)
 	else
 		local idle = best.idle
 		idle.title:SetText(P.Running() and L["Watching the auction house"] or L["No find right now"])
-		idle.text:SetText(P.Running() and L["The next find appears here, ready to buy."] or L["Start sniping or run a full scan."])
+		idle.text:SetText(IdleText())
 		P.PlaceIdle()
 	end
 	local rows = {}
@@ -531,7 +617,8 @@ function P.Refresh(view, text, enabled)
 	end
 	local s = db.sort
 	P.list:SetSort(s and s.key or "profit", not s or s.desc)
-	P.list:SetRows(rows)
+	P.live = rows
+	P.FillList()
 	P.list:SetEmpty(L["No further finds."])
 end
 

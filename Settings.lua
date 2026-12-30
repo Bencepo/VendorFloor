@@ -307,7 +307,7 @@ local function BuildSettings()
 		end)
 
 	w:Tab("profit")
-	sec = w:Section("scanning", L["Scanning"], 52, "search")
+	sec = w:Section("scanning", L["Scanning"], 78, "search")
 	Slider(sec, 16, -8, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
@@ -316,6 +316,11 @@ local function BuildSettings()
 			db.miniSnipe = v and true or false
 			if v then ns.Snipe.Mini.Reset() end
 			ns.Snipe.Mini.Update()
+		end)
+	Check(sec, 270, -40, L["Show missed finds"], L["A find that is gone before you could buy it stays in the list for 30 seconds, struck through, below the ones you can buy."],
+		function() return db.snipeGone ~= false end, function(v)
+			db.snipeGone = v and true or false
+			ns.RefreshWindow()
 		end)
 
 	sec = buyPages.groups:Section("groups", L["Groups"], 96, "grid")
@@ -610,7 +615,7 @@ local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
 	"marketSettings", "sellDuration", "gearDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellOne", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden",
-	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit", "featureBuy", "featureSell", "featureMail", "featureDay" }
+	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit", "snipeGone", "featureBuy", "featureSell", "featureMail", "featureDay" }
 local function RegisterShared()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	if not (UI and UI.Register and db) then return end

@@ -278,7 +278,8 @@ Kit.Plain = Kit.Money
 -- A table: Kit.Table(parent, cols, rowH). cols: { title, width (nil: the rest), justify, sort }.
 -- t:SetRows(rows): each row { cells = { text, ... }, subs = { small text, ... }, icon, indent,
 -- colors = { [i] = color }, subColors, tint (background), selected, onClick(row, button), tip(row),
--- enter(frame) (draws the tooltip itself, instead of tip), wide (the first cell over the whole line), dim (paler) }.
+-- enter(frame) (draws the tooltip itself, instead of tip), wide (the first cell over the whole line), dim (paler),
+-- struck (a line through the first cell, the icon grey) }.
 -- t.onSort(key) is called by a click on a column with a sort key; t:SetSort(key, desc).
 ---------------------------------------------------------------------------
 
@@ -584,6 +585,7 @@ function Kit.Table(parent, cols, rowH)
 						r.icon:SetTexture(row.icon)
 						r.icon:ClearAllPoints()
 						r.icon:SetPoint("LEFT", ix, 0)
+						r.icon:SetDesaturated(row.struck and true or false)
 						ix = ix + iconSize + 6
 					end
 					for j = 1, #cols do
@@ -620,6 +622,17 @@ function Kit.Table(parent, cols, rowH)
 						Kit.Color(fs, row.colors and row.colors[j] or C().text)
 						Kit.Fit(sub, hasSub and row.subs[j] or "", 7)
 						Kit.Color(sub, row.subColors and row.subColors[j] or C().muted)
+					end
+					if row.struck and not r.strike then
+						r.strike = r:CreateTexture(nil, "OVERLAY")
+						r.strike:SetTexture(WHITE)
+						r.strike:SetHeight(1)
+						r.strike:SetVertexColor(C().muted[1], C().muted[2], C().muted[3], 0.9)
+						r.strike:SetPoint("LEFT", r.cells[1], "LEFT", 0, 0)
+					end
+					if r.strike then
+						r.strike:SetShown(row.struck and true or false)
+						r.strike:SetWidth(max(min(r.cells[1]:GetStringWidth() or 0, r.cells[1]:GetWidth() or 0), 1))
 					end
 					-- a button at the end of the line (row.button = { text, onClick, tip, enabled }), in the
 					-- last column (keep it without title and about 64 wide for it)

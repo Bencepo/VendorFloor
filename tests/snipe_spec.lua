@@ -74,6 +74,95 @@ describe("the Snipe page", function()
 		assert.is_not_nil(c)
 	end)
 
+	describe("missed finds", function()
+		local function Known(k, price, worth)
+			local d = Find(k, "vendor", price, worth)
+			d.foundAt = env.now
+			return d
+		end
+		local function Lose(d)
+			ns.FindGone(d)
+			ns.RemoveDeal(d)
+		end
+		before_each(function() env.now = 1000 end)
+
+		it("stay 30 s below the finds, struck through and not clickable", function()
+			local a, b, c = Known("Gauntlet", 950, 2140), Known("Boots", 1400, 2060), Known("Hide", 400, 625)
+			Lose(b)
+			ns.Refresh()
+			assert.equal(a, P.shown)
+			assert.equal(2, #P.list.data)
+			assert.truthy(P.list.data[1].cells[1]:find("Hide", 1, true))
+			local row = P.list.data[2]
+			assert.equal("Boots", row.cells[1])
+			assert.is_true(row.struck)
+			assert.is_nil(row.onClick)
+			env.now = 1012
+			P.TickGone()
+			assert.equal("gone 12 s", P.list.data[2].cells[5])
+			env.now = 1030
+			P.TickGone()
+			assert.equal(1, #P.list.data)
+			assert.is_not_nil(c)
+		end)
+
+		it("without a find the page says so and goes back to the large ring afterwards", function()
+			P.Start()
+			Lose(Known("Gauntlet", 950, 2140))
+			Lose(Known("Boots", 1400, 2060))
+			ns.Refresh()
+			assert.is_nil(P.shown)
+			assert.is_true(P.list:IsShown())
+			assert.equal("2 finds are already gone. The next one appears here.", P.best.idle.text.text)
+			assert.equal("Boots", P.list.data[1].cells[1]) -- the newest first
+			env.now = 1031
+			P.TickGone()
+			assert.is_false(P.list:IsShown())
+			assert.equal("The next find appears here, ready to buy.", P.best.idle.text.text)
+		end)
+
+		it("at most five rows, the oldest go first", function()
+			for i = 1, 7 do Lose(Known("Item" .. i, 100, 200)) end
+			ns.Refresh()
+			assert.equal(5, #P.list.data)
+			assert.equal("Item7", P.list.data[1].cells[1])
+			assert.equal(7, #P.Gone())
+		end)
+
+		it("leaves out your purchases, hidden and old finds, and one that is back at its price", function()
+			local mine, old, small, back = Known("Mine", 100, 900), Known("Old", 100, 900), Known("Small", 100, 105), Known("Back", 100, 900)
+			ns.db.minProfit = 50
+			mine.mine, old.foundAt = true, nil
+			for _, d in ipairs({ mine, old, small, back }) do Lose(d) end
+			assert.equal(1, #P.Gone())
+			Known("Back", 100, 900)
+			assert.equal(0, #P.Gone())
+			ns.deals.Back.price = 120 -- another auction of the same item
+			assert.equal(1, #P.Gone())
+		end)
+
+		it("can be switched off", function()
+			ns.db.snipeGone = false
+			Lose(Known("Boots", 1400, 2060))
+			ns.Refresh()
+			assert.equal(0, #P.Gone())
+			assert.is_false(P.list:IsShown())
+		end)
+
+		it("a check that finds nothing any more reports it", function()
+			local d = Known("Boots", 1400, 2060)
+			ns.buy.deal, ns.buy.state, ns.buy.purpose = d, "verifying", "check"
+			for _ = 1, 4 do -- an empty answer is asked again first
+				if ns.deals.Boots then
+					ns.buy.deal, ns.buy.state, ns.buy.purpose = d, "verifying", "check"
+					ns.FinishCheck(d, nil)
+				end
+			end
+			assert.is_nil(ns.deals.Boots)
+			assert.equal(1, #P.Gone())
+		end)
+	end)
+
 	it("one button starts and stops it", function()
 		env.now = 100
 		assert.is_false(P.Running())

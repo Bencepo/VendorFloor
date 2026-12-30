@@ -144,6 +144,7 @@ function ns.Tick()
 		else
 			if d then
 				if not buy.chain then ns.LearnFind(d, "gone") end
+				ns.FindGone(d)
 				RemoveDeal(d)
 			end
 			ns.Gone(L["Nothing below vendor price any more."])

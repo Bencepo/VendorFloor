@@ -10,6 +10,8 @@
 
 - **Mailbox: send and read letters**. Your characters stand in a list, the one you write to most is chosen already. The subject fills itself from the gold and the items. Attach as much as you like: more than 12 items go out in several letters by themselves. Letters open right in the window, with reply, return and delete.
 
+- **Missed finds stay in sight**: a find on Snipe that is gone before you could buy it stays in the list for 30 seconds, struck through, below the ones you can buy. So you see that sniping works, even when others are faster. Settings > Snipe switches it off.
+
 ### Fixed
 
 - Sell: a purchase nobody else lists is no longer held as "below cost" after it ran out unsold. It goes up at your break-even again.
