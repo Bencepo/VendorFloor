@@ -316,7 +316,7 @@ function ns.RefreshOwnSummary()
 	local third = w / 3
 	for _, hit in pairs(bar.parts) do
 		hit:ClearAllPoints()
-		hit:SetPoint("CENTER", bar, "TOP", floor(hit.third * third + 0.5), -13)
+		hit:SetPoint("CENTER", bar, "TOP", floor(hit.third * third + 0.5), -16) -- midway between the tabs' line and the bar
 	end
 	-- each hint under the amount it belongs to: on sale, in the mail
 	bar.left:ClearAllPoints()
