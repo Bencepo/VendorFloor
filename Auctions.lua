@@ -49,8 +49,9 @@ local SOLD = Enum and Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
 -- with fewer); busyAt: when a click found the throttle busy; ids, posted: your auction IDs and posts
 -- of this visit; units: price per unit of your commodity auctions as a search showed it; stale: posted since your auctions were last asked for
 -- sent: cancels we called this visit, by auction ID; ended: "sold"/"expired" by auction ID; notes:
--- the game's sale and expiry messages (by item name); extra: sales the owned list does not show
-local own = { sent = {}, ended = {}, notes = {}, extra = {}, rows = {}, sold = {}, results = {}, sel = nil, check = nil, cancelling = nil, read = false,
+-- the game's sale and expiry messages (by item name); heard: sale messages with the time of day, also from
+-- before the visit
+local own = { sent = {}, ended = {}, notes = {}, heard = {}, rows = {}, sold = {}, results = {}, sel = nil, check = nil, cancelling = nil, read = false,
 	inflight = {}, gone = {}, busyAt = nil, released = {}, ids = {}, posted = {}, units = {}, stale = false }
 ns.own = own
 
@@ -510,6 +511,26 @@ end
 local SOLD_LINE, EXPIRED_LINE = Pattern(ERR_AUCTION_SOLD_S), Pattern(ERR_AUCTION_EXPIRED_S)
 
 -- A message of the game: the chat line and the notification can both tell of one sale.
+local LIST_AFTER = 1 -- seconds from a sale's message to the question for your auctions
+local asking = false
+
+-- A sale was told: the list of your auctions has it, with its gold (Ben, Dec 30: "in the mail" did not
+-- grow with every sale; it waited for the next question for the list, whenever that came).
+local function AskAfterSale()
+	if asking or not (ns.ahOpen and C_Timer and C_Timer.After) then return end
+	asking = true
+	C_Timer.After(LIST_AFTER, function()
+		asking = false
+		ns.OwnQuery()
+	end)
+end
+
+-- The time of a sale told in the last hour for this item, used once; nil when none was.
+local function Heard(name)
+	for i = #own.heard, 1, -1 do if time() - own.heard[i].at > 3600 then table.remove(own.heard, i) end end
+	for i, h in ipairs(own.heard) do if h.name == name then return table.remove(own.heard, i).at end end
+end
+
 local function Note(source, kind, name, auctionID)
 	if auctionID then own.ended[auctionID] = kind end
 	if not name then return end
@@ -520,6 +541,10 @@ local function Note(source, kind, name, auctionID)
 			if auctionID then n.used = true end
 			return
 		end
+	end
+	if kind == "sold" then
+		own.heard[#own.heard + 1] = { name = name, at = time() }
+		AskAfterSale()
 	end
 	own.notes[#own.notes + 1] = { source = source, kind = kind, name = name, at = now, used = auctionID ~= nil }
 end
@@ -541,14 +566,43 @@ local function Fate(row, byName)
 	if s and s > 0 and row.readAt and GetTime() - row.readAt >= s then return "expired" end
 end
 
--- The sale of an auction the owned list no longer shows: its gold is on the way all the same.
-local function AddSold(row)
-	for _, x in ipairs(own.sold) do if x.auctionID == row.auctionID then return end end
-	local x = { auctionID = row.auctionID, id = row.id, qty = row.qty, amount = (row.unit or 0) * (row.qty or 1),
-		link = row.link, name = row.name, seen = time() }
+-- A sale the owned list does not show (the whole auction, or qty units of it): its gold is on the way all
+-- the same. Kept in db.ownSold with its amount, so it still counts after a /reload or the next visit.
+local function AddSold(row, qty, at)
+	local aid = qty and row.auctionID .. ":" .. (row.qty or 0) or row.auctionID
+	for _, x in ipairs(own.sold) do if x.auctionID == aid then return end end
+	qty = qty or row.qty or 1
+	local x = { auctionID = aid, id = row.id, qty = qty, amount = (row.unit or 0) * qty, link = row.link, name = row.name, seen = at or time() }
 	if ns.SoldRecord and not ns.SoldRecord(x) then return end
-	own.extra[row.auctionID] = x
 	own.sold[#own.sold + 1] = x
+end
+
+-- What was up when your auctions were last read, against the list of a new visit: what sold in between
+-- and is in no list any more. Only within the hour its mail takes.
+local function SoldMeanwhile(listed, soldIDs)
+	local saved = ns.db and ns.db.ownUp
+	local last = type(saved) == "table" and saved[ns.CharKey()]
+	if type(last) ~= "table" then return end
+	for aid, u in pairs(last.rows or {}) do
+		local row = { auctionID = aid, id = u.id, name = u.name, link = u.link, unit = u.unit, qty = u.qty }
+		local now = listed[aid]
+		if now and u.commodity and (now.qty or 1) < u.qty then
+			local at = Heard(u.name) or (time() - (last.at or 0) < 3600 and last.at)
+			if at then AddSold(row, u.qty - now.qty, at) end
+		elseif not now and not soldIDs[aid] then
+			local at = Heard(u.name)
+			if at then AddSold(row, nil, at) end
+		end
+	end
+end
+
+local function KeepUp(rows)
+	local db = ns.db
+	if not db then return end
+	db.ownUp = type(db.ownUp) == "table" and db.ownUp or {}
+	local out = {}
+	for _, r in ipairs(rows) do out[r.auctionID] = { id = r.id, name = r.name, link = r.link, unit = r.unit, qty = r.qty, commodity = r.commodity or nil } end
+	db.ownUp[ns.CharKey()] = { at = time(), rows = out }
 end
 
 local function ReportEnd(row, kind)
@@ -562,7 +616,7 @@ local function ReadOwned()
 	local was = own.sel
 	local order = was and Order()
 	local ours = was and (own.inflight[was.auctionID] or own.released[was.auctionID])
-	local rows, keep = own.rows, {}
+	local rows, keep, first, parts = own.rows, {}, not own.read, {}
 	for _, r in ipairs(rows) do keep[r.auctionID] = r end
 	wipe(rows)
 	-- sold auctions: their gold is in the mail (the summary bar, round 8; round 9: only from the sale
@@ -580,8 +634,8 @@ local function ReadOwned()
 		local id = type(key) == "table" and Num(key.itemID)
 		local status = Num(info.status)
 		if auctionID and id and status == SOLD and not soldIDs[auctionID] then
-			soldIDs[auctionID] = true
 			local qty = max(Num(info.quantity) or 1, 1)
+			soldIDs[auctionID] = qty
 			local buyout = Num(info.buyoutAmount)
 			local commodity = IsCommodity(id, key)
 			-- the price per unit the auction had while on sale tells whether the sold one's buyout is per
@@ -598,12 +652,12 @@ local function ReadOwned()
 			}
 			x.link, x.name = OwnItem(info, id)
 			x.name = x.name or ("item:" .. id)
+			if not soldSeen[auctionID] then Heard(x.name) end -- that message was this one's
 			if not ns.SoldRecord or ns.SoldRecord(x) then own.sold[#own.sold + 1] = x end
 		end
 	end
-	for aid, x in pairs(own.extra) do
-		if not soldIDs[aid] and (not ns.SoldRecord or ns.SoldRecord(x)) then own.sold[#own.sold + 1] = x end
-	end
+	-- sales no list shows any more, from this visit or an earlier one
+	for _, x in ipairs(ns.SoldKept and ns.SoldKept(soldIDs) or {}) do own.sold[#own.sold + 1] = x end
 	for i = 1, n do
 		local info = AH.GetOwnedAuctionInfo(i) or {}
 		local auctionID = Num(info.auctionID)
@@ -616,6 +670,10 @@ local function ReadOwned()
 		if auctionID and id and status ~= SOLD and not gone then
 			local r = keep[auctionID] or {}
 			local qty = max(Num(info.quantity) or 1, 1)
+			-- a part of a stack sold: the auction stays up with fewer units, the gold of the others is on its way
+			if r.commodity and r.unit and (r.qty or 0) > qty then
+				parts[#parts + 1] = { row = { auctionID = auctionID, id = id, qty = r.qty, unit = r.unit, link = r.link, name = r.name }, n = r.qty - qty }
+			end
 			local buyout = Num(info.buyoutAmount)
 			r.auctionID, r.id, r.itemKey, r.qty = auctionID, id, key, qty
 			r.commodity = IsCommodity(id, key)
@@ -652,7 +710,13 @@ local function ReadOwned()
 	own.read, own.readAt = true, GetTime()
 	-- auctions that left without a cancel of ours: say when they sold or ran out
 	local listed = {}
-	for _, r in ipairs(rows) do listed[r.auctionID] = true end
+	for _, r in ipairs(rows) do listed[r.auctionID] = r end
+	for _, p in ipairs(parts) do
+		Heard(p.row.name)
+		AddSold(p.row, p.n)
+	end
+	if first then SoldMeanwhile(listed, soldIDs) end
+	KeepUp(rows)
 	for aid, r in pairs(keep) do
 		if soldIDs[aid] then own.ended[aid] = "sold" end
 		if not listed[aid] and not own.gone[aid] and not (own.inflight[aid] or own.released[aid]) then
@@ -1633,7 +1697,6 @@ local function OnEvent(_, event, arg, second, third)
 		wipe(own.sent)
 		wipe(own.ended)
 		wipe(own.notes)
-		wipe(own.extra)
 		wipe(own.results) -- undercut results count for one visit
 		own.sel = nil
 	end
