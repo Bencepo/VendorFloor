@@ -12,6 +12,10 @@
 
 - **Missed finds stay in sight**: a find on Snipe that is gone before you could buy it stays in the list for 30 seconds, struck through, below the ones you can buy. So you see that sniping works, even when others are faster. Settings > Snipe switches it off.
 
+- **One click less on Snipe**: the button says "Buy" or "Get quote" right away instead of "Check", because every find was checked when it was found. An item takes one click, stackable goods two.
+
+- **One sound per find**: it plays the moment the find is there, not again at the end of the round. The ready sound is left for purchases you started.
+
 ### Fixed
 
 - Sell: a purchase nobody else lists is no longer held as "below cost" after it ran out unsold. It goes up at your break-even again.

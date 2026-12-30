@@ -157,6 +157,9 @@ function ns.Tick()
 		ns.PurchaseFailed(ERR_AUCTION_DATABASE_ERROR)
 	elseif state == "bought" and not buy.confirmed and not buy.dbErrorAt and now - buy.t > 2 then
 		ns.Verify(buy.deal, "buy") -- no confirmation event: look whether it is still listed
+	elseif state == "quoting" and buy.quick and now - buy.t > 4 then
+		CancelQuote()
+		ns.Verify(buy.deal, "buy")
 	elseif (state == "quoting" or state == "confirming") and now - buy.t > 12 then
 		CancelQuote()
 		ns.ResetBuy(L["No answer from the auction house."])
@@ -581,6 +584,10 @@ function handlers.COMMODITY_PRICE_UPDATED(_, total)
 		buy.state, buy.total, buy.t = "quote_ok", total, GetTime()
 		SetStatus(L["Quote: %d× for %s, vendor pays %s."]:format(qty, Money(total), Money(qty * d.vendor)))
 		ns.FindsChanged()
+	elseif buy.quick then
+		-- asked with the count of an earlier check: fewer are left, a search counts anew
+		CancelQuote()
+		ns.Verify(d, "buy")
 	else
 		CancelQuote()
 		ns.ResetBuy(L["The price has risen meanwhile. Not bought."])
@@ -588,6 +595,7 @@ function handlers.COMMODITY_PRICE_UPDATED(_, total)
 end
 
 function handlers.COMMODITY_PRICE_UNAVAILABLE()
+	if buy.state == "quoting" and buy.quick and buy.deal then return ns.Verify(buy.deal, "buy") end
 	if buy.state == "quoting" then ns.ResetBuy(L["No quote received."]) end
 end
 

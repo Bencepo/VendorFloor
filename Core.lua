@@ -461,7 +461,8 @@ function ns.FullFirst()
 end
 
 function ns.FlushSend()
-	if not ns.pendingSend or ns.FullFirst() or (ns.CancelFirst and ns.CancelFirst()) then return false end
+	if not ns.pendingSend or ns.FullFirst() or (ns.CancelFirst and ns.CancelFirst())
+		or (ns.BuyFirst and ns.BuyFirst()) then return false end
 	local now = GetTime()
 	if AH.IsThrottledMessageSystemReady() or now - ns.pendingAt > SEND_FORCE then
 		local fn = ns.pendingSend

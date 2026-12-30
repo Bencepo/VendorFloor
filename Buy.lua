@@ -419,9 +419,57 @@ local BUSY = { quoting = true, confirming = true, bought = true, failed = true }
 -- Hot deals: a find checked a few seconds ago is bought on the first click, without a new
 -- search. The auction keeps its buyout, so the price cannot have risen; should it be sold
 -- by now, the next auction of the item is tried (PurchaseFailed).
-local function BuyNow(d, prepareOnly)
+-- Stackable goods the same way (Ben, Dec 30: "do we need Check at all?"): the click asks for the quote of what the
+-- check counted. The quote names today's price, one above the vendor's is refused (VendorFloor.lua), so an old
+-- count can only cost a second search. age: how old the check may be; the button says "Buy" (QUICK), a row does not.
+local QUICK, HOT = 120, 15
+
+-- What a click on the button does with a find: "item" or "commodity", units, copper; nil: it needs a search first.
+function ns.QuickBuy(d, age)
+	age = age or QUICK
+	if not d.commodity then
+		local b = d.best
+		if not b or not d.bestAt or GetTime() - d.bestAt > age or triedBids[b.auctionID] then return nil end
+		return "item", b.quantity, b.buyout
+	end
+	local n = d.count or 0
+	if n <= 0 or not d.vendor or not d.profit or not d.checkedAt or GetTime() - d.checkedAt > age then return nil end
+	local cost = n * d.vendor - d.profit
+	local cap = ns.PriceCap()
+	-- limits (gold, max price, units per purchase) need the price ladder of a fresh search
+	if cost <= 0 or cost > ns.Budget(GetMoney()) or cap and cost > cap or (db.maxUnits or 0) > 0 and n > db.maxUnits then return nil end
+	return "commodity", n, cost
+end
+
+-- The mouse on the buy button of a find that can be bought: the round's next query waits up to HOVER seconds, so the
+-- auction house is free for the click.
+local HOVER = 6
+function ns.BuyHover(on) ns.buyHoverAt = on and GetTime() or nil end
+function ns.BuyFirst()
+	local at = ns.buyHoverAt
+	if not at or GetTime() - at > HOVER or not ns.ahOpen or buy.state == "verifying" and buy.purpose == "buy" then return false end
+	local d = ns.Snipe and ns.Snipe.shown
+	return d ~= nil and deals[d.k] ~= nil and ns.QuickBuy(d) ~= nil
+end
+
+local function QuoteNow(d, qty, cost)
+	if not (AH.IsThrottledMessageSystemReady and AH.IsThrottledMessageSystemReady()) then return false end
+	if scan.active and not scan.paused then ns.StopScan() end
+	scan.nextAt, queued[d.k] = nil, nil
+	ns.Unqueue(d, true)
+	wipe(buy)
+	buy.state, buy.deal, buy.t, buy.purpose = "commodity_ready", d, GetTime(), "buy"
+	buy.qty, buy.cost, buy.quick = qty, cost, true
+	ns.Log("quote at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.checkedAt)
+	Action()
+	return buy.state == "quoting"
+end
+
+local function BuyNow(d, prepareOnly, age)
+	local kind, qty, cost = ns.QuickBuy(d, age or HOT)
+	if not kind then return false end
+	if kind == "commodity" then return not prepareOnly and QuoteNow(d, qty, cost) end
 	local b = d.best
-	if d.commodity or not b or not d.bestAt or GetTime() - d.bestAt > 15 or triedBids[b.auctionID] then return false end
 	wipe(buy)
 	buy.state, buy.deal, buy.t, buy.purpose = "item_ready", d, GetTime(), "buy"
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = b.auctionID, b.buyout, b.quantity, b.vendor, b.link
@@ -439,7 +487,8 @@ local function BuyNow(d, prepareOnly)
 	return buy.state == "bought"
 end
 
-local function Select(d, click)
+-- click: yours; button: on the button that says what it does, else on a row.
+local function Select(d, click, button)
 	local state = buy.state
 	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
 	if state == "quote_ok" then CancelQuote() end
@@ -451,7 +500,7 @@ local function Select(d, click)
 		table.insert(queue, 1, buy.deal)
 		ns.pendingSend, ns.sentAt = nil, nil
 	end
-	if state ~= "quote_ok" and BuyNow(d, not click) then
+	if state ~= "quote_ok" and BuyNow(d, not click, button and QUICK or HOT) then
 		ns.selected = d
 		return
 	end
@@ -496,7 +545,7 @@ function VendorFloor_BuyNext()
 	end
 	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
 	local d = (ns.selected and deals[ns.selected.k] and Shown(ns.selected) and ns.selected) or ns.BestFind(View())
-	if d then Select(d, true) end
+	if d then Select(d, true, true) end
 end
 
 -- A confirmed purchase: more of this find below the vendor price? Else on to the next find.

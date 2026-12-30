@@ -321,6 +321,8 @@ function P.Build(f)
 	P.action = ns.GoldButton(ns.FlatButton(best, 190, 58, "primary"))
 	P.action:SetPoint("RIGHT", -16, 0)
 	P.action:SetScript("OnClick", function() VendorFloor_BuyNext() end)
+	P.action:HookScript("OnEnter", function() ns.BuyHover(true) end)
+	P.action:HookScript("OnLeave", function() ns.BuyHover(false) end)
 	best.what = Kit.Text(best, { color = C.muted, justify = "RIGHT" })
 	best.what:SetPoint("TOPRIGHT", P.action, "TOPLEFT", -18, -5)
 	best.profit = Kit.Text(best, { size = 24, justify = "RIGHT" })
@@ -554,6 +556,7 @@ function P.Refresh(view, text, enabled)
 	local found = false
 	for _, x in ipairs(view) do found = found or x == d end
 	if not found then d = ns.BestFind(view) end
+	if d ~= P.shown and ns.buyHoverAt then ns.BuyHover(true) end -- another find under the mouse
 	P.shown = d
 	local best, low = P.best, PlaceBought()
 	-- a find always stands at the top in the same height, so that its button never moves; without one the area
@@ -686,7 +689,7 @@ function M.Click()
 	if READY[buy.state] then
 		ns.BuyAction()
 	else
-		ns.Select(d, true)
+		ns.Select(d, true, true)
 	end
 	-- what the page was asking goes on after it
 	if M.Buying() then

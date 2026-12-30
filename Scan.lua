@@ -11,7 +11,7 @@ local BrowseQuery, FULL_COOLDOWN, L, MAX_CHECKS, NO_OFFER_KEEP, Print = ns.Brows
 local Send, SetStatus, buy, deals, full = ns.Send, ns.BuyStatus, ns.buy, ns.deals, ns.full
 local noOffer, order, pendingInfo, queue, queued, scan = ns.noOffer, ns.order, ns.pendingInfo, ns.queue, ns.queued, ns.scan
 -- from Finds.lua
-local Alert, DealKey, Enqueue, IsCommodity, IsGear, IsIgnored = ns.Alert, ns.DealKey, ns.Enqueue, ns.IsCommodity, ns.IsGear, ns.IsIgnored
+local DealKey, Enqueue, IsCommodity, IsGear, IsIgnored = ns.DealKey, ns.Enqueue, ns.IsCommodity, ns.IsGear, ns.IsIgnored
 local RemoveDeal, SaveFinds, VendorPrice, newFinds = ns.RemoveDeal, ns.SaveFinds, ns.VendorPrice, ns.newFinds
 
 ---------------------------------------------------------------------------
@@ -142,8 +142,7 @@ local function RoundDone()
 	wipe(newFinds)
 	SetStatus(L["Round done: %d items read, %d new finds."]:format(scan.seen, n))
 	if n > 0 then
-		Print(L["New finds: %d."]:format(n))
-		Alert()
+		Print(L["New finds: %d."]:format(n)) -- the sound came with the find itself (Finds.lua Confirm)
 	end
 	if db.loop then scan.nextAt = GetTime() + db.interval end
 end
@@ -159,6 +158,7 @@ local function FinishScan()
 		for i = #order, 1, -1 do
 			local d = order[i]
 			if d.stale and d ~= buy.deal then
+				ns.FindGone(d)
 				RemoveDeal(d, true)
 				removed = true
 			end

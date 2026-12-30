@@ -63,7 +63,7 @@ end
 
 -- Sound, taskbar flash and a chat line, at once (not the round's once-a-minute alert).
 local function Announce(d, ready)
-	ns.Alert("find", true)
+	ns.Alert("snipe", true)
 	local what, profit = d.link or d.name or "?", Money(d.profit or 0)
 	Print(ready and L["Big find: %s, profit about %s. Ready to buy with one click."]:format(what, profit)
 		or L["Big find: %s, profit about %s. Open VendorFloor's Snipe page to buy it."]:format(what, profit))

@@ -163,6 +163,93 @@ describe("the Snipe page", function()
 		end)
 	end)
 
+	describe("the buy button without a search in between", function()
+		local played
+		before_each(function()
+			env.now, played = 1000, {}
+			ns.PlayPick = function(_, name) played[#played + 1] = name end
+			env.GetMoney = function() return 100000 end
+			env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return true end
+		end)
+		local function Item(age)
+			local d = Find("Gauntlet", "vendor", 950, 2140)
+			d.best, d.bestAt = { auctionID = 7, buyout = 950, quantity = 1, vendor = 2140 }, env.now - age
+			return d
+		end
+		local function Goods(age)
+			local d = Find("Claw", "vendor", 400, 500)
+			d.commodity, d.count, d.profit, d.checkedAt = true, 3, 300, env.now - age
+			return d
+		end
+
+		it("says Buy for an item checked before and buys it with one click", function()
+			local bid
+			env.C_AuctionHouse.PlaceBid = function(id, price) bid = { id, price } end
+			Item(80)
+			ns.Refresh()
+			assert.truthy(P.action:GetText():find("Buy", 1, true))
+			P.action.scripts.OnClick(P.action)
+			assert.same({ 7, 950 }, bid)
+			assert.equal("bought", ns.buy.state)
+		end)
+
+		it("a row of the list does not buy with an old check", function()
+			local bid
+			env.C_AuctionHouse.PlaceBid = function() bid = true end
+			ns.Select(Item(80), true)
+			assert.is_nil(bid)
+			assert.equal("verifying", ns.buy.state)
+		end)
+
+		it("goods: one click asks for the quote, a dearer one is counted anew, nothing is bought", function()
+			local asked, confirmed
+			env.C_AuctionHouse.StartCommoditiesPurchase = function(id, n) asked = { id, n } end
+			env.C_AuctionHouse.ConfirmCommoditiesPurchase = function() confirmed = true end
+			local d = Goods(60)
+			ns.Refresh()
+			assert.truthy(P.action:GetText():find("Get quote: 3×", 1, true))
+			P.action.scripts.OnClick(P.action)
+			assert.same({ d.id, 3 }, asked)
+			assert.equal("quoting", ns.buy.state)
+			ns.test.handlers.COMMODITY_PRICE_UPDATED(500, 1800) -- 600 each, the vendor pays 500
+			assert.equal("verifying", ns.buy.state)
+			assert.is_nil(confirmed)
+		end)
+
+		it("searches first with an old check, a busy auction house or not enough gold for all", function()
+			local d = Goods(130)
+			assert.is_nil(ns.QuickBuy(d))
+			d.checkedAt = env.now
+			assert.equal("commodity", (ns.QuickBuy(d)))
+			env.GetMoney = function() return 1000 end
+			assert.is_nil(ns.QuickBuy(d))
+			env.GetMoney = function() return 100000 end
+			env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return false end
+			ns.Select(d, true, true)
+			assert.equal("verifying", ns.buy.state)
+		end)
+
+		it("one sound per find, at once; none for the button alone", function()
+			ns.Confirm(Find("Boots", "vendor", 1400, 2060))
+			ns.deals.Boots = nil
+			ns.order[#ns.order] = nil
+			local d = { k = "Boots", id = 9, name = "Boots", mode = "vendor", price = 1400, vendor = 2060, profit = 660, count = 1 }
+			played = {}
+			env.now = 1100
+			ns.Confirm(d)
+			ns.Refresh()
+			assert.same({ "RAID_WARNING" }, played)
+			ns.Alert("snipe", true) -- the same find as a big one, in the same moment
+			assert.equal(1, #played)
+			env.now = 1105
+			ns.Alert("snipe")
+			assert.equal(1, #played)
+			env.now = 1111
+			ns.Alert("snipe")
+			assert.equal(2, #played)
+		end)
+	end)
+
 	it("one button starts and stops it", function()
 		env.now = 100
 		assert.is_false(P.Running())

@@ -512,7 +512,7 @@ ns.Refresh = function()
 	local text, enabled = ns.BuyButtonState(view)
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
-	ns.ReadyCue(enabled)
+	ns.ReadyCue(enabled and (buy.state == "item_ready" or buy.state == "commodity_ready" or buy.state == "quote_ok"))
 	if ns.Snipe then ns.Snipe.Refresh(view, text, enabled) end
 end
 
@@ -520,8 +520,15 @@ end
 function ns.BuyButtonState(view)
 	local state, text, enabled = buy.state, L["Click a find"], false
 	if not state or buy.purpose == "check" then
-		if ns.selected and deals[ns.selected.k] and Shown(ns.selected) then text, enabled = L["Check"], true
-		elseif view[1] then text, enabled = L["Check"], true end
+		-- the find a click takes (Buy.lua VendorFloor_BuyNext). The text says what the click does: a find checked
+		-- before is bought at once, "Check" is left for one never checked (Ben, Dec 30)
+		local d = ns.selected and deals[ns.selected.k] and Shown(ns.selected) and ns.selected or view[1] and ns.BestFind(view)
+		if d then
+			local kind, qty, cost = ns.QuickBuy(d)
+			enabled = true
+			text = kind == "item" and L["Buy: %d× for %s"]:format(qty, Money(cost))
+				or kind == "commodity" and L["Get quote: %d× (about %s)"]:format(qty, Money(cost)) or L["Check"]
+		end
 	elseif state == "verifying" then
 		text = L["Checking …"]
 	elseif state == "item_ready" then

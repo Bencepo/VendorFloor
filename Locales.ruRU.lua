@@ -196,7 +196,6 @@ local ru = {
     ["Share"] = "Поделиться",
     ["Share your results: Ctrl+C, then paste it anywhere"] = "Чтобы поделиться результатами, скопируйте их через Ctrl+C",
     ["Shift + right-click hides an item."] = "Shift + правый клик скрывает предмет.",
-    ["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."] = "Короткий сигнал, когда доступна кнопка «Проверить» или «Купить». После вашего клика звук не играет.",
     ["Show all again"] = "Показать все",
     ["Show professions"] = "Выбрать профессии",
     ["Shows VendorFloor's button at the minimap. The addon menu next to the minimap has it either way."] = "Показывает кнопку VendorFloor у мини-карты. В меню аддонов она доступна независимо от этого.",
