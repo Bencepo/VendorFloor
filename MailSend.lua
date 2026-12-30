@@ -29,6 +29,8 @@ S.SUBJECT = 64    -- the longest subject the game takes
 S.ROWS = 3        -- letters shown at once in the grid
 S.queue = {}      -- items beyond the game's slots: { id, name, link, icon, count }
 
+-- A value the game hides from addons counts as missing.
+---@return any
 local function Clean(v)
 	if issecretvalue and issecretvalue(v) then return nil end
 	return v
@@ -47,8 +49,8 @@ S.Norm = Norm
 -- Your full name. On Forever UnitName's second value is the surname, not a realm.
 function S.Me()
 	local unit = type(UnitNameUnmodified) == "function" and UnitNameUnmodified or UnitName
-	local name, surname = unit("player")
-	name, surname = Clean(name), Clean(surname)
+	local first, second = unit("player")
+	local name, surname = Clean(first), Clean(second)
 	if type(name) ~= "string" or name == "" then return nil end
 	if type(surname) == "string" and surname ~= "" and surname ~= (GetRealmName and GetRealmName()) then return name .. " " .. surname end
 	return name
@@ -69,7 +71,8 @@ end
 -- VendorFloor has seen them logged in. Once per session.
 local asked = false
 function S.AskGame()
-	if asked or not db or type(GetAutoCompleteResults) ~= "function" then return end
+	local ask = rawget(_G, "GetAutoCompleteResults")
+	if asked or not db or type(ask) ~= "function" then return end
 	asked = true
 	local own = {}
 	for _, key in ipairs({ "LE_AUTOCOMPLETE_PRIORITY_ACCOUNT_CHARACTER", "LE_AUTOCOMPLETE_PRIORITY_ACCOUNT_CHARACTER_SAME_REALM" }) do
@@ -79,7 +82,7 @@ function S.AskGame()
 	if not next(own) then return end
 	db.chars = type(db.chars) == "table" and db.chars or {}
 	for b = 97, 122 do
-		local ok, list = pcall(GetAutoCompleteResults, string.char(b), 20, 1, true, rawget(_G, "AUTOCOMPLETE_FLAG_ALL") or 0xffffffff, 0)
+		local ok, list = pcall(ask, string.char(b), 20, 1, true, rawget(_G, "AUTOCOMPLETE_FLAG_ALL") or 0xffffffff, 0)
 		for _, r in ipairs(ok and type(list) == "table" and list or {}) do
 			local name = type(r) == "table" and Clean(r.name)
 			if type(name) == "string" and own[r.priority] and not db.chars[Norm(name)] then db.chars[Norm(name)] = { name = name } end
@@ -215,8 +218,8 @@ local function Key(id, name, count) return id .. "|" .. (name or "") .. "|" .. c
 
 -- What lies in slot i of the game's letter, or nil.
 local function Slot(i)
-	local name, id, icon, count = GetSendMailItem(i)
-	id = Clean(id)
+	local name, itemID, icon, count = GetSendMailItem(i)
+	local id = Clean(itemID)
 	if not id then return nil end
 	local link = GetSendMailItemLink and Clean(GetSendMailItemLink(i)) or nil
 	return { slot = i, id = id, name = InBrackets(link) or Clean(name), link = link, icon = icon, count = Clean(count) or 1 }
@@ -475,7 +478,7 @@ local function Fill(j, now)
 		if not bagAt or ItemString(info.hyperlink) == exact then bagAt, slotAt = bag, slot end
 		return exact ~= nil and ItemString(info.hyperlink) == exact
 	end)
-	if not bagAt then
+	if not (bagAt and slotAt) then
 		j.lockAt = j.lockAt or now
 		if locked and now - j.lockAt < 3 then return false end -- the server is still busy with it
 		return nil, L["%s is no longer in your bags."]:format(e.name or "?")

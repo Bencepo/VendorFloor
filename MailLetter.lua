@@ -16,6 +16,8 @@ local O = {}
 ns.MailLetter = O
 local SLOTS = type(ATTACHMENTS_MAX_RECEIVE) == "number" and ATTACHMENTS_MAX_RECEIVE or 16
 
+-- A value the game hides from addons counts as missing.
+---@return any
 local function Clean(v)
 	if issecretvalue and issecretvalue(v) then return nil end
 	return v
