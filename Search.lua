@@ -1096,7 +1096,7 @@ function S.Action()
 		return
 	end
 	local a = S.pick
-	Guarded(a.unit, function() PlaceBid(a) end)
+	if a then Guarded(a.unit, function() PlaceBid(a) end) end
 end
 
 function S.SetQty(n)
