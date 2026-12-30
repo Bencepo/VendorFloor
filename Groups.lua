@@ -3238,7 +3238,7 @@ local SORT = {
 	level = function(c) return c.level end,
 	price = function(_, now) return now end,
 	group = function(c) return c.price end,
-	below = function(c) return c.below or 0 end,
+	below = function(c) return c.de and (G.Own.DeUnits(c)) or c.below or 0 end,
 	rate = function(c, now)
 		if c.de then return nil end -- its materials sell, not the item
 		local profit = not c.mat and now and G.Profit(c, now) or c.mat and c.profit or nil
@@ -3666,6 +3666,7 @@ local function Build(parent)
 	-- gear to disenchant, on its own: what the materials bring, and its one minimum in place of the margins
 	page.de = Kit.Table(root, {
 		{ title = L["Item"], sort = "name" },
+		{ title = L["Units"], width = 48, justify = "RIGHT", sort = "below" },
 		{ title = L["Price"], width = 84, justify = "RIGHT", sort = "price" },
 		{ title = L["Materials"], width = 84, justify = "RIGHT", sort = "group" },
 		{ title = L["Profit"], width = 84, justify = "RIGHT", sort = "profit" },
@@ -4246,9 +4247,13 @@ function G.Draw()
 				cells = { name, Kit.Money(c.unit), "–", profit, sells }
 			end
 		elseif deOnly then
-			cells = { name, now and Kit.Money(now) or "–", Kit.Money(c.price), now and Kit.Money(G.Profit(c, now)) or L["gone"] }
+			local n, more = G.Own.DeUnits(c)
+			cells = { name, now and n .. (more and "+" or "") or "–", now and Kit.Money(now) or "–", Kit.Money(c.price), now and Kit.Money(G.Profit(c, now)) or L["gone"] }
 		else
-			if c.de then subs = { L["to disenchant"] } end
+			if c.de then
+				local n, more = G.Own.DeUnits(c)
+				subs = { L["to disenchant"] .. (n > 1 and " · " .. n .. (more and "+" or "") .. "×" or "") }
+			end
 			cells = { name, now and Kit.Money(now) or "–", c.below and c.below .. (c.more and "+" or "") or "–",
 				now and Kit.Money(G.Profit(c, now)) or L["gone"], sells }
 		end

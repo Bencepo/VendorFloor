@@ -204,6 +204,21 @@ ns.shop.Back()
 for _, tab in ipairs(ns.BuyTabOrder) do
 	Try("buy_" .. tab:gsub("%W", ""), function() ns.ShowBuyTab(tab) ns.Refresh() return ns.ui end)
 end
+Try("buy_groups_de", function()
+	local G = ns.Groups
+	ns.ShowBuyTab("Groups")
+	local all = {}
+	for i, n in ipairs({ 12, 1, 3 }) do
+		all[i] = { id = 1000 + i + 1, name = names[i + 1], unit = 1800 * i, price = 5600 * i, profit = 3800 * i, de = true, quality = 2, level = 40,
+			vendor = 500, offers = { 1800 * i, n }, qty = i == 1 and 20 or n, key = { itemID = 1000 + i + 1 }, group = G.Own.de }
+	end
+	local view, now = G.ViewNow, G.Now
+	G.ViewNow, G.Now, G.sel = function() return all, 0, {} end, function(c) return c.unit end, G.Own.de
+	ns.Refresh()
+	G.Refresh()
+	G.ViewNow, G.Now, G.sel = view, now, nil
+	return ns.ui
+end)
 if ns.Waylaid then
 	Try("buy_waylaid_more", function() return ns.ui end)
 end

@@ -80,6 +80,8 @@ describe("groups: finds show as they arrive", function()
 		G.sel = a
 		G.ViewNow = function() return all, 0, {} end
 		G.Now = function(c) return c.unit end
+		G.Own = G.Own or {}
+		G.Own.DeUnits = function() return 1 end -- GroupScan.lua is not loaded here
 		G.Refresh()
 		local rows
 		G.page.de.SetRows = function(_, r) rows = r end

@@ -18,6 +18,8 @@
 
 - **Buy 75 of them**: set an amount for goods that do not stack, too. Every auction is still one click, the button counts along ("Buy 13 of 75") and stops when you have them. When the next one is clearly dearer than the first, it asks for a second click.
 
+- **Disenchant shows how many**: the list has a "Units" column now, the auctions that are worth it at your minimum profit.
+
 - **Try it on**: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character.
 
 ### Fixed

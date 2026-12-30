@@ -374,15 +374,42 @@ describe("groups from the full scan", function()
 			assert.equal(2, hidden)
 			assert.same({ 400, 1000, 600 }, { shown[1].unit, shown[1].price, G.Profit(shown[1], 400) })
 			assert.equal(1, Row("de").count)
-			-- the table of its own: item, price, materials, profit; its field in place of the margins
+			-- the table of its own: item, units, price, materials, profit; its field in place of the margins
 			assert.is_true(G.page.de:IsShown())
 			assert.is_false(G.page.items:IsShown())
 			assert.is_true(G.page.deMin[2]:IsShown())
 			assert.is_false(G.page.profit:IsShown())
-			assert.equal(4, #G.page.de.data[1].cells)
+			assert.equal(5, #G.page.de.data[1].cells)
 			assert.truthy(G.page.de.data[1].tip()[1]:find("Oak Bracers", 1, true))
 			ns.SetMin("de", "unit", 100)
 			assert.equal(2, #(G.View(O.de)))
+		end)
+
+		it("shows how many are worth buying, from the scan and from the live auctions", function()
+			Gear({ 901, "Oak Bracers of the Owl", 400 }, { 901, "Oak Bracers of the Owl", 400 }, { 901, "Oak Bracers of the Owl", 500 },
+				{ 901, "Oak Bracers of the Owl", 950 }) -- 950 is under the minimum profit
+			local c = G.View(O.de)[1]
+			assert.equal(3, (O.DeUnits(c)))
+			assert.equal("3", G.page.de.data[1].cells[2])
+			G.pick, ns.shop.sel = c, c
+			ns.shop.loading, ns.shop.inflight = false, nil
+			c.keys = nil
+			ns.shop.listings = { { auctionID = 1, unit = 400, qty = 2, per = 1, buyout = 400, own = 0 }, { auctionID = 2, unit = 420, qty = 3, per = 1, buyout = 420, own = 1 } }
+			O.DeCheck(c)
+			assert.equal(4, (O.DeUnits(c)))         -- one of the five is yours
+			ns.shop.listings[1].qty, ns.shop.listings[1].waitAt = 1, 1
+			O.DeCheck(c)
+			assert.equal(3, (O.DeUnits(c)))         -- one bought
+		end)
+
+		it("says that there may be more when the scan kept only the cheapest prices", function()
+			local list = {}
+			for i = 1, 8 do list[i] = { 901, "Oak Bracers of the Owl", 400 + i } end
+			Gear(unpack(list))
+			local n, more = O.DeUnits(G.View(O.de)[1])
+			assert.equal(6, n)
+			assert.is_true(more)
+			assert.equal("6+", G.page.de.data[1].cells[2])
 		end)
 
 		it("next to other finds a click shows it alone, a second one all again", function()

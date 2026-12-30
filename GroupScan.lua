@@ -465,7 +465,7 @@ function O.De(group, run)
 					local row = e.low < value and O.Entry(id, e, numbers)
 					if row then
 						local c = { de = true, group = group, id = id, key = row.key, keys = row.keys, name = row.name, link = row.link,
-							icon = row.icon, quality = quality, level = select(5, GetItemInfo(id)), unit = e.low, qty = e.qty,
+							icon = row.icon, quality = quality, level = select(5, GetItemInfo(id)), unit = e.low, qty = e.qty, offers = e.ladder,
 							price = floor(value), vendor = select(11, GetItemInfo(id)) or 0, commodity = false,
 							own = "de:" .. id .. ":" .. row.name, suffix = row.name ~= GetItemInfo(id) and G.fit.Suffix(id, row.name) or nil }
 						c.profit = c.price - c.unit
@@ -482,15 +482,29 @@ end
 -- The one field of its page (per item) and the margin every estimate needs.
 function O.DePasses(c, now) return ns.Worth(c.price, now or c.unit, "de") end
 
+-- How many of it are worth buying: the auctions at a price that passes the page's minimum. Second: the scan
+-- keeps only the cheapest prices, there may be more.
+function O.DeUnits(c)
+	local n, all, offers = 0, 0, c.offers or {}
+	for i = 1, #offers, 2 do
+		all = all + offers[i + 1]
+		if O.DePasses(c, offers[i]) then n = n + offers[i + 1] end
+	end
+	return n, not c.read and n == all and (c.qty or 0) > all
+end
+
 -- Its auctions were read: any of this item will do, they all give the same materials.
 function O.DeCheck(c)
-	local S, first = ns.shop, nil
+	local S, first, waits, offers = ns.shop, nil, false, {}
 	for _, a in ipairs(S.listings or {}) do
 		if (a.own or 0) < (a.qty or 1) then
-			if a.waitAt then return end
+			waits = waits or a.waitAt ~= nil
 			first = first or a
+			offers[#offers + 1], offers[#offers + 2] = a.unit, (a.qty or 1) - (a.own or 0)
 		end
 	end
+	if first then c.offers, c.read = offers, true end
+	if waits then return end
 	if not first and c.keys and c.keys[2] then -- the item's next key, as for other finds of the scan
 		table.remove(c.keys, 1)
 		c.key = c.keys[1]
