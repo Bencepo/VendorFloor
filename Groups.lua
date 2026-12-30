@@ -2660,7 +2660,8 @@ do
 			if G.Tells(run, id) and not Wanted(run, 0, "") and cached then
 				local rare = Rare(run, id)
 				if rare == nil then return Load(run, id) end
-				if not rare and not cached(id) then return false end
+				-- (one loaded only to see its quality goes no further)
+				if not rare and (run.loading[id] or not cached(id)) then return false end
 			end
 			local base = GetItemInfo(id)
 			return base and Entry(b, base) or nil
