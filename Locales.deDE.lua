@@ -504,6 +504,7 @@ local de = {
 	["Click: search this term."] = "Klick: diesen Begriff suchen.",
 	["Click: select (again: deselect). The button cancels one worth cancelling (Shift-click: any); then post it again from your bags."] = "Klick: auswählen (nochmal: abwählen). Der Button bricht ab, was sich abzubrechen lohnt (Shift-Klick: jede); stell sie danach aus deinen Taschen neu ein.",
 	["Click: show every way to fill it."] = "Klick: jeden Weg zeigen, sie zu füllen.",
+	["Shift-click to view this item's auctions."] = "Shift-Klick öffnet die Auktionen für diesen Gegenstand.",
 	["Click: sort. Right-click: lowest rarity."] = "Klick: sortieren. Rechtsklick: niedrigste Seltenheit.",
 	["Click: start the full scan."] = "Klick: den Vollscan starten.",
 	["Closed"] = "Geschlossen",

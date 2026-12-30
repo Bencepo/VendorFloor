@@ -54,11 +54,23 @@ describe("Waylaid names in the client language", function()
 		local rows = W.uiTest.BuildRows("crate")
 		assert.equal("Полн. 42 мин", find(rows, 248686).subs[3])
 		assert.truthy(find(rows, 2453).tip()[2][2]:find("полный скан - 42 мин. назад", 1, true))
-		local tip = find(W.uiTest.BuildRows("writ"), 264012).tip()
-		assert.equal("Нажмите, чтобы увидеть материалы и цены.", tip[#tip])
 		local en, _, client = loadFor("enUS")
 		en.listings[2453] = { a = { { 100, 50 } }, at = client.time() - 42 * 60, full = true }
 		assert.equal("full scan · 42 min ago", en.CostSource({ mats = { { id = 2453 } } }))
+	end)
+
+	it("shows the auction shortcut for crate and writ items but not quest log entries", function()
+		local W = loadFor("ruRU")
+		local crates = W.DB().crates
+		crates["q:1"] = { key = "q:1", kind = "crate", quest = 1, name = "Delivery", options = {} }
+		local rows = W.uiTest.BuildRows("crate")
+		for _, row in ipairs({ find(rows, 248686), find(W.uiTest.BuildRows("writ"), 264012) }) do
+			local tip = row.tip()
+			assert.equal("ЛКМ — показать или скрыть материалы и цены.", tip[#tip - 1])
+			assert.equal("Shift + ЛКМ — найти предмет на аукционе.", tip[#tip])
+		end
+		local quest = find(rows, nil).tip()
+		assert.equal("ЛКМ — показать или скрыть материалы и цены.", quest[#quest])
 	end)
 
 	it("counts known bag IDs even if the name is localized or missing, and updates the shopping plan", function()

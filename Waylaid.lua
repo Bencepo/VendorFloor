@@ -123,6 +123,7 @@ local function CrateTip(r)
 	end
 	lines[#lines + 1] = L["Cashback and pouches: learned from your own turn-ins, else Wowhead's reports where there are any."]
 	lines[#lines + 1] = L["Click: show every way to fill it."]
+	if c.id and not c.quest then lines[#lines + 1] = L["Shift-click to view this item's auctions."] end
 	return lines
 end
 
