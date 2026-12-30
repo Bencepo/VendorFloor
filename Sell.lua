@@ -327,7 +327,9 @@ end
 -- over 20 % lower 10 of 24.
 M.STEP, M.MARGIN = 0.25, 0.1
 function M.Descend(row, p, h, least)
-	if row.commodity or p.ignored or not (h and h.lowest) then return nil end
+	-- an auction left out as unrealistic asks more, it does not make yours the only one (Ben, Dec 30, "Tracker's Gloves
+	-- of the Beast": 66s next to one at 2g 48s): the small steps of ns.ResalePrice then
+	if row.commodity or p.ignored or p.tooHigh or not (h and h.lowest) then return nil end
 	local paid = p.basis ~= "vendor" and p.cost or 0
 	local margin = min(Coin(ceil(p.breakEven + paid * M.MARGIN / AH_CUT), true), h.lowest)
 	return max(Coin(floor(h.lowest * (1 - M.STEP))), margin, least)

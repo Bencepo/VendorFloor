@@ -116,6 +116,23 @@ describe("sale history", function()
 		assert.is_nil(Alone().stepped)
 	end)
 
+	it("the only other one asks far more than it is worth: no big step, 5 % under what ran out", function()
+		ns.RobustPrice = function(_, o)
+			if o.low == 250000 then return 60000, "lows", nil, 60000, 9, "lows", nil, 250000 end
+			if o.low then return o.low, "listing", nil, 60000, 9, "lows" end
+			return 60000, "lows", nil, 60000, 9, "lows"
+		end
+		ns.Paid.Add(3185, NAME, 1, 20000)
+		Fail(60000)
+		now = now + 7200
+		Fail(58000)
+		local p = Plan(250000)
+		assert.equal(250000, p.tooHigh)
+		assert.is_falsy(p.stepped)
+		assert.is_falsy(p.hold)
+		assert.is_true(p.price >= 54000 and p.price <= 57000, tostring(p.price))
+	end)
+
 	it("a sale mail counts once, also after its gold was taken", function()
 		env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
 		Post(20000)
