@@ -2430,9 +2430,9 @@ end
 
 -- The plan as a shopping list: one line per item to buy (crates and writs first, then materials) with
 -- count, unit price, total and where the price comes from.
-local SRC_NAMES = { full = "full scan", listing = "fast scan", browse = "browse scan", low = "latest low price", usual = "usual price",
-	vendor = "vendor", community = "shared prices", craft = "crafted" }
-function W.SrcName(src) return L[SRC_NAMES[src] or "price"] end
+local SRC_NAMES = { full = L["full scan"], listing = L["fast scan"], browse = L["browse scan"], low = L["latest low price"], usual = L["usual price"],
+	vendor = L["vendor"], community = L["shared prices"], craft = L["crafted"] }
+function W.SrcName(src) return SRC_NAMES[src] or L["price"] end
 function W.BuyList(plan)
 	local names = {}
 	-- each item goes under the place of the first turn-in that needs it (round 8: the buy list is

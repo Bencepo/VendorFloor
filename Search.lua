@@ -209,7 +209,7 @@ end
 local QUALITIES = { "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality", "EpicQuality", "LegendaryQuality", "ArtifactQuality" }
 local RARITY = { { 1 }, { 2 }, { 3 }, { 4 }, { 5 } } -- the lowest quality shown + 1 (0 poor ... 4 epic)
 S.RARITY = RARITY
-local QUALITY_NAMES = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic" } -- when the game has no name
+local QUALITY_NAMES = { [0] = L["Poor"], L["Common"], L["Uncommon"], L["Rare"], L["Epic"] } -- when the game has no name
 
 local QualityRGB = ns.QualityRGB -- Core.lua
 S.QualityRGB = QualityRGB
@@ -218,7 +218,7 @@ S.QualityRGB = QualityRGB
 function S.QualityName(q)
 	local name = rawget(_G, "ITEM_QUALITY" .. q .. "_DESC")
 	if type(name) == "string" and name ~= "" then return name end
-	return L[QUALITY_NAMES[q] or "Common"]
+	return QUALITY_NAMES[q] or QUALITY_NAMES[1]
 end
 
 -- A rarity filter step's label, "<Quality> or better", in the colour of its lowest quality.

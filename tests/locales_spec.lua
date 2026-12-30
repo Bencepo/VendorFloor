@@ -182,4 +182,27 @@ describe("translation template", function()
 		end
 		p:close()
 	end)
+
+	-- #173, Nafancheg: a text looked up through a variable is not seen by the tool and missing in the template
+	it("looks no text up through a variable, but for the two lists the tool reads itself", function()
+		local allowed = { ["Finds.lua"] = { "L[e[2]]" }, ["Waylaid.lua"] = { "L[t.name]" } }
+		local p = io.popen("ls *.lua")
+		for file in p:lines() do
+			if not file:match("^Locales") then
+				local n = 0
+				for line in Read(file):gmatch("[^\n]+") do
+					n = n + 1
+					for _, known in ipairs(allowed[file] or {}) do
+						line = line:gsub("%f[%w_]" .. known:gsub("%p", "%%%0"), "")
+					end
+					assert.is_nil(line:match('%f[%w_]L%[[^"]'), file .. ": " .. n .. ": " .. line)
+				end
+			end
+		end
+		p:close()
+		local template = Read("tools/Locales.template.lua")
+		for _, text in ipairs({ "Raid warning", "No sound", "Performance Bonus" }) do
+			assert.truthy(template:find('["' .. text .. '"]', 1, true), text)
+		end
+	end)
 end)

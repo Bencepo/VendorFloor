@@ -17,8 +17,8 @@ local FullWait = ns.FullWait
 ---------------------------------------------------------------------------
 
 local TAB_HINT = {
-	vendor = "Auctions below what a merchant pays. Scan, or a full scan every 15 minutes.",
-	craft = "Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it. \"Professions\" picks which professions are shown.",
+	vendor = L["Auctions below what a merchant pays. Scan, or a full scan every 15 minutes."],
+	craft = L["Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it. \"Professions\" picks which professions are shown."],
 }
 
 -- Result list columns (built in BuildUI): price, value, profit per unit, net profit and quantity per row.
@@ -327,17 +327,17 @@ local function RefreshCraft()
 	end
 	ns.cachedView, ns.cachedCraft = list, true
 	ns.ui.empty:SetShown(#list == 0)
-	ns.ui.empty:SetText(L[TAB_HINT.craft])
+	ns.ui.empty:SetText(TAB_HINT.craft)
 	ns.RenderRows()
 	local all = ns.CraftProfessions and ns.CraftProfessions() or {}
 	local on = ns.CraftProfessions and ns.CraftProfessions(true) or all
 	local profText = table.concat(on, ", ")
 	-- first: the button takes its room from the summary's line, which is fitted to what is left
 	if ns.CraftPlan then ns.CraftPlan.UpdateIgnored(true) end
-	local short = L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
+	local short = (#list == 1 and L["1 craft with profit"] or L["%d crafts with profit"]):format(#list)
 	local summary = ns.ui.summary
 	ns.FitLine(summary, #list == 0 and "" or profText == "" and short
-		or L[#list == 1 and "1 craft with profit; %s" or "%d crafts with profit; %s"]:format(#list, profText))
+		or (#list == 1 and L["1 craft with profit; %s"] or L["%d crafts with profit; %s"]):format(#list, profText))
 	-- still too long in the smallest font: without the professions (the button's menu lists them)
 	local room = summary.GetWidth and summary:GetWidth()
 	local need = summary.GetUnboundedStringWidth and summary:GetUnboundedStringWidth()
@@ -510,7 +510,7 @@ ns.Refresh = function()
 	ns.cachedView, ns.cachedCraft = view, false
 	ns.ui.empty:SetShown(#view == 0)
 	ns.ui.empty:SetText(full.active and L["Full scan running: every auction is read at once. The first finds appear in about a minute."]
-		or L[TAB_HINT[curTab] or TAB_HINT.vendor])
+		or TAB_HINT[curTab] or TAB_HINT.vendor)
 	ns.RenderRows()
 
 	-- summary: what the whole list of this tab would cost and bring
