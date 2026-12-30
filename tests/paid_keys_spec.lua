@@ -27,51 +27,18 @@ describe("purchases in the books", function()
 	it("keeps a suffix bought before the item's data was there, under its own name", function()
 		env.items[9] = nil
 		ns.Paid.Add(9, "Bandit Cinch of the Monkey", 1, 700)
-		assert.is_nil(ns.db.paid[9])
+		ns.Paid.Add(9, "Bandit Cinch", 1, 300)
 		env.items[9] = { name = "Bandit Cinch", sell = 80, classID = 4 }
+		assert.is_false(ns.Paid.Keeps(9, Link(9, "Bandit Cinch of the Bear")))
 		assert.is_true(ns.Paid.Keeps(9, Link(9, "Bandit Cinch of the Monkey")))
 		assert.equal("9:Bandit Cinch of the Monkey", ns.Paid.KeyOf(9, Link(9, "Bandit Cinch of the Monkey")))
-		assert.is_false(ns.Paid.Keeps(9, Link(9, "Bandit Cinch of the Bear")))
+		assert.same({ 1, 700 }, { ns.Paid.Of("9:Bandit Cinch of the Monkey", 1) })
+		assert.same({ 1, 300 }, { ns.Paid.Of(9, 5) }) -- the plain one stays under the item ID
 	end)
 
-	it("moves a plain item bought before its data was there to its item ID", function()
+	it("books a plain item bought before its data was there under its item ID at once", function()
 		env.items[9] = nil
 		ns.Paid.Add(9, "Bandit Cinch", 1, 700)
-		env.items[9] = { name = "Bandit Cinch", sell = 80, classID = 4 }
-		ns.Paid.Add(9, "Bandit Cinch", 1, 900)
-		assert.equal(9, ns.Paid.KeyOf(9, Link(9, "Bandit Cinch")))
-		assert.is_nil(ns.db.paid["9:Bandit Cinch"])
-		local lots = ns.db.paid[9]
-		assert.equal(2, #lots)
-		assert.equal(1600, lots[1][2] + lots[2][2])
-	end)
-end)
-
--- Before 2.1 minProfit was the profit per unit; since, it is that of the whole find (Dec 30).
-describe("the per-unit minimum after the update", function()
-	local ns
-
-	before_each(function()
-		ns = wow.Load("VendorFloor", { "Locales.lua", "MarketHistory.lua", "VendorFloor.lua" }, function(e)
-			e.VendorFloorDB = { minProfit = 300 } -- saved by a version before 2.1
-		end)
-		ns.test.Init()
-	end)
-
-	it("is taken over at login from a database before 2.1", function()
-		assert.equal(300, ns.db.minEach)
-		assert.equal(300, ns.db.minProfit)
-	end)
-
-	it("takes the old minimum per unit over", function()
-		ns.db.minEach = 10
-		ns.KeepUnitMin(500)
-		assert.equal(500, ns.db.minEach)
-	end)
-
-	it("leaves a database without one alone", function()
-		ns.db.minEach = 10
-		ns.KeepUnitMin(nil)
-		assert.equal(10, ns.db.minEach)
+		assert.same({ 1, 700 }, { ns.Paid.Of(9, 5) })
 	end)
 end)

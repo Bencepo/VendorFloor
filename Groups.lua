@@ -414,14 +414,16 @@ local suffixOf = {}
 local function SuffixEntry(name)
 	name = name or ""
 	local known = suffixOf[name]
-	if known ~= nil then return known or nil end
-	local text, entry = name:lower(), false
-	for _, pattern in ipairs(SUFFIX_PATTERNS) do
-		local found = text:match(pattern)
-		if found and SUFFIXES[found] then entry = SUFFIXES[found] break end
+	if known == nil then
+		known = false
+		local text = name:lower()
+		for _, pattern in ipairs(SUFFIX_PATTERNS) do
+			local found = text:match(pattern)
+			if found and SUFFIXES[found] then known = SUFFIXES[found] break end
+		end
+		suffixOf[name] = known
 	end
-	suffixOf[name] = entry
-	return entry or nil
+	if known then return known end
 end
 local STAT_KEYS = { ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi", ITEM_MOD_INTELLECT_SHORT = "int",
 	ITEM_MOD_SPIRIT_SHORT = "spi", ITEM_MOD_SPELL_POWER_SHORT = "spell", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "spell",

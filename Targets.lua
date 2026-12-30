@@ -126,21 +126,29 @@ local function Lots(key, now)
 end
 
 -- The key of an item in the books, or nil. HistoryKey needs the item's data: a purchase booked before it was
--- there stands under "id:name" even for the plain item, and moves to its proper key once that is known.
+-- there stands under the item ID with its name in lot[5], and moves to its variant's key once that is known.
 local function Find(id, name)
 	local paid = db and type(db.paid) == "table" and db.paid
 	if not (paid and id) then return nil end
 	if name == "" then name = nil end
-	local raw = name and id .. ":" .. name
 	local key = ns.HistoryKey and ns.HistoryKey(id, name)
-	if key == nil then -- the item's data is not there yet: either form
-		return raw and paid[raw] and raw or paid[id] and id or nil
-	end
-	if raw and raw ~= key and type(paid[raw]) == "table" then
-		local lots = paid[key] or {}
-		for _, lot in ipairs(paid[raw]) do lots[#lots + 1] = lot end
-		table.sort(lots, function(a, b) return (a[3] or 0) < (b[3] or 0) end)
-		paid[key], paid[raw] = lots, nil
+	if key == nil then return paid[id] and id or nil end -- the item's data is not there yet
+	local plain = paid[id]
+	if key ~= id and type(plain) == "table" then
+		local moved
+		for i = #plain, 1, -1 do
+			if plain[i][5] == name then
+				moved = moved or paid[key] or {}
+				local lot = tremove(plain, i)
+				lot[5] = nil
+				moved[#moved + 1] = lot
+			end
+		end
+		if moved then
+			table.sort(moved, function(a, b) return (a[3] or 0) < (b[3] or 0) end)
+			paid[key] = moved
+			if not plain[1] then paid[id] = nil end
+		end
 	end
 	return paid[key] and key or nil
 end
@@ -150,15 +158,17 @@ function P.Add(id, name, units, cost, now, group)
 	if not (db and id) then return end
 	if name and name:find("^item:") then name = nil end -- its data was not there yet
 	if name == "" then name = nil end
-	-- without the item's data the name decides: a suffix must not end up with the plain item (Find moves it)
-	local key = ns.HistoryKey and ns.HistoryKey(id, name) or name and id .. ":" .. name or id
+	local key = ns.HistoryKey and ns.HistoryKey(id, name)
+	-- without the item's data: under the item ID, the name kept for Find, which moves a variant's lots later
+	local tag = not key and name or nil
+	key = key or id
 	units, cost = floor(tonumber(units) or 0), tonumber(cost) or 0
 	if units <= 0 or cost <= 0 then return end
 	if ns.FeesFresh then ns.FeesFresh(id, key) end
 	db.paid = type(db.paid) == "table" and db.paid or {}
 	local lots = Lots(key, now) or {}
 	db.paid[key] = lots
-	lots[#lots + 1] = { units, cost, now or Now(), group } -- group: its number (ns.GroupBook)
+	lots[#lots + 1] = { units, cost, now or Now(), group, tag } -- group: its number (ns.GroupBook)
 end
 
 -- The purchases behind the units held: the newest first (older ones may be used up or sold to a
