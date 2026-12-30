@@ -2,6 +2,7 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 
 local _, ns = ...
+ns.loadedAt = GetTime()
 local AH = C_AuctionHouse
 local GetItemInfo = ns.GetItemInfo
 local floor, min, max = math.floor, math.min, math.max
@@ -117,22 +118,18 @@ local function SendFull(now)
 	ns.FullLog("request %d sent after %.1f s, %d auctions there before", full.sends, now - (full.began or now), full.before)
 	-- a request may use up the 15 minutes at the auction house even when no answer comes
 	ns.FullLog("the request before it: %s", db.fullAsked and ("%d s ago"):format(time() - db.fullAsked) or "not known")
-	db.fullAsked = time()
+	-- (Dec 30: twice no answer to the first request after hours; does it come with the login, the opening?)
+	ns.FullLog("%.0f s after loading, %.0f s after the auction house opened", now - (ns.loadedAt or now), now - (ns.openedAt or now))
+	db.fullAsked, ns.fullLost = time(), nil
 	ns.fullAsking = true
 	AH.ReplicateItems()
 	ns.fullAsking = nil
 end
 
--- Another click sends the request: at once when the line was busy at the first click, else after a while
--- without an answer (a big auction house takes some seconds). Never sent without a click (Ben, Dec 28).
--- Not early (Ben, Dec 29): one click on Dec 28 brought 207,872 auctions within 15 s; asked again after 8 s he clicked
--- anew and got nothing. A second request may cost the answer to the first.
-local AGAIN = 45
+-- Another click sends the request when the line was busy at the first one: a search was still under way, now it is
+-- free. Never sent without a click (Ben, Dec 28). One without an answer ends after FULL_WAIT, the button is ready again.
 function ns.FullAgain()
-	if not full.active or not AH.IsThrottledMessageSystemReady() then return false end
-	-- not sent yet: a search was still under way at the click, now the line is free
-	if full.phase == "sending" then return true end
-	return full.phase == "waiting" and GetTime() - full.t0 > AGAIN
+	return full.active and full.phase == "sending" and AH.IsThrottledMessageSystemReady() or false
 end
 
 -- The click on Full scan wins over every search under way (Ben, Dec 27: it took long to start). Those it
@@ -453,6 +450,7 @@ local function FinishFull(failed)
 		full.active, full.phase = false, nil
 		-- an unanswered request did not use up the auction house's 15 minutes: allow a retry
 		db.lastFull = full.prevLast
+		ns.fullLost = GetTime() -- VendorFloor.lua: an answer after all goes to the log
 		-- in the chat too: the pages do not all show the status line (Ben, Dec 28: "nothing happened")
 		local msg = L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."]
 		ns.FullLog("no answer after %.0f s", GetTime() - (full.t0 or GetTime()))

@@ -5,6 +5,7 @@
 ### Fixed
 
 - Sell: a purchase nobody else lists is no longer held as "below cost" after it ran out unsold. It goes up at your break-even again.
+- Full scan: when the auction house does not answer, the button is ready again after 10 seconds instead of blocking the other searches for up to 90.
 
 ## 2.1.0-beta
 
