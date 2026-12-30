@@ -73,11 +73,31 @@ function ns.SoldRecord(x, now)
 	if recs then
 		r = r or {}
 		r.at, r.name, r.qty = at, x.name, x.qty
+		r.id, r.link, r.amount, r.char = x.id, x.link, x.amount, ns.CharKey and ns.CharKey() or nil
 		recs[x.auctionID] = r
 	end
 	x.soldAt = at
 	if r and r.done then return false end
 	return now < at + MAIL_DELAY
+end
+
+-- This character's sales whose gold is still on its way and that are not in listed (by auction ID): the
+-- game's list does not keep every one. listed: { [auction ID] = units sold }. A part of a stack ("ID:units
+-- before") goes when the list shows as many units sold as there were before it: then they are in there.
+function ns.SoldKept(listed, now)
+	now = now or Now()
+	local out, me = {}, ns.CharKey and ns.CharKey() or nil
+	for id, r in pairs(ns.db and type(ns.db.ownSold) == "table" and ns.db.ownSold or {}) do
+		if type(r) == "table" and r.at and r.amount and r.char == me and not r.done and now < r.at + MAIL_DELAY then
+			local whole, before = tostring(id):match("^(%d+):?(%d*)")
+			local units = listed and listed[tonumber(whole)]
+			if not units or tonumber(before) and units < tonumber(before) then
+				out[#out + 1] = { auctionID = id, id = r.id, qty = r.qty, amount = r.amount, link = r.link, name = r.name, seen = r.at, soldAt = r.at }
+			end
+		end
+	end
+	tsort(out, function(a, b) return a.soldAt < b.soldAt end)
+	return out
 end
 
 -- When a sold auction's mail arrives (epoch), or nil when it no longer counts.

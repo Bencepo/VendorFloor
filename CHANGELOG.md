@@ -6,6 +6,7 @@
 
 - Sell: a purchase nobody else lists is no longer held as "below cost" after it ran out unsold. It goes up at your break-even again.
 - Full scan: when the auction house does not answer, the button is ready again after 10 seconds instead of blocking the other searches for up to 90.
+- Your auctions: "In the mail" follows every sale at once. Parts of a stack count, too, and sales that left the auction house's list stay counted after closing it or a /reload.
 
 ## 2.1.0-beta
 

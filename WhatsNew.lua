@@ -5,6 +5,7 @@ ns.WhatsNew = {
 	{ "h", "Fixed" },
 	{ 1, "Sell: a purchase nobody else lists is no longer held as \"below cost\" after it ran out unsold. It goes up at your break-even again." },
 	{ 1, "Full scan: when the auction house does not answer, the button is ready again after 10 seconds instead of blocking the other searches for up to 90." },
+	{ 1, "Your auctions: \"In the mail\" follows every sale at once. Parts of a stack count, too, and sales that left the auction house's list stay counted after closing it or a /reload." },
 	{ "h", "Version 2.1.0-beta" },
 	{ "p", "VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. This is a beta: please tell us what goes wrong (Settings > Report a bug)." },
 	{ "h", "New" },
@@ -40,4 +41,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "55772b92"
+ns.WhatsNewSum = "2a3d699a"

@@ -68,6 +68,34 @@ describe("Sell tab: your auctions (#97)", function()
 		assert.same(sent[1], sent[2]) -- the same item again, none left out
 	end)
 
+	-- Ben, Dec 30: a part of a stack sold and "in the mail" stayed as it was
+	it("a part of a stack sold: its gold is in the mail, also after a new visit", function()
+		Owned(1, 7000, 20, 100)
+		Show()
+		assert.equal(0, ns.OwnSums().mail)
+		owned = {}
+		Owned(1, 7000, 15, 100)
+		ns.ownTest.ReadNow()
+		assert.equal(475, ns.OwnSums().mail)
+		assert.equal(1500, ns.OwnSums().sale)
+		ns.ownTest.ReadNow()
+		assert.equal(475, ns.OwnSums().mail)
+		ns.ownTest.OnEvent(nil, "AUCTION_HOUSE_CLOSED")
+		owned = {}
+		Owned(1, 7000, 10, 100) -- five more sold meanwhile
+		ns.ownTest.ReadNow()
+		assert.equal(950, ns.OwnSums().mail)
+		-- the rest: the list gives the whole auction, or only what was left
+		owned = {}
+		Owned(1, 7000, 20, 100, 1)
+		ns.ownTest.ReadNow()
+		assert.equal(1900, ns.OwnSums().mail)
+		owned = {}
+		Owned(1, 7000, 10, 100, 1)
+		ns.ownTest.ReadNow()
+		assert.equal(1900, ns.OwnSums().mail)
+	end)
+
 	it("colours a name by its quality when the link has no colour, once its data is there", function()
 		env.ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 }, [2] = { r = 0.12, g = 1, b = 0 } }
 		Owned(1, 7002, 1, 5000)
@@ -1140,6 +1168,56 @@ describe("your auctions: real owned-auction data", function()
 		ns.ownTest.ReadNow()
 		assert.truthy(Status():find("Expired:", 1, true))
 		assert.is_nil(Status():find("Cancelled", 1, true))
+	end)
+
+	-- Ben, Dec 30: "when items sell, the amount in the mail does not always fill"
+	it("a sale's message asks for the list, so its gold shows in the mail", function()
+		local asked = 0
+		rawset(AH, "QueryOwnedAuctions", function() asked = asked + 1 end)
+		ns.ahOpen = true
+		owned[1], owned[2] = Gloves(1), Gloves(2)
+		Show()
+		asked = 0
+		local before = #timers
+		Event("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Buccaneer's Gloves of the Owl.")
+		Event("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4, "Buccaneer's Gloves of the Owl", 1)
+		for t = before + 1, #timers do timers[t]() end
+		assert.equal(1, asked)
+		owned[1] = Gloves(1, 1)
+		owned[1].timeLeftSeconds = 3500
+		ns.ownTest.ReadNow()
+		assert.equal(15200, ns.OwnSums().mail)
+	end)
+
+	it("a sale no list shows any more still counts after leaving the auction house", function()
+		owned[1] = Gloves(1)
+		Show()
+		Event("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Buccaneer's Gloves of the Owl.")
+		owned = {}
+		ns.ownTest.ReadNow()
+		assert.equal(15200, ns.OwnSums().mail)
+		Event("AUCTION_HOUSE_CLOSED")
+		ns.ownTest.ReadNow()
+		assert.equal(15200, ns.OwnSums().mail)
+		local at = ns.db.ownSold[1].at
+		assert.equal(0, #ns.SoldKept({}, at + 3601)) -- its mail is there
+		ns.db.ownSold[1].char = "Somebody-else"
+		assert.equal(0, #ns.SoldKept({}, at))
+	end)
+
+	it("a sale while you were away: told in chat, in no list", function()
+		owned[1], owned[2] = Gloves(1), Gloves(2)
+		Show()
+		Event("AUCTION_HOUSE_CLOSED")
+		Event("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Buccaneer's Gloves of the Owl.")
+		table.remove(owned, 1)
+		ns.ownTest.ReadNow()
+		assert.equal(15200, ns.OwnSums().mail)
+		-- the other one ran out: no message, no gold
+		Event("AUCTION_HOUSE_CLOSED")
+		owned = {}
+		ns.ownTest.ReadNow()
+		assert.equal(15200, ns.OwnSums().mail)
 	end)
 
 	it("scrolls to the next undercut auction from anywhere in the list", function()
