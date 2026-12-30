@@ -234,6 +234,7 @@ describe("features switched off", function()
 	it("Sell off: the bags are not read and your auctions not asked for", function()
 		local reads, asked = 0, 0
 		env.C_Container.GetContainerNumSlots = function() reads = reads + 1 return 0 end
+		env.C_Container.GetContainerItemInfo = function() return nil end -- SellScan reads only with both
 		env.C_AuctionHouse = env.C_AuctionHouse or {}
 		ns.sell.sel, ns.sell.all, ns.sell.pending = {}, {}, { fn = function() end }
 		Off("sell")

@@ -1444,7 +1444,7 @@ function ns.ShiftSearch(item, key)
 	local id = tonumber(item) or (link and tonumber(link:match("item:(%d+)")))
 	if not id then return false end
 	local base = ns.GetItemInfo(id)
-	local name = link and link:match("|h%[(.-)%]|h")
+	local name = ns.LinkName(link)
 	if not name or name == "" then name = base end
 	local suffix = type(key) == "table" and tonumber(key.itemSuffix) or 0
 	local gear = ns.KeepsLevel and ns.KeepsLevel(id)

@@ -156,7 +156,7 @@ end
 -- name not known yet counts as yes when any variant of the ID was bought.
 function P.Keeps(id, link)
 	if not (db and type(db.paid) == "table" and id) then return false end
-	local name = type(link) == "string" and link:match("|h%[(.-)%]|h") or nil
+	local name = ns.LinkName(link)
 	if name == "" then name = nil end
 	if name then return db.paid[id .. ":" .. name] ~= nil end
 	local start = id .. ":"
@@ -208,7 +208,7 @@ end
 
 -- The key of an item in the bags when it is in the books; a name that is not there yet: nil.
 function P.KeyOf(id, link)
-	local name = type(link) == "string" and link:match("|h%[(.-)%]|h") or nil
+	local name = ns.LinkName(link)
 	local key = ns.HistoryKey and ns.HistoryKey(id, name ~= "" and name or nil)
 	return key and db and type(db.paid) == "table" and db.paid[key] and key or nil
 end

@@ -216,7 +216,7 @@ G.Stock = S
 local bags, ah, held, tied, builtAt = {}, {}, {}, nil, -math.huge
 local sent = {} -- purchases of this session on their way: key -> { n, in the bags before, at }
 
-local function Name(link) return type(link) == "string" and link:match("|h%[(.-)%]|h") or nil end
+local Name = ns.LinkName
 
 -- By "id:full name" and by id alone.
 local function Count(t, id, name, n)

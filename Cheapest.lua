@@ -83,7 +83,7 @@ end
 -- What this stack was bought for (Buy side by its full name, Market Flips by item), or nil.
 function Cheap.Paid(it, count)
 	local cost = 0
-	local name = type(it.link) == "string" and it.link:match("|h%[(.-)%]|h") or it.name
+	local name = ns.LinkName(it.link) or it.name
 	local key = ns.HistoryKey and Try(ns.HistoryKey, it.id, name)
 	if key and ns.Paid then cost = select(2, ns.Paid.Of(key, count)) or 0 end
 	local flips, each = nil, nil

@@ -130,7 +130,6 @@ local function AskClearAll()
 		onAccept = function() ns.SellClearPrices() end,
 	})
 end
-ns.AskClearPrices = AskClearAll
 
 function ns.UpdateClearAll(on)
 	local f = ns.ui
@@ -403,7 +402,7 @@ local Find = { text = "", at = 1, list = {}, lit = {} }
 ns.OwnFind = Find
 
 local function NameOf(r)
-	return ((r.link and r.link:match("|h%[(.-)%]|h")) or r.name or ""):lower()
+	return (ns.LinkName(r.link) or r.name or ""):lower()
 end
 
 -- The matching rows of your auctions (indexes in the list), and the current one kept in range.

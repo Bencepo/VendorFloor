@@ -262,7 +262,7 @@ end
 -- Any list: { id, name, link, key, commodity }.
 function ns.ShowCard(o)
 	if not (db and o and tonumber(o.id)) then return end
-	local name = type(o.link) == "string" and o.link:match("|h%[(.-)%]|h") or o.name
+	local name = ns.LinkName(o.link) or o.name
 	K.item = { id = tonumber(o.id), name = name ~= "" and name or nil, link = type(o.link) == "string" and o.link or nil,
 		key = type(o.key) == "table" and o.key or nil, commodity = o.commodity }
 	local w = K.win or Build()
