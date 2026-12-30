@@ -16,6 +16,8 @@
 
 - **One sound per find**: it plays the moment the find is there, not again at the end of the round. The ready sound is left for purchases you started.
 
+- **Try it on**: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character.
+
 ### Fixed
 
 - Sell: a purchase nobody else lists is no longer held as "below cost" after it ran out unsold. It goes up at your break-even again.

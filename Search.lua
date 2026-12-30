@@ -2347,7 +2347,46 @@ local function AnyDps(items)
 	return false
 end
 
+-- Worn or put on, but nothing to see in the dressing room.
+local UNSEEN = { INVTYPE_NON_EQUIP_IGNORE = true, INVTYPE_NON_EQUIP = true, INVTYPE_NECK = true, INVTYPE_FINGER = true,
+	INVTYPE_TRINKET = true, INVTYPE_RELIC = true, INVTYPE_BAG = true, INVTYPE_QUIVER = true, INVTYPE_AMMO = true }
+-- What the dressing room shows: worn, and seen on the character.
+local function CanTryOn(id)
+	local get = C_Item and C_Item.GetItemInfoInstant
+	local loc = get and id and select(4, get(id))
+	return type(loc) == "string" and loc ~= "" and not UNSEEN[loc]
+end
+
+-- The most exact link for a row: the auction's own, the one its variant was read from, the one built
+-- from learned bonus IDs (Variants.lua), else the plain item's.
+function S.TryOnLink(r)
+	local res = r.result or S.sel
+	if r.listing and r.listing.link then return r.listing.link end
+	local ks = S.KeyString(res.key)
+	if ks and dpsLinks[ks] then return dpsLinks[ks] end
+	local link = ns.Variants and S.VariantLink(res.key) and ns.Variants.Link(res.key, res.name)
+	if not link then
+		local _, plain = ns.GetItemInfo(res.id)
+		if plain then return plain end
+	end
+	return ("|cffffffff|H%s|h[%s]|h|r"):format(link or "item:" .. res.id, res.name or "?")
+end
+
+-- The game's modified click for the dressing room (Ctrl-click unless bound otherwise): tries the row's
+-- item on. true: the click was this one, also with nothing to try on.
+function S.TryOn(r, button)
+	if button ~= "LeftButton" then return false end
+	local held
+	if IsModifiedClick then held = IsModifiedClick("DRESSUP") else held = IsControlKeyDown and IsControlKeyDown() end
+	if held ~= true then return false end
+	local res = r.result or (r.listing and S.sel)
+	local show = DressUpItemLink or DressUpLink
+	if res and show and CanTryOn(res.id) then show(S.TryOnLink(r)) end
+	return true
+end
+
 function S.RowClick(r, button)
+	if S.TryOn(r, button) then return end
 	if r.result then
 		if button == "RightButton" then return ns.ShowCard({ id = r.result.id, name = r.result.name, key = r.result.key, commodity = r.result.commodity }) end
 		S.Open(r.result)
