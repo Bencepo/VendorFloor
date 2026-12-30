@@ -189,6 +189,18 @@ Try("sell_auctions", function() ns.SetSellPage("auctions") ns.ownTest.ReadNow() 
 Try("sell_stats", function() ns.SetSellPage("stats") ns.Refresh() return ns.ui end)
 Try("sell_stats_sells", function() db.statsView = "sells" ns.RefreshStats(true) return ns.ui end)
 Try("buy_search", function() ns.SetSide("shop") ns.ShowBuyTab("Search") ns.Refresh() return ns.ui end)
+Try("buy_item_goal", function()
+	local S = ns.shop
+	S.sel = { id = 1003, key = { itemID = 1003, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }, name = names[3], commodity = false }
+	S.listings = { { auctionID = 1, unit = 420, buyout = 420, qty = 14, per = 1 }, { auctionID = 2, unit = 425, buyout = 425, qty = 80, per = 1 } }
+	S.pick = S.listings[1]
+	S.SetQty(75)
+	S.goal.got, S.goal.first = 12, 420
+	S.GoalStatus()
+	ns.Refresh()
+	return ns.ui
+end)
+ns.shop.Back()
 for _, tab in ipairs(ns.BuyTabOrder) do
 	Try("buy_" .. tab:gsub("%W", ""), function() ns.ShowBuyTab(tab) ns.Refresh() return ns.ui end)
 end

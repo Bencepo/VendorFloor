@@ -329,6 +329,12 @@ function S.Tick(now)
 	end
 	-- a purchase from a row of equal auctions without its confirmation: read the listing anyway
 	if S.pick and S.pick.waitAt and not (S.inflight or S.pending) and S.sel and now - max(S.pick.waitAt, S.bidAt or 0) > 3 then S.Reread() end
+	-- a purchase counted for the amount that was never confirmed (somebody was faster): how it looks now
+	local g = S.Goal()
+	if g and g.wait and S.OnWay(g) == 0 and not (S.inflight or S.pending) then
+		g.wait = nil
+		S.Reread()
+	end
 	if S.inflight then
 		local age = now - (S.sentAt or now)
 		if (S.inflight == "listing") and age > HELD_WAIT and S.ReadListings(true) then return true end
@@ -788,7 +794,7 @@ function S.Open(r)
 	if S.mark and S.mark.id ~= r.id then S.mark = nil end
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.listOffset, S.loading = r, {}, nil, 0, true
-	S.qty, S.reread = 1, nil
+	S.qty, S.reread, S.goal = 1, nil, nil
 	if ns.Snipe then ns.Snipe.Mini.Release() end
 	local key = r.key
 	Status(L["Searching the auctions of %s …"]:format(r.name or "?"))
@@ -938,6 +944,7 @@ function S.ReadListings(held)
 	Status(#out == 0 and L["No auctions of this item any more."]
 		or r.commodity and L["Set how many to buy; the button shows the total."]
 		or L["The cheapest auction is picked; click another to buy that one."])
+	if out[1] then S.GoalStatus() end
 	ns.RefreshWindow()
 	if ns.OnListings then ns.OnListings(r) end
 	return true
@@ -984,10 +991,70 @@ function S.Over(unit, usual)
 	return pct >= over and pct or nil
 end
 
+-- How many to buy of an item that does not stack (2.2, Ben, Dec 30: 75 Practice Locks, sketch
+-- vf_zielmenge_beim_kauf): S.goal = { row, n, got, spent, first }. One auction per click stays, the button
+-- counts along and ends at n. Only confirmed purchases count. Not for the finds of Groups (their own limits).
+local GOAL_WAIT = 5     -- seconds a purchase without its confirmation counts as under way
+local GOAL_RISE = 1.1   -- dearer than this times the first one: the click has to be repeated
+local GOAL_HOLD = 0.8   -- seconds until the repeated click counts (fast clicks must not run through)
+
+function S.Goal()
+	local g = S.goal
+	return g and S.sel == g.row and g.row.commodity == false and g or nil
+end
+
+function S.SetGoal(n)
+	local g = S.goal
+	if n < 2 or not S.sel then S.goal = nil return end
+	if g and g.row == S.sel and g.got < g.n and n > g.got then g.n = n return end
+	S.goal = { row = S.sel, n = n, got = 0, spent = 0 }
+end
+
+-- Units sent for the goal and not confirmed yet.
+function S.OnWay(g)
+	local n = 0
+	for _, p in pairs(S.sent or {}) do
+		if p.goal == g and GetTime() - p.at < GOAL_WAIT then n = n + p.qty end
+	end
+	return n
+end
+
+-- The status line while a goal counts. false: no goal.
+function S.GoalStatus()
+	local g = S.Goal()
+	if not g then return false end
+	local left = g.n - g.got - S.OnWay(g)
+	if g.got >= g.n then
+		Status(L["Done, paid %s."]:format(Money(g.spent)))
+	elseif left > 0 then
+		local total, units, enough = S.CommodityCost(left)
+		if units == 0 then
+			Status(L["None for sale"])
+		elseif enough then
+			Status(L["About %s to go."]:format(Money(total)))
+		else
+			Status(L["Only %d for sale, about %s."]:format(units, Money(total)))
+		end
+	end
+	return true
+end
+
+-- A clearly dearer auction than the first one: true = this click only says so, the next one buys.
+local function Dearer(g, a)
+	if not g.first or a.unit <= g.first * GOAL_RISE then return false end
+	Status(L["Dearer now: %s, the first was %s. Click again to buy."]:format(Money(a.unit), Money(g.first)))
+	g.first, g.holdTo = a.unit, GetTime() + GOAL_HOLD
+	if C_Timer and C_Timer.After then C_Timer.After(GOAL_HOLD + 0.05, function() ns.RefreshWindow() end) end
+	ns.RefreshWindow()
+	return true
+end
+
 -- What the button says and whether it can be clicked.
 function S.ButtonState()
 	local r = S.sel
 	if not r then return L["Buy …"], false end
+	local g = S.Goal()
+	if g and g.got >= g.n then return L["%d bought"]:format(g.got), false end
 	if S.reread and not S.loading and (S.inflight == "listing" or S.pending and S.pending.kind == "listing") then return L["Buying …"], false end
 	if S.loading or S.inflight == "listing" then return L["Searching …"], false end
 	if buy.state and not ns.CheckYields() then return L["Busy: a snipe is being bought"], false end
@@ -1006,6 +1073,11 @@ function S.ButtonState()
 	-- a purchase from a row of several equal auctions: the next waits for the fresh listing
 	if a.waitAt then return L["Buying …"], false end
 	local per = a.per or a.qty
+	if g then
+		local sofar = g.got + S.OnWay(g)
+		if sofar >= g.n then return L["Buying …"], false end
+		return L["Buy %d of %d for %s"]:format(min(sofar + per, g.n), g.n, Money(a.buyout)), GetTime() >= (g.holdTo or 0)
+	end
 	if per > 1 then return L["Buy %d× for %s"]:format(per, Money(a.buyout)), true end
 	return L["Buy for %s"]:format(Money(a.buyout)), true
 end
@@ -1025,6 +1097,11 @@ local function PlaceBid(a)
 	S.sent = S.sent or {}
 	S.sent[a.auctionID] = { name = r.name, qty = per, cost = a.buyout, at = GetTime(), id = r.id, more = more, row = r }
 	S.bidAt = GetTime()
+	local g = S.Goal()
+	if g then
+		S.sent[a.auctionID].goal = g
+		g.first, g.wait = g.first or a.unit, true
+	end
 	if more then
 		a.qty, a.waitAt = a.qty - per, GetTime()
 	else
@@ -1033,7 +1110,7 @@ local function PlaceBid(a)
 		end
 	end
 	S.pick = NextPick()
-	Status(L["Purchase sent: %s ×%d for %s."]:format(a.link or r.name, per, Money(a.buyout)))
+	if not S.GoalStatus() then Status(L["Purchase sent: %s ×%d for %s."]:format(a.link or r.name, per, Money(a.buyout))) end
 	ns.RefreshWindow()
 end
 
@@ -1096,13 +1173,18 @@ function S.Action()
 		return
 	end
 	local a = S.pick
-	if a then Guarded(a.unit, function() PlaceBid(a) end) end
+	local g = S.Goal()
+	if a and not (g and Dearer(g, a)) then Guarded(a.unit, function() PlaceBid(a) end) end
 end
 
 function S.SetQty(n)
 	n = floor(tonumber(n) or 1)
 	local old = S.qty
 	S.qty = max(1, min(n, 99999))
+	if S.sel and S.sel.commodity == false then
+		S.SetGoal(S.qty)
+		S.GoalStatus()
+	end
 	-- a price under way is for the old amount: it must not stand next to the new one
 	if S.buying == "quote" or (S.buying == "quoting" and S.qty ~= old) then S.CancelQuote() end
 	ns.RefreshWindow()
@@ -1200,7 +1282,14 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	if not p then return end
 	S.sent[auctionID] = nil
 	S.Record(p.row, p.id, p.name, p.qty, p.cost)
-	Status(L["Bought: %s ×%d for %s."]:format(p.name or "?", p.qty, Money(p.cost)))
+	local g = p.goal
+	if g then
+		g.got, g.spent = g.got + p.qty, g.spent + p.cost
+		if S.OnWay(g) == 0 then g.wait = nil end
+	end
+	if not (g and g == S.Goal() and S.GoalStatus()) then
+		Status(L["Bought: %s ×%d for %s."]:format(p.name or "?", p.qty, Money(p.cost)))
+	end
 	if ns.OnShopBought then pcall(ns.OnShopBought, p.id, p.qty) end
 	if ns.CraftBought then pcall(ns.CraftBought, p.id, p.qty) end
 	-- the next click is for a row bought from: read it again for its next auction, once nothing is on its way
@@ -1208,6 +1297,7 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	local own = p.row and p.row.mat
 	if own and ns.GroupBought then ns.GroupBought(p.row, p.qty) end
 	if S.sel and S.sel.id == p.id and not S.inflight and (own or S.pick and S.pick.waitAt) and not OnItsWay(p.id) then S.Reread() end
+	if g then ns.RefreshWindow() end
 end
 -- Item data comes in bursts (hundreds of events a second while the auction house loads names,
 -- Auctionator and the bags ask for theirs; Ben's SpikeSpotter log, Dec 25: 40-86 ms per frame for a
@@ -1334,8 +1424,8 @@ function S.ApplyFilters(f)
 	if S.PaintFilters then S.PaintFilters() end
 end
 
--- Shows an item's auctions on the Search tab. qty: the amount to buy of a commodity (the Waylaid
--- goal planner's buy list); the purchase stays the player's click.
+-- Shows an item's auctions on the Search tab. qty: the amount to buy (the Waylaid goal planner's buy
+-- list, a craft's reagents); every purchase stays the player's click.
 function ns.ShopOpenItem(itemID, qty)
 	if not (itemID and ns.FeatureOn("buy")) then return end
 	ns.ShowBuyTab("Search")
@@ -1344,7 +1434,10 @@ function ns.ShopOpenItem(itemID, qty)
 	if not KeyInfo(r) then r.name = "item:" .. itemID end
 	r.usual = Usual(key, itemID)
 	S.Open(r)
-	if tonumber(qty) and qty > 1 then S.qty = min(floor(qty), 99999) end
+	if tonumber(qty) and qty > 1 then
+		S.qty = min(floor(qty), 99999)
+		S.SetGoal(S.qty) -- counts only when the item turns out not to stack
+	end
 end
 
 -- For the other tabs (BuyKit.lua, Shopping.lua, Waylaid.lua, History.lua):
@@ -2087,12 +2180,25 @@ function S.BuildSearch(page)
 	qty:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["How many to buy"])
-		GameTooltip:AddLine(L["The cheapest units are bought first. A click on a row takes every unit up to that price."], 1, 1, 1, true)
+		GameTooltip:AddLine(S.sel and S.sel.commodity == false
+			and L["What does not stack takes one click per auction. The button counts along and stops at this number."]
+			or L["The cheapest units are bought first. A click on a row takes every unit up to that price."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	qty:HookScript("OnLeave", function() GameTooltip:Hide() end)
 	ns.TipGone(qty)
 	S.qtyBox = qty
+	local qtyLabel = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	qtyLabel:SetPoint("RIGHT", qty, "LEFT", -6, 0)
+	qtyLabel:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+	qtyLabel:SetText(L["Qty"])
+	-- how far the amount is bought, on the footer's line
+	local bar = page:CreateTexture(nil, "OVERLAY")
+	bar:SetHeight(2)
+	bar:SetPoint("BOTTOMLEFT", line, "BOTTOMLEFT")
+	bar:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+	bar:Hide()
+	S.goalBar = bar
 	-- your gold left of the amount box and the Buy button, on their line (it sat on the button's top
 	-- edge, Ben, Dec 24); the texts on the left get what is left
 	local gold = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2113,19 +2219,27 @@ function S.BuildSearch(page)
 		action:SetText(text)
 		action:SetWidth(max(160, ceil(TW(action:GetFontString()) + 32)))
 		action:SetEnabled(enabled)
-		qty:SetShown(S.sel ~= nil and S.sel.commodity == true and not S.loading)
+		local sel = S.sel
+		qty:SetShown(sel ~= nil and not S.loading and (sel.commodity == true
+			or sel.commodity == false and not (sel.group or sel.mat or sel.de)))
+		qtyLabel:SetShown(qty:IsShown())
+		local labelW = qty:IsShown() and TW(qtyLabel) + 6 or 0
+		local g = S.Goal()
+		local done = g and min(g.got / g.n, 1) or 0
+		bar:SetShown(done > 0)
+		if done > 0 then bar:SetWidth(max((page:GetWidth() or 0) * done, 1)) end
 		local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 		gold:SetText(UI and UI.Coins and UI:Coins(GetMoney and GetMoney() or 0, 12) or Money(GetMoney and GetMoney() or 0))
 		gold:ClearAllPoints()
-		gold:SetPoint("RIGHT", qty:IsShown() and qty or action, "LEFT", -12, 0)
-		local w = max((page:GetWidth() or 0) - 16 - 12 - action:GetWidth() - (qty:IsShown() and 64 or 0) - 12 - TW(gold) - 16, 100)
+		gold:SetPoint("RIGHT", qty:IsShown() and qtyLabel or action, "LEFT", -12, 0)
+		local w = max((page:GetWidth() or 0) - 16 - 12 - action:GetWidth() - (qty:IsShown() and 64 or 0) - labelW - 12 - TW(gold) - 16, 100)
 		if not qty:HasFocus() then qty:SetText(tostring(S.qty)) end
 		local where
 		if S.picked and S.node then
 			-- picked in the tree, not searched yet: the path alone, no count of the last search
 			where = S.Crumb(S.node)
 		elseif S.sel then
-			where = S.sel.name or "?"
+			where = g and L["%d of %d bought"]:format(g.got, g.n) or S.sel.name or "?"
 		elseif S.batch then
 			where = L["Shopping list: %s"]:format(S.batch.name or "?")
 		elseif S.node then

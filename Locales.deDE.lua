@@ -1763,6 +1763,13 @@ local de = {
 	["Your characters"] = "Deine Charaktere",
 	["Full scan: the auction house needs a moment after a long break. It starts by itself, usually within two minutes."] = "Vollscan: Das Auktionshaus braucht nach längerer Pause einen Moment. Er startet von selbst, meist innerhalb von zwei Minuten.",
 	["Click: ask again now."] = "Klick: sofort noch einmal fragen.",
+	["Buy %d of %d for %s"] = "%d von %d kaufen für %s",
+	["%d of %d bought"] = "%d von %d gekauft",
+	["About %s to go."] = "Noch etwa %s.",
+	["Done, paid %s."] = "Fertig, bezahlt: %s.",
+	["Only %d for sale, about %s."] = "Nur %d im Angebot, etwa %s.",
+	["Dearer now: %s, the first was %s. Click again to buy."] = "Jetzt teurer: %s, das erste kostete %s. Zum Kaufen noch einmal klicken.",
+	["What does not stack takes one click per auction. The button counts along and stops at this number."] = "Was nicht stapelt, braucht einen Klick je Auktion. Der Knopf zählt mit und hört bei dieser Zahl auf.",
 }
 
 for key, value in pairs(de) do ns.L[key] = value end

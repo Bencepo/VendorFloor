@@ -9,6 +9,7 @@ ns.WhatsNew = {
 	{ 1, "Missed finds stay in sight: a find on Snipe that is gone before you could buy it stays in the list for 30 seconds, struck through, below the ones you can buy. So you see that sniping works, even when others are faster. Settings > Snipe switches it off." },
 	{ 1, "One click less on Snipe: the button says \"Buy\" or \"Get quote\" right away instead of \"Check\", because every find was checked when it was found. An item takes one click, stackable goods two." },
 	{ 1, "One sound per find: it plays the moment the find is there, not again at the end of the round. The ready sound is left for purchases you started." },
+	{ 1, "Buy 75 of them: set an amount for goods that do not stack, too. Every auction is still one click, the button counts along (\"Buy 13 of 75\") and stops when you have them. When the next one is clearly dearer than the first, it asks for a second click." },
 	{ 1, "Try it on: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character." },
 	{ "h", "Fixed" },
 	{ 1, "Sell: a purchase nobody else lists is no longer held as \"below cost\" after it ran out unsold. It goes up at your break-even again." },
@@ -51,4 +52,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "8d0bf604"
+ns.WhatsNewSum = "527c4cd9"
