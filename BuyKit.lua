@@ -519,8 +519,8 @@ function Kit.Table(parent, cols, rowH)
 		local pos = self:Columns()
 		for i, b in ipairs(self.heads) do
 			b:ClearAllPoints()
-			-- head = "CENTER" of an only column: over the whole table, whatever the rows' own alignment
-			local whole = #cols == 1 and cols[i].head == "CENTER"
+			-- head = "CENTER" of the only column with a title: over the whole table, whatever the rows' own alignment
+			local whole = cols[i].head == "CENTER"
 			b:SetPoint("LEFT", head, "LEFT", whole and 0 or pos[i].x, 0)
 			b:SetWidth(whole and self:GetWidth() - 2 or pos[i].w)
 		end

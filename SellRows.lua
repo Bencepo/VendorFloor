@@ -428,6 +428,8 @@ function Find.Paint()
 	local ui = Find.ui
 	if not ui then return end
 	ui.count:SetText(Find.text == "" and "" or #Find.list == 0 and L["no match"] or L["%d of %d"]:format(Find.at, #Find.list))
+	-- the field stays in the middle; what belongs to a search shows right of it while there is one
+	for _, part in ipairs({ ui.count, ui.up, ui.down }) do part:SetShown(Find.text ~= "") end
 	ui.up:SetEnabled(#Find.list > 1)
 	ui.down:SetEnabled(#Find.list > 1)
 end
@@ -477,7 +479,7 @@ local function Build()
 	local body = ns.ui and ns.ui.body
 	if not body then return nil end
 	local ui = CreateFrame("Frame", nil, body)
-	ui:SetSize(300, 22)
+	ui:SetSize(180, 22)
 	-- under the summary bar (AuctionsSum.lua), above the list's header
 	ui:SetPoint("TOP", body, "TOP", 0, ns.ui.modern and -101 or -12) -- Blizzard's look: the free row on top
 	local box = ns.Kit.Edit(ui, 180)

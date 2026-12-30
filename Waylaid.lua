@@ -314,9 +314,9 @@ local function BuildList(f)
 		W.DB().netCost = v and true or false
 		ns.WaylaidRefresh()
 	end, L["Net cost: the cost minus the money a turn-in gives back (cashback and the Coin Pouch). Learned from your own turn-ins, else Wowhead's reports; ~ marks Wowhead's."], 190)
-	sw:SetPoint("TOPLEFT", ui.pill, "TOPRIGHT", 24, -2)
+	sw:SetPoint("LEFT", ui.pill, "RIGHT", 24, 0)
 	local fast = ns.FlatButton(lists, 96, 26)
-	fast:SetPoint("TOPRIGHT", 0, -4)
+	fast:SetPoint("TOPRIGHT", 0, -6) -- on one line with the pill (30 high at -4)
 	fast:SetScript("OnClick", function()
 		if W.fast then W.StopFast() return end
 		W.goalStatus = false

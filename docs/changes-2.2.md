@@ -11,3 +11,5 @@
 - Gold to somebody else than your own characters, C.O.D. and an unknown recipient ask once more. The key and the macro never press Send.
 - Letters open in the window: take, pay (asks), reply, return (asks), delete (asks, only when empty). Collect all still leaves them alone.
 - Your auctions: on sale, in the mail and total each stand in the middle of their third, the two hints under the amount they belong to.
+- Alignment, checked on every page and window: symbol and text of a button are centred together, the headings of the lists on Search, the title on Groups, "Lists and tools", the minimums of Market Flips, the filters on Crafting and the buttons of a letter stand in the middle.
+- Your auctions: the search field stands in the middle; the arrows and the number of matches show while you search.

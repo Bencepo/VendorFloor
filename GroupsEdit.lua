@@ -829,7 +829,7 @@ local function BuildEditor()
 		PaintUseful()
 	end)
 	w.save = ns.DialogButton(w, 110, 24)
-	w.save:SetPoint("BOTTOMRIGHT", -16, 16)
+	w.save:SetPoint("BOTTOM", 0, 16)
 	w.save:SetText(L["Save group"])
 	w.save:SetScript("OnClick", function()
 		G.Save(editor.group, {

@@ -241,7 +241,9 @@ local function BuildSettings()
 			or L["Set a key binding or put the macro on an action bar."])
 	end)
 	-- lists and tools (what the old menu held), as tiles three per row
-	tip:Caption(2, -80, L["Lists and tools"])
+	local caption = tip:Caption(0, -80, L["Lists and tools"])
+	caption:SetPoint("TOPRIGHT", 0, -80)
+	caption:SetJustifyH("CENTER")
 	local tiles = {}
 	for i, e in ipairs(ns.MENU_ENTRIES) do
 		tiles[i] = { e[3], e[1], e.feature and function()
@@ -424,11 +426,12 @@ local function BuildSettings()
 		sec = buyPages.flips:Section("flips", L["Market Flips"], 206, "chart")
 		-- its minimums stand nowhere else
 		for i, c in ipairs({ { "unit", L["Min. profit/unit"] }, { "pct", L["Min. profit in %"] }, { "net", L["Min. net profit"] } }) do
-			local x = 16 + (i - 1) * 166
-			sec:Text(x, -156, c[2], 150)
+			-- three columns over the section's width, name and field in the middle of each
+			local x = 8 + (i - 1) * 163
+			sec:Text(x, -156, c[2], 160):SetJustifyH("CENTER")
 			local box = ns.MinBox(sec, c[1], "flips", 108)
 			box:SetHeight(24)
-			box:SetPoint("TOPLEFT", x, -172)
+			box:SetPoint("TOPLEFT", x + 26, -172)
 			box:SetJustifyH("CENTER")
 		end
 		sec:OnRefresh(function() ns.ShowMins() end)

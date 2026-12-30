@@ -3627,10 +3627,16 @@ local function Build(parent)
 	page.edit:SetPoint("RIGHT", page.export, "LEFT", -6, 0)
 	page.title = Kit.Text(root, { template = "GameFontNormal" })
 	page.title:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -5)
-	page.title:SetPoint("RIGHT", page.edit, "LEFT", -8, 0)
+	page.title:SetJustifyH("CENTER")
+	-- in the middle of its panel, or of the room its buttons leave
+	function page:PlaceTitle()
+		self.title:SetPoint("RIGHT", self.edit:IsShown() and self.edit or root, self.edit:IsShown() and "LEFT" or "RIGHT", self.edit:IsShown() and -8 or 0, 0)
+	end
+	page:PlaceTitle()
 	page.info = Kit.Text(root, { color = C.muted })
 	page.info:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -30)
 	page.info:SetPoint("RIGHT", root, "RIGHT", 0, 0)
+	page.info:SetJustifyH("CENTER")
 
 	page.items = Kit.Table(root, {
 		{ title = L["Item"], sort = "name" },
@@ -4125,6 +4131,7 @@ function G.Draw()
 	local seen = false
 	for _, row in ipairs(rows) do seen = seen or row.selected end
 	for _, b in ipairs({ page.edit, page.export, page.del }) do b:SetShown(seen) end
+	page:PlaceTitle()
 	page.edit:SetText(G.folderSel and L["Rename"] or L["Edit"])
 	if ns.FitButton then ns.FitButton(page.edit, 80) end
 	ns.FitLine(page.status, ns.sideStatus.shop or "")

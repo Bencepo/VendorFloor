@@ -235,7 +235,16 @@ function O.Paint()
 	b.ret:SetShown(any and x.canReply and not x.returned)
 	b.del:SetText(O.asked == "delete" and L["Really delete?"] or L["Delete"])
 	b.del:SetShown(not any)
-	for _, btn in pairs(b) do btn:SetEnabled(not M.Running()) end
+	-- the buttons there are, side by side in the middle
+	local shown = {}
+	for _, key in ipairs({ "take", "reply", "ret", "del" }) do
+		b[key]:SetEnabled(not M.Running())
+		if b[key]:IsShown() then shown[#shown + 1] = b[key] end
+	end
+	for i, btn in ipairs(shown) do
+		btn:ClearAllPoints()
+		btn:SetPoint("BOTTOM", p, "BOTTOM", (i - (#shown + 1) / 2) * 150, 8)
+	end
 end
 
 -- The inbox changed or a command was answered (Mailbox.lua).

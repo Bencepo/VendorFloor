@@ -677,11 +677,14 @@ function S.Build(parent)
 	page.count:SetPoint("TOPLEFT", x, -68)
 	page.grid = CreateFrame("Frame", nil, page)
 	page.grid:SetPoint("TOPLEFT", LIST + 12, -86)
-	page.grid:SetSize(S.SLOTS * (SIZE + 1), S.ROWS * (SIZE + 3))
+	-- as wide as the fields above and below
+	local wide = ns.Mailbox.W - 24 - LIST - 12
+	local step = (wide - SIZE) / (S.SLOTS - 1)
+	page.grid:SetSize(wide, S.ROWS * (SIZE + 3))
 	page.items = {}
 	for i = 1, S.SLOTS * S.ROWS do
 		ItemButton(page, i)
-		page.items[i]:SetPoint("TOPLEFT", ((i - 1) % S.SLOTS) * (SIZE + 1), -floor((i - 1) / S.SLOTS) * (SIZE + 3))
+		page.items[i]:SetPoint("TOPLEFT", ((i - 1) % S.SLOTS) * step, -floor((i - 1) / S.SLOTS) * (SIZE + 3))
 	end
 
 	-- gold, or what the recipient has to pay
