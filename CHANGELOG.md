@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.1-beta
 
 - Fixed: gear without a suffix that you bought to sell again was handed to the merchant or put in the disenchant basket.
 - Fixed: an item with a suffix bought before its data had loaded was booked as the plain item, so its price paid was lost.
