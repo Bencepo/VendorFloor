@@ -27,10 +27,12 @@ local keyStyle = {}        -- itemID -> "plain" when gear is only found with the
 local CHECK_TIMEOUT = 1.2  -- seconds a check waits after send before it tries again later
 local CACHE_WAIT = 0.35    -- results the auction house already holds come without an event: read them after this
 local FULL_COOLDOWN = 15 * 60  -- the auction house allows one full scan every 15 minutes
-local FULL_WAIT = 90           -- seconds a full scan waits for the auction house to answer
--- After this many seconds without an answer, read a list already there. Was 15: the answer to a big
--- auction house can take longer, and the old list was then read in its place (Ben, Dec 28 and 29).
-local FULL_REUSE = 60
+-- Seconds a full scan waits for the auction house to answer; no other search goes out meanwhile. Ben's log of
+-- Dec 29: every answer came within 0.3 s, at 341,000 auctions too, or never (90 s were waited before).
+-- Dec 30: two unanswered, the third click 112 s after the first got through at once: trying again soon is right.
+local FULL_WAIT = 10
+-- After this many seconds without an answer, read a list already there that is not our own last one.
+local FULL_REUSE = 8
 local FULL_PER_TICK = 400      -- fallback auctions per tick when debugprofilestop is unavailable
 
 local MARKET_DAYS = 14         -- days of price history kept per item (one value per day)

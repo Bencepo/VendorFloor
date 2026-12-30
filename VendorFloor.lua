@@ -346,7 +346,7 @@ local function RestoreFinds()
 end
 
 function handlers.AUCTION_HOUSE_SHOW()
-	ns.ahOpen = true
+	ns.ahOpen, ns.openedAt = true, GetTime()
 	if ns.SetAHEvents then ns.SetAHEvents(true) end
 	-- your faction's and the neutral auction house keep their own prices and finds (#63)
 	local switched = ns.SwitchHouse and ns.SwitchHouse(ns.HouseOfNpc())
@@ -424,6 +424,10 @@ function handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added)
 end
 
 function handlers.REPLICATE_ITEM_LIST_UPDATE()
+	if ns.fullLost and not full.active then
+		ns.FullLog("an answer after all, %.0f s after giving up (%d auctions)", GetTime() - ns.fullLost, AH.GetNumReplicateItems() or 0)
+		ns.fullLost = nil
+	end
 	if full.active and full.phase == "waiting" then
 		full.phase, full.count, full.stableAt = "arriving", AH.GetNumReplicateItems(), GetTime()
 		ns.FullMark("answer")
