@@ -29,10 +29,9 @@ local CACHE_WAIT = 0.35    -- results the auction house already holds come witho
 local FULL_COOLDOWN = 15 * 60  -- the auction house allows one full scan every 15 minutes
 -- Seconds a full scan waits for the auction house to answer; no other search goes out meanwhile. Ben's log of
 -- Dec 29: every answer came within 0.3 s, at 341,000 auctions too, or never (90 s were waited before).
--- Dec 30: two unanswered, the third click 112 s after the first got through at once: trying again soon is right.
-local FULL_WAIT = 10
+local FULL_WAIT = 3
 -- After this many seconds without an answer, read a list already there that is not our own last one.
-local FULL_REUSE = 8
+local FULL_REUSE = 2
 local FULL_PER_TICK = 400      -- fallback auctions per tick when debugprofilestop is unavailable
 
 local MARKET_DAYS = 14         -- days of price history kept per item (one value per day)
@@ -454,6 +453,9 @@ local HOVER_HOLD = 6
 function ns.FullHover(on) ns.fullHover = on and GetTime() or nil end
 function ns.FullFirst()
 	if ns.fullHover and GetTime() - ns.fullHover < HOVER_HOLD then return true end
+	-- a try of ns.WarmTick on its way
+	local warm = ns.fullWarm
+	if warm and warm.sent and GetTime() - warm.sent < 1.5 then return true end
 	return full and full.active and (full.phase == "sending" or full.phase == "waiting") or false
 end
 

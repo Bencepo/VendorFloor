@@ -54,6 +54,7 @@ function ns.Tick()
 		ns.FlushSend() -- what waited for the scan's request (ns.FullFirst)
 		return
 	end
+	ns.WarmTick(now)
 	if ns.Snipe then ns.Snipe.KeepOn(now) end
 	-- Watchdog: checks waiting and nothing happened for 30 s. The state goes to the purchase
 	-- log, then whatever holds the queue is let go.
@@ -378,6 +379,7 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	ns.ahOpen = false
 	if ns.SetAHEvents then ns.SetAHEvents(false) end
 	StopCraftScan()
+	ns.fullWarm = nil
 	if full.active then ns.FullLog("auction house closed in phase %s", tostring(full.phase)) end
 	-- a full scan not sent or not answered yet did not use up the 15 minutes (as in FinishFull)
 	if full.active and (full.phase == "sending" or full.phase == "waiting") then db.lastFull = full.prevLast end
@@ -430,8 +432,11 @@ function handlers.REPLICATE_ITEM_LIST_UPDATE()
 	end
 	if full.active and full.phase == "waiting" then
 		full.phase, full.count, full.stableAt = "arriving", AH.GetNumReplicateItems(), GetTime()
+		ns.fullWarm = nil
 		ns.FullMark("answer")
 		ns.FullLog("answer after %.1f s (%d auctions)", GetTime() - (full.t0 or GetTime()), full.count or 0)
+	elseif ns.WarmAnswer() then
+		return
 	elseif not full.active and not craft.active then
 		ns.ReadForeignFull()
 	end
