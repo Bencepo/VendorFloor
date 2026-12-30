@@ -1627,6 +1627,10 @@ function G.Sample(group, list, now)
 			local value = not e.drilled and select(4, ns.RobustPrice(id, { pk = pk, low = false })) or e.low
 			if e.drilled then pk = pk .. ":" .. e.name end
 			if value and value > 0 then
+				if e.drilled then -- no key tells it: kept for other groups (G.FillNow)
+					db.gearNamed = db.gearNamed or {}
+					db.gearNamed[pk] = { floor(value + 0.5), now }
+				end
 				group.samples[pk] = { ratio = value / vendor, at = now, q = G.Quality(id), sx = SuffixOf(id, e.name) or "" }
 				n = n + 1
 			end
@@ -2932,7 +2936,10 @@ if CreateFrame then
 	local login = CreateFrame("Frame")
 	login:RegisterEvent("PLAYER_LOGIN")
 	login:SetScript("OnEvent", function()
-		if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(G.WARM_DELAY, G.facts.Warm) end
+		if C_Timer and type(C_Timer.After) == "function" then
+			C_Timer.After(G.WARM_DELAY, G.facts.Warm)
+			C_Timer.After(5, G.FillSoon)
+		end
 	end)
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",

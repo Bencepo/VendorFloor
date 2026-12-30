@@ -29,6 +29,7 @@
 - Your auctions: "In the mail" follows every sale at once. Parts of a stack count, too, and sales that left the auction house's list stay counted after closing it or a /reload.
 - Buying many of an item that does not stack: the list stays where it is instead of starting anew after a purchase, and other auctions at the same price go first, without a wait.
 - Groups: a live search with a group that names only a quality (all blue rings, for example) no longer stays at "evaluating" for minutes.
+- Groups: a new, imported or changed group starts with the prices VendorFloor has already seen. Deleting your groups and importing them again no longer costs what they had learned.
 - Russian: 431 texts for 2.1 are translated. Thanks, Nafancheg (#170).
 
 ## 2.1.0-beta

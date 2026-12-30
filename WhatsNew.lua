@@ -18,6 +18,7 @@ ns.WhatsNew = {
 	{ 1, "Your auctions: \"In the mail\" follows every sale at once. Parts of a stack count, too, and sales that left the auction house's list stay counted after closing it or a /reload." },
 	{ 1, "Buying many of an item that does not stack: the list stays where it is instead of starting anew after a purchase, and other auctions at the same price go first, without a wait." },
 	{ 1, "Groups: a live search with a group that names only a quality (all blue rings, for example) no longer stays at \"evaluating\" for minutes." },
+	{ 1, "Groups: a new, imported or changed group starts with the prices VendorFloor has already seen. Deleting your groups and importing them again no longer costs what they had learned." },
 	{ 1, "Russian: 431 texts for 2.1 are translated. Thanks, Nafancheg (#170)." },
 	{ "h", "Version 2.1.0-beta" },
 	{ "p", "VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. This is a beta: please tell us what goes wrong (Settings > Report a bug)." },
@@ -54,4 +55,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "e858a898"
+ns.WhatsNewSum = "f150ea50"
