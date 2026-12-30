@@ -182,6 +182,14 @@ M.Robust, M.PlausibleLow, M.VendorLimit = R.Value, R.Plausible, R.VendorLimit
 M.SUSPECT = { [3] = 20, [4] = 40, [5] = 40 }
 M.SUSPECT_LOW = 8
 
+-- The middle one of the similar items' prices as a share of their vendor prices (the lower one of two).
+function M.MidRatio(refs)
+	local all = {}
+	for i, r in ipairs(refs) do all[i] = r.value / r.vendor end
+	tsort(all)
+	return all[ceil(#all / 2)]
+end
+
 -- Is the current low a fantasy price (Ben, Dec 27: "Rageclaw Cloak of the Beast" was proposed at 25g 25s
 -- because the only other auction asked that; paid 55s)? Over 4 times what the item is worth by the best
 -- reference there is: what a purchase was counted with, else for gear the median of similar items, a
@@ -203,10 +211,7 @@ function M.Fantasy(row, low, basis, robust, days, from)
 	local ratio
 	local _, refs = groups.Similar(row)
 	if refs then
-		local all = {}
-		for i, r in ipairs(refs) do all[i] = r.value / r.vendor end
-		tsort(all)
-		ratio = all[ceil(#all / 2)]
+		ratio = M.MidRatio(refs)
 	else
 		_, ratio = groups.For(row.id, row.name, row.link)
 		ratio = ratio or max(groups.TypicalRatio(classID, quality) or 0, M.NEW_RATIOS[quality] or M.NEW_RATIO)
@@ -289,10 +294,7 @@ local function Unlisted(row, p, vendor, least)
 	local _, refs, step = ns.Groups.Similar(row)
 	p.vendor, p.ahPrice, p.below, p.vendorPrice = nil, nil, nil, vendor
 	if refs then
-		local all = {}
-		for i, r in ipairs(refs) do all[i] = r.value / r.vendor end
-		tsort(all)
-		local price = Coin(vendor * all[ceil(#all / 2)])
+		local price = Coin(vendor * M.MidRatio(refs))
 		if price > least then
 			p.price, p.rule, p.refs, p.step = price, "similar", refs, step
 			return
@@ -309,10 +311,7 @@ end
 -- (their median) and what gear of its class and quality really brought you; never under the cheap quarter.
 function M.Alone(row, ratio, refs)
 	local G = ns.Groups
-	local all = {}
-	for i, r in ipairs(refs) do all[i] = r.value / r.vendor end
-	tsort(all)
-	local asked = all[ceil(#all / 2)]
+	local asked = M.MidRatio(refs)
 	local sold = G.TypicalRatio and G.TypicalRatio(G.IsGear(row.id), G.Quality and G.Quality(row.id))
 	if not (asked and sold and sold > 0) then return ratio end
 	local both = math.sqrt(asked * sold)
@@ -560,10 +559,7 @@ function ns.SellPlan(row)
 		-- the vendor level gives way to the typical reference, else there is nothing to compare with
 		local limit = M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil)
 		if ratio and step >= 3 and Coin(vendor * ratio) <= limit then
-			local all = {}
-			for i, r in ipairs(refs) do all[i] = r.value / r.vendor end
-			tsort(all)
-			ratio = all[ceil(#all / 2)]
+			ratio = M.MidRatio(refs)
 			if Coin(vendor * ratio) <= limit then ratio, refs, step = nil, nil, nil end
 		end
 		local group, groupRatio
@@ -925,7 +921,7 @@ end
 -- of two): their links can differ (unique ID, where it dropped, bonus list) while name, level, suffix
 -- and enchant, all the auction house and the price go by, are the same. nil while a name is missing.
 local function SameKey(link, k)
-	local name = link:match("|h%[(.-)%]|h")
+	local name = ns.LinkName(link)
 	local start = link:match("item:%d*:?%d*:?%d*:?%d*:?%d*:?%d*")
 	if not (name and name ~= "" and start and k) then return nil end
 	return start .. "@" .. (Num(k.itemLevel) or 0) .. ":" .. (Num(k.itemSuffix) or 0) .. "@" .. name
@@ -987,7 +983,7 @@ end
 
 local function FlushNames()
 	names.flush = nil
-	if db and db.tab == "sell" and ns.RefreshWindow then ns.RefreshWindow() end
+	if db and db.tab == "sell" then ns.RefreshWindow() end
 end
 
 -- One reread a moment later, however many reasons for it.
@@ -1109,7 +1105,7 @@ function ns.SellScan(reuse)
 							r.link, r.icon = info.hyperlink, info.iconFileID
 							-- a random-suffix item goes by its full name ("... of the Knight"): the link's
 							local base = GetItemInfo(id)
-							local full = r.link and r.link:match("|h%[(.-)%]|h")
+							local full = ns.LinkName(r.link)
 							if full == "" then full = nil end
 							r.name = full or base or r.name or ("item:" .. id)
 							r.variant = (not commodity and full and base and full ~= base) and true or nil
@@ -1228,7 +1224,7 @@ end
 function ns.SellWait(fn, arg, msg)
 	sell.pending = { fn = fn, arg = arg }
 	ns.SellStatus(msg)
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 -- Sends what waits once the auction house is free (every tick, VendorFloor.lua).
 function ns.SellPendingTick()
@@ -1318,11 +1314,11 @@ function ns.SellSearch(row, auto)
 			if sell.search == s then
 				sell.search = nil
 				if not s.auto then ns.SellStatus(L["No answer from the auction house. Click the item again."]) end
-				if ns.RefreshWindow then ns.RefreshWindow() end
+				ns.RefreshWindow()
 			end
 		end)
 	end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 	return true
 end
 
@@ -1332,7 +1328,7 @@ local function SameItem(s, info)
 	local k = info.itemKey
 	if type(k) == "table" and k.itemSuffix and s.key.itemSuffix and k.itemSuffix ~= s.key.itemSuffix then return false end
 	local want = s.row.variant and s.row.name
-	local have = want and info.itemLink and info.itemLink:match("|h%[(.-)%]|h")
+	local have = want and ns.LinkName(info.itemLink)
 	return not have or have == "" or have == want
 end
 
@@ -1398,7 +1394,7 @@ local function SearchAnswered(s)
 	else
 		ns.SellStatus(L["%s: current low %s."]:format(row.link or row.name, Money(a[1][1])))
 	end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 ---------------------------------------------------------------------------
@@ -1553,7 +1549,7 @@ local function QuickAnswered()
 		return ns.Send(AH.RequestMoreBrowseResults)
 	end
 	QuickRead(all)
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- fresh: only rows without a current low of this session (when the Sell tab opens).
@@ -1591,7 +1587,7 @@ function ns.SellStopScan(quiet)
 		-- nothing selected yet: the top row, searched when it has no current low (Ben, Dec 28)
 		if not sell.sel and SelectTop() and not sell.lows[sell.sel.key] then ns.SellSearch(sell.sel) end
 	end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- The next row, once nothing else is under way (the query itself waits for the game's throttle).
@@ -1628,7 +1624,7 @@ function ns.SellScanTick()
 			break
 		end
 	end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- Every tick: the Sell tab just opened (Settings > Selling: scan its bags), left, or a scan goes on.
@@ -1696,7 +1692,7 @@ local function AwaitPost(post)
 	C_Timer.After(POST_WAIT, function()
 		if sell.posting == post and not post.asking then
 			sell.posting = nil
-			if ns.RefreshWindow then ns.RefreshWindow() end
+			ns.RefreshWindow()
 		end
 	end)
 end
@@ -1740,7 +1736,7 @@ function ns.SellPost(row, all)
 	end
 	ns.SellStatus(L["Posting %s ×%d at %s …"]:format(row.link or row.name, units, Money(p.price)))
 	AwaitPost(post)
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 	return true
 end
 
@@ -1774,7 +1770,7 @@ local function PostWarning()
 			if sell.posting == post then sell.posting = nil end
 			if ns.PostNotSent then ns.PostNotSent(post.row.id) end
 			ns.SellStatus(L["Not posted."])
-			if ns.RefreshWindow then ns.RefreshWindow() end
+			ns.RefreshWindow()
 		end,
 	})
 end
@@ -1798,14 +1794,14 @@ local function Posted()
 		local text = L["Posted: %s ×%d at %s. %d wait until it sold or ran out."]:format(row.link or row.name, post.units, Money(post.price), left)
 		if ns.SellPostNext() then ns.SellNext(row) end
 		ns.SellStatus(text)
-		if ns.RefreshWindow then ns.RefreshWindow() end
+		ns.RefreshWindow()
 		return
 	end
 	if left > 0 then
 		row.count = left
 		sell.sel = row
 		ns.SellStatus(L["Posted: %s ×%d at %s. %d left: click the button for the next."]:format(row.link or row.name, post.units, Money(post.price), left))
-		if ns.RefreshWindow then ns.RefreshWindow() end
+		ns.RefreshWindow()
 		return
 	end
 	ns.SellStatus(L["Posted: %s ×%d at %s."]:format(row.link or row.name, post.units, Money(post.price)))
@@ -1815,7 +1811,7 @@ local function Posted()
 	if ns.SellPostNext() and not ns.SellNext(row) then
 		ns.SellStatus(L["Posted: %s ×%d at %s. All items done."]:format(row.link or row.name, post.units, Money(post.price)))
 	end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- "Post next" (#87): after a post or a skip, select the next item of the list still to do (behind
@@ -1866,53 +1862,44 @@ function ns.SellSetPrice(key, price)
 	db.sellPrices = db.sellPrices or {}
 	db.sellPrices[key] = (price and price > 0) and Coin(price, true) or nil
 	for _, r in ipairs(sell.rows) do if ns.OwnKey(r) == key then ns.SellPlan(r) end end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 function ns.SellSetFloor(id, price)
 	db.sellFloors = db.sellFloors or {}
 	db.sellFloors[id] = (price and price > 0) and Coin(price, true) or nil
 	for _, r in ipairs(sell.rows) do if r.id == id then ns.SellPlan(r) end end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
+end
+
+-- Asks for an amount per unit of a row (your price or your floor) and hands it to set.
+local function AskMoney(row, key, text, default, accept, set)
+	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Confirm) then return end
+	UI:Confirm(ns.ui and ns.ui.T, {
+		title = "VendorFloor", key = key, text = text, args = { row.link or row.name },
+		edit = { default = default and ns.PlainMoney(default) or "" },
+		accept = accept,
+		onAccept = function(_, text2)
+			local v = ns.ParseMoney(text2 or "")
+			if v and v > 0 then set(v) else ns.SellStatus(L["Price not recognised."]) end
+		end,
+	})
 end
 
 local function AskFloor(row)
-	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
-	if not (UI and UI.Confirm) then return end
 	local p = row.plan or ns.SellPlan(row)
-	UI:Confirm(ns.ui and ns.ui.T, {
-		title = "VendorFloor", key = "sellFloor",
-		text = L["Your floor per unit for %s (e.g. 12g 50s): below it the item is held. It is kept for this item until you clear it."],
-		args = { row.link or row.name },
-		edit = { default = p.floor and p.floor > 0 and ns.PlainMoney and ns.PlainMoney(p.floor) or "" },
-		accept = L["Set floor"],
-		onAccept = function(_, text)
-			local v = ns.ParseMoney and ns.ParseMoney(text or "")
-			if v and v > 0 then ns.SellSetFloor(row.id, v) else ns.SellStatus(L["Price not recognised."]) end
-		end,
-	})
+	AskMoney(row, "sellFloor",
+		L["Your floor per unit for %s (e.g. 12g 50s): below it the item is held. It is kept for this item until you clear it."],
+		p.floor and p.floor > 0 and p.floor or nil, L["Set floor"], function(v) ns.SellSetFloor(row.id, v) end)
 end
-
-function ns.SellAskPrice(row) return ns.sellAsk(row) end
 
 local function AskPrice(row)
-	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
-	if not (UI and UI.Confirm) then return end
 	local p = row.plan or ns.SellPlan(row)
-	UI:Confirm(ns.ui and ns.ui.T, {
-		title = "VendorFloor", key = "sellPrice",
-		text = L["Your price per unit for %s (e.g. 12g 50s). It is kept for this item until you clear it."],
-		args = { row.link or row.name },
-		edit = { default = p.price and ns.PlainMoney and ns.PlainMoney(p.price) or "" },
-		accept = L["Set price"],
-		onAccept = function(_, text)
-			local v = ns.ParseMoney and ns.ParseMoney(text or "")
-			if v and v > 0 then ns.SellSetPrice(ns.OwnKey(row), v) else ns.SellStatus(L["Price not recognised."]) end
-		end,
-	})
+	AskMoney(row, "sellPrice", L["Your price per unit for %s (e.g. 12g 50s). It is kept for this item until you clear it."],
+		p.price, L["Set price"], function(v) ns.SellSetPrice(ns.OwnKey(row), v) end)
 end
-
-ns.sellAsk = AskPrice
+ns.SellAskPrice = AskPrice
 
 -- How many prices you set yourself, and all of them gone at once (SellRows.lua asks first).
 function ns.SellOwnCount()
@@ -1924,7 +1911,7 @@ end
 function ns.SellClearPrices()
 	db.sellPrices = {}
 	for _, r in ipairs(sell.rows) do ns.SellPlan(r) end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- Hides an item on the Sell tab for good (Menu > Hidden on the Sell tab shows it again).
@@ -1934,7 +1921,7 @@ function ns.SellHide(row)
 	if sell.sel and sell.sel.id == row.id then sell.sel = nil end
 	ns.SellScan()
 	ns.SellStatus(L["Hidden on the Sell tab: %s. Settings > Hidden brings it back."]:format(row.link or row.name))
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- Left click on a row (frame.sell): select it and search its current low. Right click: your price.
@@ -2014,7 +2001,7 @@ function ns.SellSkip(row)
 	else
 		ns.SellStatus(L["%s: held, not posted. All items done."]:format(name))
 	end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 	return nextRow
 end
 

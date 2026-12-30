@@ -23,27 +23,35 @@ B.STEPS = {
 	{ key = "snipe", label = L["Snipe"] },
 }
 
+-- Sell, its first page, the top row: where posting starts (the bar's button, Today's Post).
+function ns.GoPost()
+	ns.SetSellPage("sell")
+	if ns.Side() ~= "sell" then ns.SetSide("sell") end
+	ns.SellTop()
+end
+
+-- New mail waiting, as far as the game tells.
+function ns.NewMail() return HasNewMail ~= nil and HasNewMail() == true end
+
 -- What is left of each step. waiting: units bought this session and not seen in the
 -- mailbox since (Trade.lua); the game only tells that there is new mail, not what.
 function B.State()
 	local s = {
 		mail = ns.mailWaiting or 0,
-		newMail = HasNewMail ~= nil and HasNewMail() == true,
-		vendor = ns.SellableUnits and ns.SellableUnits() or 0,
-		post = ns.SellTodo and ns.SellTodo() or 0,
+		newMail = ns.NewMail(),
+		vendor = 0,
+		post = ns.SellTodo(),
 		finds = ns.SnipeCount(),
 	}
 	s.next = s.post > 0 and ns.ShownSide() == "buy" and ns.FeatureOn("day") and "post" or nil
+	-- a walk through every bag slot: only for the bar's text, which shows only with a next step
+	if s.next then s.vendor = ns.SellableUnits() end
 	return s
 end
 
 -- To the next step.
 function B.Go()
-	if B.state and B.state.next == "post" then
-		if ns.SetSellPage then ns.SetSellPage("sell") end
-		if ns.Side() ~= "sell" then ns.SetSide("sell") end
-		if ns.SellTop then ns.SellTop() end
-	end
+	if B.state and B.state.next == "post" then ns.GoPost() end
 	B.Update()
 end
 
@@ -180,8 +188,8 @@ local MW, MH, RING = 252, 148, 28
 
 -- What stands under each step: state ("done", "now", nil) and text.
 function B.MerchantSteps(units, sold)
-	local mail, got, post = ns.mailWaiting or 0, ns.mailGot or 0, ns.SellTodo and ns.SellTodo() or 0
-	local waiting = mail > 0 or HasNewMail ~= nil and HasNewMail() == true
+	local mail, got, post = ns.mailWaiting or 0, ns.mailGot or 0, ns.SellTodo()
+	local waiting = mail > 0 or ns.NewMail()
 	return {
 		mail = { state = not waiting and "done" or nil,
 			text = mail > 0 and L["%d bought"]:format(mail) or waiting and L["new mail"] or got > 0 and L["%d collected"]:format(got) or L["done"] },

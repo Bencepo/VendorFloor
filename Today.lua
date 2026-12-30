@@ -102,7 +102,7 @@ end
 
 local function Mail()
 	local n = ns.mailWaiting or 0
-	if n > 0 or HasNewMail ~= nil and HasNewMail() == true then return { key = "mail", n = n } end
+	if n > 0 or ns.NewMail() then return { key = "mail", n = n } end
 end
 
 function T.Data()
@@ -129,11 +129,7 @@ end
 -- The window
 ---------------------------------------------------------------------------
 
-local function ToSell()
-	ns.SetSellPage("sell")
-	if ns.Side() ~= "sell" then ns.SetSide("sell") end
-	if ns.SellTop then ns.SellTop() end
-end
+local ToSell = ns.GoPost
 
 local KINDS = {
 	mail = { "bag", L["Collect your mail"], L["At the mailbox: collect what you bought and what sold."] },
