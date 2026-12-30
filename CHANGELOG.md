@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- Fixed: a click on a find in the Profit list could buy it at once. A click now only selects the find and checks it; a purchase needs a press of the button (or key) while it says "Buy".
+
 ## 2.0.0
 
 VendorFloor 2.0: VendorFloor becomes a full auction house addon. Three sides, Buy, Profit and Sell, a Waylaid tab with a goal planner, shopping lists, price history, statistics, cheapest bag items, a new look, and many fixes.

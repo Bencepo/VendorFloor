@@ -78,7 +78,6 @@ local ru = {
     ["Clears the purchases VendorFloor still counts as to sell, e.g. items you kept or sold elsewhere. Your ledger stays."] = "Исключает покупки, которые вы оставили себе или продали иначе. Журнал не очищается.",
     ["Click a find"] = "Выберите лот",
     ["Click this button to buy. Purchases come by mail: Collect purchases at the mailbox, Sell purchases at a merchant."] = "Нажмите для выкупа. Заберите покупки на почте. Лоты дешевле цены торговца можно сдать NPC кнопкой «Продать покупки».",
-    ["Click: buy. Right-click: hide or add to the watchlist. Alt+click: bug report."] = "Клик: купить. Правый клик: скрыть или добавить в список наблюдения. Alt+клик: отчёт об ошибке.",
     ["Click: more. Right-click: less."] = "Левый клик: больше. Правый: меньше.",
     ["Collect purchases (%d)"] = "Забрать покупки (%d)",
     ["Collected %d items."] = "Получено предметов: %d.",
