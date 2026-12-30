@@ -5,6 +5,7 @@
     "Libs",
     ".release",
     "tests",
+    "tools/layout",
     "web",
     ".github"
   ],
