@@ -2369,7 +2369,7 @@ function S.TryOnLink(r)
 		local _, plain = ns.GetItemInfo(res.id)
 		if plain then return plain end
 	end
-	return ("|cffffffff|H%s|h[%s]|h|r"):format(link or "item:" .. res.id, res.name or "?")
+	return ("|cffffffff|H%s|h[%s]|h|r"):format(link or ("item:" .. res.id), res.name or "?")
 end
 
 -- The game's modified click for the dressing room (Ctrl-click unless bound otherwise): tries the row's
@@ -2380,7 +2380,7 @@ function S.TryOn(r, button)
 	if IsModifiedClick then held = IsModifiedClick("DRESSUP") else held = IsControlKeyDown and IsControlKeyDown() end
 	if held ~= true then return false end
 	local res = r.result or (r.listing and S.sel)
-	local show = DressUpItemLink or DressUpLink
+	local show = _G.DressUpItemLink or _G.DressUpLink
 	if res and show and CanTryOn(res.id) then show(S.TryOnLink(r)) end
 	return true
 end
