@@ -1,6 +1,6 @@
 # VendorFloor
 
-**Buy, profit and sell at the auction house.** VendorFloor is a full auction house addon for WoW Forever. Search and buy with price history and shopping lists, find auctions that are worth more than they cost, and post your goods at the right price. A tab of its own in the auction house window; every purchase is your own click.
+**Snipe, buy and sell at the auction house.** VendorFloor is a full auction house addon for WoW Forever. Search and buy with price history and shopping lists, find auctions that are worth more than they cost, and post your goods at the right price. A tab of its own in the auction house window; every purchase is your own click.
 
 **Website:** https://bencepo.github.io/vendorfloor/
 
@@ -11,6 +11,10 @@
 - **Search.** The game's categories and filters, a search box with suggestions, and results with what is on sale, the usual price and the cheapest price. Search history included.
 - **Buying.** One auction per click, or stackable goods by amount. A question comes only when the price is far over the usual price.
 - **Groups.** What you want to flip, by type, suffix and level, or as a list of materials with a limit. Sorted into categories with one tick each and filled by the full scan.
+- **Disenchant.** A group of its own: green and blue gear below its disenchant value, from Forever's tables and your own results, filled by the full scan. The disenchant basket takes the bought items one click at a time.
+- **Market Flips.** Auctions far below their usual price, with the net profit after the 5% auction house cut. Can be switched off.
+- **Watchlist.** Items you want, each up to your own limit.
+- **Crafting.** Which of your recipes make a profit right now, and whether buying the product ready-made is cheaper. Reagent costs and profit also show in the game's profession window.
 - **Shopping lists.** Named lists with price limit, level, quality and quantity. Search a whole list in one go; import and export as text.
 - **Price history.** A chart of the last 21 days and a table of the days.
 - **Waylaid.** Every Waylaid Crate and Craftsman's Writ with what it asks for, gives and costs. The goal planner finds the cheapest way to an amount of favor or a reputation rank and buys the materials one click at a time.
@@ -18,10 +22,6 @@
 ## Snipe
 
 - **Vendor finds.** Auctions below what a merchant pays. Buy, collect from the mail and sell, each with one button.
-- **Disenchant finds.** Under Buy > Groups: green and blue gear below its disenchant value, from Forever's tables and your own results, filled by the full scan. The disenchant basket takes the bought items one click at a time.
-- **Market Flips.** Auctions far below their usual price, with the net profit after the 5% auction house cut. Falling markets and thin listings are skipped. Can be switched off.
-- **Crafting.** Which of your recipes make a profit right now, and whether buying the product ready-made is cheaper. Reagent costs and profit also show in the game's profession window.
-- **Watchlist.** A sound of its own the moment a watched item turns up within your price limit.
 - **Continuous mode.** Rescans on its own and announces finds with a sound. Big finds are checked first and shown at once.
 - **Purchase limits.** Optional: a maximum price per purchase and the units bought per click.
 
@@ -42,7 +42,7 @@
 ## How to use
 
 - Open the auction house and click the VendorFloor tab, then pick Snipe, Buy or Sell at the top.
-- Snipe: press Start. The best find shows on top; the first click checks it against the live auctions, the next one buys it. At the mailbox: Collect purchases; at a merchant: Sell.
+- Snipe: press "Start sniping". The best find shows on top; the first click checks it against the live auctions, the next one buys it. At the mailbox: Collect purchases; at a merchant: Sell.
 - One key for everything: a key binding or a macro clicks the main button on screen: check, buy, post, skip, cancel.
 - `/vf` shows or hides VendorFloor at the auction house, `/vf menu` opens the menu with all settings.
 
