@@ -10,3 +10,4 @@
 - Right-click in the bags attaches, a click takes out. Beyond 12 items the next letter goes out after the server has confirmed the last. Gold and message go with the first. A refusal or a missing answer stops the run, nothing is sent again by itself.
 - Gold to somebody else than your own characters, C.O.D. and an unknown recipient ask once more. The key and the macro never press Send.
 - Letters open in the window: take, pay (asks), reply, return (asks), delete (asks, only when empty). Collect all still leaves them alone.
+- Your auctions: on sale, in the mail and total each stand in the middle of their third, the two hints under the amount they belong to.
