@@ -20,6 +20,8 @@
 
 - **Disenchant shows how many**: the list has a "Units" column now, the auctions that are worth it at your minimum profit.
 
+- **Sell says where a price comes from**: under it stands in small what it follows, such as "like similar items", "usual price" or "2 tries unsold", in place of short tags like "sim" and "mkt". The same under a current low that does not count ("too high, ignored").
+
 - **Try it on**: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character.
 
 ### Fixed

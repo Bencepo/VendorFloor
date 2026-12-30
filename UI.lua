@@ -41,6 +41,9 @@ ns.COL_WIDTHS = {
 	auctions = { qty = 44, profit = 80, unit = 150, value = 104, price = 104 },
 	sell = { qty = 44, profit = 100, unit = 96, value = 104, price = 172 }, -- the price or why there is none
 }
+-- The Sell list's rows are taller: under a price stands in small what it comes from (Ben, Dec 30; SellRows.lua).
+ns.ROW_HEIGHTS = { sell = 32 }
+function ns.RowHeight() return ns.ROW_HEIGHTS[ns.ui and ns.ui.colKind or "default"] or ROW_HEIGHT end
 function ns.LayoutColumns(auctions, sell)
 	local ui = ns.ui
 	local kind = auctions and "auctions" or sell and "sell" or "default"
@@ -49,17 +52,29 @@ function ns.LayoutColumns(auctions, sell)
 	ui.colKind = kind
 	local widths = ns.COL_WIDTHS[kind]
 	local x = -6
+	for i, row in ipairs(ui.rows) do
+		row:SetHeight(ns.RowHeight())
+		row:SetPoint("TOPLEFT", 12, -ns.LIST_TOP() - (i - 1) * ns.RowHeight())
+		row.colX = row.colX or {}
+	end
 	for _, key in ipairs(COL_ORDER) do
 		local w = widths[key]
 		ui.hdrCells[key]:SetWidth(w)
 		for _, row in ipairs(ui.rows) do
 			local fs = row[key]
+			row.colX[key] = x
 			fs:ClearAllPoints()
 			fs:SetPoint("RIGHT", x, 0)
 			fs:SetWidth(w - COL_GAP)
 		end
 		x = x - w
 	end
+	-- the name ends at the column's edge, not at the price: that one moves up for its note
+	for _, row in ipairs(ui.rows) do
+		row.nameX = x + COL_GAP - 6
+		row.name:SetPoint("RIGHT", row, "RIGHT", row.nameX, 0)
+	end
+	ns.LayoutRows()
 end
 
 -- Profit per unit: net profit spread over the units (several price levels: the average),
@@ -863,7 +878,9 @@ local AHT = {
 function AHT.Layout(f)
 	f = f or ns.ui
 	if not f or not f.rows then return end
-	ns.ROWS = max(3, min(AHT.maxRows, floor((f.body:GetHeight() - AHT.top - AHT.bottom) / ROW_HEIGHT)))
+	local high = f.body:GetHeight()
+	if type(high) ~= "number" then return end
+	ns.ROWS = max(3, min(AHT.maxRows, floor((high - AHT.top - AHT.bottom) / ns.RowHeight())))
 	for i = ns.ROWS + 1, AHT.maxRows do f.rows[i]:Hide() end
 end
 
@@ -880,6 +897,7 @@ function ns.PlaceBody()
 	ns.ui.body:SetPoint("BOTTOMRIGHT", 0, ns.DayBar and ns.DayBar.Room() or 0)
 end
 function ns.LayoutRows() AHT.Layout() end
+function ns.LIST_TOP() return AHT.top end
 
 local function PlaceWindow()
 	ns.ui:ClearAllPoints()

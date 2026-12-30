@@ -67,7 +67,7 @@ local function ShowPill(row, s)
 	if not own then
 		if b and b:IsShown() then
 			b:Hide()
-			row.name:SetPoint("RIGHT", row.price, "LEFT", -6, 0)
+			if row.nameX then row.name:SetPoint("RIGHT", row, "RIGHT", row.nameX, 0) else row.name:SetPoint("RIGHT", row.price, "LEFT", -6, 0) end
 		end
 		return
 	end
@@ -91,28 +91,42 @@ local function ShowPill(row, s)
 	row.name:SetPoint("RIGHT", b, "LEFT", -6, 0)
 end
 
--- The tag before a price that is not the exact live low (Sell.lua ns.SellSourceTag): a text of its
--- own left of the amount, so the amount is never cut; the name ends before it.
-local function ShowTag(row, s)
-	local tag = s and not s.auctionID and ns.SellSourceTag(s.plan)
-	local fs = row.srcTag
-	if not tag then
-		if fs and fs:IsShown() then
-			fs:Hide()
-			if not (row.ownPill and row.ownPill:IsShown()) then row.name:SetPoint("RIGHT", row.price, "LEFT", -6, 0) end
-		end
-		return
-	end
+-- A small line under an amount of the Sell list, the amount moved up for it: what the price comes from, why the
+-- current low does not count (Sell.lua ns.SellPriceNote, ns.SellLowNote).
+local NOTE_UP, NOTE_DOWN = 6, -7
+local function ShowNote(row, key, text, strong)
+	local at, notes = row[key], row.notes
+	local fs = notes and notes[key]
+	if not text and not (fs and fs:IsShown()) then return end
+	local x = row.colX and row.colX[key] or -6
+	at:ClearAllPoints()
+	at:SetPoint("RIGHT", x, text and NOTE_UP or 0)
+	if not text then return fs:Hide() end
 	if not fs then
-		fs = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-		row.srcTag = fs
+		fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		local font, _, flags = fs:GetFont()
+		if font then fs:SetFont(font, 10, flags) end
+		fs:SetJustifyH("RIGHT")
+		fs:SetWordWrap(false)
+		row.notes = notes or {}
+		row.notes[key] = fs
 	end
-	fs:SetText(tag)
+	local C = ns.C and ns.C.muted
+	if strong then fs:SetTextColor(0.88, 0.71, 0.35) elseif C then fs:SetTextColor(C[1], C[2], C[3]) end
 	fs:ClearAllPoints()
-	local wide = row.price:GetStringWidth()
-	fs:SetPoint("RIGHT", row.price, "RIGHT", -(ceil(type(wide) == "number" and wide or 0) + 5), 0)
+	fs:SetPoint("RIGHT", x, NOTE_DOWN)
+	fs:SetWidth(at:GetWidth())
+	ns.FitLine(fs, text)
 	fs:Show()
-	row.name:SetPoint("RIGHT", fs, "LEFT", -6, 0)
+end
+
+local function ShowNotes(row, s)
+	local p = s and not s.auctionID and s.plan
+	local search = ns.sell and ns.sell.search
+	local asking = search and search.auto and search.row == s -- "…" in place of the price
+	local pill = row.ownPill and row.ownPill:IsShown()
+	if p and not (asking or pill) then ShowNote(row, "price", ns.SellPriceNote(p)) else ShowNote(row, "price") end
+	ShowNote(row, "value", p and ns.SellLowNote(p) or nil)
 end
 
 ---------------------------------------------------------------------------
@@ -540,7 +554,7 @@ end
 function ns.DecorateRow(row, s)
 	ShowReady(row, s)
 	ShowPill(row, s)
-	ShowTag(row, s)
+	ShowNotes(row, s)
 	local at = s and s.auctionID and Find.lit[s]
 	if at and not row.find then
 		row.find = row:CreateTexture(nil, "BACKGROUND", nil, 1)

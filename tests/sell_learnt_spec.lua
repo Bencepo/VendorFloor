@@ -89,7 +89,8 @@ describe("the Sell price and what sells", function()
 		local row = { id = 7, name = "Gloves", key = "k", count = 1, deposit = 10 }
 		local _, price, low = ns.SellColumns(row)
 		assert.is_nil(price:find("hold", 1, true))
-		assert.truthy(low:find("(73", 1, true), low)
+		assert.truthy(low:find("73", 1, true), low)
+		assert.equal("too high, ignored", ns.SellLowNote(p))
 		-- worth more than the break-even: that price
 		worth, asked = 4000, 20000
 		p = Plan()

@@ -76,7 +76,7 @@ describe("sell names and ready rows", function()
 		local fake = { CreateTexture = function() return tex end }
 		ns.C = ns.C or { gold = { 1, 0.8, 0 } }
 		row.plan.hold = nil
-		ns.SellSourceTag = nothing
+		ns.SellPriceNote = nothing
 		local text = setmetatable({}, { __index = function() return nothing end })
 		fake.name, fake.price = text, text
 		ns.DecorateRow(fake, row)

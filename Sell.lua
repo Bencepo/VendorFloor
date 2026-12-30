@@ -795,16 +795,30 @@ function ns.SellRuleText(p)
 	return text
 end
 
--- A short tag before the price in the list when it is neither the exact item's live low nor your own
--- price; nil: none (also for held rows, which show no amount).
-local SOURCE_TAG = { substitute = L["sim"], similar = L["sim"], group = L["grp"], market = L["mkt"], cap = L["cap"],
-	target = L["tgt"], sold = L["sold"], new = L["new"], same = L["own"] }
 local STEP_TEXT = { L["same suffix, level ±3"], L["same suffix, level ±5"], L["same stats, level ±5"],
 	L["any suffix, level ±5"] }
-function ns.SellSourceTag(p)
-	if not (p and p.price) or p.vendor or p.hold or p.waits then return nil end
-	if p.rule == "low" then return p.lowOld and "~" or nil end
-	return SOURCE_TAG[p.rule]
+-- What a price in the list comes from, small under it (Ben, Dec 30, sketch "vf_sell_preisherkunft" B; the short tags
+-- "sim", "mkt" and so on explained nothing). nil: the current low, your own price, or no price at all, which says why
+-- itself. The second value: it was changed by what your auctions did.
+local SOURCE_NOTE = { substitute = L["like similar items"], similar = L["like similar items"], group = L["from your group"],
+	market = L["usual price"], cap = L["capped by the low"], target = L["your target"], sold = L["your last sales"],
+	new = L["no offers yet"], same = L["same as yours"] }
+function ns.SellPriceNote(p)
+	if not (p and p.price) or p.vendor or p.hold or p.waits or p.rule == "yours" then return nil end
+	if p.lowered then
+		if p.staleHours then return L["%d h unsold"]:format(p.staleHours), true end
+		local n = p.history and p.history.fails or 0
+		return n > 1 and L["%d tries unsold"]:format(n) or n == 1 and L["1 try unsold"] or L["ran out unsold"], true
+	end
+	if p.raised then return L["raised to cover your cost"], true end
+	return SOURCE_NOTE[p.rule]
+end
+
+-- The same under the current low: an offer that does not count, or one that was not looked up now.
+function ns.SellLowNote(p)
+	if not p then return nil end
+	if p.low then return p.lowOld and L["last scan"] or nil end
+	return p.tooHigh and L["too high, ignored"] or p.ignored and L["too low, ignored"] or nil
 end
 
 -- Where such a price comes from, with its reference, for the tooltip.
@@ -2206,11 +2220,6 @@ function ns.SellTop()
 	if not sell.sel and not sell.all and SelectTop() and not sell.lows[sell.sel.key] then ns.SellSearch(sell.sel) end
 end
 
--- An amount without its coin colours, for a price that does not count.
-local function PlainCoins(copper)
-	return (Money(copper):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
-end
-
 -- Why there is no price to post at, in the price column (Ben, Dec 29: "waits" and "hold" said too little): what is
 -- up already, what the price would be below of, and what giving it up brings.
 local function NoPrice(p)
@@ -2228,10 +2237,10 @@ function ns.SellColumns(row)
 	if row.auctionID then return ns.OwnColumns(row) end
 	local p = ns.SellPlan(row)
 	local price = not p.price and "–" or NoPrice(p) or Money(p.price)
-	-- a listing left out (far too high or too low) shows in grey and brackets: it is there, but sets no price
+	-- a listing left out (far too high or too low): the note under it says that it sets no price
 	local left = not p.low and (p.tooHigh or p.ignored)
-	local low = p.low and ((p.lowOld and "~" or "") .. (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low)))
-		or left and "|cff8a8272(" .. PlainCoins(left) .. ")|r" or "–"
+	local low = p.low and (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low))
+		or left and Money(left) or "–"
 	-- coin colours and a small arrow (Ben, Dec 24), not the whole number in green
 	-- price x units after the 5% cut; the deposit comes back with a sale and is named in the tooltip
 	local net = p.price and not p.hold and not p.waits and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5)) or "–"

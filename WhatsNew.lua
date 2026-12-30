@@ -11,6 +11,7 @@ ns.WhatsNew = {
 	{ 1, "One sound per find: it plays the moment the find is there, not again at the end of the round. The ready sound is left for purchases you started." },
 	{ 1, "Buy 75 of them: set an amount for goods that do not stack, too. Every auction is still one click, the button counts along (\"Buy 13 of 75\") and stops when you have them. When the next one is clearly dearer than the first, it asks for a second click." },
 	{ 1, "Disenchant shows how many: the list has a \"Units\" column now, the auctions that are worth it at your minimum profit." },
+	{ 1, "Sell says where a price comes from: under it stands in small what it follows, such as \"like similar items\", \"usual price\" or \"2 tries unsold\", in place of short tags like \"sim\" and \"mkt\". The same under a current low that does not count (\"too high, ignored\")." },
 	{ 1, "Try it on: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character." },
 	{ "h", "Fixed" },
 	{ 1, "Sell: a purchase nobody else lists is no longer held as \"below cost\" after it ran out unsold. It goes up at your break-even again." },
@@ -55,4 +56,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "165808d6"
+ns.WhatsNewSum = "65c4633a"
