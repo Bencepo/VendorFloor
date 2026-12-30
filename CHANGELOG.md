@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Snipe: a click on a find in the list no longer buys it. It only selects the find and checks it; a purchase needs a press of the button (or key) while it says "Buy".
 - Sell: a purchase nobody else lists is no longer held as "below cost" after it ran out unsold. It goes up at your break-even again.
 - Full scan: after a long break the auction house does not answer at first. One click is enough now: VendorFloor asks again by itself for up to two and a half minutes, and the other searches go on meanwhile.
 - Your auctions: "In the mail" follows every sale at once. Parts of a stack count, too, and sales that left the auction house's list stay counted after closing it or a /reload.

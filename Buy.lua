@@ -412,30 +412,26 @@ end
 
 local BUSY = { quoting = true, confirming = true, bought = true, failed = true }
 
--- Hot deals: a find checked a few seconds ago is bought on the first click, without a new
--- search. The auction keeps its buyout, so the price cannot have risen; should it be sold
--- by now, the next auction of the item is tried (PurchaseFailed).
-local function BuyNow(d, prepareOnly)
+-- Hot deals: a find checked a few seconds ago is ready to buy without a new search. The auction
+-- keeps its buyout, so the price cannot have risen; should it be sold by now, the next auction
+-- of the item is tried (PurchaseFailed). It never buys by itself: only a press of the button that
+-- says "Buy" does (2.1.2: a click on a row bought at once, a player only wanted to look at it).
+local function MakeReady(d)
 	local b = d.best
 	if d.commodity or not b or not d.bestAt or GetTime() - d.bestAt > 15 or triedBids[b.auctionID] then return false end
 	wipe(buy)
 	buy.state, buy.deal, buy.t, buy.purpose = "item_ready", d, GetTime(), "buy"
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = b.auctionID, b.buyout, b.quantity, b.vendor, b.link
 	buy.grouped = b.grouped
-	if prepareOnly then
-		-- ready to buy: the next click places the bid without another search
-		ns.Log("ready at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
-		SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(b.link or d.link or d.name, b.quantity,
-			Money(b.buyout), Money(b.vendor * b.quantity)))
-		ns.FindsChanged()
-		return true
-	end
-	ns.Log("buy at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
-	Action()
-	return buy.state == "bought"
+	ns.Log("ready at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
+	SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(b.link or d.link or d.name, b.quantity,
+		Money(b.buyout), Money(b.vendor * b.quantity)))
+	ns.FindsChanged()
+	return true
 end
 
-local function Select(d, click)
+-- Picks a find and gets it ready to buy. Never a purchase.
+local function Select(d)
 	local state = buy.state
 	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
 	if state == "quote_ok" then CancelQuote() end
@@ -447,7 +443,7 @@ local function Select(d, click)
 		table.insert(queue, 1, buy.deal)
 		ns.pendingSend, ns.sentAt = nil, nil
 	end
-	if state ~= "quote_ok" and BuyNow(d, not click) then
+	if state ~= "quote_ok" and MakeReady(d) then
 		ns.selected = d
 		return
 	end
@@ -492,7 +488,7 @@ function VendorFloor_BuyNext()
 	end
 	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
 	local d = (ns.selected and deals[ns.selected.k] and Shown(ns.selected) and ns.selected) or ns.BestFind(View())
-	if d then Select(d, true) end
+	if d then Select(d) end
 end
 
 -- A confirmed purchase: more of this find below the vendor price? Else on to the next find.

@@ -3,6 +3,7 @@
 local _, ns = ...
 ns.WhatsNew = {
 	{ "h", "Fixed" },
+	{ 1, "Snipe: a click on a find in the list no longer buys it. It only selects the find and checks it; a purchase needs a press of the button (or key) while it says \"Buy\"." },
 	{ 1, "Sell: a purchase nobody else lists is no longer held as \"below cost\" after it ran out unsold. It goes up at your break-even again." },
 	{ 1, "Full scan: after a long break the auction house does not answer at first. One click is enough now: VendorFloor asks again by itself for up to two and a half minutes, and the other searches go on meanwhile." },
 	{ 1, "Your auctions: \"In the mail\" follows every sale at once. Parts of a stack count, too, and sales that left the auction house's list stay counted after closing it or a /reload." },
@@ -48,4 +49,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "ae38a59b"
+ns.WhatsNewSum = "5eb6dea5"
