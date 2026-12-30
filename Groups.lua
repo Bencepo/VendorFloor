@@ -2595,14 +2595,45 @@ do
 		if hit ~= nil then return hit end
 		hit = false
 		for _, group in ipairs(run.groups) do
-			if not G.IsMat(group) then
-				local texts = G.Texts(group.text)
+			local texts = not G.IsMat(group) and G.Texts(group.text)
+			if texts and (texts[1] or not group.qmin) then -- (a quality alone: Rare)
 				if HasText(texts, text) then hit = true break end
 				for _, t in ipairs(texts) do if not t:find("^of ") then hit = "name" end end
 			end
 		end
 		run.wanted[num] = hit
 		return hit
+	end
+
+	-- Does a group that names a quality and no text ("all blue rings") take this item? nil: its quality is not
+	-- known yet. Such groups fit every name: asked by name, every row of the search was loaded (Ben, Dec 30:
+	-- "evaluating" for minutes with 28 groups for blue items).
+	local function Rare(run, id)
+		local hit = run.rare[id]
+		if hit ~= nil then return hit end
+		hit = false
+		for _, group in ipairs(run.groups) do
+			if group.qmin and not G.IsMat(group) and not G.Texts(group.text)[1] and TypeFits(group.type, id, group.qmin) then
+				local known = C_Item.IsItemDataCachedByID
+				local quality = (not known or G.fit.Cached(id)) and ns.KeepItemInfo(id) and G.Quality(id) or nil
+				if not quality then return nil end
+				if quality >= group.qmin and quality <= (group.qmax or group.qmin) then hit = true break end
+			end
+		end
+		run.rare[id] = hit
+		return hit
+	end
+
+	-- Asks for an item's data, LOADS new ones a look: thousands at once and the client forgets the first.
+	local LOADS, AGAIN = 200, 5
+	local function Load(run, id)
+		local look, get = run.prog and run.prog.reads or 0, C_Item.RequestLoadItemDataByID
+		if run.loadLook ~= look then run.loadLook, run.loads = look, 0 end
+		local at = run.loading[id]
+		if get and run.loads < LOADS and (not at or look - at >= AGAIN) then
+			run.loading[id], run.loads = look, run.loads + 1
+			get(id)
+		end
 	end
 
 	local function Entry(b, name, info)
@@ -2619,13 +2650,18 @@ do
 		local key = b.itemKey
 		local id, num = key.itemID, key.itemSuffix or 0
 		run.wanted, run.askedFor, run.odd, run.check = run.wanted or {}, run.askedFor or {}, run.odd or {}, run.check or {}
+		run.rare, run.loading = run.rare or {}, run.loading or {}
 		local texts = Learned()
 		local known = C_Item and C_Item.IsItemDataCachedByID
 		local cached = known and G.fit.Cached
 		-- gear without a suffix goes by the item's own name; where the rows carry suffixes, one that no
 		-- group's text can mean is not loaded
 		if num == 0 and G.IsGear(id) then
-			if G.Tells(run, id) and not Wanted(run, 0, "") and cached and not cached(id) then return false end
+			if G.Tells(run, id) and not Wanted(run, 0, "") and cached then
+				local rare = Rare(run, id)
+				if rare == nil then return Load(run, id) end
+				if not rare and not cached(id) then return false end
+			end
 			local base = GetItemInfo(id)
 			return base and Entry(b, base) or nil
 		end
@@ -2633,7 +2669,8 @@ do
 		local n = run.askedFor[num] or 0
 		-- the row that checks a kept text is asked until its answer is there
 		if text and n > 0 and run.check[num] ~= b then
-			local want = Wanted(run, num, text)
+			-- (gear with a suffix is green but for a handful: its quality counts once known, nothing waits for it)
+			local want = Wanted(run, num, text) or Rare(run, id) == true
 			-- nothing is loaded for an item no group wants; a known one still helps to price similar items
 			if not want and cached and not cached(id) then return false end
 			local base = GetItemInfo(id)
