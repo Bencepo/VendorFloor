@@ -2,6 +2,16 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ "h", "Fixed" },
+	{ 1, "Snipe: a click on a find in the list no longer buys it. It only selects the find and checks it; a purchase needs a press of the button (or key) while it says \"Buy\"." },
+	{ 1, "Sell: a purchase nobody else lists is no longer held as \"below cost\" after it ran out unsold. It goes up at your break-even again." },
+	{ 1, "Full scan: after a long break the auction house does not answer at first. One click is enough now: VendorFloor asks again by itself for up to two and a half minutes, and the other searches go on meanwhile." },
+	{ 1, "Your auctions: \"In the mail\" follows every sale at once. Parts of a stack count, too, and sales that left the auction house's list stay counted after closing it or a /reload." },
+	{ 1, "Buying many of an item that does not stack: the list stays where it is instead of starting anew after a purchase, and other auctions at the same price go first, without a wait." },
+	{ 1, "Groups: a live search with a group that names only a quality (all blue rings, for example) no longer stays at \"evaluating\" for minutes." },
+	{ 1, "Groups: a new, imported or changed group starts with the prices VendorFloor has already seen. Deleting your groups and importing them again no longer costs what they had learned." },
+	{ 1, "Russian: the translation is complete, 433 more texts. Thanks, Nafancheg (#170)." },
+	{ "h", "Version 2.1.1-beta" },
 	{ 1, "Fixed: gear without a suffix that you bought to sell again was handed to the merchant or put in the disenchant basket." },
 	{ 1, "Fixed: an item with a suffix bought before its data had loaded was booked as the plain item, so its price paid was lost." },
 	{ "h", "Version 2.1.0-beta" },
@@ -39,4 +49,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "71d41c7b"
+ns.WhatsNewSum = "5eb6dea5"

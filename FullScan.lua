@@ -2,6 +2,7 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 
 local _, ns = ...
+ns.loadedAt = GetTime()
 local AH = C_AuctionHouse
 local GetItemInfo = ns.GetItemInfo
 local floor, min, max = math.floor, math.min, math.max
@@ -84,6 +85,7 @@ local function KeyFor(itemID, link, equipLoc)
 end
 
 local function BeginFull(phase)
+	if phase == "arriving" then ns.fullWarm = nil end
 	if buy.purpose == "check" then wipe(buy) end
 	ns.pendingSend, ns.sentAt = nil, nil
 	wipe(full)
@@ -107,32 +109,30 @@ local function Mark(step)
 end
 ns.FullMark = Mark
 
--- Only straight from a click: the auction house does not answer one sent later, once a search was out
--- of the way (Ben's tests, Nov and Dec 28 2026).
-local function SendFull(now)
-	full.phase, full.t0, full.sends = "waiting", now, (full.sends or 0) + 1
-	if full.sends == 1 or not ns.fullTimes then Mark("sent") else Mark("sent again") end
-	-- the list there before the request: the client keeps it over a /reload (Ben, Dec 28)
-	full.before = AH.GetNumReplicateItems and AH.GetNumReplicateItems() or 0
-	ns.FullLog("request %d sent after %.1f s, %d auctions there before", full.sends, now - (full.began or now), full.before)
-	-- a request may use up the 15 minutes at the auction house even when no answer comes
-	ns.FullLog("the request before it: %s", db.fullAsked and ("%d s ago"):format(time() - db.fullAsked) or "not known")
-	db.fullAsked = time()
+-- The request itself; how: "click" or "by itself".
+local function Ask(how, now)
+	ns.FullLog("request (%s): %d auctions there before, the last request %s, %.0f s after loading, %.0f s after the auction house opened", how,
+		AH.GetNumReplicateItems and AH.GetNumReplicateItems() or 0, db.fullAsked and ("%d s ago"):format(time() - db.fullAsked) or "not known",
+		now - (ns.loadedAt or now), now - (ns.openedAt or now))
+	db.fullAsked, ns.fullLost = time(), nil
 	ns.fullAsking = true
 	AH.ReplicateItems()
 	ns.fullAsking = nil
 end
 
--- Another click sends the request: at once when the line was busy at the first click, else after a while
--- without an answer (a big auction house takes some seconds). Never sent without a click (Ben, Dec 28).
--- Not early (Ben, Dec 29): one click on Dec 28 brought 207,872 auctions within 15 s; asked again after 8 s he clicked
--- anew and got nothing. A second request may cost the answer to the first.
-local AGAIN = 45
+-- Straight from a click. The tries after an unanswered one: ns.WarmTick.
+local function SendFull(now)
+	full.phase, full.t0, full.sends = "waiting", now, (full.sends or 0) + 1
+	if full.sends == 1 or not ns.fullTimes then Mark("sent") else Mark("sent again") end
+	-- the list there before the request: the client keeps it over a /reload (Ben, Dec 28)
+	full.before = AH.GetNumReplicateItems and AH.GetNumReplicateItems() or 0
+	Ask("click", now)
+end
+
+-- Another click sends the request when the line was busy at the first one: a search was still under way, now it is
+-- free. Never sent without a click (Ben, Dec 28). One without an answer ends after FULL_WAIT, the button is ready again.
 function ns.FullAgain()
-	if not full.active or not AH.IsThrottledMessageSystemReady() then return false end
-	-- not sent yet: a search was still under way at the click, now the line is free
-	if full.phase == "sending" then return true end
-	return full.phase == "waiting" and GetTime() - full.t0 > AGAIN
+	return full.active and full.phase == "sending" and AH.IsThrottledMessageSystemReady() or false
 end
 
 -- The click on Full scan wins over every search under way (Ben, Dec 27: it took long to start). Those it
@@ -199,6 +199,50 @@ ns.StartFull = function()
 		SetStatus(L["Full scan: a search was still under way. Click again."])
 	end
 	ns.Refresh()
+end
+
+-- No answer (Ben, Dec 29 and 30: 14 requests in his log). Up to 95 minutes after the last request each was
+-- answered within 0.2 s; after 3 hours and more none was, until another one 43, 112 and 675 s after the first.
+-- So the auction house seems to need a while after a long break. Meanwhile the other searches go on, and the
+-- request goes out again at these seconds after the first one; a click sends it at once.
+local WARM = { 20, 32, 44, 56, 70, 85, 100, 120, 150 }
+
+function ns.WarmTick(now)
+	local w = ns.fullWarm
+	if not w or not ns.ahOpen or full.active then return end
+	if w.sent and (AH.GetNumReplicateItems() or 0) ~= w.before then return ns.WarmAnswer() end
+	local at = WARM[w.i]
+	if not at then
+		if now - w.sent < 5 then return end
+		ns.fullWarm = nil
+		local msg = L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."]
+		ns.FullLog("given up after %.0f s", now - w.at)
+		SetStatus(msg)
+		Print(msg)
+		return ns.UpdateFullButton()
+	end
+	if now - w.at < at or buy.state and buy.purpose ~= "check" or craft.active or not AH.IsThrottledMessageSystemReady() then return end
+	w.i, w.sent, w.before = w.i + 1, now, AH.GetNumReplicateItems() or 0
+	Ask("by itself", now)
+end
+
+-- The answer to one of those tries: on with the scan, as after a click.
+function ns.WarmAnswer()
+	local w = ns.fullWarm
+	if not (w and w.sent) or full.active or buy.state and buy.purpose ~= "check" then return false end
+	local now = GetTime()
+	ns.FullLog("answer to the request sent by itself after %.1f s, %.0f s after the first click", now - w.sent, now - w.at)
+	if craft.active then ns.StopCraftScan() end
+	if scan.active then ns.StopScan() end
+	wipe(queue)
+	wipe(queued)
+	MakeWay()
+	BeginFull("arriving")
+	ns.fullWarm = nil
+	full.count, full.stableAt = AH.GetNumReplicateItems(), now
+	Mark("sent")
+	ns.Refresh()
+	return true
 end
 
 -- A full scan started by another addon (its full scan or autoscan) uses up the
@@ -453,11 +497,17 @@ local function FinishFull(failed)
 		full.active, full.phase = false, nil
 		-- an unanswered request did not use up the auction house's 15 minutes: allow a retry
 		db.lastFull = full.prevLast
-		-- in the chat too: the pages do not all show the status line (Ben, Dec 28: "nothing happened")
-		local msg = L["Full scan: the auction house did not answer. Click \"Full scan\" to try again."]
+		ns.fullLost = GetTime() -- VendorFloor.lua: an answer after all goes to the log
 		ns.FullLog("no answer after %.0f s", GetTime() - (full.t0 or GetTime()))
+		-- in the chat too: the pages do not all show the status line (Ben, Dec 28: "nothing happened")
+		local msg = L["Full scan: the auction house needs a moment after a long break. It starts by itself, usually within two minutes."]
 		SetStatus(msg)
-		Print(msg)
+		if not ns.fullWarm then
+			ns.fullWarm = { at = full.began or GetTime(), i = 1 }
+			Print(msg)
+		end
+		-- a late answer to this one counts, too
+		ns.fullWarm.sent, ns.fullWarm.before = full.t0 or GetTime(), full.before or 0
 		ns.Refresh()
 		return
 	end
@@ -658,10 +708,12 @@ local function FullTick(now)
 		if n and n > 0 and full.before and n ~= full.before then
 			-- the answer came without its event: the list is another one than at the request
 			full.phase, full.count, full.stableAt = "arriving", n, now
+			ns.fullWarm = nil
 			ns.FullMark("answer without event")
 			ns.FullLog("answer without event after %.1f s (%d auctions)", now - full.t0, n)
 		elseif now - full.t0 > FULL_REUSE and n and n > 0 and n ~= own then
 			full.phase, full.count, full.stableAt = "arriving", n, now
+			ns.fullWarm = nil
 			ns.FullMark("list of before")
 			ns.FullLog("no answer, reading the list that was there (%d auctions)", n)
 		elseif now - full.t0 > FULL_WAIT then

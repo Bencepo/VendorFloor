@@ -594,7 +594,7 @@ function G.FolderMenu(anchor, name)
 	if not shown then G.AskRenameFolder(name) end
 end
 
--- Saves a new group or the changes of one. A changed filter starts its samples again.
+-- Saves a new group or the changes of one. A changed filter takes its samples anew (G.FillNow).
 function G.Save(group, values)
 	local new = not group
 	group = group or { samples = {} }
@@ -630,6 +630,7 @@ function G.Save(group, values)
 	if new then G.All()[#G.All() + 1] = group end
 	G.sel, G.folderSel = group, nil
 	G.PruneFolders()
+	if not next(group.samples or {}) then G.FillSoon() end
 	ns.RefreshWindow()
 	return group
 end
@@ -957,3 +958,137 @@ end
 
 -- What the tab (Groups.lua) uses of it.
 G.edit = { FolderView = FolderView, PercentBox = PercentBox, ShowNumber = ShowNumber }
+
+---------------------------------------------------------------------------
+-- Comparison prices for a group that has none (Ben, Dec 30: he deleted his groups and imported them again, and
+-- everything they had learned was gone). The prices were never the group's: what scans and searches saw is in
+-- db.lows and db.lowDays, by item. A new, imported or changed group takes the ones that fit it from there.
+-- Only weapons whose suffix no key tells are not in there: G.Sample keeps those in db.gearNamed.
+---------------------------------------------------------------------------
+
+G.FILL = { WAIT = 0.2, LOOKS = 25, LOADS = 200, BUDGET = 3 }
+
+-- [price key] = the time it was seen
+local function StoredKeys()
+	local at, cut = {}, time() - G.KEEP_DAYS * 86400
+	for pk, days in pairs(db.lowDays or {}) do
+		local last
+		for d in pairs(days) do if type(d) == "number" and (not last or d > last) then last = d end end
+		if last and last * 86400 >= cut then at[pk] = last * 86400 end
+	end
+	for pk, l in pairs(db.lows or {}) do if (l[2] or 0) >= cut then at[pk] = l[2] end end
+	for pk, l in pairs(db.gearNamed or {}) do
+		if (l[2] or 0) >= cut then at[pk] = l[2] else db.gearNamed[pk] = nil end
+	end
+	return at
+end
+
+function G.FillNow()
+	local F, groups = G.FILL, {}
+	F.soon = nil
+	if not (db and ns.FeatureOn("buy")) or F.running then return end
+	for _, g in ipairs(G.All()) do
+		if not G.IsMat(g) and not (g.filled and next(g.samples or {})) then groups[#groups + 1] = g end
+	end
+	if not groups[1] then return end
+	F.running = true
+	local clock = debugprofilestop
+	local sliced = C_Timer and type(C_Timer.After) == "function" and type(clock) == "function" and type(clock()) == "number"
+	local from = sliced and clock() or 0
+	local function Pause()
+		if sliced and clock() - from >= F.BUDGET then coroutine.yield(0) end
+	end
+	local texts = db.suffixText
+	texts = texts and texts.locale == (GetLocale and GetLocale() or "enUS") and texts.text or {}
+
+	local co = coroutine.create(function()
+		local fits, open, variant = {}, {}, {}
+		for pk, at in pairs(StoredKeys()) do
+			Pause()
+			local id, num, name = pk:match("^(%d+):%-?%d+:(%-?%d+):0:?(.*)$")
+			id = tonumber(id)
+			if id then
+				if num ~= "0" then variant[id] = true end
+				if fits[id] == nil then
+					local list = {}
+					for _, g in ipairs(groups) do
+						if G.TypeFits(g.type, id, true) then list[#list + 1] = g end
+					end
+					fits[id] = list[1] and list or false
+				end
+				if fits[id] then open[#open + 1] = { pk = pk, id = id, num = tonumber(num), name = name ~= "" and name or nil, at = at } end
+			end
+		end
+		local info = C_Item and C_Item.GetItemInfo or ns.GetItemInfo
+		for look = 1, F.LOOKS do
+			local left, asked, loads = {}, {}, 0
+			for _, e in ipairs(open) do
+				Pause()
+				local base, _, _, _, _, _, _, _, _, _, vendor = ns.GetItemInfo(e.id)
+				if base then
+					ns.KeepItemInfo(e.id)
+					-- a key without a suffix of an item that has some mixes all of them
+					local text = e.num ~= 0 and texts[e.num] or e.num == 0 and not variant[e.id] and "" or nil
+					local name = e.name or text and base .. text
+					if name and (vendor or 0) > 0 then
+						local value
+						for _, g in ipairs(fits[e.id]) do
+							if not (g.samples and g.samples[e.pk]) and G.Matches(g, e.id, name) then
+								if not value then
+									local l = db.lows and db.lows[e.pk]
+									value = e.name and db.gearNamed[e.pk][1]
+										or select(4, ns.RobustPrice(e.id, { pk = e.pk, low = false })) or l and l[1] or 0
+								end
+								if value > 0 then
+									g.samples = g.samples or {}
+									g.samples[e.pk] = { ratio = value / vendor, at = e.at, q = G.Quality(e.id), sx = name:sub(#base + 1) }
+								end
+							end
+						end
+					end
+				else
+					left[#left + 1] = e
+					if loads < F.LOADS and not asked[e.id] then
+						asked[e.id], loads = true, loads + 1
+						info(e.id) -- asks the client for it
+					end
+				end
+			end
+			open = left
+			if not open[1] or not sliced or look == F.LOOKS then break end
+			coroutine.yield(F.WAIT)
+		end
+	end)
+	local function Go()
+		if sliced then from = clock() end
+		local ok, wait = coroutine.resume(co)
+		if ok and coroutine.status(co) ~= "dead" then
+			C_Timer.After(wait or 0, Go)
+			return
+		end
+		F.running = nil
+		if not ok then
+			if geterrorhandler then geterrorhandler()(wait) end
+			return
+		end
+		local n = 0
+		for _, g in ipairs(groups) do g.filled = true end -- once for a group; a changed filter starts without samples
+		for _, g in ipairs(groups) do for _ in pairs(g.samples or {}) do n = n + 1 end end
+		if ns.FullLog then ns.FullLog("groups: %d comparison prices from the stored ones for %d groups", n, #groups) end
+		G.Recount()
+		ns.RefreshWindow()
+		-- groups that came while it ran
+		if F.again then F.again = nil G.FillSoon() end
+	end
+	Go()
+end
+
+-- A set brings dozens of groups in one go: once for all of them.
+function G.FillSoon()
+	local F = G.FILL
+	if not (C_Timer and type(C_Timer.After) == "function") then return end
+	if F.running then F.again = true return end
+	if F.soon then return end
+	F.soon = true
+	C_Timer.After(0.1, G.FillNow)
+end

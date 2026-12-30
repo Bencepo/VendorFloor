@@ -99,23 +99,86 @@ describe("full scan", function()
 		assert.equal("sent 0.0, answer 4.0, list complete 6.5", table.concat(ns.fullTimes, ", "))
 	end)
 
-	it("asks for another click when no answer comes", function()
-		T.StartFull()
-		env.now = 44
-		assert.equal("run", (ns.FullRoundState()))
-		env.now = 46
-		assert.equal("again", (ns.FullRoundState()))
-		T.StartFull()
-		assert.equal(2, requests)
-		assert.equal("run", (ns.FullRoundState()))
+	-- Ben, Dec 30: after a night three clicks were not answered, the fourth 43 s after the first at once
+	describe("no answer after a long break", function()
+		local function Until(t)
+			while env.now < t do
+				env.now = env.now + 0.5
+				if T.Full().active then T.FullTick(env.now) else ns.WarmTick(env.now) end
+			end
+		end
+
+		it("asks again by itself and goes on with the scan when the answer comes", function()
+			T.StartFull()
+			Until(4)
+			assert.is_false(T.Full().active)
+			assert.equal("warm", (ns.FullRoundState()))
+			assert.is_true(ns.FullReady())
+			assert.is_false(ns.FullFirst()) -- the other searches go on
+			Until(19)
+			assert.equal(1, requests)
+			Until(33)
+			assert.equal(3, requests)
+			Until(44)
+			assert.equal(4, requests)
+			assert.is_true(ns.FullFirst())
+			replicated = 1024
+			Until(45)
+			assert.equal("arriving", T.Full().phase)
+			assert.is_nil(ns.fullWarm)
+			assert.equal(4, requests)
+			assert.matches("answer to the request sent by itself after 0.5 s, 44 s after the first click", table.concat(db.fullLog, "\n"))
+		end)
+
+		it("a click asks at once; the tries go on after it", function()
+			T.StartFull()
+			Until(10)
+			T.StartFull()
+			assert.equal(2, requests)
+			Until(20)
+			assert.equal(3, requests)
+		end)
+
+		it("a late answer to the click counts, too", function()
+			T.StartFull()
+			Until(8)
+			replicated = 700
+			T.handlers.REPLICATE_ITEM_LIST_UPDATE()
+			assert.equal("arriving", T.Full().phase)
+			assert.equal(1, requests)
+		end)
+
+		it("never during a purchase or while a search is under way, and gives up in the end", function()
+			T.StartFull()
+			Until(4)
+			ready = false
+			Until(30)
+			assert.equal(1, requests)
+			ready = true
+			Until(200)
+			assert.is_nil(ns.fullWarm)
+			assert.equal("ready", (ns.FullRoundState()))
+			assert.equal(10, requests)
+			assert.matches("did not answer", ns.statusText)
+		end)
+
+		it("ends with the auction house", function()
+			T.StartFull()
+			Until(4)
+			T.handlers.AUCTION_HOUSE_CLOSED()
+			assert.is_nil(ns.fullWarm)
+		end)
 	end)
 
 	it("never takes the list of its own last scan for an answer", function()
 		ns.fullListRead, replicated = 500, 500
 		T.StartFull()
-		env.now = 20
+		env.now = 2.5
 		T.FullTick(env.now)
 		assert.equal("waiting", T.Full().phase)
+		env.now = 4
+		T.FullTick(env.now)
+		assert.is_false(T.Full().active)
 	end)
 
 	it("a dropped request asks for another click at once", function()
@@ -157,7 +220,7 @@ describe("full scan", function()
 		env.now = 2
 		T.FullTick(env.now)
 		assert.equal("waiting", T.Full().phase)
-		replicated, env.now = 500, 3
+		replicated, env.now = 500, 2.5
 		T.FullTick(env.now)
 		assert.equal("arriving", T.Full().phase)
 	end)
@@ -165,28 +228,28 @@ describe("full scan", function()
 	it("never reads its own last list again after a /reload", function()
 		db.fullRead, replicated = 500, 500
 		T.StartFull()
-		env.now = 40
+		env.now = 2.5
 		T.FullTick(env.now)
 		assert.equal("waiting", T.Full().phase)
 	end)
 
 	it("keeps what a scan went through over a /reload", function()
 		T.StartFull()
-		env.now = 91
+		env.now = 11
 		T.FullTick(env.now)
 		local log = table.concat(db.fullLog, "\n")
-		assert.matches("request 1 sent", log)
-		assert.matches("no answer after 91 s", log)
+		assert.matches("request %(click%)", log)
+		assert.matches("no answer after 11 s", log)
 		assert.is_number(db.fullAsked)
 	end)
 
 	it("reads a list already there when the auction house stays silent", function()
 		replicated = 500
 		T.StartFull()
-		env.now = 20
+		env.now = 1.5
 		T.FullTick(env.now)
 		assert.equal("waiting", T.Full().phase) -- the answer may still come
-		env.now = 61
+		env.now = 2.5
 		T.FullTick(env.now)
 		assert.equal("arriving", T.Full().phase)
 	end)
@@ -195,12 +258,12 @@ describe("full scan", function()
 		db.lastFull = 1000
 		T.StartFull()
 		assert.is_true(db.lastFull > 1000)
-		env.now = 91
+		env.now = 11
 		T.FullTick(env.now)
 		assert.is_false(T.Full().active)
 		assert.is_nil(T.Full().phase)
 		assert.equal(1000, db.lastFull)
-		assert.matches("did not answer", ns.statusText)
+		assert.matches("after a long break", ns.statusText)
 	end)
 
 	it("frees the 15 minutes again when the auction house closes before the answer (#68)", function()

@@ -328,7 +328,7 @@ function S.Tick(now)
 		ns.RefreshWindow()
 	end
 	-- a purchase from a row of equal auctions without its confirmation: read the listing anyway
-	if S.pick and S.pick.waitAt and not S.inflight and S.sel and now - S.pick.waitAt > 3 then S.Open(S.sel) end
+	if S.pick and S.pick.waitAt and not (S.inflight or S.pending) and S.sel and now - max(S.pick.waitAt, S.bidAt or 0) > 3 then S.Reread() end
 	if S.inflight then
 		local age = now - (S.sentAt or now)
 		if (S.inflight == "listing") and age > HELD_WAIT and S.ReadListings(true) then return true end
@@ -788,12 +788,42 @@ function S.Open(r)
 	if S.mark and S.mark.id ~= r.id then S.mark = nil end
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.listOffset, S.loading = r, {}, nil, 0, true
-	S.qty = 1
+	S.qty, S.reread = 1, nil
 	if ns.Snipe then ns.Snipe.Mini.Release() end
 	local key = r.key
 	Status(L["Searching the auctions of %s …"]:format(r.name or "?"))
 	Ask("listing", function() AH.SendSearchQuery(key, ns.SORTS, true) end)
 	ns.RefreshWindow()
+end
+
+-- Reads the open item's auctions again after a purchase. The rows and the place in the list stay until the
+-- answer is there (Ben, Dec 30: buying 75 of an item, the list started anew every other purchase).
+function S.Reread()
+	local key = S.sel.key
+	S.reread = true
+	Ask("listing", function() AH.SendSearchQuery(key, ns.SORTS, true) end)
+	ns.RefreshWindow()
+end
+
+-- The auction the next click buys: the cheapest of others; at one price first a row that waits for nothing.
+local function NextPick()
+	local first
+	for _, x in ipairs(S.listings) do
+		if (x.own or 0) == 0 then
+			if first and x.unit > first.unit then break end
+			if not x.waitAt then return x end
+			first = first or x
+		end
+	end
+	return first
+end
+
+-- A purchase of this item sent a moment ago and not confirmed yet.
+local function OnItsWay(id)
+	for _, p in pairs(S.sent or {}) do
+		if p.id == id and GetTime() - p.at < 3 then return true end
+	end
+	return false
 end
 
 -- Nothing searched or opened: the start page shows (also while a category is picked, but not searched yet).
@@ -896,14 +926,9 @@ function S.ReadListings(held)
 			end
 		end
 	end
-	S.inflight, S.doneAt = nil, GetTime()
+	S.inflight, S.doneAt, S.reread = nil, GetTime(), nil
 	-- the cheapest auction of someone else is picked for the button
-	S.pick = nil
-	if not r.commodity then
-		for _, a in ipairs(out) do
-			if (a.own or 0) == 0 then S.pick = a break end
-		end
-	end
+	S.pick = not r.commodity and NextPick() or nil
 	if out[1] then
 		r.unit = out[1].unit
 		local units = 0
@@ -963,6 +988,7 @@ end
 function S.ButtonState()
 	local r = S.sel
 	if not r then return L["Buy …"], false end
+	if S.reread and not S.loading and (S.inflight == "listing" or S.pending and S.pending.kind == "listing") then return L["Buying …"], false end
 	if S.loading or S.inflight == "listing" then return L["Searching …"], false end
 	if buy.state and not ns.CheckYields() then return L["Busy: a snipe is being bought"], false end
 	if r.commodity then
@@ -993,22 +1019,20 @@ local function PlaceBid(a)
 	-- one purchase is one auction (per units); a row of several equal auctions keeps the rest
 	-- (Ben, Dec 25: it bought one of several at the same price and moved on). Its next auction
 	-- comes from a fresh search once this purchase is confirmed (S.Tick: after 3 s at the latest),
-	-- then the next click buys it.
+	-- then the next click buys it. Other rows at the same price go first: they need no search.
 	local per = a.per or a.qty
 	local more = a.qty > per
 	S.sent = S.sent or {}
 	S.sent[a.auctionID] = { name = r.name, qty = per, cost = a.buyout, at = GetTime(), id = r.id, more = more, row = r }
+	S.bidAt = GetTime()
 	if more then
 		a.qty, a.waitAt = a.qty - per, GetTime()
 	else
 		for i, x in ipairs(S.listings) do
 			if x == a then table.remove(S.listings, i) break end
 		end
-		S.pick = nil
-		for _, x in ipairs(S.listings) do
-			if (x.own or 0) == 0 then S.pick = x break end
-		end
 	end
+	S.pick = NextPick()
 	Status(L["Purchase sent: %s ×%d for %s."]:format(a.link or r.name, per, Money(a.buyout)))
 	ns.RefreshWindow()
 end
@@ -1072,7 +1096,7 @@ function S.Action()
 		return
 	end
 	local a = S.pick
-	Guarded(a.unit, function() PlaceBid(a) end)
+	if a then Guarded(a.unit, function() PlaceBid(a) end) end
 end
 
 function S.SetQty(n)
@@ -1179,11 +1203,11 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	Status(L["Bought: %s ×%d for %s."]:format(p.name or "?", p.qty, Money(p.cost)))
 	if ns.OnShopBought then pcall(ns.OnShopBought, p.id, p.qty) end
 	if ns.CraftBought then pcall(ns.CraftBought, p.id, p.qty) end
-	-- more auctions of the row at that price: read them again, the next click buys the next one
+	-- the next click is for a row bought from: read it again for its next auction, once nothing is on its way
 	-- (a watched item or one of Market Flips: always, its limit is checked again)
 	local own = p.row and p.row.mat
 	if own and ns.GroupBought then ns.GroupBought(p.row, p.qty) end
-	if (p.more or own) and S.sel and S.sel.id == p.id and not S.inflight then S.Open(S.sel) end
+	if S.sel and S.sel.id == p.id and not S.inflight and (own or S.pick and S.pick.waitAt) and not OnItsWay(p.id) then S.Reread() end
 end
 -- Item data comes in bursts (hundreds of events a second while the auction house loads names,
 -- Auctionator and the bags ask for theirs; Ben's SpikeSpotter log, Dec 25: 40-86 ms per frame for a

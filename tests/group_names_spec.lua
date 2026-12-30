@@ -124,6 +124,47 @@ describe("groups: names of the item list", function()
 		assert.is_nil(G.run)
 	end)
 
+	-- Ben, Dec 30: 28 groups for blue items without a text fitted every name, all rows were loaded
+	it("a group for a quality alone loads item by item in portions and keeps only that quality", function()
+		local there, most, asks = {}, 0, 0
+		browse = {}
+		AH.GetBrowseResults = function() return browse end
+		for id = 1001, 4000 do
+			env.items[id] = { name = "Ring " .. id, sell = 200, classID = 4, subclassID = 0, equipLoc = "INVTYPE_FINGER", minLevel = 30, ilvl = 35,
+				quality = id % 100 == 0 and 3 or 2 }
+			browse[#browse + 1] = { itemKey = { itemID = id, itemLevel = 35, itemSuffix = 0, battlePetSpeciesID = 0 }, totalQuantity = 1, minPrice = 500 }
+		end
+		for i = 0, 5999 do -- green ones with a suffix, their items not loaded
+			browse[#browse + 1] = { itemKey = { itemID = 1001 + i % 3000, itemLevel = 35, itemSuffix = 11 + i % 3, battlePetSpeciesID = 0 }, totalQuantity = 1, minPrice = 500 }
+		end
+		ns.db.suffixText = { locale = "enUS", text = { [11] = SUFFIX[11], [12] = SUFFIX[12], [13] = SUFFIX[13] } }
+		AH.GetItemKeyInfo = function(k) return { itemName = "Ring " .. k.itemID .. (SUFFIX[k.itemSuffix] or ""), quality = 2 } end
+		env.C_Item.IsItemDataCachedByID = function(id) return there[id] == true end
+		env.C_Item.RequestLoadItemDataByID = function(id)
+			asks = asks + 1
+			env.C_Timer.After(0.1, function() there[id] = true end)
+		end
+		local step, at = 0, -1
+		local load = env.C_Item.RequestLoadItemDataByID
+		env.C_Item.RequestLoadItemDataByID = function(id)
+			if env.now ~= at then at, step = env.now, 0 end
+			step = step + 1
+			most = math.max(most, step)
+			load(id)
+		end
+		G.Search(G.Save(nil, { name = "Blue", text = "", type = "a:0", min = 0, max = 0, qmin = 3, qmax = 3, useful = false }))
+		local run = G.run
+		G.OnEvent(nil, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+		Advance(8)
+		assert.is_nil(G.run)                       -- done within seconds
+		assert.is_true(most <= 200, "at once " .. most)
+		assert.is_true(asks <= 3000, "asked " .. asks)
+		local blue = 0
+		for _, e in ipairs(run.list) do if e.quality == 3 and (e.key.itemSuffix or 0) == 0 then blue = blue + 1 end end
+		assert.equal(30, blue)
+		assert.is_true(#run.list <= 60, "rows " .. #run.list) -- of 9,000: the green ones go no further
+	end)
+
 	it("an auction of yours that ran out does not throw out the search on its way", function()
 		local sent, ready, mine = 0, false, 0
 		AH.IsThrottledMessageSystemReady = function() return ready end

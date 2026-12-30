@@ -23,8 +23,6 @@ B.STEPS = {
 	{ key = "snipe", label = L["Snipe"] },
 }
 
--- What is left of each step. waiting: units bought this session and not seen in the
--- mailbox since (Trade.lua); the game only tells that there is new mail, not what.
 -- Sell, its first page, the top row: where posting starts (the bar's button, Today's Post).
 function ns.GoPost()
 	ns.SetSellPage("sell")
@@ -35,6 +33,8 @@ end
 -- New mail waiting, as far as the game tells.
 function ns.NewMail() return HasNewMail ~= nil and HasNewMail() == true end
 
+-- What is left of each step. waiting: units bought this session and not seen in the
+-- mailbox since (Trade.lua); the game only tells that there is new mail, not what.
 function B.State()
 	local s = {
 		mail = ns.mailWaiting or 0,

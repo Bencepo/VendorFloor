@@ -156,6 +156,52 @@ describe("several auctions at the same price", function()
 			assert.same({ 41, 42 }, sent.bids)
 		end)
 
+		-- Ben, Dec 30: 75 Practice Locks, the list started anew after every other purchase
+		local function Three()
+			S.sel = { id = 5764, key = Key(5764), name = "Green Silk Pack", commodity = false }
+			S.inflight = "listing"
+			rows = { { auctionID = 61, buyoutAmount = 100, quantity = 2, itemLink = "item:5764" },
+				{ auctionID = 62, buyoutAmount = 100, quantity = 1, itemLink = "item:5764" },
+				{ auctionID = 63, buyoutAmount = 120, quantity = 1, itemLink = "item:5764" } }
+			S.ReadListings(false)
+			S.listOffset = 1
+		end
+
+		it("goes on with the other rows at that price without a search, never with a dearer one", function()
+			Three()
+			S.Action()
+			S.Action()                                -- at once: another seller, the same price
+			assert.same({ 61, 62 }, sent.bids)
+			assert.is_false(select(2, S.ButtonState())) -- one of 61's row is left: cheaper than 63
+			S.Action()
+			assert.same({ 61, 62 }, sent.bids)
+			S.events.AUCTION_HOUSE_PURCHASE_COMPLETED(61)
+			assert.same({}, sent.search)              -- 62 is still on its way
+			S.events.AUCTION_HOUSE_PURCHASE_COMPLETED(62)
+			assert.same({ 5764 }, sent.search)
+		end)
+
+		it("keeps the rows and the place in the list while it reads again", function()
+			Three()
+			S.Action()
+			S.Action()
+			S.events.AUCTION_HOUSE_PURCHASE_COMPLETED(61)
+			S.events.AUCTION_HOUSE_PURCHASE_COMPLETED(62)
+			assert.equal(2, #S.listings)
+			assert.equal(1, S.listOffset)
+			assert.is_falsy(S.loading)
+			assert.is_false(select(2, S.ButtonState()))
+			rows = { { auctionID = 64, buyoutAmount = 100, quantity = 1, itemLink = "item:5764" },
+				{ auctionID = 63, buyoutAmount = 120, quantity = 1, itemLink = "item:5764" } }
+			S.events.ITEM_SEARCH_RESULTS_UPDATED(Key(5764))
+			assert.equal(1, S.listOffset)
+			S.Action()
+			assert.same({ 61, 62, 64 }, sent.bids)
+			S.events.AUCTION_HOUSE_PURCHASE_COMPLETED(64)
+			assert.same({ 5764 }, sent.search)        -- the next row is ready: no search
+			assert.is_true(select(2, S.ButtonState()))
+		end)
+
 		it("reads the listing again when the confirmation does not come", function()
 			S.sel = { id = 5764, key = Key(5764), name = "Green Silk Pack", commodity = false }
 			S.inflight = "listing"

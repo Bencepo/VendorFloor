@@ -182,11 +182,6 @@ M.Robust, M.PlausibleLow, M.VendorLimit = R.Value, R.Plausible, R.VendorLimit
 M.SUSPECT = { [3] = 20, [4] = 40, [5] = 40 }
 M.SUSPECT_LOW = 8
 
--- Is the current low a fantasy price (Ben, Dec 27: "Rageclaw Cloak of the Beast" was proposed at 25g 25s
--- because the only other auction asked that; paid 55s)? Over 4 times what the item is worth by the best
--- reference there is: what a purchase was counted with, else for gear the median of similar items, a
--- search group, or what gear of its class and quality usually fetches. Never when you sold one at about
--- that price yourself, and a blue or epic item with its own daily lows goes by those (R.TooHigh).
 -- The middle one of the similar items' prices as a share of their vendor prices (the lower one of two).
 function M.MidRatio(refs)
 	local all = {}
@@ -195,6 +190,11 @@ function M.MidRatio(refs)
 	return all[ceil(#all / 2)]
 end
 
+-- Is the current low a fantasy price (Ben, Dec 27: "Rageclaw Cloak of the Beast" was proposed at 25g 25s
+-- because the only other auction asked that; paid 55s)? Over 4 times what the item is worth by the best
+-- reference there is: what a purchase was counted with, else for gear the median of similar items, a
+-- search group, or what gear of its class and quality usually fetches. Never when you sold one at about
+-- that price yourself, and a blue or epic item with its own daily lows goes by those (R.TooHigh).
 -- Second: that worth. Also used for a craft's product (Craft.lua).
 function M.Fantasy(row, low, basis, robust, days, from)
 	if not low then return false end
@@ -694,14 +694,13 @@ function ns.SellPlan(row)
 		Lower()
 	end
 	-- a purchase nobody else lists, worth less than you paid by the prices of others: tried at the break-even
-	-- instead of held (Ben, Dec 28, "Master's Vest of the Channeler"); held once yours ran out unsold there
+	-- instead of held (Ben, Dec 28, "Master's Vest of the Channeler"). Also after it ran out there (Ben, Dec 29, "Duskwoven Turban of
+	-- Shadow Wrath": "below cost" with no other auction): held it never sells. The deposits lost end it (M.Fees).
 	p.raised = nil
-	local seen = p.history ---@type any
-	local most = seen and seen.limit
 	local open = not p.low and (p.basis == "flip" or p.tooHigh) and not p.lowered
 	local worth = open and M.Worthwhile(row, p) or p.breakEven
 	if p.price and p.price < worth and p.basis == "flip" and not (p.low or p.ignored or p.vendor or ownFloor)
-		and p.rule ~= "yours" and not (most and most <= p.breakEven) then
+		and p.rule ~= "yours" then
 		p.raised, p.price = p.price, worth
 	end
 	-- the only listing asks a fantasy price: whoever looks for the item sees that and yours. So it is not held
