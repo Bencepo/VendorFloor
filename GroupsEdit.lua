@@ -1033,7 +1033,7 @@ function G.FillNow()
 				if fits[id] then open[#open + 1] = { pk = pk, id = id, num = tonumber(num), name = name ~= "" and name or nil, at = at } end
 			end
 		end
-		local info = C_Item and C_Item.GetItemInfo or GetItemInfo
+		local info = C_Item and C_Item.GetItemInfo or ns.GetItemInfo
 		for look = 1, F.LOOKS do
 			local left, asked, loads = {}, {}, 0
 			for _, e in ipairs(open) do
