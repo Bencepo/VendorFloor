@@ -405,7 +405,7 @@ describe("groups from the full scan", function()
 		it("says that there may be more when the scan kept only the cheapest prices", function()
 			local list = {}
 			for i = 1, 8 do list[i] = { 901, "Oak Bracers of the Owl", 400 + i } end
-			Gear(unpack(list))
+			Gear((unpack or table.unpack)(list))
 			local n, more = O.DeUnits(G.View(O.de)[1])
 			assert.equal(6, n)
 			assert.is_true(more)

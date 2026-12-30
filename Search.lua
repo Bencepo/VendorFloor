@@ -852,6 +852,7 @@ function S.Reset()
 end
 
 function S.Back()
+	if S.Goal() then Status("") end -- what the rest costs says nothing without the item
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.listOffset = nil, {}, nil, 0
 	ns.RefreshWindow()
@@ -1814,6 +1815,9 @@ end
 
 -- Shows a tab of the Buy side; modules of the other tabs are built when first shown.
 function S.SetTab(key)
+	if S.Goal() and key ~= S.tab then
+		if key == "Search" then S.GoalStatus() else Status("") end -- its line belongs to the item's page
+	end
 	if not S.panel then S.tab = key or "Search" return end
 	local t
 	for _, x in ipairs(TABS) do if x.key == key then t = x end end

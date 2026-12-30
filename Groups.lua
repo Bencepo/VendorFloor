@@ -4247,12 +4247,12 @@ function G.Draw()
 				cells = { name, Kit.Money(c.unit), "–", profit, sells }
 			end
 		elseif deOnly then
-			local n, more = G.Own.DeUnits(c)
-			cells = { name, now and n .. (more and "+" or "") or "–", now and Kit.Money(now) or "–", Kit.Money(c.price), now and Kit.Money(G.Profit(c, now)) or L["gone"] }
+			local count, more = G.Own.DeUnits(c)
+			cells = { name, now and count .. (more and "+" or "") or "–", now and Kit.Money(now) or "–", Kit.Money(c.price), now and Kit.Money(G.Profit(c, now)) or L["gone"] }
 		else
 			if c.de then
-				local n, more = G.Own.DeUnits(c)
-				subs = { L["to disenchant"] .. (n > 1 and " · " .. n .. (more and "+" or "") .. "×" or "") }
+				local count, more = G.Own.DeUnits(c)
+				subs = { L["to disenchant"] .. (count > 1 and " · " .. count .. (more and "+" or "") .. "×" or "") }
 			end
 			cells = { name, now and Kit.Money(now) or "–", c.below and c.below .. (c.more and "+" or "") or "–",
 				now and Kit.Money(G.Profit(c, now)) or L["gone"], sells }
