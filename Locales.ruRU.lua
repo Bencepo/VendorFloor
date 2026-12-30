@@ -393,7 +393,7 @@ local ru = {
 	["Buy all: done."] = "Купить всё: готово.",
 	["Buy anyway"] = "Всё равно купить",
 	["Buy for %s"] = "Купить за %s",
-	["Buy materials for best option"] = "Купить материалы для лучшего варианта",
+	["Buy materials for best option"] = "Дешёвые мат-лы для ящиков",
 	["Buy …"] = "Купить…",
 	["Buy: opens its listings with the amount set; every purchase stays one click."] = "Купить: открывает его лоты с указанным количеством; каждая покупка остаётся одним кликом.",
 	["Buying"] = "Покупка",
@@ -473,7 +473,7 @@ local ru = {
 	["Crates and Writs are both switched off above: switch on at least one."] = "Ящики и заказы выше оба выключены: включите хотя бы одно.",
 	["Crates scanned. Also search the auction house for their %d materials without a recent price? This takes longer."] = "Ящики просканированы. Также поискать на аукционе их материалы без свежей цены (%d)? Это займёт больше времени.",
 	["Current low (last scan)"] = "Текущая минимальная цена (последний скан)",
-	["Current low"] = "Текущая минимальная цена",
+	["Current low"] = "Текущая мин. цена",
 	["Day"] = "День",
 	["Days of price history an item needs before its auctions count as flips. More days keep out thin markets whose market value rests on a few readings."] = "Сколько дней истории цен нужно предмету, прежде чем его лоты будут считаться перепродажей. Больше дней отсекает узкие рынки, где рыночная цена основана на немногих замерах.",
 	["Delete %s ×%d? This cannot be undone."] = "Удалить %s ×%d? Это нельзя отменить.",
@@ -1684,6 +1684,8 @@ local ru = {
 	["per unit"] = "за штуку",
 	["What each unit must bring. Stackable goods that earn a copper or two apiece stay out, however many there are. 0 turns it off."] = "Минимальная прибыль за штуку. Стопки с прибылью в 1–2 медные монеты за штуку скрываются, если прибыль ниже этого порога, независимо от количества. 0 отключает порог.",
 	["What one click must bring: the profit of a find, all its units together. 0 shows every find below the vendor price."] = "Минимальная прибыль от всей покупки одним кликом, с учётом всех покупаемых штук. 0 показывает все находки дешевле цены продажи торговцу.",
+	["Click: ask again now."] = "Клик: повторить запрос.",
+	["Full scan: the auction house needs a moment after a long break. It starts by itself, usually within two minutes."] = "Полный скан: после длительного перерыва запуск может задержаться. Сканирование начнётся автоматически, обычно в течение пары минут.",
 }
 
 for key, value in pairs(ru) do ns.L[key] = value end

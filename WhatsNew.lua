@@ -9,7 +9,7 @@ ns.WhatsNew = {
 	{ 1, "Buying many of an item that does not stack: the list stays where it is instead of starting anew after a purchase, and other auctions at the same price go first, without a wait." },
 	{ 1, "Groups: a live search with a group that names only a quality (all blue rings, for example) no longer stays at \"evaluating\" for minutes." },
 	{ 1, "Groups: a new, imported or changed group starts with the prices VendorFloor has already seen. Deleting your groups and importing them again no longer costs what they had learned." },
-	{ 1, "Russian: 431 texts for 2.1 are translated. Thanks, Nafancheg (#170)." },
+	{ 1, "Russian: the translation is complete, 433 more texts. Thanks, Nafancheg (#170)." },
 	{ "h", "Version 2.1.1-beta" },
 	{ 1, "Fixed: gear without a suffix that you bought to sell again was handed to the merchant or put in the disenchant basket." },
 	{ 1, "Fixed: an item with a suffix bought before its data had loaded was booked as the plain item, so its price paid was lost." },
@@ -48,4 +48,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "57c6a0b7"
+ns.WhatsNewSum = "ae38a59b"
