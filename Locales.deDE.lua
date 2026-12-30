@@ -1717,7 +1717,6 @@ local de = {
 	["Inbox"] = "Posteingang",
 	["Letter %d of %d …"] = "Brief %d von %d …",
 	["Letters lately: %d"] = "Briefe zuletzt: %d",
-	["Level %d"] = "Stufe %d",
 	["Message"] = "Nachricht",
 	["Name, or choose one on the left"] = "Name, oder links auswählen",
 	["Never collected with the rest. Click: open it."] = "Wird nie mit abgeholt. Klick: öffnen.",

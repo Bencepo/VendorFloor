@@ -785,7 +785,6 @@ local tr = {
 	["Letter %d of %d …"] = "Letter %d of %d …",
 	["Letters lately: %d"] = "Letters lately: %d",
 	["level %d and up"] = "level %d and up",
-	["Level %d"] = "Level %d",
 	["level %d–%d"] = "level %d–%d",
 	["level %s–%s"] = "level %s–%s",
 	["Level from"] = "Level from",

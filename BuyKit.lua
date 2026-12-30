@@ -369,7 +369,7 @@ function Kit.Table(parent, cols, rowH)
 	for i, c in ipairs(cols) do
 		local b = CreateFrame("Button", nil, head)
 		b:SetHeight(24)
-		local fs = Kit.Text(b, { template = "GameFontNormalSmall", justify = c.justify or "LEFT", color = C().muted })
+		local fs = Kit.Text(b, { template = "GameFontNormalSmall", justify = c.head or c.justify or "LEFT", color = C().muted })
 		fs:SetAllPoints()
 		b.fs = fs
 		-- the sort arrow is a texture: the font has no arrow glyphs (they showed as an empty box)
@@ -519,8 +519,10 @@ function Kit.Table(parent, cols, rowH)
 		local pos = self:Columns()
 		for i, b in ipairs(self.heads) do
 			b:ClearAllPoints()
-			b:SetPoint("LEFT", head, "LEFT", pos[i].x, 0)
-			b:SetWidth(pos[i].w)
+			-- head = "CENTER" of an only column: over the whole table, whatever the rows' own alignment
+			local whole = #cols == 1 and cols[i].head == "CENTER"
+			b:SetPoint("LEFT", head, "LEFT", whole and 0 or pos[i].x, 0)
+			b:SetWidth(whole and self:GetWidth() - 2 or pos[i].w)
 		end
 		self:PaintHeads()
 		local lineW = self:GetWidth() - 2 - self.barRoom
@@ -589,6 +591,8 @@ function Kit.Table(parent, cols, rowH)
 						local x, w = pos[j].x, pos[j].w
 						if j == 1 then w, x = w - (ix - x), ix end
 						if j == 1 and row.wide then w = lineW - x - 8 end -- one text over the whole line
+						if j == 1 and row.center then x, w = 8, lineW - 16 end -- a heading between the rows
+						if j == 1 then fs:SetJustifyH(row.center and "CENTER" or cols[1].justify or "LEFT") end
 						local hasSub = row.subs and row.subs[j] and row.subs[j] ~= ""
 						fs:ClearAllPoints()
 						sub:ClearAllPoints()

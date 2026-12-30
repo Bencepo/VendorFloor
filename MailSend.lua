@@ -185,6 +185,12 @@ function S.Known(name)
 end
 
 local function ClassIcon(class) return class and "Interface\\Icons\\ClassIcon_" .. class or nil end
+-- { r, g, b } of a class; nil: the list's own text colour.
+local function ClassColor(class)
+	local colors = rawget(_G, "RAID_CLASS_COLORS")
+	local c = class and type(colors) == "table" and colors[class]
+	return c and { c.r, c.g, c.b } or nil
+end
 local PERSON = "Interface\\Icons\\INV_Letter_15"
 
 -- Suggestions for the recipient field: yours, the last ones, friends and guild, then the game's own.
@@ -636,7 +642,7 @@ function S.Build(parent)
 	page:Hide()
 	S.page = page
 
-	page.list = Kit.Table(page, { { title = L["Your characters"] } }, 34)
+	page.list = Kit.Table(page, { { title = L["Your characters"], head = "CENTER" } }, 34)
 	page.list:SetPoint("TOPLEFT")
 	page.list:SetPoint("BOTTOMLEFT")
 	page.list:SetWidth(LIST)
@@ -756,8 +762,8 @@ local function People(to)
 	for _, c in ipairs(S.Chars()) do
 		local names = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
 		local class = c.class and type(names) == "table" and names[c.class] or c.class
-		local sub = c.level and class and L["Level %d"]:format(c.level) .. " · " .. class or L["Your character"]
-		rows[#rows + 1] = { icon = ClassIcon(c.class) or PERSON, cells = { c.name }, subs = { sub }, selected = c.key == key,
+		rows[#rows + 1] = { icon = ClassIcon(c.class) or PERSON, cells = { c.level and c.name .. " (" .. floor(c.level) .. ")" or c.name },
+			colors = { ClassColor(c.class) }, selected = c.key == key,
 			onClick = function(_, button)
 				if button == "RightButton" then
 					db.chars[c.key].hidden = true
@@ -766,12 +772,12 @@ local function People(to)
 					S.To(c.name)
 				end
 			end,
-			tip = function() return { c.name, c.n > 0 and L["Letters lately: %d"]:format(c.n) or L["No letter lately."], L["Right-click: take it off this list."] } end }
+			tip = function() return { c.name, class or L["Your character"], c.n > 0 and L["Letters lately: %d"]:format(c.n) or L["No letter lately."], L["Right-click: take it off this list."] } end }
 	end
 	local recent = S.Recent()
 	if #rows == 0 then rows[1] = { wide = true, dim = true, cells = { L["A character shows here after its first login."] }, colors = { muted } } end
 	if #recent > 0 then
-		rows[#rows + 1] = { wide = true, cells = { L["Written to lately"] }, colors = { muted } }
+		rows[#rows + 1] = { wide = true, center = true, cells = { L["Written to lately"] }, colors = { muted } }
 		for _, c in ipairs(recent) do
 			rows[#rows + 1] = { icon = PERSON, cells = { c.name }, selected = Norm(c.name) == key, onClick = function() S.To(c.name) end }
 		end

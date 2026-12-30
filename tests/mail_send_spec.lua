@@ -164,6 +164,12 @@ describe("sending mail", function()
 		assert.equal(2, #chars) -- not yourself, not the other faction
 		assert.equal("Bank Char", chars[1].name)
 		assert.equal("Arne Smith", S.Recent()[1].name)
+		-- class colour, the level behind the name
+		env.RAID_CLASS_COLORS = { ROGUE = { r = 1, g = 0.96, b = 0.41 } }
+		S.Changed()
+		local row = S.page.list.data[1]
+		assert.equal("Bank Char (7)", row.cells[1])
+		assert.same({ 1, 0.96, 0.41 }, row.colors[1])
 		assert.is_true(S.Own("bank-char"))
 		-- on the bank character itself: not yourself
 		env.UnitNameUnmodified = function() return "Bank", "Char" end
