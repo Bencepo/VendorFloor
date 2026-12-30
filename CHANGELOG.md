@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: gear without a suffix that you bought to sell again was handed to the merchant or put in the disenchant basket.
+- Fixed: an item with a suffix bought before its data had loaded was booked as the plain item, so its price paid was lost.
+
 ## 2.1.0-beta
 
 VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. This is a beta: please tell us what goes wrong (Settings > Report a bug).

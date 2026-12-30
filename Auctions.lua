@@ -153,7 +153,7 @@ local function OwnByPrice(key, name)
 		local buyout = info and Num(info.buyoutAmount)
 		local aid = info and Num(info.auctionID)
 		if aid then own.ids[aid] = true end
-		if info and buyout and Num(info.status) ~= SOLD and Same(info.itemKey, (Str(info.itemLink) or ""):match("|h%[(.-)%]|h"))
+		if info and buyout and Num(info.status) ~= SOLD and Same(info.itemKey, ns.LinkName(Str(info.itemLink)))
 			and not (aid and Gone(aid, Num(info.quantity) or 1)) then
 			listed[buyout] = (listed[buyout] or 0) + (Num(info.quantity) or 1)
 		end
@@ -202,7 +202,7 @@ function ns.OwnCounts(fn)
 		local aid = info and Num(info.auctionID)
 		local qty = info and Num(info.quantity) or 1
 		if info and id and Num(info.status) ~= SOLD and not (aid and Gone(aid, qty)) then
-			local name = (Str(info.itemLink) or ""):match("|h%[(.-)%]|h")
+			local name = ns.LinkName(Str(info.itemLink))
 			local key = id .. "|" .. (name or "") .. "|" .. (Num(info.buyoutAmount) or 0)
 			listed[key], names[key] = (listed[key] or 0) + qty, { id, name }
 		end
@@ -263,7 +263,7 @@ function ns.OwnInResults(key, name)
 	-- then what of your list none of them showed
 	for i, info in pairs(rows) do
 		local buyout, qty = Num(info.buyoutAmount), Num(info.quantity) or 1
-		local called = name and (Str(info.itemLink) or ""):match("|h%[(.-)%]|h")
+		local called = name and ns.LinkName(Str(info.itemLink))
 		if buyout and not mine[i] and (left[buyout] or 0) > 0 and not (called and called ~= "" and called ~= name) then
 			mine[i] = min(qty, left[buyout])
 			left[buyout] = left[buyout] - mine[i]
@@ -459,7 +459,7 @@ local function OwnItem(info, id)
 		if q and (not quality or q > quality) then quality = q end
 	end
 	if link then
-		Named(link:match("|h%[(.-)%]|h"))
+		Named(ns.LinkName(link))
 		Named((GetItemInfo(link)))
 		local tips = rawget(_G, "C_TooltipInfo")
 		if tips and tips.GetHyperlink then
@@ -821,7 +821,7 @@ local function ReadAnswer(q)
 			local buyout, n = Num(info.buyoutAmount), Num(info.quantity) or 1
 			n = n - (mine[i] or 0)
 			-- one item key can hold several variants: only this one's name (as on the Sell list)
-			local have = q.name and (Str(info.itemLink) or ""):match("|h%[(.-)%]|h")
+			local have = q.name and ns.LinkName(Str(info.itemLink))
 			if buyout and n > 0 and not (have and have ~= "" and have ~= q.name) then
 				local unit
 				unit, n = ns.ItemResultUnit(Str(info.itemLink) or q.id, buyout, n)

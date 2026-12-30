@@ -67,7 +67,7 @@ end
 function X.Record(itemID, key, link, name, unit, count, own, short, complete)
 	local b = X.building
 	if not b or own then return end
-	local shown = link and link:match("|h%[(.-)%]|h")
+	local shown = ns.LinkName(link)
 	if shown and shown ~= "" and not (name and #name > #shown and name:sub(1, #shown) == shown) then name = shown end
 	if not name then return end
 	X.Tell(b, itemID, link, name, shown, complete)
@@ -140,12 +140,8 @@ function X.TellLog(b)
 	b.tell = nil
 end
 
--- All auctions of an item that is no gear: a = { { unit, units, own }, ... } in any order.
-function X.Item(itemID, a)
-	local b = X.building
-	if not b then return end
-	local _, classID = G.facts.Instant(itemID)
-	if not (KEEP[classID] or b.ids[itemID]) then return end
+-- Others' auctions of an item by unit price: the prices, lowest first, and [price] = units.
+local function Ladder(a)
 	local at, units = {}, {}
 	for _, x in ipairs(a) do
 		if not x[3] then
@@ -154,8 +150,18 @@ function X.Item(itemID, a)
 			units[unit] = (units[unit] or 0) + x[2]
 		end
 	end
-	if not at[1] then return end
 	tsort(at)
+	return at, units
+end
+
+-- All auctions of an item that is no gear: a = { { unit, units, own }, ... } in any order.
+function X.Item(itemID, a)
+	local b = X.building
+	if not b then return end
+	local _, classID = G.facts.Instant(itemID)
+	if not (KEEP[classID] or b.ids[itemID]) then return end
+	local at, units = Ladder(a)
+	if not at[1] then return end
 	local ladder = b.mats[itemID]
 	if ladder then -- gear on the watchlist: another item level of it
 		for _, unit in ipairs(at) do Put(ladder, unit, units[unit], STEPS) end
@@ -172,20 +178,13 @@ function X.Flip(it, plan, days)
 	local b = X.building
 	if not b then return end
 	local base = GetItemInfo(it.id)
-	local shown = it.link and it.link:match("|h%[(.-)%]|h") or it.name
+	local shown = ns.LinkName(it.link) or it.name
 	if base and shown and shown ~= base then return end -- "of the Bear": its prices mix all suffixes
 	local gain = plan.net * plan.units - plan.cost -- net: a unit after the cut
 	local old = b.rest[it.id]
 	if old and old.gain >= gain then return end
-	local units, at, ladder = {}, {}, {}
-	for _, x in ipairs(it.a) do
-		if not x[3] then
-			local unit = floor(x[1])
-			if not units[unit] then at[#at + 1] = unit end
-			units[unit] = (units[unit] or 0) + x[2]
-		end
-	end
-	tsort(at)
+	local at, units = Ladder(it.a)
+	local ladder = {}
 	for i = 1, min(#at, STEPS) do ladder[i] = { at[i], units[at[i]] } end
 	b.rest[it.id] = { key = it.key, name = base or it.name, link = it.link, gain = gain, limit = plan.maxUnit, value = plan.resale,
 		units = plan.units, days = days or 0, ladder = ladder }
@@ -810,6 +809,6 @@ function X.Check()
 	if not Current(ticked) then
 		if ticked[1] then X.Merge() else G.result, G.pick = nil, nil end
 		G.SelectFirst()
-		if ns.RefreshWindow then ns.RefreshWindow() end
+		ns.RefreshWindow()
 	end
 end

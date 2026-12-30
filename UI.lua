@@ -413,18 +413,25 @@ end
 -- Something about Snipe's finds, its round or its purchase changed. With the Sell side on screen only the
 -- small window, the number at the switch and the progress show it: drawing the whole window worked out the
 -- price of every item in the bags again for each find (40 to 60 ms each, Ben, Dec 29).
-function ns.FindsChanged()
-	if not ns.ui then return end
-	if ns.Side() ~= "sell" then return ns.Refresh() end
-	if ns.Snipe then ns.Snipe.Mini.Update() end
+-- Counts the finds shown into ns.tabCounts; those of tab also into view.
+local function CountFinds(tab, view)
 	local counts = ns.tabCounts
 	counts.vendor = 0
 	for _, d in ipairs(order) do
 		if Shown(d) then
 			local m = d.mode or "vendor"
 			if counts[m] ~= nil then counts[m] = counts[m] + 1 end
+			if view and m == tab then view[#view + 1] = d end
 		end
 	end
+	return counts
+end
+
+function ns.FindsChanged()
+	if not ns.ui then return end
+	if ns.Side() ~= "sell" then return ns.Refresh() end
+	if ns.Snipe then ns.Snipe.Mini.Update() end
+	CountFinds()
 	if ns.ui.side then ns.ui.side:Update() end
 	ns.UpdateProgress()
 end
@@ -436,17 +443,9 @@ ns.Refresh = function()
 	local curTab = db.tab or "vendor"
 	ns.ListHeader(curTab)
 	-- Build current tab's view and count the finds in a single pass.
-	local counts = ns.tabCounts
-	counts.vendor = 0
 	local view = ns.viewList
 	wipe(view)
-	for _, d in ipairs(order) do
-		if Shown(d) then
-			local m = d.mode or "vendor"
-			if counts[m] ~= nil then counts[m] = counts[m] + 1 end
-			if ns.InTab(m, curTab) then view[#view + 1] = d end
-		end
-	end
+	local counts = CountFinds(curTab, view)
 	for _, mode in ipairs(ns.SIDE_TABS.buy) do
 		local n = mode == "craft" and (ns.CraftResults and #(ns.CraftResults()) or 0) or (counts[mode] or 0)
 		local tab = ns.ui.tabs[mode]

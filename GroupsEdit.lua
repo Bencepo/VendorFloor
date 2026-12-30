@@ -246,7 +246,7 @@ function G.AddSet(set)
 	end
 	G.sel, G.folderSel = keep or G.sel, folder
 	Status(L["Groups imported: %d, already there: %d."]:format(added, #skipped))
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 	return added, skipped
 end
 
@@ -255,7 +255,7 @@ function G.ReplaceSet(skipped)
 	for _, s in ipairs(skipped) do G.Save(s.group, s.values) end
 	G.sel, G.folderSel = keep, folder
 	Status(L["Groups replaced: %d."]:format(#skipped))
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 local function NameList(names)
@@ -418,7 +418,7 @@ function G.MoveTo(group, name)
 	group.folder = name ~= "" and name or nil
 	if group.folder and db.groupFolded then db.groupFolded[group.folder] = nil end
 	G.PruneFolders()
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- A name that another folder has puts both together.
@@ -430,7 +430,7 @@ function G.RenameFolder(old, new)
 	if folded then db.groupFolded[new] = true end
 	if G.folderSel == old then G.folderSel = new end
 	G.PruneFolders()
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- withGroups: its groups are deleted; else they move to the top level.
@@ -441,15 +441,10 @@ function G.DeleteFolder(name, withGroups)
 		for _, g in ipairs(G.InFolder(name)) do g.folder = nil end
 	end
 	G.PruneFolders()
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
-function G.TickFolder(name)
-	local members, all = G.InFolder(name), true
-	for _, g in ipairs(members) do if not g.ticked then all = false end end
-	for _, g in ipairs(members) do g.ticked = not all or nil end
-	G.TicksChanged()
-end
+function G.TickFolder(name) G.TickAll(G.InFolder(name)) end
 
 -- Ticks or unticks a list of groups: a category, or a folder's groups in one.
 function G.TickAll(list)
@@ -488,7 +483,7 @@ end
 
 function G.TicksChanged()
 	G.FollowTicks()
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 	if G.Scan then G.Scan.Check() end
 end
 
@@ -510,7 +505,7 @@ function G.FoldAll(close)
 			if not G.SCAN_ONLY[cat.key] then db.groupCatOpen[cat.key] = true end
 		end
 	end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 function G.ExportFolder(name)
@@ -611,40 +606,31 @@ function G.Save(group, values)
 		group.qmin, group.qmax = nil, nil
 		group.ids, group.trade, group.pct, group.cap = values.ids, values.trade, values.pct, values.cap
 		group.units, group.minVolume = values.units, values.minVolume
-		group.minProfit = tonumber(values.minProfit) or 0
-		if values.folder ~= nil then group.folder = values.folder ~= "" and values.folder or nil end
-		group.name = values.name ~= "" and values.name or G.Describe(group)
-		if new then G.All()[#G.All() + 1] = group end
-		G.sel, G.folderSel = group, nil
-		G.PruneFolders()
-		if ns.RefreshWindow then ns.RefreshWindow() end
-		return group
+	else
+		if G.IsMat(group) then
+			group.kind, group.ids, group.trade, group.cap, group.units, group.minVolume = nil, nil, nil, nil, nil, nil
+			group.samples = {}
+		end
+		local useful = values.useful ~= false
+		if not new and (group.text ~= values.text or group.type ~= values.type or group.min ~= values.min or group.max ~= values.max
+			or (group.useful ~= false) ~= useful or group.class ~= values.class
+			or group.qmin ~= values.qmin or group.qmax ~= values.qmax) then
+			group.samples = {}
+		end
+		G.found[group], G.pick, G.result = nil, nil, nil
+		group.useful, group.class = useful, values.class
+		group.qmin, group.qmax = values.qmin, values.qmin and values.qmax or nil
+		group.pct = Percent(tonumber(values.pct))
+		group.text, group.type, group.min, group.max = values.text, values.type, values.min, values.max
 	end
-	if G.IsMat(group) then
-		group.kind, group.ids, group.trade, group.cap, group.units, group.minVolume = nil, nil, nil, nil, nil, nil
-		group.samples = {}
-	end
-	local useful = values.useful ~= false
-	if not new and (group.text ~= values.text or group.type ~= values.type or group.min ~= values.min or group.max ~= values.max
-		or (group.useful ~= false) ~= useful or group.class ~= values.class
-		or group.qmin ~= values.qmin or group.qmax ~= values.qmax) then
-		group.samples = {}
-	end
-	G.found[group], G.pick, G.result = nil, nil, nil
-	group.useful, group.class = useful, values.class
-	group.qmin, group.qmax = values.qmin, values.qmin and values.qmax or nil
 	group.minProfit = tonumber(values.minProfit) or 0
 	-- nil: the folder stays; "": the top level
-	if values.folder ~= nil then
-		group.folder = values.folder ~= "" and values.folder or nil
-	end
-	group.pct = Percent(tonumber(values.pct))
-	group.text, group.type, group.min, group.max = values.text, values.type, values.min, values.max
+	if values.folder ~= nil then group.folder = values.folder ~= "" and values.folder or nil end
 	group.name = values.name ~= "" and values.name or G.Describe(group)
 	if new then G.All()[#G.All() + 1] = group end
 	G.sel, G.folderSel = group, nil
 	G.PruneFolders()
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 	return group
 end
 
@@ -667,7 +653,7 @@ function G.DeleteMany(list)
 		G.run = nil
 		ns.BuyAnswered()
 	end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 function G.Delete(group) G.DeleteMany({ group }) end
@@ -848,7 +834,7 @@ local function BuildEditor()
 		})
 		local folder = G.sel and G.sel.folder
 		if folder and db.groupFolded then db.groupFolded[folder] = nil end
-		if ns.RefreshWindow then ns.RefreshWindow() end
+		ns.RefreshWindow()
 		editor:Hide()
 	end)
 	w:Hide()

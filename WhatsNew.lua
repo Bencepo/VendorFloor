@@ -2,6 +2,9 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Fixed: gear without a suffix that you bought to sell again was handed to the merchant or put in the disenchant basket." },
+	{ 1, "Fixed: an item with a suffix bought before its data had loaded was booked as the plain item, so its price paid was lost." },
+	{ "h", "Version 2.1.0-beta" },
 	{ "p", "VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. This is a beta: please tell us what goes wrong (Settings > Report a bug)." },
 	{ "h", "New" },
 	{ 1, "Snipe, the first page now: auctions below what a merchant pays, the best one large on top with its buy button. It goes on while you are on Buy or Sell, in a small window with the same button. \"Min. profit per find\" counts all units one click buys, \"per unit\" keeps out goods that earn next to nothing apiece." },
@@ -36,4 +39,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "45bec30e"
+ns.WhatsNewSum = "71d41c7b"

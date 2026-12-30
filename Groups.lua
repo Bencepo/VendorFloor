@@ -406,13 +406,24 @@ for _, school in ipairs({ "arcane", "fire", "frost", "nature", "shadow" }) do
 end
 
 -- The suffix a name ends with, when it is one of the list.
+-- Kept per name (false: none): SUFFIXES is complete once this file has loaded, and the filters ask for
+-- the same names again and again.
+local SUFFIX_PATTERNS = { " of the (%a+)$", " of (%a+'?%a* wrath)$", " of (%a+ protection)$",
+	" of (%a+ resistance)$", " of (%a+)$" }
+local suffixOf = {}
 local function SuffixEntry(name)
-	local text = (name or ""):lower()
-	for _, pattern in ipairs({ " of the (%a+)$", " of (%a+'?%a* wrath)$", " of (%a+ protection)$",
-		" of (%a+ resistance)$", " of (%a+)$" }) do
-		local found = text:match(pattern)
-		if found and SUFFIXES[found] then return SUFFIXES[found] end
+	name = name or ""
+	local known = suffixOf[name]
+	if known == nil then
+		known = false
+		local text = name:lower()
+		for _, pattern in ipairs(SUFFIX_PATTERNS) do
+			local found = text:match(pattern)
+			if found and SUFFIXES[found] then known = SUFFIXES[found] break end
+		end
+		suffixOf[name] = known
 	end
+	if known then return known end
 end
 local STAT_KEYS = { ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi", ITEM_MOD_INTELLECT_SHORT = "int",
 	ITEM_MOD_SPIRIT_SHORT = "spi", ITEM_MOD_SPELL_POWER_SHORT = "spell", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "spell",
@@ -536,7 +547,7 @@ end
 function G.Never(id, name, class, link)
 	local get = C_Item and C_Item.GetItemInfoInstant
 	if not get then return false end
-	local _, _, _, equipLoc, _, classID = get(id)
+	local equipLoc, classID = G.facts.Instant(id)
 	local entry = SuffixEntry(name)
 	-- a blue or epic by its own stats; any item without a suffix by its link's
 	local stats = FixedStats(id, link) or not entry and link and G.Stats(link)
@@ -615,7 +626,7 @@ local demand, demandAt = nil, 0
 local function DemandKind(id)
 	local get = C_Item and C_Item.GetItemInfoInstant
 	if not get then return nil end
-	local _, _, _, loc, _, classID, sub = get(id)
+	local loc, classID, sub = G.facts.Instant(id)
 	if classID == WEAPON then return "w:" .. (HAND[loc] or 0) end
 	if classID ~= ARMOR then return nil end
 	if loc == "INVTYPE_CLOAK" then return "cloak" end
@@ -707,7 +718,7 @@ function G.Why(c)
 	local get = C_Item and C_Item.GetItemInfoInstant
 	local entry = SuffixEntry(c.name)
 	if not (get and entry) then return nil end
-	local _, _, _, equipLoc, _, classID, sub = get(c.id)
+	local equipLoc, classID, sub = G.facts.Instant(c.id)
 	if classID ~= WEAPON and classID ~= ARMOR then return nil end
 	local only = c.group and c.group.class
 	local classes = {}
@@ -725,7 +736,7 @@ end
 function G.Useful(id, name, link, class)
 	local get = C_Item and C_Item.GetItemInfoInstant
 	if not get then return true end
-	local _, _, _, equipLoc, _, classID, sub = get(id)
+	local equipLoc, classID, sub = G.facts.Instant(id)
 	if classID ~= WEAPON and classID ~= ARMOR then return true end
 	local entry = SuffixEntry(name)
 	if G.Never(id, name, class, link) then return false end
@@ -1150,7 +1161,7 @@ function G.stale.Pump()
 	q.keys, q.at, q.running = {}, 1, false
 	if q.changed then
 		q.changed = false
-		if db and db.tab == "sell" and ns.RefreshWindow then ns.RefreshWindow() end
+		if db and db.tab == "sell" then ns.RefreshWindow() end
 	end
 end
 
@@ -1259,7 +1270,7 @@ function G.stale.Build()
 		for _, e in pairs(scan and scan.entries or {}) do entries[#entries + 1] = e end
 		for _, e in ipairs(entries) do
 			Step()
-			Named(e.itemID, e.itemLevel, e.link and e.link:match("|h%[(.-)%]|h"), e.minBuyout)
+			Named(e.itemID, e.itemLevel, ns.LinkName(e.link), e.minBuyout)
 		end
 	end
 	simIndex, simIndexAt = index, GetTime()
@@ -1513,8 +1524,7 @@ function G.SubstituteText(ref)
 end
 
 local function IsGear(id)
-	local get = C_Item and C_Item.GetItemInfoInstant
-	local classID = get and select(6, get(id))
+	local _, classID = G.facts.Instant(id)
 	return (classID == WEAPON or classID == ARMOR) and classID or nil
 end
 G.IsGear = IsGear
@@ -1645,7 +1655,7 @@ end
 
 local function Status(msg)
 	ns.ShopStatus(msg)
-	if ns.RefreshWindow then Outside(ns.RefreshWindow) end
+	Outside(ns.RefreshWindow)
 end
 
 local function After(s, fn)
@@ -2084,7 +2094,7 @@ function G.SetMinProfit(silver)
 	db.groupMinProfit = max(floor(tonumber(silver) or 0), 0) * 100
 	if G.pick and not G.Passes(G.pick, G.Now(G.pick)) then G.pick = nil end
 	G.MarginStatus()
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- gold: the most to tie up in unsold gear of one suffix (GroupLearn.lua G.Stock.Over); empty or 0 is no limit.
@@ -2092,7 +2102,7 @@ function G.SetTied(gold)
 	if not db then return end
 	db.groupTied = max(floor(tonumber(gold) or 0), 0)
 	G.Recount()
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- The least profit of one find: more for a slot that sells slowly for you (GroupLearn.lua N.SlotFactor), which is
@@ -2140,9 +2150,11 @@ function G.Candidates(group, list, ratio, samples, comps)
 	for _, e in ipairs(list) do
 		Step()
 		local id = e.key.itemID
-		local vendor = select(11, GetItemInfo(id)) or 0
+		local _, _, quality, _, level, _, _, _, _, _, vendor = GetItemInfo(id)
+		vendor = vendor or 0
+		local suffix = SuffixOf(id, e.name)
 		if each then ratio, samples = nil, nil end
-		if each and vendor > 0 then ratio, samples = each(G.Quality(id), SuffixOf(id, e.name) or "") end
+		if each and vendor > 0 then ratio, samples = each(G.Quality(id), suffix or "") end
 		if ratio and vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link)) then
 			-- how fast yours of this kind sell (GroupLearn.lua) is part of the group value
 			local learnt = G.Learn and G.Learn.Factor(id, e.name) or 1
@@ -2154,7 +2166,7 @@ function G.Candidates(group, list, ratio, samples, comps)
 			local price = G.Price(id, vendor, used, rivals, own)
 			local grouped = price
 			local lowered = price < full and G.Under(rivals, vendor, full, id) or nil
-			local suffix, cap, ref = SuffixOf(id, e.name), nil, nil
+			local cap, ref = nil, nil
 			if suffix and e.low < price then
 				cap, ref = G.Cap({ id = id, suffix = suffix, num = e.key.itemSuffix or 0, level = Level(e.key, id),
 					class = group.class })
@@ -2168,7 +2180,6 @@ function G.Candidates(group, list, ratio, samples, comps)
 			local twin, twins = G.fit.Twin(rivals, vendor, own, price)
 			if twin then price = twin end
 			if e.low < price then
-				local _, _, quality, _, level = GetItemInfo(id)
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
 					price = price, full = full, vendor = vendor, ratio = used, plain = ratio, grouped = grouped, learnt = learnt, group = group, samples = samples,
 					comps = rivals, own = own, lowered = lowered, twin = twin, twins = twins,
@@ -2194,7 +2205,7 @@ local function Running(msg)
 	ns.ShopStatus(msg)
 	if GetTime() - drawnAt < 0.2 and GetTime() >= drawnAt then return end
 	drawnAt = GetTime()
-	if ns.RefreshWindow then Outside(ns.RefreshWindow) end
+	Outside(ns.RefreshWindow)
 end
 
 -- The same while a full scan is evaluated: nothing else changes on screen until the end, so only the line is
@@ -2209,7 +2220,7 @@ end
 local function Redraw()
 	if GetTime() - drawnAt < 0.2 and GetTime() >= drawnAt then return end
 	drawnAt = GetTime()
-	if ns.RefreshWindow then Outside(ns.RefreshWindow) end
+	Outside(ns.RefreshWindow)
 end
 
 -- A run started on groups that are not on screen: the view goes to them, else their finds would
@@ -2416,7 +2427,7 @@ ReadVariants = function(run, key, auctions)
 	local byName = {}
 	for _, info in ipairs(auctions) do
 		local buyout = info.buyoutAmount
-		local name = info.itemLink and info.itemLink:match("|h%[(.-)%]|h")
+		local name = ns.LinkName(info.itemLink)
 		local n = (info.quantity or 1) - info.mine
 		if buyout and buyout > 0 and name and name ~= "" and n > 0 then
 			local unit = floor((ns.ItemResultUnit(info.itemLink, buyout, info.quantity)))
@@ -2473,7 +2484,7 @@ local function PlanDrill(run)
 	for _, e in pairs(scan and scan.entries or {}) do entries[#entries + 1] = e end
 	for _, e in ipairs(entries) do
 		Step()
-		local name = (e.classID == WEAPON or e.classID == ARMOR) and e.link and e.link:match("|h%[(.-)%]|h")
+		local name = (e.classID == WEAPON or e.classID == ARMOR) and ns.LinkName(e.link)
 		if name then
 			for _, list in ipairs(texts) do
 				if list[1] and HasText(list, name) then scanned[e.itemID] = true end
@@ -3091,7 +3102,7 @@ function G.BuyNext()
 	else
 		return G.Buy()
 	end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- Buy > Groups is on screen (Ben, Dec 28: "Waiting for the crafting price check" while he wanted to buy a
@@ -3130,7 +3141,7 @@ end
 -- Is this auction the row's item: the same variant and, where a group tells, still a fitting one.
 local function Same(c, a)
 	if c.de then return true end -- any of them gives the same materials
-	local name = a.link and a.link:match("|h%[(.-)%]|h")
+	local name = ns.LinkName(a.link)
 	if c.drilled then return name == c.name end
 	if not name then return true end
 	if name ~= c.name and c.key and (c.key.itemSuffix or 0) ~= 0 then return false end
@@ -3258,7 +3269,7 @@ function G.View(group)
 end
 
 function G.ViewNow(group)
-	local shown, held, value, hidden = {}, {}, {}, 0
+	local shown, held, value, isNew, hidden = {}, {}, {}, {}, 0
 	local loop = G.loop.on
 	local key, desc = G.SortState()
 	local get = SORT[key] or SORT.profit
@@ -3269,12 +3280,13 @@ function G.ViewNow(group)
 			local list = G.Held(c) and not (c == G.pick and G.byHand ~= c) and held or shown
 			list[#list + 1] = c
 			value[c] = get(c, c.unit)
+			isNew[c] = loop and G.IsNew(c) -- once per row: the comparator below runs n log n times
 		else
 			hidden = hidden + 1
 		end
 	end
 	local function Before(x, y)
-		local nx, ny = loop and G.IsNew(x), loop and G.IsNew(y)
+		local nx, ny = isNew[x], isNew[y]
 		if nx ~= ny then return nx end -- new finds of continuous mode on top until clicked
 		local wx, wy = x.group and x.group.virtual == "watch" or false, y.group and y.group.virtual == "watch" or false
 		if wx ~= wy then return wx end -- then what you watch
@@ -3298,7 +3310,7 @@ function G.SortBy(key)
 	if at == key then desc = not desc else desc = key ~= "name" and key ~= "price" and (key ~= "below" or G.sel ~= nil and G.IsMat(G.sel)) end
 	db.groupSort = { key = key, desc = desc }
 	db.groupSortAsc = nil
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- The tooltip of a find (Ben, Dec 28, canvas board "VF Groups: tooltip of a find"): what decides the purchase;
@@ -3378,7 +3390,7 @@ function G.SetBelow(value)
 	db.groupBelow = Percent(value)
 	if G.pick and G.pick.group and not G.Passes(G.pick, G.Now(G.pick)) then G.pick = nil end
 	MarginStatus()
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 local function PlaceIn(list, c)
@@ -3484,7 +3496,7 @@ function G.Bought(auctionID)
 	Forget(b.c.key)
 	b.c.qty = (b.c.qty or b.per) - b.per
 	G.Check(b.c)
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- The price now once the auctions are read, else the one of the search; nil: none left.

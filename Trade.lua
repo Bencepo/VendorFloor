@@ -757,7 +757,7 @@ local function TrackPaid(t)
 	for _, bag in ipairs(BAGS) do
 		for slot = 1, NumSlots(bag) do
 			local info = C_Container.GetContainerItemInfo(bag, slot)
-			local name = info and type(info.hyperlink) == "string" and info.hyperlink:match("|h%[(.-)%]|h")
+			local name = info and ns.LinkName(info.hyperlink)
 			local key = info and info.itemID and ns.HistoryKey and ns.HistoryKey(info.itemID, name)
 			if key and (paidBags[key] or paidGone[key]) then now[key] = (now[key] or 0) + (info.stackCount or 1) end
 		end
