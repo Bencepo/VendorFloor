@@ -784,11 +784,14 @@ end
 ---------------------------------------------------------------------------
 
 -- Opens the listings of a result (or of any item: ns.ShopOpenItem).
-function S.Open(r)
+function S.Open(r, requested)
+	if requested and S.qtyBox and S.qtyBox:HasFocus() then S.qtyBox:ClearFocus() end
 	if S.mark and S.mark.id ~= r.id then S.mark = nil end
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.listOffset, S.loading = r, {}, nil, 0, true
-	S.qty = 1
+	S.qty = max(1, min(floor(tonumber(requested) or 1), 99999))
+	S.requested = requested and S.qty or nil
+	if S.requested then S.picked = nil end
 	if ns.Snipe then ns.Snipe.Mini.Release() end
 	local key = r.key
 	Status(L["Searching the auctions of %s …"]:format(r.name or "?"))
@@ -828,7 +831,7 @@ end
 
 -- Reads the selected item's auctions. held: only when the client already has them (no event).
 -- true when read.
-function S.ReadListings(held)
+function S.ReadListings(held, answered)
 	local r = S.sel
 	if not r then return false end
 	local out = {}
@@ -867,6 +870,8 @@ function S.ReadListings(held)
 			if (a.own or 0) < (a.qty or 1) then ns.NoteLowest(r.id, a.unit, nil, out) break end
 		end
 	end
+	-- A timeout with no rows is not evidence that the item has sold out.
+	if ns.WaylaidSearchListings and (answered or out[1]) then ns.WaylaidSearchListings(r, out) end
 	-- an auction's own link is the one sure read of a variant's DPS (see S.ReadDps): kept per item
 	-- key, and the search result of the same key shows it from now on
 	if r.classID == 2 and S.VariantLink(r.key) then
@@ -1114,14 +1119,14 @@ ev.AUCTION_HOUSE_BROWSE_RESULTS_ADDED = ev.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED
 function ev.COMMODITY_SEARCH_RESULTS_UPDATED(id)
 	if S.inflight == "listing" and S.sel and S.sel.id == id then
 		S.sel.commodity = true
-		S.ReadListings(false)
+		S.ReadListings(false, true)
 	end
 end
 ev.COMMODITY_SEARCH_RESULTS_ADDED = ev.COMMODITY_SEARCH_RESULTS_UPDATED
 function ev.ITEM_SEARCH_RESULTS_UPDATED(key)
 	if S.inflight == "listing" and S.sel and type(key) == "table" and key.itemID == S.sel.id then
 		S.sel.commodity = false
-		S.ReadListings(false)
+		S.ReadListings(false, true)
 	end
 end
 ev.ITEM_SEARCH_RESULTS_ADDED = ev.ITEM_SEARCH_RESULTS_UPDATED
@@ -1324,7 +1329,14 @@ function ns.ShopOpenItem(itemID, qty)
 end
 
 -- For the other tabs (BuyKit.lua, Shopping.lua, Waylaid.lua, History.lua):
-ns.BuySearchItem = ns.ShopOpenItem
+-- An explicit target from Waylaid (Kit.OpenListings) also controls price-row
+-- selection. Crafting still opens its own quantities through ns.ShopOpenItem.
+function ns.BuySearchItem(id, target)
+	if not target then return ns.ShopOpenItem(id) end
+	if not id then return end
+	local key = AH.MakeItemKey and AH.MakeItemKey(id) or { itemID = id }
+	return S.OpenNamed(id, nil, key, target)
+end
 
 -- The name in the search box, as if typed (shift-click: the player sees what is searched).
 function S.ShowTerm(name)
@@ -1334,7 +1346,7 @@ end
 
 -- A plain item (or a variant whose exact item key is known): its auctions by that key, the name in
 -- the search box and the item as the result list behind them.
-function S.OpenNamed(id, name, key)
+function S.OpenNamed(id, name, key, target)
 	if not ns.FeatureOn("buy") then return end
 	ns.ShowBuyTab("Search")
 	S.node, S.batch, S.maxPrice, S.variant = nil, nil, nil, nil
@@ -1342,7 +1354,8 @@ function S.OpenNamed(id, name, key)
 		local r = { key = key, id = id, qty = 0, unit = 0 }
 		if not KeyInfo(r) then r.name = name or ("item:" .. id) end
 		r.usual = Usual(key, id)
-		S.Open(r)
+		if target then name = r.name end
+		S.Open(r, target)
 	else
 		ns.BuySearchItem(id)
 	end
@@ -1473,7 +1486,7 @@ function ns.BuySearchTerm(term, filters)
 	if S.box then S.box:SetText(S.text or "") end
 end
 -- A whole list in one go ({ { term, filters }, ... }), the results grouped per term.
-function ns.BuySearchList(terms, name)
+function ns.BuySearchList(terms, name, amountFor)
 	if type(terms) ~= "table" or not terms[1] or not ns.FeatureOn("buy") then return end
 	ns.ShowBuyTab("Search")
 	S.node = nil
@@ -1481,7 +1494,7 @@ function ns.BuySearchList(terms, name)
 	local maxPrice = S.maxPrice
 	S.Search(terms[1].term)
 	S.maxPrice = maxPrice
-	S.batch = { name = name, terms = terms, i = 1, out = {} }
+	S.batch = { name = name, terms = terms, i = 1, out = {}, amountFor = amountFor }
 	if S.box then S.box:SetText("") end
 end
 
@@ -2063,7 +2076,12 @@ function S.BuildSearch(page)
 	qty:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["How many to buy"])
-		GameTooltip:AddLine(L["The cheapest units are bought first. A click on a row takes every unit up to that price."], 1, 1, 1, true)
+		if S.requested then
+			GameTooltip:AddLine(L["%d needed"]:format(S.requested), 1, 0.82, 0, true)
+			GameTooltip:AddLine(L["Set how many to buy; the button shows the total."], 1, 1, 1, true)
+		else
+			GameTooltip:AddLine(L["The cheapest units are bought first. A click on a row takes every unit up to that price."], 1, 1, 1, true)
+		end
 		GameTooltip:Show()
 	end)
 	qty:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2102,6 +2120,9 @@ function S.BuildSearch(page)
 			where = S.Crumb(S.node)
 		elseif S.sel then
 			where = S.sel.name or "?"
+			if S.requested and not S.sel.commodity then
+				where = L["%d needed"]:format(S.requested) .. " - " .. where
+			end
 		elseif S.batch then
 			where = L["Shopping list: %s"]:format(S.batch.name or "?")
 		elseif S.node then
@@ -2350,7 +2371,10 @@ end
 function S.RowClick(r, button)
 	if r.result then
 		if button == "RightButton" then return ns.ShowCard({ id = r.result.id, name = r.result.name, key = r.result.key, commodity = r.result.commodity }) end
-		S.Open(r.result)
+		local need = S.batch and S.batch.amountFor and S.batch.amountFor(r.result.id)
+		if need == 0 then Status(L["In your bags"] .. " - " .. (r.result.name or "?")) return end
+		S.Open(r.result, need)
+		if need and r.result.name then S.ShowTerm(r.result.name) end
 		return
 	end
 	local a = r.listing
@@ -2363,6 +2387,9 @@ function S.RowClick(r, button)
 			if x.unit > a.unit then break end
 			n = n + x.qty - min(x.own or 0, x.qty)
 		end
+		-- A supply row selects a maximum price. Do not select more than the
+		-- requested quantity. The quantity box still accepts a manual override.
+		if S.requested then n = min(n, S.requested) end
 		S.SetQty(max(n, 1))
 		return
 	end

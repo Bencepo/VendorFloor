@@ -76,12 +76,66 @@ end
 -- Crates and writs
 ---------------------------------------------------------------------------
 
+local function BagText(m)
+	if not m or (m.fromBags or 0) <= 0 then return "" end
+	return L["In your bags"] .. " " .. m.fromBags .. "/" .. m.need
+end
+
+local function Missing(id, need)
+	return W.DB().use.bags and max(0, need - W.InBags(id)) or need
+end
+
+-- Bags may have changed since this option was drawn.
+local function OpenMissing(opt)
+	for _, m in ipairs(opt.mats) do
+		local count = Missing(m.id, m.need)
+		if count > 0 then return Kit.OpenListings(m.id, m.name, count) end
+	end
+	W.status = L["In your bags"] .. " · " .. MatText(opt.mats)
+	ns.WaylaidRefresh()
+end
+
+local function AddCosts(lines, item, opt)
+	local c, price = item.c, item.price
+	if not c.quest then
+		local text = L["no price yet"]
+		if item.owned then
+			text = L["In your bags"] .. " · " .. Kit.Money(0)
+		elseif price then
+			local src = W.SrcName(price.browse and "browse" or price.src)
+			text = Est(Kit.Money(item.cost), item.est) .. " · " .. src
+			if price.at then text = text .. " · " .. Ago(price.at) end
+		end
+		lines[#lines + 1] = { c.kind == "writ" and L["Craftsman's Writ"] or L["Waylaid Crate"], text }
+	end
+	local mat = opt and opt.cost
+	local total = mat and item.cost and (mat + item.cost)
+	local est = item.est or (opt and opt.est)
+	local materials = mat and Est(Kit.Money(mat), opt.est) or L["no price yet"]
+	for _, m in ipairs(opt and opt.mats or {}) do
+		if m.fromBags > 0 then
+			if #opt.mats == 1 then
+				materials = BagText(m) .. " · " .. materials
+			else
+				lines[#lines + 1] = { m.name, BagText(m) }
+			end
+		end
+	end
+	lines[#lines + 1] = { L["Materials"], materials }
+	lines[#lines + 1] = { L["Total"], total and Est(Kit.Money(total), est) or "–", strong = true }
+	if W.DB().netCost then
+		local net, cashEst = W.Net(c, total)
+		if net then lines[#lines + 1] = { L["Net cost"], Est(Kit.Money(net), est or cashEst) } end
+	end
+end
+
 local function CrateTip(r)
 	local c = r.c
 	local w = W.DB()
 	---@type any[]
 	local lines = { c.name or "?", SourceText(c), NumbersText(c) }
 	local favorLearned = W.Avg(w.favorOf, c.key)
+	AddCosts(lines, r.item, r.options[r.best])
 	if r.favor then
 		lines[#lines + 1] = { L["Merchant's Favor"], ("%.1f"):format(r.favor) .. (favorLearned and "" or " *") }
 	end
@@ -123,6 +177,10 @@ local function OptionTip(o)
 	local lines = { MatText(o.opt.mats) }
 	for _, m in ipairs(o.mats or {}) do
 		local p = m.id and W.PriceInfo(m.id)
+		if #o.opt.mats == 1 and (m.fromBags or 0) >= m.need then
+			AddCosts(lines, o.item, o)
+			return lines
+		end
 		if p then
 			local src = p.browse and L["browse scan"]
 				or ({ full = L["full scan"], listing = L["fast scan"], low = L["latest low price"], usual = L["usual price"], vendor = L["vendor"] })[p.src] or p.src
@@ -132,6 +190,7 @@ local function OptionTip(o)
 		end
 		if m.craft then lines[#lines + 1] = L["Crafting it is cheaper than buying it."] end
 	end
+	AddCosts(lines, o.item, o)
 	lines[#lines + 1] = L["Click: open the listings."]
 	return lines
 end
@@ -168,7 +227,10 @@ local function BuildRows(kind)
 		if kind == "writ" and r.perGain then r.perGain = r.perGain * PER_REP end
 	end
 	local cmp = SORTS[view.sort] or SORTS.per
+	local field = view.sort == "per" and "perGain" or view.sort
 	tsort(data, function(a, b)
+		-- Keep unavailable totals below the priced rows in either direction.
+		if field ~= "name" and (a[field] == nil) ~= (b[field] == nil) then return a[field] ~= nil end
 		if view.desc then return cmp(b, a) end
 		return cmp(a, b)
 	end)
@@ -193,7 +255,7 @@ local function BuildRows(kind)
 		local done = kind == "writ" and W.WritDone(c)
 		if done then favorText = Kit.Hex(Kit.RED) .. L["done"] .. "|r · " .. favorText end
 		local netText, netSub = "–", ""
-		if w.netCost then
+		if w.netCost and r.cost then
 			netText = r.net and Est(Kit.Money(floor(r.net + 0.5)), r.cashEst or r.est) or "–"
 			local back = (r.cash or 0) + (r.pouch or 0)
 			if r.cash or r.pouch then
@@ -206,7 +268,7 @@ local function BuildRows(kind)
 		rows[#rows + 1] = {
 			cells = { c.name or "?", best and MatText(best.opt.mats) or L["no price yet"], r.cost and Est(Kit.Money(floor(r.cost + 0.5)), r.est) or "–",
 				r.perGain and Kit.Money(floor(r.perGain + 0.5)) or "–", netText },
-			subs = { favorText, "", CostSource(best), "", netSub },
+			subs = { favorText, best and best.mats and #best.mats == 1 and BagText(best.mats[1]) or "", CostSource(best), "", netSub },
 			-- amounts in coin colours (Ben, Dec 24): no colour over them
 			colors = { nil, nil, nil, nil, nil },
 			icon = Icon(c.id) or CRATE_ICON, itemID = c.id, open = open, tint = open and { 1, 0.85, 0.4, 0.05 } or nil,
@@ -221,22 +283,32 @@ local function BuildRows(kind)
 				local first = o.mats and o.mats[1] or o.opt.mats[1]
 				local isBest = i == r.best
 				local gain = kind == "writ" and r.rep or r.favor
-				local per = o.cost and gain and gain > 0 and o.cost / gain * (kind == "writ" and PER_REP or 1)
-				local diff = o.cost and r.cost and o.cost - r.cost
+				local total = o.cost and r.item.cost and (o.cost + r.item.cost)
+				local per = total and gain and gain > 0 and total / gain * (kind == "writ" and PER_REP or 1)
+				local diff = o.cost and r.matCost and o.cost - r.matCost
 				local needText = first and ((first.listed and L["%d listed"]:format(first.listed) or L["not scanned"])
 					.. " · " .. L["%d needed"]:format(first.need)) or ""
 				local unitText = first and first.unit and ((first.craft and (L["crafted"] .. " ") or "") .. L["%s / unit"]:format(Kit.Money(first.unit))) or "–"
-				rows[#rows + 1] = {
+				if first and (first.fromBags or 0) > 0 then
+					local missing = first.need - first.fromBags
+					needText = BagText(first)
+					if missing > 0 then needText = needText .. " · " .. L["%d needed"]:format(missing)
+					else unitText = L["In your bags"] end
+				end
+				local row = {
 					indent = 22,
 					cells = { MatText(o.opt.mats), #o.opt.mats == 1 and unitText or "", o.cost and Est(Kit.Money(o.cost), o.est) or "–",
-						per and Kit.Money(per) or "–", isBest and L["Best option"] or (diff and ("+ " .. Kit.Money(diff) .. " " .. ns.MARK.dearer) or "–") },
-					subs = { #o.opt.mats == 1 and needText or "", "", "", "", "" },
+						per and Est(Kit.Money(per), o.est or r.item.est) or "–", isBest and L["Best option"] or (diff and ("+ " .. Kit.Money(diff) .. " " .. ns.MARK.dearer) or "–") },
+					subs = { #o.opt.mats == 1 and needText or "", "", L["Materials"], "", "" },
 					colors = { isBest and green or nil, C().muted, nil, nil, isBest and green or nil },
 					icon = first and Icon(first.id) or nil, itemID = first and first.id,
 					tint = { 0, 0, 0, 0.18 },
 					onClick = function() if first then Kit.OpenListings(first.id, first.name) end end,
 					tip = function() return OptionTip(o) end,
 				}
+				-- Keep the exact-name search for a material whose ID is still unknown.
+				if first and first.id then row.onClick = function() OpenMissing(o.opt) end end
+				rows[#rows + 1] = row
 			end
 		end
 	end
@@ -285,24 +357,35 @@ local function RefreshList()
 	ns.WaylaidProgress(ui.listProg)
 end
 
-local function BuyBest(rows)
+function W.BuyBest(rows)
 	rows = rows or ui.data or {}
 	local items = {}
 	local mats = W.Materials(rows, true)
 	-- nothing priced yet (no best option): every way to fill, so the click still searches
 	if not mats[1] then mats = W.Materials(rows) end
+	local required, missing = {}, {}
+	local function amountFor(id)
+		if required[id] then return Missing(id, required[id]) end
+	end
 	for _, m in ipairs(mats) do
+		if m.id then
+			required[m.id] = m.need
+			m.need = amountFor(m.id)
+		end
+		if m.need > 0 then missing[#missing + 1] = m end
+	end
+	for _, m in ipairs(missing) do
 		if m.name or m.id then
 			items[#items + 1] = { term = m.name or ((GetItemInfo(m.id)) or tostring(m.id)), exact = true, qty = m.need, id = m.id }
 		end
 	end
 	if not items[1] then
-		W.status = L["No materials to search: no crates or writs known yet."]
+		W.status = mats[1] and L["In your bags"] or L["No materials to search: no crates or writs known yet."]
 		ns.WaylaidRefresh()
 		return
 	end
-	if #items == 1 then return Kit.OpenListings(items[1].id, items[1].term) end
-	if ns.Shopping then ns.Shopping.Open(ns.Shopping.Save(L["Waylaid: best options"], items), true) end
+	if #items == 1 then return Kit.OpenListings(items[1].id, items[1].term, items[1].qty) end
+	if ns.Shopping then ns.Shopping.Open(ns.Shopping.Save(L["Waylaid: best options"], items), true, amountFor) end
 end
 
 local function BuildList(f)
@@ -365,7 +448,7 @@ local function BuildList(f)
 	local buy = ns.FlatButton(lists, 230, 28, "primary")
 	buy:SetPoint("BOTTOMRIGHT", 0, 4)
 	buy:SetText(L["Buy materials for best option"])
-	buy:SetScript("OnClick", function() BuyBest() end)
+	buy:SetScript("OnClick", function() W.BuyBest() end)
 	ns.GoldButton(buy)
 	Kit.Tip(buy, L["Buy materials for best option"], L["Opens the listings of the cheapest way to fill each crate shown. Every purchase stays one click."])
 	local foot = Kit.Text(lists, { color = C().muted })
@@ -443,7 +526,7 @@ end
 local function PlanMatRow(it, m)
 	local src = m.src and W.SrcName(m.src) or ""
 	local craft = m.src == "craft"
-	return {
+	local row = {
 		indent = MAT_INDENT, small = true, guide = true,
 		cells = { m.name, tostring(m.count), m.unit and Est(Kit.Money(floor(m.unit + 0.5)), m.est) or "–",
 			m.total and Est(Kit.Money(floor(m.total + 0.5)), m.est) or "–", src, "" },
@@ -458,6 +541,11 @@ local function PlanMatRow(it, m)
 		button = (m.id or m.name) and { text = m.total and L["Buy"] or L["Search"], onClick = function() Kit.OpenListings(m.id, m.name, m.count) end,
 			tip = { L["Buy"], L["Opens the listings of %s with %d set. Every purchase stays one click."]:format(m.name, m.count) } } or nil,
 	}
+	if (m.fromBags or 0) > 0 then
+		row.subs = { BagText(m) }
+		if m.count == 0 then row.button = nil end
+	end
+	return row
 end
 
 -- The buy list (round 9, Ben's layout): each crate or writ with its materials indented under it (a

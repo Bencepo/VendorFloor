@@ -420,15 +420,29 @@ end
 
 -- Crates and writs in the bags (read when the tab is shown) and the bag count of each.
 W.bagCounts = {}
+local carried = {}
+
+-- Like the planner, count only the material the player is carrying.
+function W.InBags(id)
+	if not id then return 0 end
+	local n = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id)
+	if type(n) == "number" and not Secret(n) then return max(n, 0) end
+	return carried[id] or 0
+end
+
 function W.ScanBags()
 	local CC = C_Container
 	if not (CC and CC.GetContainerNumSlots and CC.GetContainerItemInfo) then return end
 	local counts = {}
+	carried = {}
 	for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do
 		for slot = 1, tonumber(CC.GetContainerNumSlots(bag)) or 0 do
 			local info = CC.GetContainerItemInfo(bag, slot)
 			local id = info and info.itemID
 			if id and not Secret(id) then
+				local n = info.stackCount
+				if type(n) ~= "number" or Secret(n) then n = 1 end
+				carried[id] = (carried[id] or 0) + n
 				local name = GetItemInfo(id)
 				if W.IsCrateName(name) then
 					W.LearnItem(id, name)
@@ -956,26 +970,39 @@ W.SAVED_STEPS = 12   -- price steps kept per item in db.waylaid.prices
 
 -- A listing of one item (cheapest first): kept for this session and saved (the first steps), so the
 -- planner has the prices of the last full scan or fast scan after a reload too.
-function W.SetListing(id, a, full)
+function W.SetListing(id, a, full, search)
 	if not id then return end
 	W.PlanChanged()
 	local now = Now()
-	W.listings[id] = { a = a, at = now, full = full or nil }
+	W.listings[id] = { a = a, at = now, full = full or nil, search = search }
 	local w = W.DB()
 	if not w then return end
 	local keep = {}
 	for i = 1, min(#a, W.SAVED_STEPS) do keep[i] = { a[i][1], a[i][2] } end
-	w.prices[id] = { a = keep, at = now, full = full or nil }
+	w.prices[id] = { a = keep, at = now, full = full or nil, search = search }
 end
 
 -- The listing behind an item's price: this session's, else the saved one (W.SAVED_KEEP).
 function W.Listing(id)
 	local l = W.listings[id]
-	if l then return l end
-	local w = W.DB()
-	local s = w and w.prices[id]
-	if type(s) == "table" and type(s.a) == "table" and s.at and Now() - s.at < W.SAVED_KEEP then return s end
-	return nil
+	if not l then
+		local w = W.DB()
+		local s = w and w.prices[id]
+		if type(s) == "table" and type(s.a) == "table" and s.at and Now() - s.at < W.SAVED_KEEP then l = s end
+	end
+	-- Search keeps the latest prices of other sellers. A newer listing supersedes
+	-- a previous full scan. Preserve quantities for multi-unit requests.
+	if ns.Lowest then
+		local unit, at, steps = ns.Lowest(id)
+		if unit and at and steps and steps[1] == unit and (not l or at > (l.at or 0)) and not (ns.IsGearInstant and ns.IsGearInstant(id)) then
+			local a = {}
+			for i = 1, #steps - 1, 2 do
+				a[#a + 1] = { steps[i], steps[i + 1] }
+			end
+			if a[1] then return { a = a, at = at, recent = true } end
+		end
+	end
+	return l
 end
 
 -- What a merchant sells one unit for (read at a merchant, Craft.lua ns.VendorBuyPrice), Barter
@@ -999,8 +1026,9 @@ function W.PriceInfo(id)
 	if l and l.a[1] then
 		local units = 0
 		for _, e in ipairs(l.a) do units = units + e[2] end
-		out = { unit = l.a[1][1], listed = units, at = l.at, src = l.full and "full" or "listing", ladder = l.a, browse = l.browse }
-	else
+		local src = l.search and "Search" or l.recent and "low" or l.full and "full" or "listing"
+		out = { unit = l.a[1][1], listed = units, at = l.at, src = src, ladder = l.a, browse = l.browse }
+	elseif not (l and l.search) then
 		local pk = ns.PlainKey and ns.PlainKey(id)
 		local low = pk and ns.LowValue and ns.LowValue(pk)
 		local rec = low and ns.db and ns.db.lows and ns.db.lows[pk]
@@ -1139,24 +1167,61 @@ function W.OptionCost(opt, used, bags)
 	return total, est, listed, mats, short
 end
 
+-- Cost of obtaining one crate or writ for this row. An accepted delivery quest needs
+-- no second purchase. An unknown price must never make an item look free.
+local function RowItemPrice(c, useBags)
+	if c.quest then return 0 end
+	local id = c.id
+	if not id then return nil end
+	if useBags and (W.bagCounts[id] or 0) > 0 then return 0, true end
+	local listing, browse = W.Listing(id), W.crateAH[id]
+	-- A fresh browse may be newer than the detailed listing retained by a fast scan.
+	if browse and browse[1] > 0 and (not listing or browse[3] > (listing.at or 0)) then
+		return browse[1], false, { src = "browse", at = browse[3], est = Now() - browse[3] > W.STALE }
+	end
+	-- An empty response carries no buy price, even when a historical low exists.
+	if listing and not listing.a[1] then return nil end
+	local price = W.PriceInfo(id)
+	if not price or not price.unit or price.unit <= 0 then return nil end
+	if not price.ladder and not price.vendor then price.est = true end
+	return price.unit, false, price
+end
+
 -- Rows of the Crates or Writs view: one per known crate of that kind with its options priced.
 function W.Rows(kind)
 	local w = W.DB()
 	local out = {}
 	if not w then return out end
+	local bags = w.use.bags and {} or nil
 	for _, c in pairs(w.crates) do
 		if c.kind == kind then
 			W.WritUpdate(c)
 			local favor, rep, givesEst = W.Gives(c)
 			local r = { c = c, favor = favor, rep = rep, givesEst = givesEst, options = {} }
+			local cost, owned, price = RowItemPrice(c, w.use.bags)
+			local item = { c = c, cost = cost, owned = owned, price = price, est = price and price.est }
+			r.item = item
 			for _, opt in ipairs(c.options or {}) do
 				-- an item that was not loaded when the crate was read may be known by now
 				for _, m in ipairs(opt.mats or {}) do
 					if not m.id and m.name then m.id = W.Resolve(m.name, true) end
+					if bags and m.id and bags[m.id] == nil then bags[m.id] = W.InBags(m.id) end
 				end
-				local total, est, listed, mats = W.OptionCost(opt)
-				r.options[#r.options + 1] = { opt = opt, cost = total, est = est, listed = listed, mats = mats }
-				if total and (not r.cost or total < r.cost) then r.cost, r.est, r.best = total, est, #r.options end
+				local total, est, listed, mats = W.OptionCost(opt, nil, bags)
+				-- An unknown price hides the total, but the quantities are still known.
+				if not mats and bags then
+					mats = {}
+					for i, m in ipairs(opt.mats) do
+						mats[i] = { id = m.id, name = m.name, need = m.need, fromBags = min(bags[m.id] or 0, m.need) }
+					end
+				end
+				r.options[#r.options + 1] = { opt = opt, item = item, cost = total, est = est, listed = listed, mats = mats }
+				if total and (not r.matCost or total < r.matCost) then
+					r.matCost, r.matEst, r.best = total, est, #r.options
+				end
+			end
+			if r.matCost and item.cost then
+				r.cost, r.est = r.matCost + item.cost, r.matEst or item.est
 			end
 			r.perFavor = r.cost and favor and favor > 0 and r.cost / favor or nil
 			local cash, pouch, cashEst = W.Cashback(c)
@@ -1207,6 +1272,23 @@ function W.WatchedIds()
 	matSet, matSetAt = set, now
 	return set
 end
+
+-- A detailed Search answer supersedes an older scan for this item. A single
+-- gear variant cannot replace the merged item-wide listing from a full scan.
+function ns.WaylaidSearchListings(r, rows)
+	local id, key = r.id, r.key
+	if not id or not ns.db or not ns.db.waylaid then return end
+	if key and ((key.itemSuffix or 0) ~= 0 or (key.battlePetSpeciesID or 0) ~= 0) then return end
+	if not W.WatchedIds()[id] or (ns.KeepsLevel and ns.KeepsLevel(id)) then return end
+	local a = {}
+	for _, row in ipairs(rows) do
+		local n = (row.qty or 0) - (row.own or 0)
+		if n > 0 and row.unit and row.unit > 0 then a[#a + 1] = { row.unit, n } end
+	end
+	W.crateAH[id] = nil
+	W.SetListing(id, a, nil, true)
+end
+
 -- Gear has one item key per item level or suffix (a writ's crafted armour too): the auctions of every
 -- key of the item in this scan are merged (round 7: writ targets that are gear got no price).
 function ns.WaylaidFullItem(id, auctions)
@@ -2116,11 +2198,11 @@ function W.Plan(o)
 		end
 	end
 	if not entries[1] then plan.reason = "none" end
-	if o.bags and C_Item and C_Item.GetItemCount then
+	if o.bags then
 		for _, e in ipairs(entries) do
 			for _, opt in ipairs(e.c and e.c.options or {}) do
 				for _, m in ipairs(opt.mats) do
-					if m.id and not bags[m.id] then bags[m.id] = C_Item.GetItemCount(m.id) or 0 end
+					if m.id and not bags[m.id] then bags[m.id] = W.InBags(m.id) end
 				end
 			end
 		end
@@ -2210,7 +2292,8 @@ function W.Plan(o)
 		if crate and not priced and not e.notedMats and e.c.options and e.c.options[1] then
 			e.notedMats = true
 			for _, m in ipairs(e.c.options[1].mats or {}) do
-				if not (m.id and W.PriceInfo(m.id)) then NoPrice(m.id, m.name, m.need) end
+				local need = m.need - (m.id and bags[m.id] or 0)
+				if need > 0 and not (m.id and W.PriceInfo(m.id)) then NoPrice(m.id, m.name, need) end
 			end
 		end
 		if best then Rank(best) end
@@ -2430,7 +2513,7 @@ end
 
 -- The plan as a shopping list: one line per item to buy (crates and writs first, then materials) with
 -- count, unit price, total and where the price comes from.
-local SRC_NAMES = { full = "full scan", listing = "fast scan", browse = "browse scan", low = "latest low price", usual = "usual price",
+local SRC_NAMES = { full = "full scan", listing = "fast scan", Search = "Search", browse = "browse scan", low = "latest low price", usual = "usual price",
 	vendor = "vendor", community = "shared prices", craft = "crafted" }
 function W.SrcName(src) return L[SRC_NAMES[src] or "price"] end
 function W.BuyList(plan)
@@ -2536,6 +2619,9 @@ end
 -- item = { c, id, name, short, count, bought, total, unit, src, est, mats = { { id, name, count, total, unit, src, est } } }.
 function W.BuyGroups(plan, zoneRank)
 	local writs = false
+	-- Several turn-ins can use the same material. Allocate each held unit once.
+	local remaining = {}
+	for id, n in pairs(plan.bagsUsed or {}) do remaining[id] = n end
 	local byC, items = {}, {}
 	for _, s in ipairs(plan.steps or {}) do
 		if s.c then
@@ -2574,7 +2660,12 @@ function W.BuyGroups(plan, zoneRank)
 			it.src = p and (p.browse and "browse" or p.src)
 		end
 		for _, mm in ipairs(it.mats) do
-			if mm.id then
+			local held = mm.id and min(mm.count, remaining[mm.id] or 0) or 0
+			if held > 0 then remaining[mm.id] = remaining[mm.id] - held end
+			mm.need, mm.fromBags, mm.count = mm.count, held, mm.count - held
+			if mm.count == 0 then
+				mm.total = 0
+			elseif mm.id then
 				local total, est = W.Cost(mm.id, mm.count)
 				local p = W.PriceInfo(mm.id)
 				mm.total, mm.est = total, est or (p and p.est) or nil
@@ -2684,6 +2775,10 @@ local function OnEvent(_, event, a1, a2, a3)
 		W.OnLootClosed()
 	elseif event == "QUEST_ACCEPTED" or event == "QUEST_LOG_UPDATE" then
 		if W.shown and W.OnChange then W.OnChange() end
+	elseif event == "BAG_UPDATE_DELAYED" then
+		learnedAt = nil
+		W.PlanChanged()
+		if W.shown then W.ChangeSoon() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		if W.fast then Finish("") end
 	elseif event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
@@ -2697,7 +2792,7 @@ if CreateFrame then
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "QUEST_TURNED_IN",
 		"CHAT_MSG_COMBAT_FACTION_CHANGE", "CHAT_MSG_LOOT", "LOOT_OPENED", "LOOT_CLOSED", "QUEST_ACCEPTED",
-		"AUCTION_HOUSE_CLOSED", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "SPELL_DATA_LOAD_RESULT" }) do
+		"BAG_UPDATE_DELAYED", "AUCTION_HOUSE_CLOSED", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "SPELL_DATA_LOAD_RESULT" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", OnEvent)
