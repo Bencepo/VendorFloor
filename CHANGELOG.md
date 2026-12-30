@@ -28,6 +28,7 @@
 - Full scan: after a long break the auction house does not answer at first. One click is enough now: VendorFloor asks again by itself for up to two and a half minutes, and the other searches go on meanwhile.
 - Your auctions: "In the mail" follows every sale at once. Parts of a stack count, too, and sales that left the auction house's list stay counted after closing it or a /reload.
 - Buying many of an item that does not stack: the list stays where it is instead of starting anew after a purchase, and other auctions at the same price go first, without a wait.
+- Groups: a live search with a group that names only a quality (all blue rings, for example) no longer stays at "evaluating" for minutes.
 - Russian: 431 texts for 2.1 are translated. Thanks, Nafancheg (#170).
 
 ## 2.1.0-beta
