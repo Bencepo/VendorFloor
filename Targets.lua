@@ -125,10 +125,33 @@ local function Lots(key, now)
 	return lots
 end
 
+-- The key of an item in the books, or nil. HistoryKey needs the item's data: a purchase booked before it was
+-- there stands under "id:name" even for the plain item, and moves to its proper key once that is known.
+local function Find(id, name)
+	local paid = db and type(db.paid) == "table" and db.paid
+	if not (paid and id) then return nil end
+	if name == "" then name = nil end
+	local raw = name and id .. ":" .. name
+	local key = ns.HistoryKey and ns.HistoryKey(id, name)
+	if key == nil then -- the item's data is not there yet: either form
+		return raw and paid[raw] and raw or paid[id] and id or nil
+	end
+	if raw and raw ~= key and type(paid[raw]) == "table" then
+		local lots = paid[key] or {}
+		for _, lot in ipairs(paid[raw]) do lots[#lots + 1] = lot end
+		table.sort(lots, function(a, b) return (a[3] or 0) < (b[3] or 0) end)
+		paid[key], paid[raw] = lots, nil
+	end
+	return paid[key] and key or nil
+end
+P.Find = Find
+
 function P.Add(id, name, units, cost, now, group)
 	if not (db and id) then return end
 	if name and name:find("^item:") then name = nil end -- its data was not there yet
-	local key = ns.HistoryKey and ns.HistoryKey(id, name) or id
+	if name == "" then name = nil end
+	-- without the item's data the name decides: a suffix must not end up with the plain item (Find moves it)
+	local key = ns.HistoryKey and ns.HistoryKey(id, name) or name and id .. ":" .. name or id
 	units, cost = floor(tonumber(units) or 0), tonumber(cost) or 0
 	if units <= 0 or cost <= 0 then return end
 	if ns.FeesFresh then ns.FeesFresh(id, key) end
@@ -158,7 +181,8 @@ function P.Keeps(id, link)
 	if not (db and type(db.paid) == "table" and id) then return false end
 	local name = ns.LinkName(link)
 	if name == "" then name = nil end
-	if name then return db.paid[id .. ":" .. name] ~= nil end
+	if name then return Find(id, name) ~= nil end
+	if db.paid[id] then return true end
 	local start = id .. ":"
 	for key in pairs(db.paid) do
 		if type(key) == "string" and key:sub(1, #start) == start then return true end
@@ -208,9 +232,7 @@ end
 
 -- The key of an item in the bags when it is in the books; a name that is not there yet: nil.
 function P.KeyOf(id, link)
-	local name = ns.LinkName(link)
-	local key = ns.HistoryKey and ns.HistoryKey(id, name ~= "" and name or nil)
-	return key and db and type(db.paid) == "table" and db.paid[key] and key or nil
+	return Find(id, ns.LinkName(link))
 end
 
 -- Units that went to a merchant or were disenchanted leave the books, else they would count as gold tied up and

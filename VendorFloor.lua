@@ -274,6 +274,8 @@ function handlers.ADDON_LOADED(name)
 	ns.freshInstall = type(VendorFloorDB) ~= "table" -- a fresh install opens on the Buy side (#119 2)
 	if ns.freshInstall then VendorFloorDB = {} end
 	ns.SetDB(VendorFloorDB)
+	-- the profit per unit as it was saved before 2.1 (DropHiddenMins sets minsOne), for ns.KeepUnitMin
+	local oldUnitMin = db.minsOne == nil and db.minProfit or nil
 	for key, value in pairs(defaults) do
 		if db[key] == nil then db[key] = value end
 	end
@@ -296,6 +298,7 @@ function handlers.ADDON_LOADED(name)
 		for itemID, n in pairs(db.debought or {}) do db.deBasket[itemID] = n end
 	end
 	ns.SplitMins()
+	ns.KeepUnitMin(oldUnitMin)
 	ns.DropHiddenMins()
 	ns.StartDeMin()
 	db.perf, db.fullperf = nil, nil -- timing logs of test builds

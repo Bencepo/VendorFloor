@@ -365,6 +365,16 @@ function ns.SplitMins()
 	db.craftMinProfit, db.craftMinPercent, db.craftMinNet = 0, 0, db.minProfit
 end
 
+-- Once, coming from before 2.1: minProfit was the profit per unit and is that of the whole find since (Dec 29).
+-- The old value becomes the minimum per unit, so the list does not let in finds the player had kept out.
+-- old: the minProfit saved before the defaults were filled in, of a database from before 2.1 (VendorFloor.lua);
+-- nil on a fresh install and once 2.1 ran, so minEach keeps its default there.
+function ns.KeepUnitMin(old)
+	old = tonumber(old)
+	if not old then return end
+	db.minEach = max(old, tonumber(db.minEach) or 0)
+end
+
 -- Once (2.1, Ben, Dec 28: "are there still things in the background that have to go?"): the Snipe page shows
 -- one minimum, the profit per unit. The others filtered on unseen: percent, net per find and profit
 -- per bag slot are off. Disenchanting is an estimate and keeps a fixed margin
