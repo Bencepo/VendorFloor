@@ -10,7 +10,14 @@ local floor, max, min = math.floor, math.max, math.min
 local tsort, tconcat = table.sort, table.concat
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
 local W, Kit = ns.Waylaid, ns.Kit
-local GetItemInfo = ns.GetItemInfo
+local DisplayName = W.DisplayName
+local compactPlan = ns.WaylaidLocale and ns.WaylaidLocale.compactPlan
+local sep = ns.WaylaidLocale and ns.WaylaidLocale.separator or " · "
+
+-- Keep the distinguishing part visible in the list. Tooltips use the full client name.
+local function ListName(name)
+	return ns.WaylaidLocale and W.ShortName(name) or name
+end
 
 local CRATE_ICON = 132761 -- a crate, for crates whose item the client has not loaded
 local view = { mode = 1, sort = "per", desc = false, open = {} }
@@ -22,13 +29,13 @@ local function Icon(id)
 	return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil
 end
 
-local function Ago(at)
+local function Ago(at, short)
 	if not at then return L["never"] end
 	local s = max((time() - at), 0)
-	if s < 90 then return L["just now"] end
-	if s < 5400 then return L["%d min ago"]:format(floor(s / 60 + 0.5)) end
-	if s < 129600 then return L["%d h ago"]:format(floor(s / 3600 + 0.5)) end
-	return L["%d days ago"]:format(floor(s / 86400 + 0.5))
+	if s < 90 then return short and short.now or L["just now"] end
+	if s < 5400 then return (short and short.min or L["%d min ago"]):format(floor(s / 60 + 0.5)) end
+	if s < 129600 then return (short and short.hour or L["%d h ago"]):format(floor(s / 3600 + 0.5)) end
+	return (short and short.day or L["%d days ago"]):format(floor(s / 86400 + 0.5))
 end
 
 local function Est(text, est) return est and ("~" .. text) or text end
@@ -36,6 +43,7 @@ local function Est(text, est) return est and ("~" .. text) or text end
 -- "NPC, Zone" or the zone alone (round 8: where a crate or writ is handed in).
 local function PlaceText(npc, zone)
 	if not zone then return L["unknown place"] end
+	zone = W.DisplayZone(zone)
 	return npc and (npc .. ", " .. zone) or zone
 end
 local MAP_ICON = "Interface\\Icons\\INV_Misc_Map_01"
@@ -53,7 +61,7 @@ W.RouteSep = RouteSep
 
 local function MatText(mats)
 	local parts = {}
-	for _, m in ipairs(mats or {}) do parts[#parts + 1] = ("%d× %s"):format(m.need, m.name or "?") end
+	for _, m in ipairs(mats or {}) do parts[#parts + 1] = ("%d× %s"):format(m.need, DisplayName(m.id, m.name)) end
 	return tconcat(parts, ", ")
 end
 
@@ -80,7 +88,7 @@ local function CrateTip(r)
 	local c = r.c
 	local w = W.DB()
 	---@type any[]
-	local lines = { c.name or "?", SourceText(c), NumbersText(c) }
+	local lines = { DisplayName(c.id, c.name), SourceText(c), NumbersText(c) }
 	local favorLearned = W.Avg(w.favorOf, c.key)
 	if r.favor then
 		lines[#lines + 1] = { L["Merchant's Favor"], ("%.1f"):format(r.favor) .. (favorLearned and "" or " *") }
@@ -121,14 +129,15 @@ end
 local function OptionTip(o)
 	---@type any[]
 	local lines = { MatText(o.opt.mats) }
-	for _, m in ipairs(o.mats or {}) do
+	for _, m in ipairs(o.mats or o.opt.mats or {}) do
+		local name = DisplayName(m.id, m.name)
 		local p = m.id and W.PriceInfo(m.id)
 		if p then
 			local src = p.browse and L["browse scan"]
-				or ({ full = L["full scan"], listing = L["fast scan"], low = L["latest low price"], usual = L["usual price"], vendor = L["vendor"] })[p.src] or p.src
-			lines[#lines + 1] = { m.name, Est(Kit.Money(p.unit), p.est) .. " · " .. src .. (p.at and (" · " .. Ago(p.at)) or "") }
+				or ({ full = L["full scan"], listing = L["fast scan"], low = L["latest low price"], usual = L["usual price"], vendor = L["vendor"] })[p.src] or W.SrcName(p.src)
+			lines[#lines + 1] = { name, Est(Kit.Money(p.unit), p.est) .. sep .. src .. (p.at and (sep .. Ago(p.at)) or "") }
 		else
-			lines[#lines + 1] = { m.name, L["no price yet: run the fast scan"] }
+			lines[#lines + 1] = { name, L["no price yet: run the fast scan"] }
 		end
 		if m.craft then lines[#lines + 1] = L["Crafting it is cheaper than buying it."] end
 	end
@@ -137,7 +146,7 @@ local function OptionTip(o)
 end
 
 local SORTS = {
-	name = function(a, b) return (a.c.name or "") < (b.c.name or "") end,
+	name = function(a, b) return a.label < b.label end,
 	cost = function(a, b) return (a.cost or math.huge) < (b.cost or math.huge) end,
 	per = function(a, b) return (a.perGain or math.huge) < (b.perGain or math.huge) end,
 	net = function(a, b) return (a.net or math.huge) < (b.net or math.huge) end,
@@ -155,14 +164,19 @@ local function CostSource(best)
 	if (m.fromBags or 0) > 0 and (m.cost or 0) == 0 then return L["in your bags"] end
 	local p = m.id and W.PriceInfo(m.id)
 	if not p then return "" end
-	local src = p.browse and L["browse scan"] or W.SrcName(p.src)
-	return p.at and (src .. " · " .. Ago(p.at)) or src
+	local key = p.browse and "browse" or p.src
+	local loc = ns.WaylaidLocale
+	local short = loc and loc.shortSources and loc.shortSources[key]
+	if short and p.at then return short .. " " .. Ago(p.at, loc.shortAge) end
+	local src = W.SrcName(key)
+	return p.at and (src .. sep .. Ago(p.at)) or src
 end
 W.CostSource = CostSource
 
 local function BuildRows(kind)
 	local data = W.Rows(kind)
 	for _, r in ipairs(data) do
+		r.label = ListName(DisplayName(r.c.id, r.c.name))
 		local gain = kind == "writ" and r.rep or r.favor
 		r.perGain = r.cost and gain and gain > 0 and r.cost / gain or nil
 		if kind == "writ" and r.perGain then r.perGain = r.perGain * PER_REP end
@@ -182,16 +196,16 @@ local function BuildRows(kind)
 		-- writs give reputation only (round 7: no "favor unknown" under them)
 		local favorText
 		if kind == "writ" then
-			favorText = r.rep and (Est(L["+%d reputation"]:format(floor(r.rep + 0.5)), r.givesEst) .. " · " .. L["rep only"]) or L["rep only"]
+			favorText = r.rep and (Est(L["+%d reputation"]:format(floor(r.rep + 0.5)), r.givesEst) .. (ns.WaylaidLocale and "" or sep .. L["rep only"])) or L["rep only"]
 		else
 			favorText = r.favor and Est(L["+%d Merchant's Favor"]:format(floor(r.favor + 0.5)), r.givesEst) or "–"
 		end
-		if c.amountUnknown then favorText = favorText .. " · " .. L["amount unknown"] end
+		if c.amountUnknown then favorText = favorText .. sep .. L["amount unknown"] end
 		-- where it is handed in, and a writ already done (round 8)
 		local _, zone = W.TurnIn(c)
-		if zone and kind == "writ" then favorText = favorText .. " · " .. zone end
+		if zone and kind == "writ" then favorText = favorText .. sep .. W.DisplayZone(zone) end
 		local done = kind == "writ" and W.WritDone(c)
-		if done then favorText = Kit.Hex(Kit.RED) .. L["done"] .. "|r · " .. favorText end
+		if done then favorText = Kit.Hex(Kit.RED) .. L["done"] .. "|r" .. sep .. favorText end
 		local netText, netSub = "–", ""
 		if w.netCost then
 			netText = r.net and Est(Kit.Money(floor(r.net + 0.5)), r.cashEst or r.est) or "–"
@@ -204,7 +218,7 @@ local function BuildRows(kind)
 			end
 		end
 		rows[#rows + 1] = {
-			cells = { c.name or "?", best and MatText(best.opt.mats) or L["no price yet"], r.cost and Est(Kit.Money(floor(r.cost + 0.5)), r.est) or "–",
+			cells = { r.label, best and MatText(best.opt.mats) or L["no price yet"], r.cost and Est(Kit.Money(floor(r.cost + 0.5)), r.est) or "–",
 				r.perGain and Kit.Money(floor(r.perGain + 0.5)) or "–", netText },
 			subs = { favorText, "", CostSource(best), "", netSub },
 			-- amounts in coin colours (Ben, Dec 24): no colour over them
@@ -224,7 +238,7 @@ local function BuildRows(kind)
 				local per = o.cost and gain and gain > 0 and o.cost / gain * (kind == "writ" and PER_REP or 1)
 				local diff = o.cost and r.cost and o.cost - r.cost
 				local needText = first and ((first.listed and L["%d listed"]:format(first.listed) or L["not scanned"])
-					.. " · " .. L["%d needed"]:format(first.need)) or ""
+					.. sep .. L["%d needed"]:format(first.need)) or ""
 				local unitText = first and first.unit and ((first.craft and (L["crafted"] .. " ") or "") .. L["%s / unit"]:format(Kit.Money(first.unit))) or "–"
 				rows[#rows + 1] = {
 					indent = 22,
@@ -234,7 +248,7 @@ local function BuildRows(kind)
 					colors = { isBest and green or nil, C().muted, nil, nil, isBest and green or nil },
 					icon = first and Icon(first.id) or nil, itemID = first and first.id,
 					tint = { 0, 0, 0, 0.18 },
-					onClick = function() if first then Kit.OpenListings(first.id, first.name) end end,
+					onClick = function() if first then Kit.OpenListings(first.id, DisplayName(first.id, first.name)) end end,
 					tip = function() return OptionTip(o) end,
 				}
 			end
@@ -268,7 +282,7 @@ local function RefreshList()
 	local goal = FavorGoal()
 	local plan = have and have < goal and W.CachedPlan({ kind = "favor", missing = goal - have, crates = true, writs = true, cash = w.netCost,
 		bags = w.use.bags, places = w.use.places, crateCost = true }) or nil
-	local toGoal = plan and plan.total > 0 and (" · " .. L["to goal ≈ %s"]:format(Kit.Money(plan.total))) or ""
+	local toGoal = plan and plan.total > 0 and (sep .. L["to goal ≈ %s"]:format(Kit.Money(plan.total))) or ""
 	Kit.Fit(ui.favor, L["Merchant's Favor"] .. " " .. Kit.Hex(C().gold) .. (have or "?") .. " / " .. goal .. "|r" .. toGoal)
 	ui.bar:SetValue(have and min(have / max(goal, 1), 1) or 0)
 	-- new delivery quests (16a)
@@ -293,7 +307,7 @@ local function BuyBest(rows)
 	if not mats[1] then mats = W.Materials(rows) end
 	for _, m in ipairs(mats) do
 		if m.name or m.id then
-			items[#items + 1] = { term = m.name or ((GetItemInfo(m.id)) or tostring(m.id)), exact = true, qty = m.need, id = m.id }
+			items[#items + 1] = { term = DisplayName(m.id, m.name), exact = true, qty = m.need, id = m.id }
 		end
 	end
 	if not items[1] then
@@ -400,7 +414,7 @@ local function UseOf(plan, id, kind)
 				if m.id == id then hit = true end
 			end
 			if hit then
-				out[#out + 1] = L["%d× %s: %s each, %d %s"]:format(s.times, s.c.name or "?", MatText(s.opt.mats), floor(s.gives / max(s.times, 1) + 0.5), unit)
+				out[#out + 1] = L["%d× %s: %s each, %d %s"]:format(s.times, DisplayName(s.c.id, s.c.name), MatText(s.opt.mats), floor(s.gives / max(s.times, 1) + 0.5), unit)
 				if s.zone then out[#out + 1] = { L["Hand in"], PlaceText(s.npc, s.zone) } end
 			end
 		end
@@ -414,19 +428,21 @@ end
 local MAT_INDENT = 22
 
 local function PlanItemRow(plan, it, kind)
+	local name = DisplayName(it.id, it.name or it.short)
 	local sub = it.c.kind == "writ" and L["Craftsman's Writ"] or (it.c.quest and L["Delivery quest"] or L["Waylaid Crate"])
 	if it.id and it.bought < it.count then
-		sub = sub .. " · " .. L["%d from your bags"]:format(it.count - it.bought)
+		sub = sub .. sep .. L["%d from your bags"]:format(it.count - it.bought)
 	end
 	local src = it.src and W.SrcName(it.src) or ""
 	local buyN = it.bought
 	return {
-		cells = { it.short or it.name or "?", tostring(it.count), it.unit and Est(Kit.Money(floor(it.unit + 0.5)), it.est) or "–",
+		cells = { W.ShortName(name), tostring(it.count), it.unit and Est(Kit.Money(floor(it.unit + 0.5)), it.est) or "–",
 			it.total and Est(Kit.Money(floor(it.total + 0.5)), it.est) or "–", src, "" },
 		subs = { sub, "", "", "", "", "" },
 		icon = Icon(it.id) or CRATE_ICON, itemID = it.id,
 		tip = function()
-			local lines = { it.name or "?", { L["Amount"], tostring(it.count) } }
+			---@type any[]
+			local lines = { name, { L["Amount"], tostring(it.count) } }
 			if src ~= "" then lines[#lines + 1] = { L["Price from"], src } end
 			if it.zone and it.c.kind == "writ" then lines[#lines + 1] = { L["Hand in at"], PlaceText(it.npc, it.zone) } end
 			for _, u in ipairs(UseOf(plan, it.id, kind)) do
@@ -435,28 +451,29 @@ local function PlanItemRow(plan, it, kind)
 			if it.id and buyN > 0 then lines[#lines + 1] = L["Buy: opens its listings with the amount set; every purchase stays one click."] end
 			return lines
 		end,
-		button = (it.id and buyN > 0) and { text = L["Buy"], onClick = function() Kit.OpenListings(it.id, it.name, buyN) end,
-			tip = { L["Buy"], L["Opens the listings of %s with %d set. Every purchase stays one click."]:format(it.name or "?", buyN) } } or nil,
+		button = (it.id and buyN > 0) and { text = L["Buy"], onClick = function() Kit.OpenListings(it.id, name, buyN) end,
+			tip = { L["Buy"], L["Opens the listings of %s with %d set. Every purchase stays one click."]:format(name, buyN) } } or nil,
 	}
 end
 
 local function PlanMatRow(it, m)
+	local name = DisplayName(m.id, m.name)
 	local src = m.src and W.SrcName(m.src) or ""
 	local craft = m.src == "craft"
 	return {
 		indent = MAT_INDENT, small = true, guide = true,
-		cells = { m.name, tostring(m.count), m.unit and Est(Kit.Money(floor(m.unit + 0.5)), m.est) or "–",
+		cells = { name, tostring(m.count), m.unit and Est(Kit.Money(floor(m.unit + 0.5)), m.est) or "–",
 			m.total and Est(Kit.Money(floor(m.total + 0.5)), m.est) or "–", src, "" },
 		icon = Icon(m.id), itemID = m.id,
 		tip = function()
-			local lines = { m.name, { L["Amount"], tostring(m.count) }, L["For %d× %s."]:format(it.count, it.short or it.name or "?") }
+			local lines = { name, { L["Amount"], tostring(m.count) }, L["For %d× %s."]:format(it.count, W.ShortName(DisplayName(it.id, it.name or it.short))) }
 			if src ~= "" then lines[#lines + 1] = { L["Price from"], src } end
 			if craft then lines[#lines + 1] = L["Crafting it is cheaper than buying it."] end
 			if not m.total then lines[#lines + 1] = L["No price known yet: the plan goes on without it. Search: opens its listings."] end
 			return lines
 		end,
-		button = (m.id or m.name) and { text = m.total and L["Buy"] or L["Search"], onClick = function() Kit.OpenListings(m.id, m.name, m.count) end,
-			tip = { L["Buy"], L["Opens the listings of %s with %d set. Every purchase stays one click."]:format(m.name, m.count) } } or nil,
+		button = (m.id or m.name) and { text = m.total and L["Buy"] or L["Search"], onClick = function() Kit.OpenListings(m.id, name, m.count) end,
+			tip = { L["Buy"], L["Opens the listings of %s with %d set. Every purchase stays one click."]:format(name, m.count) } } or nil,
 	}
 end
 
@@ -468,7 +485,7 @@ local function PlanRows(plan, kind)
 	local rows = {}
 	for _, g in ipairs(plan.groups or {}) do
 		if g.stop then
-			local title = L["%d. %s"]:format(g.stop, g.zone or L["unknown place"])
+			local title = L["%d. %s"]:format(g.stop, W.DisplayZone(g.zone) or L["unknown place"])
 			rows[#rows + 1] = {
 				cells = { Kit.Hex(C().gold) .. title .. "|r", "", "", "", "", "" },
 				subs = { g.npcs[1] and L["Hand in to %s"]:format(tconcat(g.npcs, ", ")) or (g.zone and L["Hand in here"] or ""), "", "", "", "", "" },
@@ -490,9 +507,9 @@ local function PlanRows(plan, kind)
 		end
 	end
 	for _, e in ipairs(plan.noPrice or {}) do
-		local name = e.name or (e.id and GetItemInfo(e.id)) or "?"
+		local name = DisplayName(e.id, e.name)
 		rows[#rows + 1] = {
-			cells = { name, tostring(e.count), L["no price — search"], "–", "", "" },
+			cells = { e.crate and ListName(name) or name, tostring(e.count), L["no price — search"], "–", "", "" },
 			subs = { e.crate and (kind == "rep" and L["Craftsman's Writ"] or L["Waylaid Crate"]) or L["Material"], "", "", "", "", "" },
 			colors = { C().muted, C().muted, Kit.RED, nil, nil, nil },
 			icon = Icon(e.id) or (e.crate and CRATE_ICON or nil), itemID = e.id,
@@ -510,7 +527,7 @@ local function PlanRows(plan, kind)
 				tip = function()
 					local lines = { L["Forged Delivery Receipts"], { L["Amount"], tostring(s.times) },
 						L["Bought with the Merchant's Favor you have (15 each) from the Uncertified Scribe at the faction camp. Each one goes on an empty Waylaid Crate, any crate: the cheapest one is planned. +50 reputation each (estimate)."] }
-					if camp then lines[#lines + 1] = { L["Hand in at"], PlaceText(camp.scribe, camp.zone) } end
+					if camp then lines[#lines + 1] = { L["Hand in at"], PlaceText(W.DisplayNPC(camp.scribeID, camp.scribe), camp.zone) } end
 					if (s.fromBags or 0) > 0 then lines[#lines + 1] = L["%d empty crates from your bags."]:format(s.fromBags) end
 					return lines
 				end }
@@ -523,11 +540,23 @@ local function PlanRows(plan, kind)
 	end
 	local bagParts = {}
 	for id, n in pairs(plan.bagsUsed) do
-		bagParts[#bagParts + 1] = ("%d× %s"):format(n, (GetItemInfo(id)) or ("#" .. id))
+		bagParts[#bagParts + 1] = ("%d× %s"):format(n, DisplayName(id))
 	end
 	if bagParts[1] then
 		rows[#rows + 1] = { cells = { L["From your bags"], "", "", "−" .. Kit.Money(plan.bagsValue) .. " " .. ns.MARK.cheaper, "", "" },
 			subs = { tconcat(bagParts, ", ") .. " " .. L["already owned"], "", "", "", "", "" } }
+	end
+	-- In the narrow planner pane, keep the full width of route headers and put the
+	-- source under the unit price so there is room for longer item and material names.
+	if compactPlan then
+		for _, row in ipairs(rows) do
+			if row.header then row.wide = true end
+			if row.cells[5] and row.cells[5] ~= "" then
+				row.subs = row.subs or {}
+				row.subs[3] = row.cells[5]
+				row.cells[5] = ""
+			end
+		end
 	end
 	return rows
 end
@@ -554,8 +583,9 @@ function W.BuyStep(start)
 		ns.WaylaidRefresh()
 		return
 	end
-	Kit.OpenListings(e.id, e.name, e.left)
-	W.status = L["Buy all %d of %d: %s ×%d. Click Buy on the Search tab; the next one opens after the purchase."]:format(stepper.i, #list, e.name, e.left)
+	local name = DisplayName(e.id, e.name)
+	Kit.OpenListings(e.id, name, e.left)
+	W.status = L["Buy all %d of %d: %s ×%d. Click Buy on the Search tab; the next one opens after the purchase."]:format(stepper.i, #list, name, e.left)
 	if ns.Print then ns.Print(W.status) end
 	ns.WaylaidRefresh()
 end
@@ -566,7 +596,7 @@ function ns.OnShopBought(id, qty)
 	if not (e and e.id == id) then return end
 	e.left = e.left - (tonumber(qty) or 1)
 	if e.left > 0 then
-		W.status = L["Buy all %d of %d: %s, %d still to buy."]:format(stepper.i, #stepper.list, e.name, e.left)
+		W.status = L["Buy all %d of %d: %s, %d still to buy."]:format(stepper.i, #stepper.list, DisplayName(e.id, e.name), e.left)
 		if ns.Print then ns.Print(W.status) end
 		return
 	end
@@ -581,12 +611,13 @@ local function RefreshGoal()
 	ui.goalPill:Select(g.kind == "rep" and 2 or 1)
 	ui.amount:SetShown(g.kind ~= "rep")
 	ui.amountUnit:SetShown(g.kind ~= "rep")
+	ui.reach:SetShown(not compactPlan or g.kind ~= "rep")
 	ui.rank:SetShown(g.kind == "rep")
 	ui.rankFaction:SetShown(g.kind == "rep")
 	if not ui.amount:HasFocus() then ui.amount:SetText(tostring(g.amount or 30)) end
 	ui.rank:SetText(RANK_NAMES[g.rank or 3])
-	Kit.Fit(ui.rankFaction, W.FactionName())
-	local missing, have, _, known = W.GoalNeed()
+	local missing, have, _, known, faction = W.GoalNeed()
+	Kit.Fit(ui.rankFaction, W.DisplayFaction(faction))
 	Kit.Fit(ui.have, known and L["You have %s · %s to go"]:format(floor(have or 0), floor(missing)) or L["Not read from the game yet"])
 	for _, s in ipairs(ui.switches) do s:Update() end
 	local anyGame = false
@@ -622,10 +653,10 @@ local function RefreshGoal()
 	W.FitNote(ui.note, note)
 	local status = (W.fast and W.fast.goal or (W.status and W.status ~= "" and W.goalStatus)) and W.status or nil
 	local lines = #(plan.buy or {})
-	Kit.Fit(ui.needed, status or (lines > 0 and L["%d items to buy, %d without a price."]:format(lines, #(plan.noPrice or {})) or ""))
+	W.FitNote(ui.needed, status or (lines > 0 and L["%d items to buy, %d without a price."]:format(lines, #(plan.noPrice or {})) or ""))
 	ui.find:SetText(W.fast and W.fast.goal and L["Stop"] or L["Find the cheapest way"])
 	local cur = stepper.list and stepper.list[stepper.i + 1]
-	ui.buy:SetText(stepper.list and (cur and L["Next: %s"]:format(cur.name) or L["Finish"]) or L["Buy all"])
+	ui.buy:SetText(stepper.list and (cur and L["Next: %s"]:format(DisplayName(cur.id, cur.name)) or L["Finish"]) or L["Buy all"])
 	ui.buy:SetEnabled(stepper.list ~= nil or lines > 0)
 	-- the text fits: the button grows with the item's name (never cut), up to a third of the page
 	local fs = ui.buy:GetFontString()
@@ -651,7 +682,7 @@ local function PlanItems(plan)
 	local names = PlanNames(plan)
 	local items = {}
 	for id, n in pairs(plan.mats or {}) do
-		items[#items + 1] = { term = (GetItemInfo(id)) or names[id] or tostring(id), exact = true, qty = n, id = id }
+		items[#items + 1] = { term = DisplayName(id, names[id]), exact = true, qty = n, id = id }
 	end
 	tsort(items, function(a, b) return a.term < b.term end)
 	-- the crates and writs to buy first (the plan buys them too)
@@ -660,7 +691,7 @@ local function PlanItems(plan)
 		local c = s.c
 		if c and c.id and (plan.crates or {})[c.id] and not crates[c.id] then
 			crates[c.id] = true
-			table.insert(items, 1, { term = (GetItemInfo(c.id)) or c.name or tostring(c.id), exact = true, qty = plan.crates[c.id], id = c.id })
+			table.insert(items, 1, { term = DisplayName(c.id, c.name), exact = true, qty = plan.crates[c.id], id = c.id })
 		end
 	end
 	return items
@@ -704,6 +735,15 @@ SearchGoal = function()
 	ns.WaylaidRefresh()
 end
 
+-- The previous search's cost only applies to the goal it was run for.
+local function GoalChanged()
+	if W.goalStatus and not stepper.list then
+		W.goalStatus = false
+		if not W.fast then W.status = nil end
+	end
+	ns.WaylaidRefresh()
+end
+
 local function BuildGoal(f)
 	local w = W.DB()
 	local goal = CreateFrame("Frame", nil, f)
@@ -716,27 +756,29 @@ local function BuildGoal(f)
 	local title = Kit.Title(left, L["Your goal"], 14)
 	title:SetPoint("TOPLEFT", 0, -10)
 	title:SetPoint("TOPRIGHT", 0, -10)
-	local pill = Kit.Pill(left, { L["Merchant's Favor"], L["Reputation"] }, function(i)
+	local favorLabel = ns.WaylaidLocale and ns.WaylaidLocale.shortFavor or L["Merchant's Favor"]
+	local pill = Kit.Pill(left, { favorLabel, L["Reputation"] }, function(i)
 		W.DB().goal.kind = i == 2 and "rep" or "favor"
-		ns.WaylaidRefresh()
+		GoalChanged()
 	end)
 	pill:SetPoint("TOP", 0, -36)
 	ui.goalPill = pill
 	local reach = Kit.Text(left, { color = C().muted })
 	reach:SetPoint("TOPLEFT", 14, -70)
 	reach:SetText(L["Reach"])
+	ui.reach = reach
 	local amount = Kit.Edit(left, 90, true)
 	amount:SetPoint("TOPLEFT", 14, -86)
 	amount:SetScript("OnEnterPressed", amount.ClearFocus)
 	amount:HookScript("OnEditFocusLost", function(self)
 		W.DB().goal.amount = max(tonumber(self:GetText()) or 30, 1)
-		ns.WaylaidRefresh()
+		GoalChanged()
 	end)
 	ui.amount = amount
 	local amountUnit = Kit.Text(left, { template = "GameFontHighlight" })
 	amountUnit:SetPoint("LEFT", amount, "RIGHT", 8, 0)
 	amountUnit:SetPoint("RIGHT", -14, 0)
-	amountUnit:SetText(L["Merchant's Favor"])
+	amountUnit:SetText(compactPlan and L["favor"] or L["Merchant's Favor"])
 	ui.amountUnit = amountUnit
 	-- compact (round 8, Ben: the reputation box was too big): a rank button as high and wide as the
 	-- favor amount box, the faction's name beside it as the favor unit is
@@ -746,12 +788,17 @@ local function BuildGoal(f)
 	rank:SetScript("OnClick", function(_, button)
 		local g = W.DB().goal
 		g.rank = ((g.rank or 3) + (button == "RightButton" and -2 or 0)) % #W.RANKS + 1
-		ns.WaylaidRefresh()
+		GoalChanged()
 	end)
 	Kit.Tip(rank, L["Reputation rank"], L["Click: next rank. Right-click: previous rank."])
 	ui.rank = rank
 	local rankFaction = Kit.Text(left, { template = "GameFontHighlight" })
-	rankFaction:SetPoint("LEFT", rank, "RIGHT", 8, 0)
+	if compactPlan then
+		rank:SetWidth(222)
+		rankFaction:SetPoint("TOPLEFT", 14, -70)
+	else
+		rankFaction:SetPoint("LEFT", rank, "RIGHT", 8, 0)
+	end
 	rankFaction:SetPoint("RIGHT", -14, 0)
 	ui.rankFaction = rankFaction
 	local have = Kit.Text(left, { color = C().muted })
@@ -774,7 +821,7 @@ local function BuildGoal(f)
 		local key = o[1]
 		local s = Kit.Switch(left, o[2], function() return W.DB().use[key] end, function(v)
 			W.DB().use[key] = v and true or false
-			ns.WaylaidRefresh()
+			GoalChanged()
 		end, o[3], 222)
 		s:SetPoint("TOPLEFT", 14, -152 - (i - 1) * SW)
 		ui.switches[i] = s
@@ -803,7 +850,7 @@ local function BuildGoal(f)
 		rankB:SetScript("OnClick", function()
 			local tal = W.DB().talents
 			tal[t.key] = ((tonumber(tal[t.key]) or 0) + 1) % (t.ranks + 1)
-			ns.WaylaidRefresh()
+			GoalChanged()
 		end)
 		Kit.Tip(rankB, L[t.name], { tips[t.key], L["Click: next rank (when the game does not tell)."] })
 		local effect = Kit.Text(row, { justify = "RIGHT", color = Kit.GREEN })
@@ -817,14 +864,19 @@ local function BuildGoal(f)
 	local right = Kit.Panel(goal, C().panel)
 	right:SetPoint("TOPLEFT", left, "TOPRIGHT", 12, 0)
 	right:SetPoint("BOTTOMRIGHT", 0, 44)
-	local planList = Kit.Table(right, {
+	local columns = {
 		{ title = L["Item"] },
 		{ title = L["Count"], width = 44, justify = "RIGHT" },
 		{ title = L["Each"], width = 78, justify = "RIGHT" },
 		{ title = L["Total"], width = 86, justify = "RIGHT" },
 		{ title = L["Source"], width = 76 },
 		{ title = "", width = 68 },
-	}, 40)
+	}
+	if compactPlan then
+		table.remove(columns, 5)
+		columns[2].width, columns[3].width, columns[4].width, columns[5].width = 34, 74, 78, 60
+	end
+	local planList = Kit.Table(right, columns, 40)
 	planList:SetPoint("TOPLEFT", 0, 0)
 	planList:SetPoint("BOTTOMRIGHT", 0, 64)
 	ui.planList = planList
@@ -872,7 +924,8 @@ local function BuildGoal(f)
 	Kit.Tip(find, L["Find the cheapest way"], L["One click: looks up the Waylaid crates and Craftsman's Writs on sale, reads what each asks for, prices the crates and materials worth it and shows the cheapest plan, talents counted. Takes a few seconds; the bar shows how far it is. Then Buy materials opens the listings; every purchase stays one click."])
 	ui.find = find
 	ui.goalProg = ns.WaylaidProgressBar(goal, nil, find)
-	local needed = Kit.Text(goal, { color = C().muted })
+	local needed = Kit.Text(goal, { color = C().muted, wrap = true })
+	needed:SetHeight(30)
 	needed:SetPoint("LEFT", goal, "BOTTOMLEFT", 2, 18)
 	needed:SetPoint("RIGHT", find, "LEFT", -12, 0)
 	ui.needed = needed
@@ -976,4 +1029,4 @@ Kit.Register("Waylaid", {
 })
 
 -- For the automated tests; unused in the game.
-W.uiTest = { BuildRows = BuildRows, PlanRows = PlanRows, view = view }
+W.uiTest = { BuildRows = BuildRows, PlanRows = PlanRows, GoalChanged = GoalChanged, view = view }
