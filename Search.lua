@@ -2380,7 +2380,7 @@ function S.TryOn(r, button)
 	if IsModifiedClick then held = IsModifiedClick("DRESSUP") else held = IsControlKeyDown and IsControlKeyDown() end
 	if held ~= true then return false end
 	local res = r.result or (r.listing and S.sel)
-	local show = _G.DressUpItemLink or _G.DressUpLink
+	local show = DressUpItemLink or DressUpLink
 	if res and show and CanTryOn(res.id) then show(S.TryOnLink(r)) end
 	return true
 end

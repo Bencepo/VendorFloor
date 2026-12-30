@@ -21,6 +21,8 @@
     "CLOSE",
     "CreateSettingsButtonInitializer",
     "DEFAULT_CHAT_FRAME",
+    "DressUpItemLink",
+    "DressUpLink",
     "ERR_AUCTION_DATABASE_ERROR",
     "ERR_AUCTION_EXPIRED_S",
     "ERR_AUCTION_SOLD_S",
