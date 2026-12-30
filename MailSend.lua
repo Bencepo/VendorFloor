@@ -217,7 +217,7 @@ end
 -- The items
 ---------------------------------------------------------------------------
 
-local function InBrackets(link) return type(link) == "string" and link:match("|h%[(.-)%]|h") or nil end
+local InBrackets = ns.LinkName
 local function ItemString(link) return type(link) == "string" and link:match("item:[^|]+") or nil end
 -- the same kind of stack: item ID, name (a random suffix is only in it) and size
 local function Key(id, name, count) return id .. "|" .. (name or "") .. "|" .. count end

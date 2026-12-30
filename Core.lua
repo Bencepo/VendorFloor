@@ -150,16 +150,12 @@ local function Shown(d)
 	return ns.Worth(d.vendor, d.price, d.mode)
 end
 
--- Does a find of this kind show with this db.tab? (Snipe has vendor finds only since Dec 29; gear to
--- disenchant is a list of Buy > Groups, GroupScan.lua O.De.)
-function ns.InTab(mode, tab) return mode == tab end
-
 -- tab: that tab's finds instead ("vendor": Snipe's, whichever side shows).
 local function View(tab)
 	local list = {}
 	tab = tab or db and db.tab or "vendor"
 	for _, d in ipairs(order) do
-		if ns.InTab(d.mode or "vendor", tab) and Shown(d) then list[#list + 1] = d end
+		if (d.mode or "vendor") == tab and Shown(d) then list[#list + 1] = d end
 	end
 	if ns.SortList then ns.SortList(list) end
 	return list
@@ -335,6 +331,9 @@ function ns.Coloured(name, quality)
 	if not r then return name end
 	return ("|cff%02x%02x%02x%s|r"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5), name)
 end
+
+-- The name shown in an item link ("Bandit Cinch of the Monkey"), nil without one.
+function ns.LinkName(link) return type(link) == "string" and link:match("|h%[(.-)%]|h") or nil end
 
 -- An item's quality, from its link or ID; nil while its data is not loaded.
 function ns.ItemQuality(link, id)

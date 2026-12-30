@@ -18,7 +18,7 @@ local seen = {}
 function B.Forget() seen = {} end
 
 local function NameOf(link)
-	local name = type(link) == "string" and (link:match("|h%[(.-)%]|h") or not link:find("item:") and link) or nil
+	local name = ns.LinkName(link) or type(link) == "string" and not link:find("item:") and link or nil
 	return name ~= "" and name or nil
 end
 local function Key(id, link) return id .. ":" .. (NameOf(link) or ns.GetItemInfo(id) or "") end

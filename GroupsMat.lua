@@ -95,7 +95,7 @@ function M.SetBelow(value)
 		G.Scan.Check()
 	end
 	if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(0.8, Scan) end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 end
 
 -- The most a unit may cost: value less the percentage and/or the fixed price (the lower), and with
@@ -228,7 +228,7 @@ local function IsInTrade(group, id)
 	if not t then return false end
 	local get = C_Item and C_Item.GetItemInfoInstant
 	if not get then return false end
-	local _, _, _, _, _, classID, sub = get(id)
+	local _, classID, sub = G.facts.Instant(id)
 	return classID == t.classID and (not t.subClassID or sub == t.subClassID)
 end
 
@@ -896,7 +896,7 @@ function M.SaveEditor()
 	G.Save(editor.group, values)
 	local folder = G.sel and G.sel.folder
 	if folder and db.groupFolded then db.groupFolded[folder] = nil end
-	if ns.RefreshWindow then ns.RefreshWindow() end
+	ns.RefreshWindow()
 	editor:Hide()
 end
 
