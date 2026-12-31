@@ -41,7 +41,7 @@ In these files and here, a newer decision wins over an older one. Also: `docs/AP
 - Never call `AuctionHouseFrame:SetScale` in an addon: BencepoUI does it (`UI:AHScaleHold`), shared size with TransmogSweep.
 
 ### BencepoUI
-`Libs/BencepoUI` is the shared toolkit of all Bencepo addons (nine addons) and must be the identical file in each (canonical: minor 38). Change it in one repo, bump the LibStub minor, copy it to the others: two different copies with the same minor make the result depend on load order. API summary: `docs/notes/ui.md`.
+`Libs/BencepoUI` is the shared toolkit of all Bencepo addons (nine addons) and must be the identical file in each (canonical: minor 39). Change it in one repo, bump the LibStub minor, copy it to the others: two different copies with the same minor make the result depend on load order. API summary: `docs/notes/ui.md`.
 
 ### Translations
 - Translations live in `Locales.xxXX.lua`, listed in the .toc right after `Locales.lua`, each with a `## Notes-xxXX` line in the .toc; missing texts fall back to English, so they may lag. `L` returns its key.
