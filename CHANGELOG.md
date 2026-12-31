@@ -28,6 +28,8 @@
 
 - **Sell says where a price comes from**: under it stands in small what it follows, such as "like similar items", "usual price" or "2 tries unsold", in place of short tags like "sim" and "mkt". The same under a current low that does not count ("too high, ignored").
 
+- **Which one is it?** Results on Buy show the suffix, such as "of the Monkey", under the name. Before, the same name could stand there many times.
+
 - **Try it on**: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character.
 
 - **No gold tied up for long**: what you bought to sell again is no longer held for weeks as "below cost". Three days after the purchase, when the market has stayed below it or yours ran out three times, Sell offers it at today's price, or says merchant or disenchant when that brings more. The loss stands under the price, and nothing goes out without your click. The hold "below usual price" ends after three days, too.

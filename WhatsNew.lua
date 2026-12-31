@@ -15,6 +15,7 @@ ns.WhatsNew = {
 	{ 1, "Disenchant shows how many: the list has a \"Units\" column now, the auctions that are worth it at your minimum profit." },
 	{ 1, "Sell sorts by what you can do: sorted by price, the goods to post stand on top. Below them the rest by kind: already listed, below usual price, below cost, disenchant, vendor." },
 	{ 1, "Sell says where a price comes from: under it stands in small what it follows, such as \"like similar items\", \"usual price\" or \"2 tries unsold\", in place of short tags like \"sim\" and \"mkt\". The same under a current low that does not count (\"too high, ignored\")." },
+	{ 1, "Which one is it? Results on Buy show the suffix, such as \"of the Monkey\", under the name. Before, the same name could stand there many times." },
 	{ 1, "Try it on: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character." },
 	{ 1, "No gold tied up for long: what you bought to sell again is no longer held for weeks as \"below cost\". Three days after the purchase, when the market has stayed below it or yours ran out three times, Sell offers it at today's price, or says merchant or disenchant when that brings more. The loss stands under the price, and nothing goes out without your click. The hold \"below usual price\" ends after three days, too." },
 	{ 1, "No second mistake: Groups holds an item back for two weeks when your last two sales of it brought less than they cost." },
@@ -82,4 +83,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "07398826"
+ns.WhatsNewSum = "3cf3ba61"

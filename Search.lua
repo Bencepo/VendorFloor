@@ -391,7 +391,7 @@ function S.Tick(now)
 		S.pending, S.holdUntil = nil, nil
 		S.inflight, S.sentAt = p.kind, now
 		S.sentFn = p.fn
-		if S.heldText and p.kind == "listing" and S.sel then Status(L["Searching the auctions of %s …"]:format(S.sel.name or "?")) end
+		if S.heldText and p.kind == "listing" and S.sel then Status(L["Searching the auctions of %s …"]:format(S.FullName(S.sel))) end
 		S.heldText = nil
 		ns.Send(p.fn)
 		return true
@@ -721,12 +721,27 @@ local CMP = {
 	level = function(a, b) return (a.level or -1) < (b.level or -1) end,
 	dps = function(a, b) return (a.dps or -1) < (b.dps or -1) end,
 }
+-- A result's name without its suffix, and the suffix ("of the Monkey") or nil.
+function S.NameParts(r)
+	local V = ns.Variants
+	local name = r and r.name or "?"
+	local text = r and r.key and V and V.KeyText(r.key, r.name) or nil
+	if text and #name > #text + 1 and name:sub(-#text - 1) == " " .. text then name = name:sub(1, -#text - 2) end
+	return name, text
+end
+function S.FullName(r)
+	local name, text = S.NameParts(r)
+	return text and name .. " " .. text or name
+end
+
 -- The order of two results under the sort picked (ties: item ID, then the item key).
 local function Before(a, b)
 	local cmp = CMP[S.sort.key] or CMP.name
 	if cmp(a, b) then return not S.sort.desc end
 	if cmp(b, a) then return S.sort.desc end
 	if a.id ~= b.id then return a.id < b.id end
+	local x, y = S.FullName(a), S.FullName(b)
+	if x ~= y then return x < y end
 	return (S.KeyString(a.key) or "") < (S.KeyString(b.key) or "")
 end
 
@@ -803,7 +818,7 @@ function S.Open(r, requested)
 	end
 	if ns.Snipe then ns.Snipe.Mini.Release() end
 	local key = r.key
-	Status(L["Searching the auctions of %s …"]:format(r.name or "?"))
+	Status(L["Searching the auctions of %s …"]:format(S.FullName(r)))
 	Ask("listing", function() AH.SendSearchQuery(key, ns.SORTS, true) end)
 	ns.RefreshWindow()
 end
@@ -1697,7 +1712,7 @@ local function QualityColor(q)
 	return t[1], t[2], t[3]
 end
 
-local ROW_H, TREE_H, LIST_TOP, FOOT = 26, 24, -80, 56
+local ROW_H, TREE_H, LIST_TOP, FOOT = 30, 24, -80, 56 -- (a row has room for a suffix under the name)
 local ARROW_HIT = 20 -- the expand arrow's hit area in the tree (Ben, Dec 25: at least 18x18, inside the 22 px row)
 -- the result columns, left to right; level and DPS as in the game's auction house (DPS only when a
 -- result is a weapon with a known DPS)
@@ -2433,6 +2448,9 @@ local function ListRow(i)
 		fs:SetWordWrap(false)
 		r.cells[key] = fs
 	end
+	r.suffix = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.suffix:SetJustifyH("LEFT")
+	r.suffix:SetWordWrap(false)
 	r:SetScript("OnClick", function(self, button) S.RowClick(self, button) end)
 	r:SetScript("OnEnter", function(self)
 		self.hover = true
@@ -2638,7 +2656,7 @@ local function RenderListNow()
 	local cols = Columns(w, not sel and AnyDps(items), sel ~= nil)
 	local labels
 	if sel then
-		labels = { name = sel.name or "?", qty = L["Available"], usual = sel.commodity and L["Price each"] or L["Buyout"],
+		labels = { name = S.FullName(sel), qty = L["Available"], usual = sel.commodity and L["Price each"] or L["Buyout"],
 			unit = sel.commodity and L["Cheapest total"] or L["Price each"] }
 		hdr.back:Show()
 	else
@@ -2677,6 +2695,7 @@ local function RenderListNow()
 		local r = (e or list.rows[i]) and ListRow(i)
 		if r then
 			r.result, r.listing, r.inQty = nil, nil, nil
+			r.suffix:Hide()
 			if e then
 				r:ClearAllPoints()
 				r:SetPoint("TOPLEFT", list, "TOPLEFT", 1, -28 - down - (i - 1) * ROW_H)
@@ -2699,7 +2718,7 @@ local function RenderListNow()
 					local others = e.qty - min(e.own or 0, e.qty)
 					running = running + others
 					local mine = (e.own or 0) > 0 and (" |cff9c8f78" .. L["(yours)"] .. "|r") or ""
-					SetCell(cells.name, cols.name[1], cols.name[2], (e.link or sel.name or "?") .. mine, QualityColor(sel.quality))
+					SetCell(cells.name, cols.name[1], cols.name[2], (e.link or S.FullName(sel)) .. mine, QualityColor(sel.quality))
 					Put(cells, "level", "")
 					Put(cells, "dps", "")
 					Put(cells, "qty", tostring(e.qty), C.text[1], C.text[2], C.text[3])
@@ -2717,8 +2736,18 @@ local function RenderListNow()
 				else
 					r.result = e
 					r.icon:SetTexture(e.icon or 134400)
-					SetCell(cells.name, cols.name[1], cols.name[2], e.name or "?", QualityColor(e.quality))
-					Fit(cells.name, cols.name[2] - cols.name[1], "GameFontHighlight", "GameFontHighlightSmall")
+					local name, suffix = S.NameParts(e)
+					local x = cols.name[1]
+					SetCell(cells.name, x, cols.name[2], name, QualityColor(e.quality))
+					Fit(cells.name, cols.name[2] - x, "GameFontHighlight", "GameFontHighlightSmall")
+					if suffix then
+						-- the suffix under the name, always (Ben, Dec 31)
+						cells.name:SetWordWrap(false)
+						cells.name:SetPoint("LEFT", r, "LEFT", x, 6)
+						SetCell(r.suffix, x, cols.name[2], suffix, C.text[1], C.text[2], C.text[3])
+						r.suffix:SetPoint("LEFT", r, "LEFT", x, -7)
+						r.suffix:Show()
+					end
 					Put(cells, "level", (e.level and e.level > 0) and tostring(e.level) or "", C.text[1], C.text[2], C.text[3])
 					-- a variant's DPS not read from an auction yet: "?" (its tooltip says how, S.ReadDps)
 					if e.dps then

@@ -198,6 +198,19 @@ Try("sell_auctions", function() ns.SetSellPage("auctions") ns.ownTest.ReadNow() 
 Try("sell_stats", function() ns.SetSellPage("stats") ns.Refresh() return ns.ui end)
 Try("sell_stats_sells", function() db.statsView = "sells" ns.RefreshStats(true) return ns.ui end)
 Try("buy_search", function() ns.SetSide("shop") ns.ShowBuyTab("Search") ns.Refresh() return ns.ui end)
+-- results of one item in several suffixes: the suffix under the name
+Try("buy_results", function()
+	local S, R = ns.shop, {}
+	for i, text in ipairs({ "of the Monkey", "of the Tiger", "of Frozen Wrath", "", "of Nature Protection" }) do
+		local suffix = text ~= "" and 14300 + i or 0
+		R[i] = { id = 1003, key = { itemID = 1003, itemLevel = 17, itemSuffix = suffix, battlePetSpeciesID = 0 }, quality = 2,
+			name = select(1, env.GetItemInfo(1003)) .. (text ~= "" and " " .. text or ""), level = 17, qty = i, unit = 1500 * i, facts = true }
+	end
+	S.results, S.queryAt, S.full = R, 1, true
+	ns.Refresh()
+	return ns.ui
+end)
+ns.shop.results = {}
 Try("buy_item_goal", function()
 	local S = ns.shop
 	S.sel = { id = 1003, key = { itemID = 1003, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }, name = names[3], commodity = false }
