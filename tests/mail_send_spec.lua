@@ -152,6 +152,22 @@ describe("sending mail", function()
 	end
 	local function Put(field, text) S.page[field]:SetText(text) S.Typed(S.page[field]) end
 
+	it("takes class and level of characters not logged in yet from Bonanza and Syndicator", function()
+		ns.db.chars = { ["bensept smith"] = { name = "Bensept Smith" }, ["bencrash smith"] = { name = "Bencrash Smith" },
+			["benscout smith"] = { name = "Benscout Smith", class = "HUNTER", level = 18, faction = "Horde" } }
+		env.BonanzaRested = { chars = { a = { name = "Bensept", realm = "Smith", class = "PALADIN", level = 25 },
+			b = { name = "Benscout", realm = "Smith", class = "HUNTER", level = 12 }, c = { name = "Stranger", realm = "Smith", class = "MAGE" }, d = 1 } }
+		local known = { ["Bencrash Smith-PvE"] = { details = { character = "Bencrash Smith", className = "WARRIOR", faction = "Horde" } }, ["New-PvE"] = {} }
+		env.Syndicator = { API = { GetAllCharacters = function() return { "Bencrash Smith-PvE", "New-PvE" } end,
+			GetByCharacterFullName = function(key) return known[key] end } }
+		Open()
+		local c = ns.db.chars
+		assert.same({ name = "Bensept Smith", class = "PALADIN", level = 25 }, c["bensept smith"])
+		assert.same({ name = "Bencrash Smith", class = "WARRIOR", faction = "Horde" }, c["bencrash smith"])
+		assert.equal(18, c["benscout smith"].level) -- its own data stays
+		assert.is_nil(c["stranger smith"])
+	end)
+
 	it("knows your characters and chooses the one you write to most", function()
 		ns.db.chars = { ["bank char"] = { name = "Bank Char", class = "ROGUE", level = 7, faction = "Horde" },
 			["other one"] = { name = "Other One", level = 60, faction = "Horde" }, ["ally cat"] = { name = "Ally Cat", level = 60, faction = "Alliance" } }

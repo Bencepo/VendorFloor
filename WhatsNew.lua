@@ -14,6 +14,7 @@ ns.WhatsNew = {
 	{ 1, "Sell says where a price comes from: under it stands in small what it follows, such as \"like similar items\", \"usual price\" or \"2 tries unsold\", in place of short tags like \"sim\" and \"mkt\". The same under a current low that does not count (\"too high, ignored\")." },
 	{ 1, "Try it on: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character." },
 	{ "h", "Fixed" },
+	{ 1, "Disenchant values follow WoW Forever's drops: green weapons of item level 21-30 give Greater Magic Essence, blue gear of item level 16-20 dust and essence instead of a sure shard, green gear of item level 21-25 more shards, item level 61 and up more essence. Thanks, Nafancheg (#178)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 	{ "h", "Version 2.1.2" },
 	{ "p", "VendorFloor 2.1 for everyone: everything new is listed under 2.1.0 below. 2.1.0 and 2.1.1 were betas." },
@@ -63,4 +64,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "97fc41ba"
+ns.WhatsNewSum = "3316a2bf"

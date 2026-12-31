@@ -26,6 +26,7 @@
 
 ### Fixed
 
+- Disenchant values follow WoW Forever's drops: green weapons of item level 21-30 give Greater Magic Essence, blue gear of item level 16-20 dust and essence instead of a sure shard, green gear of item level 21-25 more shards, item level 61 and up more essence. Thanks, Nafancheg (#178).
 - Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173).
 
 ## 2.1.2

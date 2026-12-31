@@ -18,3 +18,5 @@
 - While the mouse is on the button, the round holds its next query back for up to 6 seconds.
 - Sounds: the find sound comes with the find (at most every 10 seconds, on the Master channel), no longer at the end of the round. The ready sound only for a purchase you started and the next find after it.
 - Missed finds: also those that were missing when the round had read the whole list.
+- Mailbox, Send: class colour and level also for your characters that have not logged in since the update, taken from Bonanza and Syndicator where installed.
+- Disenchant table after Tradebook's community records (#178), see the notes at `DE_ROWS`.

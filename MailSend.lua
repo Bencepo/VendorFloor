@@ -90,6 +90,34 @@ function S.AskGame()
 	end
 end
 
+-- Class and level of characters VendorFloor has not seen logged in yet, from what other addons know of them
+-- (Ben, Dec 31: five of his seven stood there white and without a level): Bonanza's list (first name and
+-- surname apart, class, level), Syndicator's API (class and faction, no level). Only gaps are filled, the
+-- login puts its own data over it.
+function S.Borrow()
+	if not (db and type(db.chars) == "table") then return end
+	local function Fill(name, class, level, faction)
+		local c = type(name) == "string" and db.chars[Norm(name)]
+		if not c then return end
+		c.class = c.class or type(class) == "string" and class or nil
+		c.level = c.level or tonumber(level)
+		c.faction = c.faction or type(faction) == "string" and faction or nil
+	end
+	local rested = rawget(_G, "BonanzaRested")
+	for _, o in pairs(type(rested) == "table" and type(rested.chars) == "table" and rested.chars or {}) do
+		if type(o) == "table" and type(o.name) == "string" then
+			Fill(type(o.realm) == "string" and o.realm ~= "" and o.name .. " " .. o.realm or o.name, o.class, o.level)
+		end
+	end
+	pcall(function()
+		local api = rawget(_G, "Syndicator").API
+		for _, key in ipairs(api.GetAllCharacters()) do
+			local d = api.GetByCharacterFullName(key).details
+			if type(d) == "table" then Fill(d.character, d.className, nil, d.faction) end
+		end
+	end)
+end
+
 function S.Own(name) return db ~= nil and type(db.chars) == "table" and db.chars[Norm(name)] ~= nil end
 
 ---------------------------------------------------------------------------
@@ -864,7 +892,7 @@ end
 function S.OnEvent(event, _, msg)
 	if not db then return end
 	if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LEVEL_UP" then S.Remember()
-	elseif event == "MAIL_SHOW" then S.Remember() S.AskGame()
+	elseif event == "MAIL_SHOW" then S.Remember() S.AskGame() S.Borrow()
 	elseif event == "MAIL_SEND_SUCCESS" then S.Sent()
 	elseif event == "MAIL_FAILED" then S.Failed()
 	elseif event == "UI_ERROR_MESSAGE" then
