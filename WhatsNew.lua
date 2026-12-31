@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ "p", "VendorFloor 2.1 for everyone: everything new is listed under 2.1.0 below. 2.1.0 and 2.1.1 were betas." },
 	{ "h", "Fixed" },
 	{ 1, "Snipe: a click on a find in the list no longer buys it. It only selects the find and checks it; a purchase needs a press of the button (or key) while it says \"Buy\"." },
 	{ 1, "Sell: a purchase nobody else lists is no longer held as \"below cost\" after it ran out unsold. It goes up at your break-even again." },
@@ -11,11 +12,10 @@ ns.WhatsNew = {
 	{ 1, "Groups: a live search with a group that names only a quality (all blue rings, for example) no longer stays at \"evaluating\" for minutes." },
 	{ 1, "Groups: a new, imported or changed group starts with the prices VendorFloor has already seen. Deleting your groups and importing them again no longer costs what they had learned." },
 	{ 1, "Russian: the translation is complete, 433 more texts. Thanks, Nafancheg (#170)." },
-	{ "h", "Version 2.1.1-beta" },
-	{ 1, "Fixed: gear without a suffix that you bought to sell again was handed to the merchant or put in the disenchant basket." },
-	{ 1, "Fixed: an item with a suffix bought before its data had loaded was booked as the plain item, so its price paid was lost." },
-	{ "h", "Version 2.1.0-beta" },
-	{ "p", "VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. This is a beta: please tell us what goes wrong (Settings > Report a bug)." },
+	{ 1, "Gear without a suffix that you bought to sell again was handed to the merchant or put in the disenchant basket." },
+	{ 1, "An item with a suffix bought before its data had loaded was booked as the plain item, so its price paid was lost." },
+	{ "h", "Version 2.1.0" },
+	{ "p", "VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. If something goes wrong, please tell us (Settings > Report a bug)." },
 	{ "h", "New" },
 	{ 1, "Snipe, the first page now: auctions below what a merchant pays, the best one large on top with its buy button. It goes on while you are on Buy or Sell, in a small window with the same button. \"Min. profit per find\" counts all units one click buys, \"per unit\" keeps out goods that earn next to nothing apiece." },
 	{ 1, "Groups (Buy > Groups): name what you want, such as one-hand weapons \"of the Monkey\", level 1-30, or a list of materials. A full scan or a live search shows what is on sale clearly below its value, learned from prices and from your own sales. Categories, folders, export and import as text, blue and epic gear, a limit for the gold tied up in one suffix." },
@@ -49,4 +49,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "5eb6dea5"
+ns.WhatsNewSum = "969bf3de"
