@@ -324,6 +324,25 @@ end
 
 -- The route in words: the first stops joined by a small arrow (the game font has no arrow sign, Ben's
 -- screenshot showed boxes: a chevron texture instead), "+n" for the rest.
+-- Only the text changes. Route geometry, zone grouping and sort keys keep the catalog names.
+local zoneNames = {}
+function W.DisplayZone(zone)
+	if not zone then return nil end
+	if zoneNames[zone] then return zoneNames[zone] end
+	local z = W.ZONES[zone]
+	local id = z and z[4]
+	if zone == "Mount Hyjal" then id = 2482 elseif zone == "Riverglades" then id = 2548 end
+	if id and C_Map and C_Map.GetMapInfo then
+		local ok, info = pcall(C_Map.GetMapInfo, id)
+		if ok and type(info) == "table" and type(info.name) == "string" and info.name ~= "" then
+			zoneNames[zone] = info.name
+			return info.name
+		end
+	end
+	local locale = ns.WaylaidLocale
+	return locale and locale.zones and locale.zones[id] or zone
+end
+
 W.ROUTE_SHOWN = 4
 function W.RouteText(route, sep)
 	sep = sep or " > "
@@ -333,7 +352,7 @@ function W.RouteText(route, sep)
 			parts[#parts] = parts[#parts] .. " +" .. (#route - W.ROUTE_SHOWN)
 			break
 		end
-		parts[#parts + 1] = z
+		parts[#parts + 1] = W.DisplayZone(z)
 	end
 	return table.concat(parts, sep)
 end

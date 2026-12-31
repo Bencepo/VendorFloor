@@ -33,6 +33,7 @@ local W = {}
 ns.Waylaid = W
 
 W.FAVOR = "Merchant's Favor"
+W.FAVOR_ID = 3402 -- Merchant's Favor (Forever), independent of the client's language or collapsed headers
 W.FACTIONS = { Alliance = "Azeroth Commerce Authority", Horde = "Durotar Supply and Logistics" }
 -- reputation needed from the start of Neutral (the game's absolute values)
 W.RANKS = {
@@ -96,6 +97,43 @@ function W.DB()
 end
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
+
+-- Use client names for display only. English names in the catalog still drive rank detection,
+-- tooltip parsing and name-to-ID lookups. Keep only actual client answers for this session.
+local locale = ns.WaylaidLocale or {}
+local namesByID, pendingNames = {}, {}
+local function IsName(name)
+	return type(name) == "string" and not Secret(name) and name:find("%S") ~= nil
+end
+
+function W.DisplayName(id, fallback)
+	if id then
+		if namesByID[id] then return namesByID[id] end
+		local name = GetItemInfo and GetItemInfo(id)
+		if not IsName(name) and C_Item and C_Item.GetItemNameByID then
+			local ok, n = pcall(C_Item.GetItemNameByID, id)
+			if ok then name = n end
+		end
+		if IsName(name) then
+			namesByID[id], pendingNames[id] = name, nil
+			return name
+		end
+		if pendingNames[id] == nil then
+			pendingNames[id] = true
+			if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+		end
+		local cache = ns.db and ns.db.itemNames
+		if type(cache) == "table" and cache.locale == GetLocale() and type(cache.names) == "table" and IsName(cache.names[id]) then
+			return cache.names[id]
+		end
+		if locale.items and locale.items[id] then return locale.items[id] end
+	end
+	return IsName(fallback) and fallback or (id and ("#" .. id) or "?")
+end
+
+function W.DisplayNPC(id, name)
+	return locale.npcs and locale.npcs[id] or name
+end
 
 -- A tooltip or quest text without colour codes and textures, × written as x; nil if hidden.
 local function Clean(s)
@@ -263,6 +301,10 @@ local function TooltipLines(id)
 	return out
 end
 
+local function CatalogItem(id)
+	return W.STATIC.CRATES[id] or W.STATIC.WRITS[id]
+end
+
 local readAt = {} -- itemID -> GetTime() of the last read (each item at most every 30 s)
 
 -- Reads a crate or writ item (by ID) and keeps it when its tooltip names materials.
@@ -274,7 +316,7 @@ function W.LearnItem(id, name, force)
 	local now = GetTime and GetTime() or 0
 	if not force and readAt[id] and now - readAt[id] < 30 then return false end
 	if W.IsSealed(id) then return false end
-	local st = W.STATIC.CRATES[id] or W.STATIC.WRITS[id]
+	local st = CatalogItem(id)
 	name = name or GetItemInfo(id) or (st and (st.name or (W.WRIT_PREFIX .. " " .. st.item)))
 	if not W.IsCrateName(name) then return false end
 	local lines = TooltipLines(id)
@@ -430,14 +472,24 @@ function W.ScanBags()
 			local id = info and info.itemID
 			if id and not Secret(id) then
 				local name = GetItemInfo(id)
-				if W.IsCrateName(name) then
-					W.LearnItem(id, name)
+				-- The tooltip parser needs a recognized name. Ownership only needs a known ID.
+				local recognized = W.IsCrateName(name)
+				if recognized then W.LearnItem(id, name) end
+				if recognized or CatalogItem(id) then
 					counts[id] = (counts[id] or 0) + (info.stackCount or 1)
 				end
 			end
 		end
 	end
+	-- Do not keep a cached shopping plan after adding or removing a crate or writ.
+	local previous = W.bagCounts
 	W.bagCounts = counts
+	for id, n in pairs(previous) do
+		if counts[id] ~= n then return W.PlanChanged() end
+	end
+	for id in pairs(counts) do
+		if not previous[id] then return W.PlanChanged() end
+	end
 end
 
 -- Crates and writs VendorFloor has seen before by name (db.itemNames: names kept from earlier
@@ -541,6 +593,12 @@ function W.ChangeSoon()
 end
 
 function W.OnItemData(id)
+	-- A batch of names needs just one redraw. This also covers materials and writs,
+	-- which never enter the crate tooltip retry queue.
+	if pendingNames[id] then
+		pendingNames[id] = false
+		W.ChangeSoon()
+	end
 	if not (id and W.loadTries[id]) then return end
 	local function read()
 		local w = W.DB()
@@ -669,14 +727,21 @@ end
 function W.Favor()
 	local CI = C_CurrencyInfo
 	local w = W.DB()
-	if CI and w and w.favorCurrency and CI.GetCurrencyInfo then
-		local info = CI.GetCurrencyInfo(w.favorCurrency)
-		if info and type(info.quantity) == "number" then return info.quantity end
+	if CI and CI.GetCurrencyInfo then
+		local function amount(id)
+			local ok, info = pcall(CI.GetCurrencyInfo, id)
+			if ok and type(info) == "table" and type(info.quantity) == "number" and not Secret(info.quantity) then return info.quantity end
+			return nil
+		end
+		local n = amount(W.FAVOR_ID)
+		if n == nil and w and w.favorCurrency and w.favorCurrency ~= W.FAVOR_ID then n = amount(w.favorCurrency) end
+		if n ~= nil then return n end
 	end
 	if CI and CI.GetCurrencyListSize and CI.GetCurrencyListInfo then
 		for i = 1, CI.GetCurrencyListSize() or 0 do
 			local info = CI.GetCurrencyListInfo(i)
-			if info and info.name == W.FAVOR and type(info.quantity) == "number" then
+			if info and IsName(info.name) and (info.name == W.FAVOR or info.name == L["Merchant's Favor"])
+				and type(info.quantity) == "number" and not Secret(info.quantity) then
 				local link = CI.GetCurrencyListLink and CI.GetCurrencyListLink(i)
 				local cid = type(link) == "string" and tonumber(link:match("currency:(%d+)"))
 				if w and cid then w.favorCurrency = cid end
@@ -688,6 +753,12 @@ function W.Favor()
 	local id = W.Resolve(W.FAVOR)
 	if id and C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id, true) end
 	return nil
+end
+
+function W.DisplayFaction(name)
+	if IsName(name) and name ~= W.FactionName() then return name end
+	local group = UnitFactionGroup and UnitFactionGroup("player")
+	return locale.factions and locale.factions[group or "Alliance"] or W.FactionName()
 end
 
 function W.FactionName()
@@ -1390,7 +1461,8 @@ local function LearnBrowsed(cur)
 		if id and not Secret(id) then
 			local name = NameOf(key)
 			if not name and load then pcall(load, id) end
-			if not name or W.IsCrateName(name) then
+			-- A known ID is sufficient for pricing, even if its localized tooltip cannot be parsed.
+			if CatalogItem(id) or not name or W.IsCrateName(name) then
 				f.found[id] = { name = name, key = key }
 				local unit, qty = tonumber(b.minPrice), tonumber(b.totalQuantity) or 1
 				if unit and unit > 0 then
@@ -1614,7 +1686,7 @@ NextSearch = function()
 				local cur = { id = m.id, key = key, commodity = commodity }
 				f.inflight[m.id], f.nIn, f.sending = cur, (f.nIn or 0) + 1, cur
 				f.gearIn = not commodity or nil
-				W.status = W.PricedText(f) .. " · " .. (m.name or (GetItemInfo(m.id)) or tostring(m.id)) .. " …"
+				W.status = W.PricedText(f) .. (locale.separator or " · ") .. W.DisplayName(m.id, m.name) .. " …"
 				if W.OnChange then W.OnChange() end
 				Ask(f, cur, function() AH.SendSearchQuery(key, ns.SORTS, true) end, commodity)
 				return
@@ -1663,9 +1735,9 @@ local function LearnTerms(crates, writs, force)
 	local function add(term)
 		if force or not W.browsedAt[term] or Now() - W.browsedAt[term] > BROWSE_KEEP then terms[#terms + 1] = term end
 	end
-	if crates then add("Waylaid") end
+	if crates then add(locale.crate or "Waylaid") end
 	-- "Craftsman's Writ", not "Writ" (round 12): fewer other items, fewer pages
-	if writs then add("Craftsman's Writ") end
+	if writs then add(locale.writ or "Craftsman's Writ") end
 	return terms
 end
 W.LearnTerms = LearnTerms
@@ -2016,10 +2088,10 @@ function W.TurnIn(c)
 		local camp = W.STATIC.CRATE_TURNIN
 		local group = UnitFactionGroup and UnitFactionGroup("player")
 		local t = camp and (camp[group or ""] or camp.Alliance)
-		if t then return t.npc, t.zone end
+		if t then return locale.camps and locale.camps[group or "Alliance"] or t.npc, t.zone end
 		return nil, nil
 	end
-	return c.npc, c.zone
+	return W.DisplayNPC(c.npcID, c.npc), c.zone
 end
 
 -- "Plan a short route" (round 10, Ben: no gold per zone): among the turn-ins that reach the goal at a
@@ -2526,6 +2598,14 @@ end
 function W.ShortName(name)
 	if type(name) ~= "string" then return name end
 	local short = name:match("^Waylaid Crate:%s*(.+)$") or name:match("^Craftsman's Writ:%s*(.+)$")
+	if not short and locale.crate and locale.writ then
+		for _, prefix in ipairs({ locale.crate, locale.writ }) do
+			if name:sub(1, #prefix + 1) == prefix .. ":" then
+				local label = name:sub(#prefix + 2):match("^%s*(.+)") or name
+				return locale.title and locale.title(label) or label
+			end
+		end
+	end
 	return short or name
 end
 
@@ -2646,7 +2726,7 @@ function W.GoalNeed()
 		local rep = W.Rep()
 		local rank = W.RANKS[g.rank or 3] or W.RANKS[3]
 		local have = rep and rep.value or 0
-		return max(rank.at - have, 0), have, rank.at, rep ~= nil
+		return max(rank.at - have, 0), have, rank.at, rep ~= nil, rep and rep.name
 	end
 	local have = W.Favor()
 	W.lastFavor = have or W.lastFavor
