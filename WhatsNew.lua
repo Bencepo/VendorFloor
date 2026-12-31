@@ -21,7 +21,7 @@ ns.WhatsNew = {
 	{ 1, "Crates, writs, materials and places appear in the language of your client. On Russian clients the fast scan and the bag counts work now. Thanks, Nafancheg (#176)." },
 	{ "h", "Fixed" },
 	{ 1, "Statistics take the lost deposits of Snipe purchases you put in the auction house (ran out or cancelled) off the Snipe profit." },
-	{ 1, "Russian: 169 texts revised or added after testing in the game. Thanks, Nafancheg (#170)." },
+	{ 1, "Russian is complete: 113 new texts, and 169 revised or added after testing in the game. Thanks, Nafancheg (#170)." },
 	{ 1, "Waylaid: when the turn-ins give back more than they cost, the plan and the lists show it as a profit, not as a minus." },
 	{ 1, "Waylaid: the money from a writ's Coin Pouch is now a careful estimate for every writ, by its rank, instead of single reports for a few. The planner shows what you pay first and what comes back later." },
 	{ 1, "Waylaid: the planner leaves out writs your character is too low for (Expert from level 20, Artisan from level 35), and remembers finished writs for each character." },
@@ -77,4 +77,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "02031bd4"
+ns.WhatsNewSum = "048523e7"
