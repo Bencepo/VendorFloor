@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.3
+
+- Fixed: disenchant values follow WoW Forever's drops. Green weapons of item level 21-30 give Greater Magic Essence, blue gear of item level 16-20 dust and essence instead of a sure shard, green gear of item level 21-25 more shards, item level 61 and up more essence. Thanks, Nafancheg (#178).
+
 ## 2.1.2
 
 VendorFloor 2.1 for everyone: everything new is listed under 2.1.0 below. 2.1.0 and 2.1.1 were betas.
