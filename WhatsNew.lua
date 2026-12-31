@@ -23,6 +23,8 @@ ns.WhatsNew = {
 	{ 1, "Statistics take the lost deposits of Snipe purchases you put in the auction house (ran out or cancelled) off the Snipe profit." },
 	{ 1, "Russian: 169 texts revised or added after testing in the game. Thanks, Nafancheg (#170)." },
 	{ 1, "Waylaid: when the turn-ins give back more than they cost, the plan and the lists show it as a profit, not as a minus." },
+	{ 1, "Waylaid: the money from a writ's Coin Pouch is now a careful estimate for every writ, by its rank, instead of single reports for a few. The planner shows what you pay first and what comes back later." },
+	{ 1, "Waylaid: the planner leaves out writs your character is too low for (Expert from level 20, Artisan from level 35), and remembers finished writs for each character." },
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 	{ "h", "Version 2.1.3" },
@@ -75,4 +77,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "891c9989"
+ns.WhatsNewSum = "02031bd4"

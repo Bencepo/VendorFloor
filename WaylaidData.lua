@@ -58,6 +58,14 @@ W.RANKS_WORDS = { "Apprentice", "Journeyman", "Expert", "Artisan" }
 W.CRATE_FAVOR = { Apprentice = 5, Journeyman = 10, Expert = 15, Artisan = 20 }
 W.CRAFTED_WORDS = { "Fabric", "Ingot", "Parts" }
 W.WRIT_REP = { Journeyman = 175, Expert = 225, Artisan = 300 }
+-- A writ's Coin Pouch pays "up to" this much, and an Expert or Artisan writ needs this level (Blizzard's hotfix notes of
+-- Dec 8, 2026). Planned with POUCH_LEAST of it: the least reported after the hotfix (Wowhead's guide, 40 writs: 70 to
+-- 100 %). Until Dec 31 single amounts from Wowhead's comments counted, some from before the hotfix, two of them made
+-- 8g 50s of a "profit" of 10g 69s (Ben: "that cannot be"), and nobody asked for the level.
+W.POUCH_MOST = { Journeyman = 10000, Expert = 25000, Artisan = 60000 }
+W.POUCH_LEAST = 0.7
+W.POUCH_OWN = 3 -- so many pouches of a rank opened: your own average
+W.WRIT_LEVEL = { Journeyman = 10, Expert = 20, Artisan = 35 }
 W.WRIT_PREFIX = "Craftsman's Writ:"
 
 W.STATIC = ns.WaylaidStatic or { WRITS = {}, CRATES = {}, SEALED = {} }
@@ -395,8 +403,7 @@ function W.SeedStatic(w)
 		c.questID, c.npc, c.zone, c.once = d.quest, d.npc, d.zone, d.once or nil
 		-- the turn-in NPC's place in its zone (round 10, Wowhead's map data): the route goes by it
 		c.npcX, c.npcY, c.npcID = d.x, d.y, d.npcID
-		-- the Coin Pouch's money from Wowhead's comments (round 9): an estimate until a turn-in tells it
-		c.wowPouch, c.wowPouchN = d.pouch, d.pouchN
+		c.wowPouch, c.wowPouchN = nil, nil -- single reports, kept in the saved data by older versions
 	end
 	-- a sealed writ read by an older version is no crate
 	for id in pairs(S.SEALED or {}) do w.crates["i:" .. id] = nil end
@@ -871,6 +878,12 @@ local function CrateOfTurnIn(questID)
 	return nil
 end
 
+local function Character()
+	local guid = UnitGUID and UnitGUID("player")
+	return type(guid) == "string" and not Secret(guid) and guid or "?"
+end
+W.Character = Character
+
 function W.OnTurnIn(questID, money)
 	local w = W.DB()
 	if not (w and questID) then return end
@@ -884,7 +897,9 @@ function W.OnTurnIn(questID, money)
 	if not key then return end
 	local tc = w.crates[key]
 	if tc and tc.kind == "writ" then
-		w.writDone[key] = true
+		-- by character: each of yours can do every writ once
+		if type(w.writDone[key]) ~= "table" then w.writDone[key] = {} end
+		w.writDone[key][Character()] = true
 		w.writQuest[key] = questID
 		W.PlanChanged()
 	end
@@ -971,23 +986,39 @@ function W.OnLootClosed()
 	local function done()
 		local w = W.DB()
 		local money = max((GetMoney and GetMoney() or 0) - o.money, 0)
-		if w and money + o.items > 0 then AddSample(w.pouch, o.id, money + o.items) end
+		-- every rank has the same pouch: the amount tells the rank (their ranges lie far apart)
+		local got = money + o.items
+		for _, tier in ipairs({ "Journeyman", "Expert", "Artisan" }) do
+			local most = W.POUCH_MOST[tier]
+			if w and got >= most * 0.6 and got <= most * 1.05 then
+				AddSample(w.pouch, tier, got)
+				W.PlanChanged()
+				break
+			end
+		end
 	end
 	if C_Timer and C_Timer.After then C_Timer.After(0.5, done) else done() end
 end
 
 -- The money back from one turn-in: cash (the quest's money), pouch (the Coin Pouch's value), est
 -- (true when a value is Wowhead's, not learned from your own turn-ins), and where each comes from
--- ("learned", "wowhead" or nil). Learned values win (round 9: Wowhead's when nothing is learned).
+-- ("learned", "wowhead", "rank" or nil). Learned values win; a pouch without them: the least its rank pays.
 function W.Cashback(c)
 	local w = W.DB()
 	if not w then return nil, nil end
 	local cash, cashSrc = W.Avg(w.cash, c.key), nil
 	if cash then cashSrc = "learned" elseif c.wowCash then cash, cashSrc = c.wowCash, "wowhead" end
-	local pid = w.pouchOf[c.key]
-	local pouch, pouchSrc = pid and W.Avg(w.pouch, pid) or nil, nil
-	if pouch then pouchSrc = "learned" elseif c.wowPouch then pouch, pouchSrc = c.wowPouch, "wowhead" end
-	local est = (cashSrc == "wowhead" or pouchSrc == "wowhead") or nil
+	local pouch, pouchSrc = nil, nil
+	local most = c.kind == "writ" and W.POUCH_MOST[c.tier or W.Tier(c.name) or ""]
+	if most then
+		local own = w.pouch[c.tier or W.Tier(c.name)]
+		if type(own) == "table" and (own[2] or 0) >= W.POUCH_OWN then
+			pouch, pouchSrc = own[1] / own[2], "learned"
+		else
+			pouch, pouchSrc = most * W.POUCH_LEAST, "rank"
+		end
+	end
+	local est = (cashSrc == "wowhead" or pouchSrc == "rank") or nil
 	return cash, pouch, est, cashSrc, pouchSrc
 end
 
@@ -2146,12 +2177,25 @@ end
 W.planVersion = 0
 function W.PlanChanged() W.planVersion = W.planVersion + 1 end
 
+function W.Level()
+	local n = UnitLevel and UnitLevel("player")
+	return type(n) == "number" and not Secret(n) and n > 0 and n or nil
+end
+
+-- The level a writ needs when this character has not reached it, else nil.
+function W.LevelMissing(c)
+	local need = c.kind == "writ" and W.WRIT_LEVEL[c.tier or W.Tier(c.name) or ""]
+	local level = W.Level()
+	return need and level and level < need and need or nil
+end
+
 -- Was this writ's quest done already? (Wowhead, Dec 8 hotfix: each writ quest only once.) The game
 -- by its quest ID, else your own turn-in recorded by VendorFloor.
 function W.WritDone(c)
 	if not (c and c.kind == "writ") then return false end
 	local w = W.DB()
-	if w and w.writDone[c.key] then return true end
+	local mine = w and w.writDone[c.key]
+	if type(mine) == "table" and mine[W.Character()] then return true end
 	local Q = C_QuestLog
 	local qid = c.questID or (w and w.writQuest[c.key])
 	if qid and Q and Q.IsQuestFlaggedCompleted then
@@ -2250,7 +2294,7 @@ end
 --   noPrice = { { id, name, count, crate } } (without a price: search them), reason (when no step) }.
 function W.Plan(o)
 	local w = W.DB()
-	local plan = { steps = {}, total = 0, achieved = 0, mats = {}, crates = {}, bagsUsed = {}, bagsValue = 0, buy = {}, noPrice = {} }
+	local plan = { steps = {}, total = 0, pay = 0, tooHigh = 0, achieved = 0, mats = {}, crates = {}, bagsUsed = {}, bagsValue = 0, buy = {}, noPrice = {} }
 	if not w then plan.reason = "nodata" return plan end
 	if (o.missing or 0) <= 0 then plan.reason = "reached" return plan end
 	local kind = W.GoalKind(o)
@@ -2263,7 +2307,10 @@ function W.Plan(o)
 			W.WritUpdate(c)
 			local favor, rep = W.Gives(c)
 			local gives = kind == "writ" and rep or favor
-			if gives and gives > 0 and not W.WritDone(c) then
+			local open = gives and gives > 0 and not W.WritDone(c)
+			if open and W.LevelMissing(c) then
+				plan.tooHigh = plan.tooHigh + 1
+			elseif open then
 				local npc, zone = W.TurnIn(c)
 				entries[#entries + 1] = { c = c, gives = gives, cap = W.TurnInCap(c), npc = npc, zone = zone }
 				-- a material read by name before its item was known: its ID may be known by now
@@ -2275,7 +2322,7 @@ function W.Plan(o)
 			end
 		end
 	end
-	if not entries[1] then plan.reason = "none" end
+	if not entries[1] then plan.reason = plan.tooHigh > 0 and "level" or "none" end
 	if o.bags then
 		for _, e in ipairs(entries) do
 			for _, opt in ipairs(e.c and e.c.options or {}) do
@@ -2428,7 +2475,7 @@ function W.Plan(o)
 	-- counts a taken entry in and puts it back at its new price (crates repeat)
 	local function Taken(best)
 		local e = best.e
-		plan.total = plan.total + best.net
+		plan.total, plan.pay = plan.total + best.net, plan.pay + best.cost
 		plan.achieved = plan.achieved + e.gives
 		left = left - e.gives
 		e.taken = (e.taken or 0) + 1
@@ -2508,6 +2555,7 @@ function W.Plan(o)
 			st.times, st.gives, st.cost = st.times + 1, st.gives + e.gives, st.cost + best.net
 			if best.crate and best.crate > 0 then st.crateCost, st.crates = st.crateCost + best.crate, st.crates + 1 end
 			st.est = st.est or best.est
+			if o.cash and select(3, W.Cashback(e.c)) then plan.backEst = true end
 			Taken(best)
 		end
 	end
@@ -2572,7 +2620,7 @@ W.PLAN_KEEP = 30
 W.planCache = {}
 function W.CachedPlan(o)
 	local key = table.concat({ tostring(o.kind), tostring(floor(o.missing or 0)), tostring(o.crates), tostring(o.writs),
-		tostring(o.cash), tostring(o.bags), tostring(o.places), tostring(o.route), tostring(o.haveFavor or 0), tostring(o.crateCost), tostring(W.planVersion),
+		tostring(o.cash), tostring(o.bags), tostring(o.places), tostring(o.route), tostring(o.haveFavor or 0), tostring(o.crateCost), tostring(W.planVersion), tostring(W.Level()),
 		tostring(ns.db and ns.db.lastFull) }, "|")
 	local now = GetTime and GetTime() or 0
 	local e = W.planCache[key]
@@ -2802,6 +2850,7 @@ end
 function W.PlanEmptyText(plan, o)
 	local r = plan and plan.reason
 	if r == "reached" then return L["Goal reached."] end
+	if r == "level" then return L["Your level is too low for the writs that are left: Expert ones need level 20, Artisan ones level 35."] end
 	if r == "off" then
 		return o and o.kind == "rep" and L["Reputation comes from Craftsman's Writs: switch on Craftsman's Writs."]
 			or L["Merchant's Favor comes from Waylaid Crates: switch on Waylaid Crates."]

@@ -153,6 +153,8 @@ local function CrateTip(r)
 	if c.kind == "writ" then
 		lines[#lines + 1] = W.WritDone(c) and (Kit.Hex(Kit.RED) .. L["Done already: each writ's quest can be done once."] .. "|r")
 			or L["Each writ's quest can be done once: the plan takes it at most once."]
+		local need = W.LevelMissing(c)
+		if need then lines[#lines + 1] = Kit.Hex(Kit.RED) .. L["Needs level %d: the plan leaves it out."]:format(need) .. "|r" end
 	end
 	local _, _, _, cashSrc, pouchSrc = W.Cashback(c)
 	local cash = w.cash[c.key]
@@ -163,8 +165,8 @@ local function CrateTip(r)
 	end
 	lines[#lines + 1] = { L["Cashback"], r.cash and (Kit.Money(floor(r.cash + 0.5)) .. From(cashSrc, cash and cash[2])) or L["not known yet"] }
 	lines[#lines + 1] = { L["Pouch"], r.pouch and (Kit.Money(floor(r.pouch + 0.5)) .. From(pouchSrc)) or L["not known yet"] }
-	if pouchSrc == "wowhead" and c.wowPouchN then
-		lines[#lines + 1] = L["Coin Pouch: the middle of %d amounts players reported on Wowhead; it varies with your level. Your own turn-in replaces it."]:format(c.wowPouchN)
+	if pouchSrc == "rank" then
+		lines[#lines + 1] = L["Coin Pouch: an estimate, the least a writ of this rank usually pays (up to %s). After %d pouches of your own your average counts."]:format(Kit.Money(W.POUCH_MOST[c.tier or W.Tier(c.name)]), W.POUCH_OWN)
 	end
 	if not favorLearned and r.favor then
 		lines[#lines + 1] = L["* With Performance Bonus as its expected value (rank × 5% chance of double favor)."]
@@ -175,7 +177,7 @@ local function CrateTip(r)
 	if c.amountUnknown then
 		lines[#lines + 1] = L["Amount unknown: counted as 1 until you take the writ's quest once (the quest log names the amount)."]
 	end
-	lines[#lines + 1] = L["Cashback and pouches: learned from your own turn-ins, else Wowhead's reports where there are any."]
+	lines[#lines + 1] = L["Cashback and pouches: learned from your own turn-ins, else estimated."]
 	lines[#lines + 1] = L["Click: show every way to fill it."]
 	if c.id and not c.quest then lines[#lines + 1] = L["Shift-click to view this item's auctions."] end
 	return lines
@@ -278,6 +280,8 @@ local function BuildRows(kind)
 		if zone and kind == "writ" then favorText = favorText .. sep .. W.DisplayZone(zone) end
 		local done = kind == "writ" and W.WritDone(c)
 		if done then favorText = Kit.Hex(Kit.RED) .. L["done"] .. "|r" .. sep .. favorText end
+		local need = kind == "writ" and not done and W.LevelMissing(c)
+		if need then favorText = Kit.Hex(Kit.RED) .. L["from level %d"]:format(need) .. "|r" .. sep .. favorText end
 		local netText, netSub = "–", ""
 		if w.netCost and r.cost then
 			netText = r.net and Est(NetMoney(r.net), r.cashEst or r.est) or "–"
@@ -420,7 +424,7 @@ local function BuildList(f)
 	local sw = Kit.Switch(lists, L["Cashback & pouches"], function() return W.DB().netCost end, function(v)
 		W.DB().netCost = v and true or false
 		ns.WaylaidRefresh()
-	end, L["Net cost: the cost minus the money a turn-in gives back (cashback and the Coin Pouch). Learned from your own turn-ins, else Wowhead's reports; ~ marks Wowhead's."], 190)
+	end, L["Net cost: the cost minus the money a turn-in gives back (cashback and the Coin Pouch). Learned from your own turn-ins, else estimated (~)."], 190)
 	sw:SetPoint("LEFT", ui.pill, "RIGHT", 24, 0)
 	local fast = ns.FlatButton(lists, 96, 26)
 	fast:SetPoint("TOPRIGHT", 0, -6) -- on one line with the pill (30 high at -4)
@@ -735,13 +739,17 @@ local function RefreshGoal()
 	ui.plan = plan
 	ui.planList:SetRows(PlanRows(plan, g.kind))
 	ui.planList:SetEmpty(W.PlanEmptyText(plan, o))
-	ui.total:SetText(NetMoney(plan.total or 0))
+	ui.total:SetText(Est(NetMoney(plan.total or 0), plan.backEst))
 	Kit.Fit(ui.cheap, (plan.total or 0) < 0 and L["Cheapest plan: you earn"] or L["Cheapest plan"])
 	local unit = g.kind == "rep" and L["per 100 rep"] or L["per favor"]
 	local perN = g.kind == "rep" and PER_REP or 1
-	Kit.Fit(ui.per, plan.achieved > 0 and (NetMoney(plan.total / plan.achieved * perN) .. " " .. unit) or "")
+	Kit.Fit(ui.per, plan.achieved > 0 and (Est(NetMoney(plan.total / plan.achieved * perN), plan.backEst) .. " " .. unit) or "")
 	local note = L["Favor from Waylaid Crates, cheapest per favor first, crate and materials counted, talents too."]
 	if g.kind == "rep" then note = L["Reputation from Craftsman's Writs, cheapest per reputation first, writ and item counted, Forged Delivery Receipts and talents too."] end
+	-- what to pay and what comes back only later (Ben, Dec 31: the plan's profit alone could not be checked)
+	local back = floor((plan.pay or 0) - (plan.total or 0) + 0.5)
+	if back > 0 then note = L["You pay %s first, %s comes back with the turn-ins."]:format(Kit.Money(floor(plan.pay + 0.5)), Est(Kit.Money(back), plan.backEst)) end
+	if (plan.tooHigh or 0) > 0 then note = note .. " " .. L["%d writs left out: your level is too low."]:format(plan.tooHigh) end
 	-- the route and about how far it is (round 10; the stops are numbered in the list above)
 	if plan.route and plan.route[2] then
 		note = note .. " " .. L["Route: %d stops, about %d zones: %s."]:format(#plan.route, W.RouteZones(plan.routeLength), W.RouteText(plan.route, RouteSep()))
