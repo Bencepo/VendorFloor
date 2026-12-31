@@ -362,7 +362,7 @@ local function OnPost(loc, qty, unit, duration, commodity)
 	local paid = db.paid and db.paid[o.key]
 	if not paid and ns.SnipeToPost and (not ns.FlipHolding or (ns.FlipHolding(id) or 0) == 0) then
 		local n = min(ns.SnipeToPost(id), qty or 1)
-		if n > 0 then o.snipe = n end
+		if n > 0 then o.snipe, o.of = n, qty or 1 end
 	end
 	local info = ns.postInfo
 	if info then o.low, o.rule, o.dur, ns.postInfo = info.low, info.rule, info.dur, nil end
@@ -519,9 +519,16 @@ local function Sold(name, unit, at, qty)
 		rest, known, spent = rest - made, known + made, spent + (cost or 0)
 	end
 	-- then what Snipe bought: at the merchant's price or above, booked like a sale to one
+	local of = o.of or o.qty or o.snipe or 1
+	o.of = o.snipe and of or nil
 	if ns.SnipeSold then
 		local n, cost = ns.SnipeSold(o, rest, unit)
 		rest, known, spent = rest - n, known + n, spent + cost
+	end
+	-- the units sold are gone from the post, whoever they were booked for: their deposit is not lost
+	if o.snipe then
+		o.gone = (o.gone or 0) + (qty or 1)
+		o.snipe = max(min(o.snipe, of - o.gone), 0)
 	end
 	-- what was neither comes off your other purchases (Targets.lua)
 	if ns.Paid then ns.Paid.Take(o.key or ns.HistoryKey(o.id, o.name), rest, function(group, units, cost)
@@ -559,8 +566,16 @@ function ns.OpenPostFor(id, unit, taken, qty, name)
 	return same or any
 end
 
+-- A post that ran out or was cancelled lost its deposit (#96): the share of the Snipe units in it comes off the
+-- Snipe profit, only the rest can be a Market Flips deposit (Trade.lua).
+local function LostDeposit(o)
+	if not o.deposit then return end
+	local snipe = ns.RecordSnipeDeposit and ns.RecordSnipeDeposit(o) or 0
+	if ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit - snipe) end
+end
+
 -- An auction of yours was cancelled (#97): its post is over. Returns the deposit lost (nil when
--- unknown); a Market Flips post's deposit comes off the flip profit (7a).
+-- unknown); a Snipe or Market Flips post's deposit comes off that profit (7a).
 function ns.CancelledPost(id, unit, name)
 	local o = ns.OpenPostFor(id, unit, nil, nil, name)
 	if not o then return nil end
@@ -568,7 +583,7 @@ function ns.CancelledPost(id, unit, name)
 	for i, x in ipairs(db.open) do
 		if x == o then tremove(db.open, i) break end
 	end
-	if o.deposit and ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit) end
+	LostDeposit(o)
 	return o.deposit
 end
 
@@ -580,8 +595,7 @@ local function Expired(name, at)
 		Remember("expired", o, o.unit, at or time())
 		e.expired = e.expired + 1
 	end
-	-- a flip post that expired lost its deposit (#96)
-	if o.deposit and ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit) end
+	LostDeposit(o)
 	tremove(db.open, i)
 end
 
