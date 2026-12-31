@@ -1075,14 +1075,32 @@ local SORT = {
 	qty = function(r) return r.count end,
 }
 
+-- Price and After cut (Ben, Dec 31: "a mess"): what can be posted comes first, then the rest by what the price column
+-- says (NoPrice), each kind by its price. Was: rows "already listed" stood between the ones to post.
+local BY_KIND = { price = true, profit = true }
+local function Kind(p)
+	if not p.price then return 9 end
+	if p.vendor then return p.deOut and 6 or 7 end
+	if p.hold then return p.floorBy == "market" and 3 or p.floorBy == "yours" and 5 or 4 end
+	return p.waits and 2 or 1
+end
+
 -- kept: rows whose plan is already worked out are sorted by it (the list was just drawn)
 local function SortRows(rows, kept)
 	local s = db and db.sellSort
 	local get = s and SORT[s.key]
 	if not get then return tsort(rows, ByFlipThenName) end
-	local value = {}
-	for _, r in ipairs(rows) do value[r] = get(r, kept and r.plan or ns.SellPlan(r)) end
+	local value, kind = {}, {}
+	for _, r in ipairs(rows) do
+		local p = kept and r.plan or ns.SellPlan(r)
+		value[r] = get(r, p)
+		if BY_KIND[s.key] then
+			kind[r] = Kind(p)
+			if kind[r] > 1 then value[r] = p.price end
+		end
+	end
 	tsort(rows, function(a, b)
+		if kind[a] ~= kind[b] then return kind[a] < kind[b] end
 		local x, y = value[a], value[b]
 		if x == y then return ByFlipThenName(a, b) end
 		if x == nil or y == nil then return x ~= nil end

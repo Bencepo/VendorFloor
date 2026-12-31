@@ -22,6 +22,8 @@
 
 - **Disenchant shows how many**: the list has a "Units" column now, the auctions that are worth it at your minimum profit.
 
+- **Sell sorts by what you can do**: sorted by price, the goods to post stand on top. Below them the rest by kind: already listed, below usual price, below cost, disenchant, vendor.
+
 - **Sell says where a price comes from**: under it stands in small what it follows, such as "like similar items", "usual price" or "2 tries unsold", in place of short tags like "sim" and "mkt". The same under a current low that does not count ("too high, ignored").
 
 - **Try it on**: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character.
@@ -30,7 +32,7 @@
 
 - **No second mistake**: Groups holds an item back for two weeks when your last two sales of it brought less than they cost.
 
-- **Easier to read**: the small page switch in the settings has larger, brighter text, and none of the shadow that blurred the selected page.
+- **Easier to read**: the small page switch in the settings has larger, brighter text, and none of the shadow that blurred the selected page. The main buttons lost that shadow, too.
 
 ### Waylaid
 

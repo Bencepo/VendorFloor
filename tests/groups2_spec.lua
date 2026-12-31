@@ -933,6 +933,32 @@ describe("groups, round 2", function()
 		end
 	end)
 
+	it("sorted by price: what can be posted first, then by why there is no price", function()
+		local rows, plans = {}, {
+			Listed = { price = 9000, post = 1, waits = true, up = 1 }, Cost = { price = 8000, post = 1, hold = true, floorBy = "breakeven" },
+			Usual = { price = 100, post = 1, hold = true, floorBy = "market" }, Vendor = { price = 7000, post = 1, vendor = true },
+			Dust = { price = 50, post = 1, vendor = true, deOut = true }, None = { post = 1 },
+			Cheap = { price = 200, post = 1 }, Dear = { price = 600, post = 1 }, Listed2 = { price = 9500, post = 1, waits = true, up = 1 },
+		}
+		local n = 0
+		for name in pairs(plans) do
+			n = n + 1
+			Item(970 + n, name, 100, 2, 7, "INVTYPE_WEAPON")
+			bags[n] = { itemID = 970 + n, stackCount = 1, hyperlink = Link(970 + n, name) }
+		end
+		env.C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 9 or 0 end
+		ns.SellPlan = function(r) return plans[r.name] end
+		ns.db.tab = "sell"
+		for _, key in ipairs({ "price", "profit" }) do
+			ns.db.sellSort = { key = key, desc = true }
+			for i, r in ipairs(ns.SellScan()) do rows[i] = r.name end
+			assert.same({ "Dear", "Cheap", "Listed2", "Listed", "Usual", "Cost", "Dust", "Vendor", "None" }, rows)
+			ns.db.sellSort.desc = false
+			for i, r in ipairs(ns.SellScan()) do rows[i] = r.name end
+			assert.same({ "Cheap", "Dear", "Listed", "Listed2", "Usual", "Cost", "Dust", "Vendor", "None" }, rows)
+		end
+	end)
+
 	it("a two-stat suffix passes with your own sales or when the group names it", function()
 		ns.test.Init()
 		Item(980, "Willow Robe", 100, 4, 1, "INVTYPE_ROBE", 12)

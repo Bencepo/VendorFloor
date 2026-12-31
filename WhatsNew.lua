@@ -12,11 +12,12 @@ ns.WhatsNew = {
 	{ 1, "One sound per find: it plays the moment the find is there, not again at the end of the round. The ready sound is left for purchases you started." },
 	{ 1, "Buy 75 of them: set an amount for goods that do not stack, too. Every auction is still one click, the button counts along (\"Buy 13 of 75\") and stops when you have them. When the next one is clearly dearer than the first, it asks for a second click." },
 	{ 1, "Disenchant shows how many: the list has a \"Units\" column now, the auctions that are worth it at your minimum profit." },
+	{ 1, "Sell sorts by what you can do: sorted by price, the goods to post stand on top. Below them the rest by kind: already listed, below usual price, below cost, disenchant, vendor." },
 	{ 1, "Sell says where a price comes from: under it stands in small what it follows, such as \"like similar items\", \"usual price\" or \"2 tries unsold\", in place of short tags like \"sim\" and \"mkt\". The same under a current low that does not count (\"too high, ignored\")." },
 	{ 1, "Try it on: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character." },
 	{ 1, "No gold tied up for long: what you bought to sell again is no longer held for weeks as \"below cost\". Three days after the purchase, when the market has stayed below it or yours ran out three times, Sell offers it at today's price, or says merchant or disenchant when that brings more. The loss stands under the price, and nothing goes out without your click. The hold \"below usual price\" ends after three days, too." },
 	{ 1, "No second mistake: Groups holds an item back for two weeks when your last two sales of it brought less than they cost." },
-	{ 1, "Easier to read: the small page switch in the settings has larger, brighter text, and none of the shadow that blurred the selected page." },
+	{ 1, "Easier to read: the small page switch in the settings has larger, brighter text, and none of the shadow that blurred the selected page. The main buttons lost that shadow, too." },
 	{ "h", "Waylaid" },
 	{ 1, "Costs include the crate or writ itself, with a breakdown in the tooltip. Thanks, Nafancheg (#177)." },
 	{ 1, "Materials in your bags are counted and the missing amount is filled in for you; what several best options need adds up. Thanks, Nafancheg (#177)." },
@@ -79,4 +80,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "1b7a981f"
+ns.WhatsNewSum = "810fe5fe"
