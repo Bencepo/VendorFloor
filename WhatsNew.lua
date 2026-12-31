@@ -21,6 +21,7 @@ ns.WhatsNew = {
 	{ 1, "Crates, writs, materials and places appear in the language of your client. On Russian clients the fast scan and the bag counts work now. Thanks, Nafancheg (#176)." },
 	{ "h", "Fixed" },
 	{ 1, "Statistics take the lost deposits of Snipe purchases you put in the auction house (ran out or cancelled) off the Snipe profit." },
+	{ 1, "Russian: 169 texts revised or added after testing in the game. Thanks, Nafancheg (#170)." },
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 	{ "h", "Version 2.1.3" },
@@ -73,4 +74,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "48ba51f2"
+ns.WhatsNewSum = "932f6fdf"
