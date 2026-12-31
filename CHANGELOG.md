@@ -28,9 +28,16 @@
 
 - **No second mistake**: Groups holds an item back for two weeks when your last two sales of it brought less than they cost.
 
+### Waylaid
+
+- Costs include the crate or writ itself, with a breakdown in the tooltip. Thanks, Nafancheg (#177).
+- Materials in your bags are counted and the missing amount is filled in for you; what several best options need adds up. Thanks, Nafancheg (#177).
+- Crates, writs, materials and places appear in the language of your client. On Russian clients the fast scan and the bag counts work now. Thanks, Nafancheg (#176).
+
 ### Fixed
 
 - Statistics take the lost deposits of Snipe purchases you put in the auction house (ran out or cancelled) off the Snipe profit.
+- Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170).
 - Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173).
 
 ## 2.1.3

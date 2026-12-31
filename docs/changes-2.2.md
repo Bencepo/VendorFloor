@@ -23,3 +23,5 @@
 - Sell, tied-up capital: `M.Fell` looks again at a row that is held or stuck at its break-even, from 3 days after the purchase on: "low" (every listed day since the purchase was below the break-even, at least 2 of them; the day of the purchase never counts), "tries" (3 ran out, nobody asks less). Then what was paid no longer counts; the price goes down with every try. Merchant or disenchanting only when they bring more, after tries only once the steps down are through.
 - Sell, "below usual price": let go after 3 days with a lower low (before: about a week, until the median had followed).
 - Groups: held back for 14 days after 2 sales in a row below cost.
+- Waylaid: PRs #176 and #177 by Nafancheg, with changes (his quantity sets `S.goal`, longer listings are kept at the same lowest price, shared materials add up, the empty crate keeps its label).
+- Statistics: lost deposits of Snipe purchases posted in the auction house come off the Snipe profit.

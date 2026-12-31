@@ -15,8 +15,13 @@ ns.WhatsNew = {
 	{ 1, "Try it on: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character." },
 	{ 1, "No gold tied up for long: what you bought to sell again is no longer held for weeks as \"below cost\". Three days after the purchase, when the market has stayed below it or yours ran out three times, Sell offers it at today's price, or says merchant or disenchant when that brings more. The loss stands under the price, and nothing goes out without your click. The hold \"below usual price\" ends after three days, too." },
 	{ 1, "No second mistake: Groups holds an item back for two weeks when your last two sales of it brought less than they cost." },
+	{ "h", "Waylaid" },
+	{ 1, "Costs include the crate or writ itself, with a breakdown in the tooltip. Thanks, Nafancheg (#177)." },
+	{ 1, "Materials in your bags are counted and the missing amount is filled in for you; what several best options need adds up. Thanks, Nafancheg (#177)." },
+	{ 1, "Crates, writs, materials and places appear in the language of your client. On Russian clients the fast scan and the bag counts work now. Thanks, Nafancheg (#176)." },
 	{ "h", "Fixed" },
 	{ 1, "Statistics take the lost deposits of Snipe purchases you put in the auction house (ran out or cancelled) off the Snipe profit." },
+	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 	{ "h", "Version 2.1.3" },
 	{ 1, "Fixed: disenchant values follow WoW Forever's drops. Green weapons of item level 21-30 give Greater Magic Essence, blue gear of item level 16-20 dust and essence instead of a sure shard, green gear of item level 21-25 more shards, item level 61 and up more essence. Thanks, Nafancheg (#178)." },
@@ -68,4 +73,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "e3fb9639"
+ns.WhatsNewSum = "48ba51f2"
