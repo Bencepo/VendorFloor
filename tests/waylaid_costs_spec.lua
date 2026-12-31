@@ -279,4 +279,58 @@ describe("Waylaid costs and purchases", function()
 		ns.WaylaidSearchListings({ id = 2453 }, { { unit = 1, qty = 3, own = 3 }, { unit = 22, qty = 10, own = 4 }, { unit = 30, qty = 10 } })
 		assert.equal(252, (W.Cost(2453, 10)))
 	end)
+
+	it("counts a writ's items that do not stack as an amount to buy (2.2)", function()
+		price(lock.id, 399)
+		price(6712, 100, 5)
+		lock.options = { { mats = { { id = 6712, name = "Practice Lock", need = 3 } } } }
+		bags[6712] = 1
+		local _, rows = show(lock)
+		find(rows, 6712).onClick()
+		ah.GetNumItemSearchResults = function() return 5 end
+		ah.GetItemSearchResultInfo = function(_, i) return { buyoutAmount = 100, quantity = 1, auctionID = i } end
+		shop.inflight = "listing"
+		shop.events.ITEM_SEARCH_RESULTS_UPDATED(ah.MakeItemKey(6712))
+		assert.equal(2, shop.Goal().n)
+		assert.equal(("Buy %d of %d for %s"):format(1, 2, ns.Money(100)), (shop.ButtonState()))
+		ns.BuySearchItem(6712)
+		assert.is_nil(shop.goal)
+		assert.is_nil(shop.requested)
+	end)
+
+	it("keeps the longer listing while the cheapest price is the same", function()
+		W.SetListing(2453, { { 10, 1 }, { 11, 1 }, { 12, 1 }, { 13, 1 }, { 14, 50 } }, true)
+		W.listings[2453].at = env.time() - 60
+		ns.db.buyNow = { [2453] = { 10, env.time(), { 10, 1, 11, 1, 12, 1, 13, 1 } } }
+		assert.equal(10 + 11 + 12 + 13 + 14 * 6, (W.Cost(2453, 10)))
+		ns.db.buyNow[2453] = { 9, env.time(), { 9, 20 } }
+		assert.equal(90, (W.Cost(2453, 10)))
+	end)
+
+	it("adds up a material several best options need", function()
+		price(2453, 100, 100)
+		local function row(need) return { best = 1, options = { { opt = { mats = { { id = 2453, name = "Bruiseweed", need = need } } } } } } end
+		bags[2453] = 4
+		W.BuyBest({ row(20), row(10) })
+		assert.equal(26, shop.qty)
+	end)
+
+	it("shows short names for crates without a price, and the receipt's empty crate as any crate", function()
+		local plan = { steps = {}, bagsUsed = {}, noPrice = { { id = crate.id, name = "Waylaid Crate: Journeyman Herbs", count = 1, crate = true },
+			{ id = crate.id, name = "Waylaid Crate (empty, for a receipt)", count = 2, crate = true, any = true } } }
+		env.items[crate.id] = { name = "Waylaid Crate: Journeyman Herbs", stack = 1 }
+		local rows = W.uiTest.PlanRows(plan, "favor")
+		assert.equal("Journeyman Herbs", rows[1].cells[1])
+		assert.equal("Waylaid Crate: Journeyman Herbs", rows[1].tip()[1])
+		assert.equal("Waylaid Crate (empty, for a receipt)", rows[2].cells[1])
+	end)
+
+	it("names an item the client has not loaded in the search box", function()
+		local box
+		shop.box = { SetText = function(_, text) box = text end }
+		env.items[2453] = nil
+		ah.GetItemKeyInfo = function() end
+		ns.Kit.OpenListings(2453, "Bruiseweed", 4)
+		assert.equal("Bruiseweed", box)
+	end)
 end)

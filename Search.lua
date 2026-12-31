@@ -1452,11 +1452,11 @@ end
 -- For the other tabs (BuyKit.lua, Shopping.lua, Waylaid.lua, History.lua):
 -- An explicit target from Waylaid (Kit.OpenListings) also controls price-row
 -- selection. Crafting still opens its own quantities through ns.ShopOpenItem.
-function ns.BuySearchItem(id, target)
+function ns.BuySearchItem(id, target, name)
 	if not target then return ns.ShopOpenItem(id) end
 	if not id then return end
 	local key = AH.MakeItemKey and AH.MakeItemKey(id) or { itemID = id }
-	return S.OpenNamed(id, nil, key, target)
+	return S.OpenNamed(id, name, key, target)
 end
 
 -- The name in the search box, as if typed (shift-click: the player sees what is searched).

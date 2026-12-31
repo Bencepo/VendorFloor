@@ -97,9 +97,9 @@ end
 local function OpenMissing(opt)
 	for _, m in ipairs(opt.mats) do
 		local count = Missing(m.id, m.need)
-		if count > 0 then return Kit.OpenListings(m.id, m.name, count) end
+		if count > 0 then return Kit.OpenListings(m.id, DisplayName(m.id, m.name), count) end
 	end
-	W.status = L["In your bags"] .. " · " .. MatText(opt.mats)
+	W.status = L["In your bags"] .. sep .. MatText(opt.mats)
 	ns.WaylaidRefresh()
 end
 
@@ -108,11 +108,11 @@ local function AddCosts(lines, item, opt)
 	if not c.quest then
 		local text = L["no price yet"]
 		if item.owned then
-			text = L["In your bags"] .. " · " .. Kit.Money(0)
+			text = L["In your bags"] .. sep .. Kit.Money(0)
 		elseif price then
 			local src = W.SrcName(price.browse and "browse" or price.src)
-			text = Est(Kit.Money(item.cost), item.est) .. " · " .. src
-			if price.at then text = text .. " · " .. Ago(price.at) end
+			text = Est(Kit.Money(item.cost), item.est) .. sep .. src
+			if price.at then text = text .. sep .. Ago(price.at) end
 		end
 		lines[#lines + 1] = { c.kind == "writ" and L["Craftsman's Writ"] or L["Waylaid Crate"], text }
 	end
@@ -123,9 +123,9 @@ local function AddCosts(lines, item, opt)
 	for _, m in ipairs(opt and opt.mats or {}) do
 		if m.fromBags > 0 then
 			if #opt.mats == 1 then
-				materials = BagText(m) .. " · " .. materials
+				materials = BagText(m) .. sep .. materials
 			else
-				lines[#lines + 1] = { m.name, BagText(m) }
+				lines[#lines + 1] = { DisplayName(m.id, m.name), BagText(m) }
 			end
 		end
 	end
@@ -307,7 +307,7 @@ local function BuildRows(kind)
 				if first and (first.fromBags or 0) > 0 then
 					local missing = first.need - first.fromBags
 					needText = BagText(first)
-					if missing > 0 then needText = needText .. " · " .. L["%d needed"]:format(missing)
+					if missing > 0 then needText = needText .. sep .. L["%d needed"]:format(missing)
 					else unitText = L["In your bags"] end
 				end
 				local row = {
@@ -596,9 +596,10 @@ local function PlanRows(plan, kind)
 		end
 	end
 	for _, e in ipairs(plan.noPrice or {}) do
-		local name = DisplayName(e.id, e.name)
+		-- "Waylaid Crate (empty, for a receipt)" stands for any crate, not for the one behind its ID
+		local name = e.any and e.name or DisplayName(e.id, e.name)
 		rows[#rows + 1] = {
-			cells = { e.crate and ListName(name) or name, tostring(e.count), L["no price — search"], "–", "", "" },
+			cells = { e.crate and W.ShortName(name) or name, tostring(e.count), L["no price — search"], "–", "", "" },
 			subs = { e.crate and (kind == "rep" and L["Craftsman's Writ"] or L["Waylaid Crate"]) or L["Material"], "", "", "", "", "" },
 			colors = { C().muted, C().muted, Kit.RED, nil, nil, nil },
 			icon = Icon(e.id) or (e.crate and CRATE_ICON or nil), itemID = e.id,
@@ -632,7 +633,7 @@ local function PlanRows(plan, kind)
 		bagParts[#bagParts + 1] = ("%d× %s"):format(n, DisplayName(id))
 	end
 	if bagParts[1] then
-		rows[#rows + 1] = { cells = { L["From your bags"], "", "", "−" .. Kit.Money(plan.bagsValue) .. " " .. ns.MARK.cheaper, "", "" },
+		rows[#rows + 1] = { cells = { L["From your bags"], "", "", "-" .. Kit.Money(plan.bagsValue) .. " " .. ns.MARK.cheaper, "", "" },
 			subs = { tconcat(bagParts, ", ") .. " " .. L["already owned"], "", "", "", "", "" } }
 	end
 	-- In the narrow planner pane, keep the full width of route headers and put the

@@ -1065,6 +1065,8 @@ function W.Listing(id)
 	-- a previous full scan. Preserve quantities for multi-unit requests.
 	if ns.Lowest then
 		local unit, at, steps = ns.Lowest(id)
+		-- ns.Lowest keeps only the first few prices: while the cheapest is the same, a longer listing knows more
+		if l and l.a[1] and l.a[1][1] == unit and #l.a > #(steps or {}) / 2 then return l end
 		if unit and at and steps and steps[1] == unit and (not l or at > (l.at or 0)) and not (ns.IsGearInstant and ns.IsGearInstant(id)) then
 			local a = {}
 			for i = 1, #steps - 1, 2 do
@@ -1313,9 +1315,13 @@ function W.Materials(rows, bestOnly)
 				for _, m in ipairs(o.opt.mats) do
 					-- a material known only by name too: the fast scan finds its item by name
 					local key = m.id or m.name
-					if key and not seen[key] then
-						seen[key] = true
-						ids[#ids + 1] = { id = m.id, name = m.name, need = m.need }
+					local known = key and seen[key]
+					if key and not known then
+						seen[key] = { id = m.id, name = m.name, need = m.need }
+						ids[#ids + 1] = seen[key]
+					elseif known then
+						-- the best options are all bought: their amounts add up; else the ways are alternatives
+						known.need = bestOnly and known.need + m.need or max(known.need, m.need)
 					end
 				end
 			end
@@ -2302,12 +2308,12 @@ function W.Plan(o)
 	end
 	-- what has no price: listed so the player can search it (the plan goes on with the rest)
 	local missingPrice = {}
-	local function NoPrice(id, name, count, crate)
+	local function NoPrice(id, name, count, crate, any)
 		local key = id or name
 		if not key then return end
 		local e = missingPrice[key]
 		if not e then
-			e = { id = id, name = name, count = 0, crate = crate or nil }
+			e = { id = id, name = name, count = 0, crate = crate or nil, any = any or nil }
 			missingPrice[key] = e
 			plan.noPrice[#plan.noPrice + 1] = e
 		end
@@ -2328,7 +2334,7 @@ function W.Plan(o)
 			if not id then
 				if not e.noted then
 					e.noted = true
-					NoPrice(W.AnyCrate(), L["Waylaid Crate (empty, for a receipt)"], e.cap, true)
+					NoPrice(W.AnyCrate(), L["Waylaid Crate (empty, for a receipt)"], e.cap, true, true)
 				end
 				return nil
 			end
