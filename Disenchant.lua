@@ -30,18 +30,29 @@ local SHARD = { sglim = 10978, lglim = 11084, sglow = 11138, lglow = 11139, srad
 -- measured: units per disenchant of green armor { dust, essence, shard }, from Ben's own
 -- disenchants (#84; item levels 41-45: 173, 46-50: 140); they replace the formula below for
 -- green armor. Weapons keep the formula (too few recorded).
+-- Where Forever differs from the Classic table (#178; counts from Tradebook's community records,
+-- commit 1298d75, recorded by base item level):
+-- weaponEss: green weapons of item level 21-30 give Greater Magic Essence, never Astral Essence
+--   (21-25: 54 disenchants, 41 with essence; 26-30: 24, 19 with essence; Astral in none); armor does give it.
+-- share: { more common, rarer, shard } instead of 75%, 20%, 4%: at 21-25 a shard in 39 of 400 green armor
+--   (10%, 95% interval 7-13%) and 5 of 54 weapons, essence in 65 of 400 armor, dust in 8 of 54 weapons.
+-- blue: { dust, essence } avg. count: blue gear of item level 16-20 is split like green gear, with more
+--   units (dust 3-4, essence 2-3): 1 shard in 21 disenchants (9 armor, 12 weapons). The sample shows the
+--   materials and counts; the shares are those of green gear, as it is too small to measure them.
+-- Item level 61+: mostly 2-3 essences, 2.5 on average (104 units in 41 hits).
 local DE_ROWS = {
 	{ 15, { DUST.strange, 1.5 }, { ESS.lmagic, 1.5 }, nil },
-	{ 20, { DUST.strange, 2.5 }, { ESS.gmagic, 1.5 }, SHARD.sglim },
-	{ 25, { DUST.strange, 5 }, { ESS.lastral, 1.5 }, SHARD.sglim },
-	{ 30, { DUST.soul, 1.5 }, { ESS.gastral, 1.5 }, SHARD.lglim },
+	{ 20, { DUST.strange, 2.5 }, { ESS.gmagic, 1.5 }, SHARD.sglim, blue = { 3.5, 2.5 } },
+	{ 25, { DUST.strange, 5 }, { ESS.lastral, 1.5 }, SHARD.sglim,
+		weaponEss = { ESS.gmagic, 1.5 }, share = { 0.75, 0.15, 0.10 } },
+	{ 30, { DUST.soul, 1.5 }, { ESS.gastral, 1.5 }, SHARD.lglim, weaponEss = { ESS.gmagic, 1.5 } },
 	{ 35, { DUST.soul, 3.5 }, { ESS.lmystic, 1.5 }, SHARD.sglow },
 	{ 40, { DUST.vision, 1.5 }, { ESS.gmystic, 1.5 }, SHARD.lglow },
 	{ 45, { DUST.vision, 3.5 }, { ESS.lnether, 1.5 }, SHARD.srad, { 2.65, 0.237, 0.064 } },
 	{ 50, { DUST.dream, 1.5 }, { ESS.gnether, 1.5 }, SHARD.lrad, { 1.16, 0.30, 0.043 } },
 	{ 55, { DUST.dream, 3.5 }, { ESS.leternal, 1.5 }, SHARD.sbril },
 	{ 60, { DUST.illusion, 1.5 }, { ESS.geternal, 1.5 }, SHARD.lbril },
-	{ 65, { DUST.illusion, 3.5 }, { ESS.geternal, 2 }, SHARD.lbril },
+	{ 65, { DUST.illusion, 3.5 }, { ESS.geternal, 2.5 }, SHARD.lbril },
 }
 local SHARD_CHANCE = 0.04 -- green items: a shard in about 3-5% of cases
 
@@ -382,7 +393,8 @@ function ns.DePlanned(item, n)
 end
 
 -- Expected materials of one disenchant from the table: { [itemID] = units }; nil when the item
--- is not green or blue gear, or its dust or essence has no price.
+-- is not green or blue gear, or its dust or essence (blue gear above item level 20 and up to 15:
+-- its shard) has no price.
 local function TableMats(quality, classID, level, live)
 	local row
 	for _, r in ipairs(DE_ROWS) do
@@ -392,23 +404,26 @@ local function TableMats(quality, classID, level, live)
 		end
 	end
 	row = row or DE_ROWS[#DE_ROWS]
-	if quality ~= 2 then
+	local blue = quality == 3 and row.blue
+	if quality ~= 2 and not blue then
 		local shard = row[4] or SHARD.sglim
 		return MatValue(shard, live) and { [shard] = 1 } or nil
 	end
-	if not (MatValue(row[2][1], live) and MatValue(row[3][1], live)) then return nil end
-	local measured = classID == 4 and row[5]
+	local dust, ess = row[2], classID == 2 and row.weaponEss or row[3]
+	if not (MatValue(dust[1], live) and MatValue(ess[1], live)) then return nil end
+	local measured = classID == 4 and not blue and row[5]
 	if measured then
-		return { [row[2][1]] = measured[1], [row[3][1]] = measured[2], [row[4]] = measured[3] }
+		return { [dust[1]] = measured[1], [ess[1]] = measured[2], [row[4]] = measured[3] }
 	end
 	-- green armor: 75% dust, 20% essence; weapons the other way round; plus a small chance of a
 	-- shard (none below item level 16: 80% dust, 20% essence)
-	local pDust, pEss = 0.75, 0.20
+	local pDust, pEss, pShard = 0.75, 0.20, SHARD_CHANCE
+	if row.share then pDust, pEss, pShard = row.share[1], row.share[2], row.share[3] end
 	if not row[4] then pDust = 0.80 end
 	if classID == 2 then pDust, pEss = pEss, pDust end
-	local m = { [row[2][1]] = pDust * row[2][2] }
-	m[row[3][1]] = (m[row[3][1]] or 0) + pEss * row[3][2]
-	if row[4] then m[row[4]] = (m[row[4]] or 0) + SHARD_CHANCE end
+	local m = { [dust[1]] = pDust * (blue and blue[1] or dust[2]) }
+	m[ess[1]] = (m[ess[1]] or 0) + pEss * (blue and blue[2] or ess[2])
+	if row[4] then m[row[4]] = (m[row[4]] or 0) + pShard end
 	return m
 end
 

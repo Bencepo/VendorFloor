@@ -522,6 +522,56 @@ describe("VendorFloor", function()
 			assert.near((0.20 * 3.5 * 100 + 0.75 * 1.5 * 300 + 0.04 * 600) * 0.95, ns.DisenchantValue(5012), 0.01)
 		end)
 
+		-- WoW Forever against the Classic table (#178), materials by item ID
+		it("values green weapons of item level 21-30 with Greater Magic Essence, armor with Astral Essence", function()
+			ns.RecordListing(10998, { { 5000, 1000 } }) -- Lesser Astral Essence
+			ns.RecordListing(11082, { { 9000, 1000 } }) -- Greater Astral Essence
+			ns.RecordListing(11083, { { 400, 1000 } }) -- Soul Dust
+			ns.RecordListing(11084, { { 1500, 1000 } }) -- Large Glimmering Shard
+			T.ClearCache()
+			local function Value(ilvl, classID)
+				env.items[5020] = { name = "Test Gear", quality = 2, ilvl = ilvl, minLevel = 1, classID = classID }
+				return ns.DisenchantValue(5020) / 0.95
+			end
+			for _, ilvl in ipairs({ 21, 25 }) do
+				assert.near(0.15 * 5 * 100 + 0.75 * 1.5 * 300 + 0.10 * 600, Value(ilvl, 2), 0.01)
+				assert.near(0.75 * 5 * 100 + 0.15 * 1.5 * 5000 + 0.10 * 600, Value(ilvl, 4), 0.01)
+			end
+			for _, ilvl in ipairs({ 26, 30 }) do
+				assert.near(0.20 * 1.5 * 400 + 0.75 * 1.5 * 300 + 0.04 * 1500, Value(ilvl, 2), 0.01)
+				assert.near(0.75 * 1.5 * 400 + 0.20 * 1.5 * 9000 + 0.04 * 1500, Value(ilvl, 4), 0.01)
+			end
+			-- the bands around them keep their row
+			assert.near(0.20 * 2.5 * 100 + 0.75 * 1.5 * 300 + 0.04 * 600, Value(20, 2), 0.01)
+			assert.near(0.75 * 2.5 * 100 + 0.20 * 1.5 * 300 + 0.04 * 600, Value(20, 4), 0.01)
+		end)
+
+		it("values blue gear of item level 16-20 with dust and essence, from 21 on with a shard", function()
+			local function Value(ilvl, classID)
+				env.items[5021] = { name = "Test Blue", quality = 3, ilvl = ilvl, minLevel = 1, classID = classID }
+				return ns.DisenchantValue(5021) / 0.95
+			end
+			for _, ilvl in ipairs({ 16, 20 }) do
+				assert.near(0.75 * 3.5 * 100 + 0.20 * 2.5 * 300 + 0.04 * 600, Value(ilvl, 4), 0.01)
+				assert.near(0.20 * 3.5 * 100 + 0.75 * 2.5 * 300 + 0.04 * 600, Value(ilvl, 2), 0.01)
+			end
+			for _, classID in ipairs({ 2, 4 }) do
+				assert.near(600, Value(15, classID), 0.01)
+				assert.near(600, Value(21, classID), 0.01)
+			end
+		end)
+
+		it("counts 2.5 essences on average from item level 61 on", function()
+			ns.RecordListing(16204, { { 100, 1000 } }) -- Illusion Dust
+			ns.RecordListing(16203, { { 300, 1000 } }) -- Greater Eternal Essence
+			ns.RecordListing(14344, { { 600, 1000 } }) -- Large Brilliant Shard
+			T.ClearCache()
+			env.items[5022] = { name = "Test Robe", quality = 2, ilvl = 61, minLevel = 56, classID = 4 }
+			env.items[5023] = { name = "Test Mace", quality = 2, ilvl = 70, minLevel = 60, classID = 2 }
+			assert.near((0.75 * 3.5 * 100 + 0.20 * 2.5 * 300 + 0.04 * 600) * 0.95, ns.DisenchantValue(5022), 0.01)
+			assert.near((0.20 * 3.5 * 100 + 0.75 * 2.5 * 300 + 0.04 * 600) * 0.95, ns.DisenchantValue(5023), 0.01)
+		end)
+
 		it("values low blue items with a small glimmering shard", function()
 			env.items[5006] = { name = "Test Ring", quality = 3, ilvl = 12, minLevel = 7, classID = 4 }
 			assert.near(600 * 0.95, ns.DisenchantValue(5006), 0.01)
