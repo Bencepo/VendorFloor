@@ -478,6 +478,7 @@ local de = {
 	["Cheapest bag items"] = "Billigste Taschengegenstände",
 	["Cheapest each"] = "Je am billigsten",
 	["Cheapest plan"] = "Günstigster Plan",
+	["Cheapest plan: you earn"] = "Günstigster Plan: du verdienst",
 	["Cheapest stack"] = "Billigster Stapel",
 	["Cheapest total"] = "Am billigsten insgesamt",
 	["Cheapest way: %s for %d %s (%s)."] = "Günstigster Weg: %s für %d %s (%s).",

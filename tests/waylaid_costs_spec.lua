@@ -78,6 +78,22 @@ describe("Waylaid costs and purchases", function()
 		assert.equal(ns.Money(7500), line(other, "Total"))
 	end)
 
+	-- Ben, Dec 31: "-10g 86s" on a plan that earns that much
+	it("shows a turn-in that gives back more than it costs as a profit, not as a minus", function()
+		price(crate.id, 4500)
+		price(2453, 200, 10)
+		price(3820, 300, 10)
+		crate.wowCash = 8000
+		local r, rows = show(crate)
+		assert.equal(-1500, r.net)
+		local cell = find(rows, crate.id).cells[5]
+		assert.truthy(cell:find("+" .. ns.Money(1500), 1, true))
+		assert.truthy(cell:find(ns.MARK.gain, 1, true))
+		assert.is_nil(cell:find("-" .. ns.Money(1500), 1, true))
+		assert.equal(ns.Money(0), W.NetMoney(-0.2))
+		assert.equal(ns.Money(1500), W.NetMoney(1500))
+	end)
+
 	it("uses total cost per 100 reputation and keeps unpriced writs last in either direction", function()
 		price(potion.id, 997)
 		price(3385, 30)

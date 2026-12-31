@@ -38,6 +38,7 @@
 
 - Statistics take the lost deposits of Snipe purchases you put in the auction house (ran out or cancelled) off the Snipe profit.
 - Russian: 169 texts revised or added after testing in the game. Thanks, Nafancheg (#170).
+- Waylaid: when the turn-ins give back more than they cost, the plan and the lists show it as a profit, not as a minus.
 - Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170).
 - Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173).
 

@@ -388,6 +388,7 @@ local tr = {
 	["cheapest listing"] = "cheapest listing",
 	["Cheapest now"] = "Cheapest now",
 	["Cheapest plan"] = "Cheapest plan",
+	["Cheapest plan: you earn"] = "Cheapest plan: you earn",
 	["Cheapest stack"] = "Cheapest stack",
 	["Cheapest total"] = "Cheapest total",
 	["Cheapest way: %s for %d %s (%s)."] = "Cheapest way: %s for %d %s (%s).",

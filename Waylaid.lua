@@ -133,7 +133,7 @@ local function AddCosts(lines, item, opt)
 	lines[#lines + 1] = { L["Total"], total and Est(Kit.Money(total), est) or "–", strong = true }
 	if W.DB().netCost then
 		local net, cashEst = W.Net(c, total)
-		if net then lines[#lines + 1] = { L["Net cost"], Est(Kit.Money(net), est or cashEst) } end
+		if net then lines[#lines + 1] = { L["Net cost"], Est(W.NetMoney(net), est or cashEst) } end
 	end
 end
 
@@ -212,6 +212,15 @@ local SORTS = {
 	net = function(a, b) return (a.net or math.huge) < (b.net or math.huge) end,
 }
 
+-- A net cost. Below zero the turn-ins give back more than they cost: that is a profit, shown as one and not as a
+-- minus (Ben, Dec 31: "the wrong way round").
+local function NetMoney(copper)
+	copper = floor(copper + 0.5)
+	if copper < 0 then return "+" .. Kit.Money(-copper) .. " " .. ns.MARK.gain end
+	return Kit.Money(copper)
+end
+W.NetMoney = NetMoney
+
 -- Writs show their cost per 100 reputation (round 9: per point it was below a copper, "0c").
 local PER_REP = 100
 
@@ -271,7 +280,7 @@ local function BuildRows(kind)
 		if done then favorText = Kit.Hex(Kit.RED) .. L["done"] .. "|r" .. sep .. favorText end
 		local netText, netSub = "–", ""
 		if w.netCost and r.cost then
-			netText = r.net and Est(Kit.Money(floor(r.net + 0.5)), r.cashEst or r.est) or "–"
+			netText = r.net and Est(NetMoney(r.net), r.cashEst or r.est) or "–"
 			local back = (r.cash or 0) + (r.pouch or 0)
 			if r.cash or r.pouch then
 				local what = (r.pouch and not r.cash) and L["Pouch %s"] or L["Cashback %s"]
@@ -726,10 +735,11 @@ local function RefreshGoal()
 	ui.plan = plan
 	ui.planList:SetRows(PlanRows(plan, g.kind))
 	ui.planList:SetEmpty(W.PlanEmptyText(plan, o))
-	ui.total:SetText(Kit.Money(plan.total))
+	ui.total:SetText(NetMoney(plan.total or 0))
+	Kit.Fit(ui.cheap, (plan.total or 0) < 0 and L["Cheapest plan: you earn"] or L["Cheapest plan"])
 	local unit = g.kind == "rep" and L["per 100 rep"] or L["per favor"]
 	local perN = g.kind == "rep" and PER_REP or 1
-	Kit.Fit(ui.per, plan.achieved > 0 and (Kit.Money(floor(plan.total / plan.achieved * perN + 0.5)) .. " " .. unit) or "")
+	Kit.Fit(ui.per, plan.achieved > 0 and (NetMoney(plan.total / plan.achieved * perN) .. " " .. unit) or "")
 	local note = L["Favor from Waylaid Crates, cheapest per favor first, crate and materials counted, talents too."]
 	if g.kind == "rep" then note = L["Reputation from Craftsman's Writs, cheapest per reputation first, writ and item counted, Forged Delivery Receipts and talents too."] end
 	-- the route and about how far it is (round 10; the stops are numbered in the list above)
@@ -973,6 +983,8 @@ local function BuildGoal(f)
 	local cheap = Kit.Text(right, { justify = "RIGHT", color = C().muted })
 	cheap:SetPoint("BOTTOMRIGHT", -14, 44)
 	cheap:SetText(L["Cheapest plan"])
+	cheap:SetWidth(170)
+	ui.cheap = cheap
 	local total = Kit.Text(right, { template = "GameFontNormalLarge", justify = "RIGHT", color = C().gold, size = 20 })
 	total:SetPoint("BOTTOMRIGHT", -14, 22)
 	ui.total = total
