@@ -528,6 +528,9 @@ local function Sold(name, unit, at, qty)
 		ns.GroupBook.Sold(group, o.id, o.name, units, cost, unit)
 		known, spent = known + units, spent + cost
 	end) end
+	-- sales below what they cost, in a row: Buy > Groups stops buying it (GroupLearn.lua S.Held)
+	local h = known > 0 and unit and unit > 0 and db.sellHist and db.sellHist[o.key or ns.HistoryKey(o.id, o.name)]
+	if h then h.losses = unit * known * (ns.AH_CUT or 0.95) < spent and (h.losses or 0) + 1 or nil end
 	return known >= (qty or 1) and spent or nil
 end
 

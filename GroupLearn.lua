@@ -208,10 +208,11 @@ end
 -- What you have of a find already, and the brake (Ben, Dec 28: he bought two "Nobles Brand of Agility" for
 -- 2g each, 7 of his had run out unsold): a find is held back when S.TRIES of yours ran out since the last
 -- sale (14 days, Sales.lua h.fails) or you hold S.KEEP of the same piece in bags, mail and auction house.
+-- Also when the last S.LOSSES sales in a row brought less than they cost, for S.LOSS_DAYS (Ben, Dec 31).
 -- Never the watchlist (your own limit); goods that stack only by the tries (their group limits the units).
 ---------------------------------------------------------------------------
 
-local S = { TRIES = 3, KEEP = 1, FRESH = 2 } -- KEEP: 2 until Dec 29 (one at a time is posted, ns.SellWaits)
+local S = { TRIES = 3, KEEP = 1, FRESH = 2, LOSSES = 2, LOSS_DAYS = 14 } -- KEEP: 2 until Dec 29 (one at a time is posted, ns.SellWaits)
 G.Stock = S
 local bags, ah, held, tied, builtAt = {}, {}, {}, nil, -math.huge
 local sent = {} -- purchases of this session on their way: key -> { n, in the bags before, at }
@@ -321,7 +322,7 @@ function S.Over(c)
 	return limit, sum
 end
 
--- "tries", "stock", "basket" or "tied" with the number behind it, or nil.
+-- "tries", "loss", "stock", "basket" or "tied" with the number behind it, or nil.
 function S.Held(c)
 	if not c or not c.id or c.group and c.group.virtual == "watch" then return nil end
 	if c.de then -- to disenchant: only the basket's limit counts
@@ -337,6 +338,8 @@ function S.Held(c)
 		local r = Record(c)
 		if r and (r.fails or 0) >= S.TRIES then
 			h = { "tries", r.fails }
+		elseif r and (r.losses or 0) >= S.LOSSES and time() - (r.lastSold or 0) < S.LOSS_DAYS * 86400 then
+			h = { "loss", r.losses }
 		elseif not c.mat or c.commodity == false then
 			local here, mail, up = S.Of(c)
 			if here + mail + up >= S.KEEP then h = { "stock", here + mail + up } end
@@ -377,6 +380,7 @@ function S.Lines(c, lines, pair, gap)
 		lines[#lines + 1] = "|cffe0705a" .. L["Held back: with this one more than %s would be tied up in this suffix (now %s)"]:format(ns.Money(limit or 0), ns.Money(floor(n or 0))) .. "|r"
 	elseif why then
 		lines[#lines + 1] = "|cffe0705a" .. (why == "tries" and L["Held back: %d of yours ran out unsold"]
+			or why == "loss" and L["Held back: your last %d sales of it brought less than they cost"]
 			or why == "basket" and L["Held back: %d in the basket, disenchant some first to see what they bring"] or L["Held back: you have %d already"]):format(n) .. "|r"
 	end
 	if c.de then return why and gap() end

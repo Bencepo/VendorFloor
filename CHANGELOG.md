@@ -24,6 +24,10 @@
 
 - **Try it on**: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character.
 
+- **No gold tied up for long**: what you bought to sell again is no longer held for weeks as "below cost". Three days after the purchase, when the market has stayed below it or yours ran out three times, Sell offers it at today's price, or says merchant or disenchant when that brings more. The loss stands under the price, and nothing goes out without your click. The hold "below usual price" ends after three days, too.
+
+- **No second mistake**: Groups holds an item back for two weeks when your last two sales of it brought less than they cost.
+
 ### Fixed
 
 - Disenchant values follow WoW Forever's drops: green weapons of item level 21-30 give Greater Magic Essence, blue gear of item level 16-20 dust and essence instead of a sure shard, green gear of item level 21-25 more shards, item level 61 and up more essence. Thanks, Nafancheg (#178).

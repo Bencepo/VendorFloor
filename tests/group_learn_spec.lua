@@ -160,6 +160,26 @@ describe("learning what sells", function()
 		assert.equal(0, ns.db.groupTied)
 	end)
 
+	-- Ben, Dec 31: not bought again after two sales below cost, for two weeks
+	it("holds back what sold below its cost twice in a row", function()
+		Hist(501, "Ranger Cloak of the Bear", { { "sold", 1000, 90, 88 } })
+		local h = ns.db.sellHist["501:Ranger Cloak of the Bear"]
+		local group = G.Save(nil, { name = "A", text = "", type = "cloak", min = 0, max = 0 })
+		local bear = { id = 501, name = "Ranger Cloak of the Bear", unit = 100, price = 1000, full = 1000, vendor = 100, ratio = 10,
+			group = group, deposit = 0, qty = 1 }
+		local function Held()
+			env.now = (env.now or 0) + 5
+			return { G.Stock.Held(bear) }
+		end
+		h.losses = 1
+		assert.same({}, Held())
+		h.losses = 2
+		assert.same({ "loss", 2 }, Held())
+		assert.truthy(table.concat({ G.Tip(bear)[3] }):find("your last 2 sales", 1, true) or G.Tip(bear)[2]:find("your last 2 sales", 1, true))
+		h.lastSold = env.time() - 15 * 86400
+		assert.same({}, Held())
+	end)
+
 	-- Ben, Dec 28: "Nobles Brand of Agility", 7 tries unsold, bought twice more
 	it("holds back what ran out three times or what you have already, never the watchlist", function()
 		local function Log(n) local log = {} for i = 1, n do log[i] = { "expired", 1000, i * 3, i * 3 - 2 } end return log end

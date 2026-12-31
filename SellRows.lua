@@ -255,6 +255,7 @@ function ns.SellRestock(row)
 	if not (p.vendor and p.hold and p.rule ~= "yours" and vendor and vendor > 0) then return nil end
 	if p.vendor == "fees" or p.vendor == "odds" then return nil, "fees" end
 	if p.deOut then return nil, "de" end
+	if p.fell then return nil end -- given up at a loss: not the time to buy more of it
 	if p.slow or p.vendor == "slow" then return nil, "slow" end
 	if p.vendor == "substitute" then return nil, "substitute" end
 	local s = ns.sell.lows[row.key]
