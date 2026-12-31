@@ -1049,6 +1049,7 @@ local tr = {
 	["None."] = "None.",
 	["Not above the usual price"] = "Not above the usual price",
 	["Not above your own sold price"] = "Not above your own sold price",
+	["Not bought: %s. Somebody was faster, you paid nothing."] = "Not bought: %s. Somebody was faster, you paid nothing.",
 	["Not bought: the price is above the group's limit now."] = "Not bought: the price is above the group's limit now.",
 	["Not checked yet: click Check for undercuts."] = "Not checked yet: click Check for undercuts.",
 	["Not enough gold for %s (%s per unit). Scanning goes on."] = "Not enough gold for %s (%s per unit). Scanning goes on.",

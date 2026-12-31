@@ -151,6 +151,12 @@ function ns.Tick()
 		end
 	elseif state == "verifying" and now - buy.t > SEND_TIMEOUT then
 		ns.ResetBuy(L["No answer while checking."])
+	elseif state == "bought" and not buy.confirmed and now - buy.t > 1 and ns.Charged(pendingBuys[buy.auctionID]) then
+		-- no confirmation, but the gold is gone: bought
+		ns.FullLog("purchase confirmed by the gold paid, not by the auction house")
+		buy.confirmed = true
+		ns.RecordPending(buy.auctionID)
+		ns.AfterBuy()
 	elseif state == "bought" and buy.dbErrorAt and not buy.confirmed and now - buy.dbErrorAt > 2 then
 		-- "Internal auction error" and no confirmation after it: this time it was real
 		ns.ShowError(ERR_AUCTION_DATABASE_ERROR)
@@ -543,6 +549,38 @@ function ns.RecordPending(auctionID)
 	ns.RecordBuy(p.id, p.qty, p.cost, p.value, p.mode, p.link)
 	ns.WishBought(p.id, p.qty, p.mode)
 	ns.LearnBuy(p.id, p.key, p.cost, p.value, p.mode)
+end
+
+-- Was a purchase paid for (Ben, Dec 31: "Purchase sent" in the chat, and it never came under Bought today)? The gold
+-- is down by exactly its price, or by that of all purchases still without a confirmation.
+function ns.Charged(p)
+	if not (p and p.gold) then return false end
+	local down, all = p.gold - GetMoney(), 0
+	if down <= 0 then return false end
+	for _, x in pairs(pendingBuys) do
+		if x.at >= p.at then all = all + x.cost end
+	end
+	return down == p.cost or down == all
+end
+
+-- Some seconds after a bid without a confirmation: booked when the gold is gone, else said in the chat, and the find
+-- shows as missed. The bid is still remembered: a confirmation that comes later books it all the same.
+ns.SETTLE = 5
+function ns.SettleBid(auctionID)
+	local p = pendingBuys[auctionID]
+	if not p then return end
+	if ns.Charged(p) then
+		ns.FullLog("purchase confirmed by the gold paid, not by the auction house")
+		return ns.RecordPending(auctionID)
+	end
+	ns.FullLog(("purchase not confirmed after %d s, gold before %d, now %d, price %d"):format(ns.SETTLE, p.gold or 0, GetMoney(), p.cost))
+	Print(L["Not bought: %s. Somebody was faster, you paid nothing."]:format(p.link or p.name or "?"))
+	local d = p.deal
+	if d and not ns.deals[d.k] then
+		d.mine = nil
+		ns.FindGone(d)
+		ns.FindsChanged()
+	end
 end
 
 function handlers.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)

@@ -42,6 +42,7 @@
 
 ### Fixed
 
+- Snipe: a purchase the auction house does not confirm is counted all the same when the gold was paid. When somebody was faster, the chat says so and the find shows as missed. Before, "Purchase sent" was the last you heard of it.
 - Statistics take the lost deposits of Snipe purchases you put in the auction house (ran out or cancelled) off the Snipe profit.
 - Russian is complete: 113 new texts, and 169 revised or added after testing in the game. Thanks, Nafancheg (#170).
 - Waylaid: when the turn-ins give back more than they cost, the plan and the lists show it as a profit, not as a minus.

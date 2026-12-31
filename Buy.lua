@@ -374,6 +374,7 @@ local function Action()
 		end
 		ns.Log("PlaceBid %s @ %s (%s)", tostring(buy.auctionID), tostring(buy.buyout), tostring(d.name))
 		ns.ExpectDbError()
+		local gold, bid = GetMoney(), buy.auctionID
 		AH.PlaceBid(buy.auctionID, buy.buyout)
 		-- an auction is bid on once: if it is still listed afterwards, the purchase failed
 		-- ("Internal auction error") and the next check moves on instead of offering it again
@@ -383,7 +384,8 @@ local function Action()
 			if GetTime() - p.at > 120 then pendingBuys[id] = nil end
 		end
 		pendingBuys[buy.auctionID] = { id = d.id, link = buy.link or d.link or d.name, qty = buy.qty, cost = buy.buyout, value = buy.vendor * buy.qty,
-			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key }
+			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key, gold = gold, deal = d }
+		C_Timer.After(ns.SETTLE, function() ns.SettleBid(bid) end)
 		Print(L["Purchase sent: %s ×%d for %s (vendor pays %s)."]:format(buy.link or d.link or d.name, buy.qty,
 			Money(buy.buyout), Money(buy.vendor * buy.qty)))
 		buy.state, buy.t, buy.chain, buy.confirmed, buy.dbErrorAt = "bought", GetTime(), true, nil, nil

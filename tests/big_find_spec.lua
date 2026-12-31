@@ -148,6 +148,46 @@ describe("big finds", function()
 		assert.equal(1, sent.more)                -- the browse asks for its next page
 	end)
 
+	-- Ben, Dec 31: "Purchase sent" in the chat, and the purchase never came under "Bought today"
+	it("books a purchase without a confirmation when the gold is gone, else says that it was not bought", function()
+		local gold, booked = 10000000, {}
+		env.GetMoney = function() return gold end
+		ns.RecordBuy = function(id, _, cost) booked[#booked + 1] = { id, cost } end
+		ns.WishBought = function() end
+		BigMidRound()
+		local price = T.Buy().buyout
+		env.VendorFloor_BuyNext()
+		gold = gold - price
+		env.now = env.now + 1.5
+		listings[7102] = nil
+		T.Tick()
+		assert.same({ { 7102, price } }, booked)
+		RunTimers()
+		T.handlers.AUCTION_HOUSE_PURCHASE_COMPLETED(71020) -- late: not a second time
+		assert.equal(1, #booked)
+		assert.is_false(Printed("Not bought"))
+	end)
+
+	it("says it when somebody was faster, and the find shows as missed", function()
+		local booked = 0
+		env.GetMoney = function() return 10000000 end
+		ns.RecordBuy = function() booked = booked + 1 end
+		ns.WishBought = function() end
+		BigMidRound()
+		local d = DealOf(7102)
+		local gone
+		ns.FindGone = function(x) if not x.mine then gone = x end end
+		env.VendorFloor_BuyNext()
+		ns.RemoveDeal(d)
+		env.now = env.now + 6
+		RunTimers()
+		assert.equal(0, booked)
+		assert.is_true(Printed("Not bought"))
+		assert.equal(d, gone)
+		T.handlers.AUCTION_HOUSE_PURCHASE_COMPLETED(71020) -- confirmed after all
+		assert.equal(1, booked)
+	end)
+
 	it("goes on after the player lets it go (20 s without a click)", function()
 		BigMidRound()
 		env.now = env.now + 25

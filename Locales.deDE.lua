@@ -589,6 +589,7 @@ local de = {
 	["from level %d"] = "ab Stufe %d",
 	["You pay %s first, %s comes back with the turn-ins."] = "Du zahlst zuerst %s, %s kommen mit den Abgaben zurück.",
 	["%d writs left out: your level is too low."] = "%d Aufträge ausgelassen: Deine Stufe ist zu niedrig.",
+	["Not bought: %s. Somebody was faster, you paid nothing."] = "Nicht gekauft: %s. Jemand war schneller, du hast nichts bezahlt.",
 	["Goal reached."] = "Ziel erreicht.",
 	["Graphite (neutral)"] = "Graphit (neutral)",
 	["Hand in at"] = "Abgeben bei",
