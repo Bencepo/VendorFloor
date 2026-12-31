@@ -16,8 +16,10 @@ ns.WhatsNew = {
 	{ 1, "No gold tied up for long: what you bought to sell again is no longer held for weeks as \"below cost\". Three days after the purchase, when the market has stayed below it or yours ran out three times, Sell offers it at today's price, or says merchant or disenchant when that brings more. The loss stands under the price, and nothing goes out without your click. The hold \"below usual price\" ends after three days, too." },
 	{ 1, "No second mistake: Groups holds an item back for two weeks when your last two sales of it brought less than they cost." },
 	{ "h", "Fixed" },
-	{ 1, "Disenchant values follow WoW Forever's drops: green weapons of item level 21-30 give Greater Magic Essence, blue gear of item level 16-20 dust and essence instead of a sure shard, green gear of item level 21-25 more shards, item level 61 and up more essence. Thanks, Nafancheg (#178)." },
+	{ 1, "Statistics take the lost deposits of Snipe purchases you put in the auction house (ran out or cancelled) off the Snipe profit." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
+	{ "h", "Version 2.1.3" },
+	{ 1, "Fixed: disenchant values follow WoW Forever's drops. Green weapons of item level 21-30 give Greater Magic Essence, blue gear of item level 16-20 dust and essence instead of a sure shard, green gear of item level 21-25 more shards, item level 61 and up more essence. Thanks, Nafancheg (#178)." },
 	{ "h", "Version 2.1.2" },
 	{ "p", "VendorFloor 2.1 for everyone: everything new is listed under 2.1.0 below. 2.1.0 and 2.1.1 were betas." },
 	{ "h", "Fixed" },
@@ -66,4 +68,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "69ea6426"
+ns.WhatsNewSum = "e3fb9639"
