@@ -1394,6 +1394,17 @@ local function DropAuto()
 	end
 end
 
+-- A search of Scan all without an answer (Ben, Dec 31: the row counted as scanned): asked once more at the end of
+-- the scan, then the status line says how many are missing.
+local function Unanswered(all, row)
+	if not all or sell.all ~= all then return end
+	if all.again[row.key] then
+		all.missed = all.missed + 1
+	else
+		all.again[row.key], all.i = row, all.i - 1
+	end
+end
+
 -- The full scan or a purchase in the small Snipe window starts: what the Sell side was searching is asked
 -- again after it.
 function ns.SellMakeWay(why)
@@ -1446,7 +1457,7 @@ function ns.SellSearch(row, auto)
 	row.itemKey = key
 	row.deposit = Deposit(row, loc)
 	if not auto then DropAuto() end
-	local s = { row = row, id = row.id, key = key, commodity = row.commodity, at = GetTime(), auto = auto or nil }
+	local s = { row = row, id = row.id, key = key, commodity = row.commodity, at = GetTime(), auto = auto or nil, all = auto and sell.all or nil }
 	sell.search = s
 	ns.Send(function() AH.SendSearchQuery(key, ns.SORTS, true) end)
 	-- right after a reload the bag's link has no name yet ("[]")
@@ -1456,7 +1467,7 @@ function ns.SellSearch(row, auto)
 		C_Timer.After(SEARCH_WAIT, function()
 			if sell.search == s then
 				sell.search = nil
-				if not s.auto then ns.SellStatus(L["No answer from the auction house. Click the item again."]) end
+				if s.auto then Unanswered(s.all, row) else ns.SellStatus(L["No answer from the auction house. Click the item again."]) end
 				ns.RefreshWindow()
 			end
 		end)
@@ -1534,7 +1545,7 @@ local function SearchAnswered(s)
 		ns.SellStatus(ns.SellHoldText(p))
 	elseif p.below then
 		ns.SellStatus(ns.SellBelowText(p))
-	else
+	elseif not s.summary then -- (else the line keeps what Scan all did)
 		ns.SellStatus(L["%s: current low %s."]:format(row.link or row.name, Money(a[1][1])))
 	end
 	ns.RefreshWindow()
@@ -1712,7 +1723,7 @@ function ns.SellScanAll(fresh)
 	end
 	if not keys[1] then return false end
 	if ns.Snipe then ns.Snipe.Mini.Release() end -- your click goes before a find waiting for one
-	sell.all = { keys = keys, want = want, i = 0, began = GetTime() }
+	sell.all = { keys = keys, want = want, i = 0, again = {}, missed = 0, began = GetTime() }
 	if type(AH.SearchForItemKeys) == "function" and #keys >= QUICK.LEAST then
 		sell.all.quick = { todo = {} }
 		for i, r in ipairs(sell.rows) do sell.all.quick.todo[i] = r end
@@ -1749,12 +1760,21 @@ function ns.SellScanTick()
 		end
 		if all.quick then return end
 	end
+	all.atOnce = all.atOnce or all.i -- what the quick look answered
 	while true do
 		local row = NextToScan(all.want)
+		if not row and next(all.again) and not all.second then
+			all.second = true
+			for key in pairs(all.again) do all.want[key] = true end
+			row = NextToScan(all.want)
+		end
 		if not row then
 			sell.all = nil
 			if SelectTop(all.picked) then
-				if not sell.search then ns.SellStatus(L["Scanned: %d items."]:format(#all.keys)) end
+				local text = all.missed > 0 and L["Scanned: %d of %d items. No answer for the rest, scan again."]:format(#all.keys - all.missed, #all.keys)
+					or L["Scanned: %d items."]:format(#all.keys)
+				ns.SellStatus(text)
+				if sell.search then sell.search.summary = true end
 				ns.Log("sell: %d items in %.0f s, %d searched one by one", #all.keys, GetTime() - (all.began or 0), all.single or 0)
 			else
 				ns.SellStatus(L["All items done."])
@@ -1764,9 +1784,14 @@ function ns.SellScanTick()
 		all.i, all.want[row.key] = all.i + 1, nil
 		if ns.SellSearch(row, true) then
 			all.single = (all.single or 0) + 1
-			ns.SellStatus(L["Scanning %d of %d …"]:format(all.i, #all.keys))
+			if all.atOnce > 0 then
+				ns.SellStatus(L["%d of %d priced at once. Now the rest: %d of %d …"]:format(all.atOnce, #all.keys, all.i - all.atOnce, #all.keys - all.atOnce))
+			else
+				ns.SellStatus(L["Scanning %d of %d …"]:format(all.i, #all.keys))
+			end
 			break
 		end
+		Unanswered(all, row) -- not found in the bags right now (locked)
 	end
 	ns.RefreshWindow()
 end

@@ -27,6 +27,7 @@ ns.WhatsNew = {
 	{ 1, "Crates, writs, materials and places appear in the language of your client. On Russian clients the fast scan and the bag counts work now. Thanks, Nafancheg (#176)." },
 	{ "h", "Fixed" },
 	{ 1, "Snipe: a purchase the auction house does not confirm is counted all the same when the gold was paid. When somebody was faster, the chat says so and the find shows as missed. Before, \"Purchase sent\" was the last you heard of it." },
+	{ 1, "Sell: Scan all asks an item again when the auction house gave no answer, and says how many are missing. Before, such an item counted as scanned. The line below now tells how many prices came at once and how many are left." },
 	{ 1, "Statistics take the lost deposits of Snipe purchases you put in the auction house (ran out or cancelled) off the Snipe profit." },
 	{ 1, "Russian is complete: 113 new texts, and 169 revised or added after testing in the game. Thanks, Nafancheg (#170)." },
 	{ 1, "Waylaid: when the turn-ins give back more than they cost, the plan and the lists show it as a profit, not as a minus." },
@@ -84,4 +85,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "166cfed1"
+ns.WhatsNewSum = "96434d85"
