@@ -2246,7 +2246,8 @@ function ns.SellTip(tt, row)
 		if p.fell == "low" then
 			tt:AddLine(L["The market fell: for days it has been listed below what it cost you. Better sold now than held."], 1, 0.82, 0, true)
 		elseif p.fell then
-			tt:AddLine(L["Bought %d days ago or more, and yours ran out %d times. Better sold for less than held."]:format(M.TIED, p.history and p.history.fails or M.PROOFS), 1, 0.82, 0, true)
+			local h = p.history ---@type any
+			tt:AddLine(L["Bought %d days ago or more, and yours ran out %d times. Better sold for less than held."]:format(M.TIED, h and h.fails or M.PROOFS), 1, 0.82, 0, true)
 		elseif p.opened then
 			tt:AddLine(L["The market fell: below %s for %d days, so it is no longer held for its usual price."]:format(Money(p.opened), M.TIED), 1, 0.82, 0, true)
 		end
