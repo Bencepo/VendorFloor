@@ -30,6 +30,8 @@
 
 - **No second mistake**: Groups holds an item back for two weeks when your last two sales of it brought less than they cost.
 
+- **Easier to read**: the small page switch in the settings has larger, brighter text, and none of the shadow that blurred the selected page.
+
 ### Waylaid
 
 - Costs include the crate or writ itself, with a breakdown in the tooltip. Thanks, Nafancheg (#177).

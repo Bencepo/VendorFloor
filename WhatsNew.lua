@@ -16,6 +16,7 @@ ns.WhatsNew = {
 	{ 1, "Try it on: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character." },
 	{ 1, "No gold tied up for long: what you bought to sell again is no longer held for weeks as \"below cost\". Three days after the purchase, when the market has stayed below it or yours ran out three times, Sell offers it at today's price, or says merchant or disenchant when that brings more. The loss stands under the price, and nothing goes out without your click. The hold \"below usual price\" ends after three days, too." },
 	{ 1, "No second mistake: Groups holds an item back for two weeks when your last two sales of it brought less than they cost." },
+	{ 1, "Easier to read: the small page switch in the settings has larger, brighter text, and none of the shadow that blurred the selected page." },
 	{ "h", "Waylaid" },
 	{ 1, "Costs include the crate or writ itself, with a breakdown in the tooltip. Thanks, Nafancheg (#177)." },
 	{ 1, "Materials in your bags are counted and the missing amount is filled in for you; what several best options need adds up. Thanks, Nafancheg (#177)." },
@@ -78,4 +79,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "da1d6670"
+ns.WhatsNewSum = "1b7a981f"

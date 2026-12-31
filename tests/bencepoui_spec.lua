@@ -28,9 +28,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 37", function()
+	it("is minor 38", function()
 		local _, minor = Load()
-		assert.are.equal(37, minor)
+		assert.are.equal(38, minor)
 	end)
 
 	it("SettingsApply fills an existing table in place, so controls bound to it keep working (minor 36)", function()
@@ -1334,7 +1334,7 @@ describe("BencepoUI", function()
 			assert.is_false(early.open)
 			assert.is_false(sb.open)
 			-- the tallest page sets the height: its sections, the switch, the chrome (no footer here)
-			assert.are.equal(8 + 28 + 300 + 8 + 36 + 84 + 54 + 1, win.h)
+			assert.are.equal(8 + 28 + 300 + 8 + 40 + 84 + 54 + 1, win.h)
 			-- on another tab the switch hides; ShowSection finds tab and page
 			win:SelectTab("b")
 			assert.is_false(win.tabs[1].switch.shown)
