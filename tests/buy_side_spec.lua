@@ -110,6 +110,24 @@ describe("Buy | Profit | Sell (#119)", function()
 		assert.same({ "Linen", "Wool" }, recent)
 	end)
 
+	it("a result of a list opens with the amount still needed (a recipe's reagents)", function()
+		local S = ns.shop
+		local terms = { { term = "Bolt", filters = { id = 1, product = true } }, { term = "Strange Dust", filters = { id = 10940, qty = 3 } },
+			{ term = "Wool Cloth", filters = { qty = 20 } } }
+		S.batch = { name = "Boots", terms = terms, i = 4, out = {} }
+		local function Click(id, name)
+			S.RowClick({ result = { id = id, name = name, key = { itemID = id } } }, "LeftButton")
+			return S.qty, S.requested
+		end
+		assert.same({ 3, 3 }, { Click(10940, "Strange Dust") })
+		assert.same({ 20, 20 }, { Click(2592, "Wool Cloth") })
+		assert.same({ 1 }, { Click(1, "Bolt") })
+		S.Record({ id = 10940 }, 10940, "Strange Dust", 2, 200)
+		assert.equal(1, (Click(10940, "Strange Dust")))
+		S.Record({ id = 10940 }, 10940, "Strange Dust", 1, 100)
+		assert.same({ 1 }, { Click(10940, "Strange Dust") })
+	end)
+
 	it("a Buy search waits for a Profit purchase", function()
 		Load(nil, { tab = "vendor" })
 		ns.ahOpen = true

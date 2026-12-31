@@ -1221,6 +1221,11 @@ end
 -- A purchase, for the books: the finds of the addon's own groups (GroupScan.lua), else what you paid, for
 -- the break-even on Sell.
 function S.Record(row, id, name, qty, cost)
+	local b = S.batch
+	if b then
+		b.got = b.got or {}
+		b.got[id] = (b.got[id] or 0) + (qty or 0)
+	end
 	local G = ns.Groups
 	-- to disenchant: never sold as it is, so not in the books of the groups
 	local group = not (row and row.de) and ns.GroupBook and ns.GroupBook.Bought(row, id, name, qty, cost) or nil
@@ -2566,14 +2571,29 @@ function S.TryOn(r, button)
 	return true
 end
 
+-- How many of a result the list searched still needs (Ben, Dec 31: a recipe's reagents opened with 1): the caller's own
+-- count (Waylaid), else the term's amount less what was bought from this list. nil: no amount, or all bought.
+function S.Needed(r)
+	local b = S.batch
+	if not b then return nil end
+	if b.amountFor then return b.amountFor(r.id) end
+	for _, t in ipairs(b.terms) do
+		local f = t.filters
+		if f and tonumber(f.qty) and (f.id == r.id or not f.id and t.term == r.name) then
+			local left = floor(f.qty) - (b.got and b.got[r.id] or 0)
+			return left > 0 and left or nil
+		end
+	end
+end
+
 function S.RowClick(r, button)
 	if S.TryOn(r, button) then return end
 	if r.result then
 		if button == "RightButton" then return ns.ShowCard({ id = r.result.id, name = r.result.name, key = r.result.key, commodity = r.result.commodity }) end
-		local need = S.batch and S.batch.amountFor and S.batch.amountFor(r.result.id)
+		local need = S.Needed(r.result)
 		if need == 0 then Status(L["In your bags"] .. " - " .. (r.result.name or "?")) return end
 		S.Open(r.result, need)
-		if need and r.result.name then S.ShowTerm(r.result.name) end
+		if need and S.batch.amountFor and r.result.name then S.ShowTerm(r.result.name) end
 		return
 	end
 	local a = r.listing
