@@ -176,4 +176,106 @@ describe("worth more than the merchant pays", function()
 		assert.same({ 19000, 10000 }, { row.sold, row.profit })
 		assert.is_nil(ns.db.bought[901])
 	end)
+
+	describe("the deposit of a post that did not sell", function()
+		local S
+
+		local function Mail(...)
+			local mails = { ... }
+			env.GetInboxNumItems = function() return #mails end
+			env.GetInboxHeaderInfo = function(i) return nil, nil, "x", mails[i].subject, mails[i].money or 0, 0, mails[i].days or 29 end
+			env.GetInboxInvoiceInfo = function(i)
+				local m = mails[i]
+				if m.qty then return "seller", m.name, "p", m.price, m.price, 0, 0, 0, 0, 0, m.qty end
+			end
+			S.ScanMail()
+		end
+		local function Sale(name, price, qty) return { subject = "Auction successful: " .. name, name = name, price = price, qty = qty, money = price } end
+		local function Expired(name) return { subject = "Auction expired: " .. name } end
+		local function Row(period) return ns.Stats.Data(period or "today").rows.snipe end
+
+		before_each(function()
+			S = ns.salesTest
+			env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
+			env.AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
+			env.items[902] = { name = "Silk Cloth", sell = 100, classID = 7, subclassID = 5, quality = 1 }
+			ns.db.open = {}
+		end)
+
+		local function Open(o)
+			o.at, o.unit = env.time(), o.unit or 20000
+			table.insert(ns.db.open, o)
+			return o
+		end
+
+		it("comes off the Snipe profit when it runs out, once, in every total", function()
+			ns.RecordBuy(901, 1, 9000, 10000, "vendor", Link(901, "Rune Sword"))
+			Open({ id = 901, name = "Rune Sword", snipe = 1, of = 1, deposit = 300 })
+			Mail(Expired("Rune Sword"))
+			S.ScanMail() -- the same mail again
+			assert.same({ 300, -300 }, { Row().dep, Row().profit })
+			assert.same({ 300, -300 }, { Row("all").dep, Row("all").profit })
+			for _, period in ipairs({ "today", "all" }) do
+				local r = ns.Stats.Data(period)
+				assert.same({ -300, -300 }, { r.net, r.earned })
+				assert.is_nil(r.rows.groups.profit)
+			end
+			assert.equal(-300, ns.db.days[env.date("%Y-%m-%d")].it[901].net)
+			assert.is_truthy(ns.TotalLine():find("profit " .. ns.Money(-300), 1, true))
+			assert.equal(1, ns.SnipeToPost(901)) -- back in the bags
+		end)
+
+		it("comes off when cancelled; the next try sells and loses nothing more", function()
+			ns.RecordBuy(901, 1, 9000, 10000, "vendor", Link(901, "Rune Sword"))
+			Open({ id = 901, name = "Rune Sword", snipe = 1, of = 1, deposit = 300 })
+			assert.equal(300, ns.CancelledPost(901, 20000, "Rune Sword"))
+			assert.is_nil(ns.CancelledPost(901, 20000, "Rune Sword"))
+			Open({ id = 901, name = "Rune Sword", snipe = 1, of = 1, deposit = 300 })
+			Mail(Sale("Rune Sword", 20000, 1))
+			assert.same({ 300, 19000 - 9000 - 300 }, { Row().dep, Row().profit })
+		end)
+
+		it("only the share of the Snipe units; what sold got its deposit back", function()
+			ns.RecordBuy(902, 6, 300, 600, "vendor")
+			Open({ id = 902, name = "Silk Cloth", unit = 200, qty = 10, snipe = 6, of = 10, deposit = 1000 })
+			Mail(Sale("Silk Cloth", 800, 4)) -- 4 of the 6
+			assert.equal(0, Row().dep)
+			ns.CancelledPost(902, 200, "Silk Cloth")
+			assert.equal(200, Row().dep)
+		end)
+
+		it("a post sold out loses nothing, also when the sale was booked elsewhere", function()
+			ns.RecordBuy(901, 1, 9000, 10000, "vendor", Link(901, "Rune Sword"))
+			local o = Open({ id = 901, name = "Rune Sword", snipe = 1, deposit = 300 }) -- posted before o.of
+			ns.CraftPlan.Sold = function(_, n) return n, 0 end
+			Mail(Sale("Rune Sword", 20000, 1))
+			assert.equal(0, o.snipe)
+			ns.CancelledPost(901, 20000, "Rune Sword")
+			assert.equal(0, Row().dep)
+		end)
+
+		it("your own posts, forgotten purchases and flips bought later: never twice", function()
+			Open({ id = 901, name = "Rune Sword", deposit = 300 })
+			ns.CancelledPost(901, 20000, "Rune Sword")
+			Open({ id = 901, name = "Rune Sword", snipe = 1, of = 1, deposit = 300 }) -- no longer in db.bought
+			ns.CancelledPost(901, 20000, "Rune Sword")
+			assert.equal(0, Row().dep)
+			ns.RecordBuy(901, 1, 9000, 10000, "vendor", Link(901, "Rune Sword"))
+			Open({ id = 901, name = "Rune Sword", snipe = 1, of = 1, deposit = 300 })
+			ns.RecordBuy(901, 1, 9000, 30000, "flips")
+			ns.CancelledPost(901, 20000, "Rune Sword")
+			local r = ns.Stats.Data("today")
+			assert.same({ 300, 0, -300 }, { r.rows.snipe.dep, r.rows.groups.dep, r.net })
+		end)
+
+		it("a post notes how many units it has", function()
+			ns.RecordBuy(902, 6, 300, 600, "vendor")
+			env.C_Item = env.C_Item or {}
+			env.C_Item.GetItemID = function() return 902 end
+			env.C_Item.GetItemName = function() return "Silk Cloth" end
+			S.OnPost({ id = 902 }, 10, 200, 1, true)
+			local o = ns.db.open[1]
+			assert.same({ 6, 10 }, { o.snipe, o.of })
+		end)
+	end)
 end)

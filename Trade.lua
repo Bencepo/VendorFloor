@@ -22,7 +22,7 @@ ns.BAGS = BAGS
 local TAKE_PACE = 0.05     -- minimum seconds between confirmed mail takes (event-driven)
 local TAKE_TIMEOUT = 0.4   -- fallback wait before checking or retrying an unconfirmed take
 
-local session = { start = time(), buys = 0, spent = 0, value = 0, sold = 0, soldCost = 0 }
+local session = { start = time(), buys = 0, spent = 0, value = 0, sold = 0, soldCost = 0, deposits = 0 }
 ns.session = session
 
 local function Print(msg)
@@ -242,6 +242,22 @@ function ns.SnipeSold(o, qty, unit)
 	return n, cost
 end
 
+-- An auction of yours ran out or was cancelled: its deposit is lost, and the share of the Snipe units still in it
+-- comes off the Snipe profit. A sold unit got its deposit back (Sales.lua takes it out of o.snipe). o.of = the units
+-- posted; older posts have it only as o.qty. Returns that share.
+function ns.RecordSnipeDeposit(o)
+	local b = db and db.bought and db.bought[o.id]
+	local n = min(o.snipe or 0, b and b.units or 0)
+	if n <= 0 or not (o.deposit and o.deposit > 0) then return 0 end
+	local lost = floor(o.deposit * n / max(o.of or o.qty or n, n) + 0.5)
+	o.snipe = nil -- once
+	local day = Day()
+	for _, t in ipairs({ session, db.total, day, Item(o.id) }) do Add(t, "deposits", lost) end
+	DayItem(day, o.id, -lost, 0)
+	Changed()
+	return lost
+end
+
 -- One Snipe purchase was disenchanted: it moves to the books of disenchanting, on the day it was bought. value: what the
 -- materials bring, an estimate and so never a profit of Snipe.
 function ns.SnipeToDe(itemID, value)
@@ -361,9 +377,13 @@ function ns.LedgerLine()
 	return L["Today: +%s from %d buys, %s still to sell"]:format(Money(gain), buys, Money(unsold))
 end
 
+-- What Snipe earned in one of the ledger's tables (session, day, total): sales minus their cost and the lost deposits.
+local function Profit(t) return (t.sold or 0) - (t.soldCost or 0) - (t.deposits or 0) end
+ns.LedgerProfit = Profit
+
 function ns.SessionLine()
 	local _, unsold = ns.Unsold()
-	local profit = (session.sold or 0) - (session.soldCost or 0)
+	local profit = Profit(session)
 	local hours = max((time() - session.start) / 3600, 0.25)
 	return L["Session: %d buys, spent %s, sold %s, profit %s (%s per hour), still to sell %s"]:format(session.buys,
 		Money(session.spent), Money(session.sold), Money(profit), Money(profit / hours), Money(unsold))
@@ -374,7 +394,7 @@ function ns.TotalLine()
 	local t = db.total
 	local _, unsold = ns.Unsold()
 	local line = L["Total: %d buys, spent %s, sold %s, profit %s, still to sell %s"]:format(t.buys or 0,
-		Money(t.spent or 0), Money(t.sold or 0), Money((t.sold or 0) - (t.soldCost or 0)), Money(unsold))
+		Money(t.spent or 0), Money(t.sold or 0), Money(Profit(t)), Money(unsold))
 	local de = db.detotal
 	if de then
 		line = line .. " | " .. L["Disenchant: %d buys, spent %s"]:format(de.buys or 0, Money(de.spent or 0))
@@ -419,12 +439,12 @@ function ns.ShareText()
 		lines[#lines + 1] = L["VendorFloor today: +%s from %d buys, %s still to sell."]:format(PlainGold(gain), buys,
 			PlainGold(unsold))
 	elseif (d.sold or 0) > 0 then
-		lines[#lines + 1] = L["VendorFloor today: profit %s from sales."]:format(PlainGold((d.sold or 0) - (d.soldCost or 0)))
+		lines[#lines + 1] = L["VendorFloor today: profit %s from sales."]:format(PlainGold(Profit(d)))
 	else
 		lines[#lines + 1] = L["VendorFloor: no purchases today yet."]
 	end
 	if (t.buys or 0) > 0 then
-		lines[#lines + 1] = L["All time: %d buys, profit %s."]:format(t.buys or 0, PlainGold((t.sold or 0) - (t.soldCost or 0)))
+		lines[#lines + 1] = L["All time: %d buys, profit %s."]:format(t.buys or 0, PlainGold(Profit(t)))
 	end
 	lines[#lines + 1] = L["Free addon for WoW Forever: curseforge.com/wow/addons/vendorfloor"]
 	return table.concat(lines, " ")
