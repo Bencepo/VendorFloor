@@ -26,23 +26,28 @@
 
 ### Fixed
 
+- Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173).
+
+## 2.1.2
+
+VendorFloor 2.1 for everyone: everything new is listed under 2.1.0 below. 2.1.0 and 2.1.1 were betas.
+
+### Fixed
+
+- Snipe: a click on a find in the list no longer buys it. It only selects the find and checks it; a purchase needs a press of the button (or key) while it says "Buy".
 - Sell: a purchase nobody else lists is no longer held as "below cost" after it ran out unsold. It goes up at your break-even again.
 - Full scan: after a long break the auction house does not answer at first. One click is enough now: VendorFloor asks again by itself for up to two and a half minutes, and the other searches go on meanwhile.
 - Your auctions: "In the mail" follows every sale at once. Parts of a stack count, too, and sales that left the auction house's list stay counted after closing it or a /reload.
 - Buying many of an item that does not stack: the list stays where it is instead of starting anew after a purchase, and other auctions at the same price go first, without a wait.
 - Groups: a live search with a group that names only a quality (all blue rings, for example) no longer stays at "evaluating" for minutes.
 - Groups: a new, imported or changed group starts with the prices VendorFloor has already seen. Deleting your groups and importing them again no longer costs what they had learned.
-- Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173).
 - Russian: the translation is complete, 433 more texts. Thanks, Nafancheg (#170).
+- Gear without a suffix that you bought to sell again was handed to the merchant or put in the disenchant basket.
+- An item with a suffix bought before its data had loaded was booked as the plain item, so its price paid was lost.
 
-## 2.1.1-beta
+## 2.1.0
 
-- Fixed: gear without a suffix that you bought to sell again was handed to the merchant or put in the disenchant basket.
-- Fixed: an item with a suffix bought before its data had loaded was booked as the plain item, so its price paid was lost.
-
-## 2.1.0-beta
-
-VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. This is a beta: please tell us what goes wrong (Settings > Report a bug).
+VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buying, and a Sell side that knows what you paid. If something goes wrong, please tell us (Settings > Report a bug).
 
 ### New
 
@@ -83,6 +88,10 @@ VendorFloor 2.1: a page just for sniping, groups that tell you what is worth buy
 - Cancelling and buying work while the search runs in continuous mode.
 - "Buy anyway" for a price far over the usual was blocked by the game.
 - Texts that were cut off, tooltips that stayed on screen, item numbers instead of names.
+
+## 2.0.1
+
+- Fixed: a click on a find in the Profit list could buy it at once. A click now only selects the find and checks it; a purchase needs a press of the button (or key) while it says "Buy".
 
 ## 2.0.0
 

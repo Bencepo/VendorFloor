@@ -196,9 +196,25 @@ describe("the Snipe page", function()
 		it("a row of the list does not buy with an old check", function()
 			local bid
 			env.C_AuctionHouse.PlaceBid = function() bid = true end
-			ns.Select(Item(80), true)
+			ns.Select(Item(80))
 			assert.is_nil(bid)
 			assert.equal("verifying", ns.buy.state)
+		end)
+
+		it("a row never buys, however fresh the check: not an item, no quote for goods (2.1.2)", function()
+			local bid, asked
+			env.C_AuctionHouse.PlaceBid = function() bid = true end
+			env.C_AuctionHouse.StartCommoditiesPurchase = function() asked = true end
+			env.IsAltKeyDown = function() return false end
+			local d = Item(1)
+			P.Click(P.action, d, "LeftButton")
+			P.Click(P.action, d, "LeftButton")
+			assert.equal("item_ready", ns.buy.state)
+			ns.ResetBuy()
+			P.Click(P.action, Goods(1), "LeftButton")
+			assert.equal("verifying", ns.buy.state)
+			assert.is_nil(bid)
+			assert.is_nil(asked)
 		end)
 
 		it("goods: one click asks for the quote, a dearer one is counted anew, nothing is bought", function()
@@ -225,7 +241,7 @@ describe("the Snipe page", function()
 			assert.is_nil(ns.QuickBuy(d))
 			env.GetMoney = function() return 100000 end
 			env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return false end
-			ns.Select(d, true, true)
+			ns.Select(d, true)
 			assert.equal("verifying", ns.buy.state)
 		end)
 

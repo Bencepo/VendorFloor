@@ -416,12 +416,13 @@ end
 
 local BUSY = { quoting = true, confirming = true, bought = true, failed = true }
 
--- Hot deals: a find checked a few seconds ago is bought on the first click, without a new
+-- Hot deals: a find checked a few seconds ago is bought on the button's first click, without a new
 -- search. The auction keeps its buyout, so the price cannot have risen; should it be sold
 -- by now, the next auction of the item is tried (PurchaseFailed).
 -- Stackable goods the same way (Ben, Dec 30: "do we need Check at all?"): the click asks for the quote of what the
 -- check counted. The quote names today's price, one above the vendor's is refused (VendorFloor.lua), so an old
--- count can only cost a second search. age: how old the check may be; the button says "Buy" (QUICK), a row does not.
+-- count can only cost a second search. age: how old the check may be; the button says "Buy" (QUICK), a row only gets
+-- an item ready (HOT).
 local QUICK, HOT = 120, 15
 
 -- What a click on the button does with a find: "item" or "commodity", units, copper; nil: it needs a search first.
@@ -465,30 +466,33 @@ local function QuoteNow(d, qty, cost)
 	return buy.state == "quoting"
 end
 
-local function BuyNow(d, prepareOnly, age)
-	local kind, qty, cost = ns.QuickBuy(d, age or HOT)
-	if not kind then return false end
-	if kind == "commodity" then return not prepareOnly and QuoteNow(d, qty, cost) end
+-- An item checked a moment ago, ready to buy without a new search. Never a purchase by itself: only the button (or key)
+-- buys, while it says so (2.1.2: a click on a row bought at once, a player only wanted to look at it).
+local function MakeReady(d, age)
+	if ns.QuickBuy(d, age) ~= "item" then return false end
 	local b = d.best
 	wipe(buy)
 	buy.state, buy.deal, buy.t, buy.purpose = "item_ready", d, GetTime(), "buy"
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = b.auctionID, b.buyout, b.quantity, b.vendor, b.link
 	buy.grouped = b.grouped
-	if prepareOnly then
-		-- ready to buy: the next click places the bid without another search
-		ns.Log("ready at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
-		SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(b.link or d.link or d.name, b.quantity,
-			Money(b.buyout), Money(b.vendor * b.quantity)))
-		ns.FindsChanged()
-		return true
-	end
-	ns.Log("buy at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
+	ns.Log("ready at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
+	SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(b.link or d.link or d.name, b.quantity,
+		Money(b.buyout), Money(b.vendor * b.quantity)))
+	ns.FindsChanged()
+	return true
+end
+
+-- What the gold button's click does with a find checked a while ago, just as its text says (ns.BuyButtonState).
+local function BuyNow(d)
+	local kind, qty, cost = ns.QuickBuy(d, QUICK)
+	if kind == "commodity" then return QuoteNow(d, qty, cost) end
+	if not (kind and MakeReady(d, QUICK)) then return false end
 	Action()
 	return buy.state == "bought"
 end
 
--- click: yours; button: on the button that says what it does, else on a row.
-local function Select(d, click, button)
+-- Picks a find and gets it ready to buy. It buys only with button set: a press of the button (or key) that says "Buy".
+local function Select(d, button)
 	local state = buy.state
 	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
 	if state == "quote_ok" then CancelQuote() end
@@ -500,7 +504,11 @@ local function Select(d, click, button)
 		table.insert(queue, 1, buy.deal)
 		ns.pendingSend, ns.sentAt = nil, nil
 	end
-	if state ~= "quote_ok" and BuyNow(d, not click, button and QUICK or HOT) then
+	local done
+	if state ~= "quote_ok" then
+		if button then done = BuyNow(d) else done = MakeReady(d, HOT) end
+	end
+	if done then
 		ns.selected = d
 		return
 	end
@@ -545,7 +553,7 @@ function VendorFloor_BuyNext()
 	end
 	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
 	local d = (ns.selected and deals[ns.selected.k] and Shown(ns.selected) and ns.selected) or ns.BestFind(View())
-	if d then Select(d, true, true) end
+	if d then Select(d, true) end
 end
 
 -- A confirmed purchase: more of this find below the vendor price? Else on to the next find.

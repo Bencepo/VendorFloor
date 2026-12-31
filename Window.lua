@@ -363,7 +363,7 @@ function ns.DealTip(owner, d)
 		GameTooltip:AddLine(L["Profit per unit %s, units not counted yet"]:format(Money(d.profit or 0)), 0.25, 1, 0.25)
 	end
 	GameTooltip:AddLine(L["Listed on the AH: %d"]:format(d.listed or 0), 0.7, 0.7, 0.7)
-	GameTooltip:AddLine(L["Click: buy. Right-click: hide or add to the watchlist. Alt+click: bug report."], 0.7, 0.7, 0.7, true)
+	GameTooltip:AddLine(L["Click: check it, then the button buys. Right-click: hide or add to the watchlist. Alt+click: bug report."], 0.7, 0.7, 0.7, true)
 	GameTooltip:Show()
 end
 
@@ -721,7 +721,7 @@ local function BuildUI()
 				return
 			end
 			if button ~= "RightButton" then
-				Select(self.deal, true)
+				Select(self.deal)
 				return
 			end
 			ns.DealMenu(self, self.deal)

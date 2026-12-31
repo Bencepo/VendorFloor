@@ -497,7 +497,7 @@ end
 function P.Click(owner, d, button)
 	if button == "RightButton" then return ns.DealMenu(owner, d) end
 	if IsAltKeyDown() then return ns.ShowCopy(L["VendorFloor: bug report"], ns.Diagnose(d)) end
-	ns.Select(d, true)
+	ns.Select(d)
 end
 
 -- Today's purchases above the bottom row; returns the frame the area above them ends at.
@@ -689,7 +689,7 @@ function M.Click()
 	if READY[buy.state] then
 		ns.BuyAction()
 	else
-		ns.Select(d, true, true)
+		ns.Select(d, true)
 	end
 	-- what the page was asking goes on after it
 	if M.Buying() then

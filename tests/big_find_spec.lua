@@ -163,10 +163,37 @@ describe("big finds", function()
 			vendor = 500, price = 100, count = 1, profit = 400 }
 		Item(7199, 500)
 		T.AddDeal(other)
-		ns.Select(other, true)
+		ns.Select(other)
 		assert.is_falsy(T.Buy().big)
 		T.Tick()
 		assert.is_nil(ns.big)
+	end)
+
+	-- A player clicked a find to look at it and had bought it (Dec 30): only the button that says Buy buys.
+	it("never buys on selecting a find, also one checked a moment ago", function()
+		Item(7199, 500)
+		local d = { k = "7199:0:0:0", key = Key(7199), id = 7199, name = "Fish", mode = "vendor",
+			vendor = 500, price = 100, count = 1, profit = 400, bestAt = env.now,
+			best = { auctionID = 71990, buyout = 100, quantity = 1, vendor = 500 } }
+		T.AddDeal(d)
+		ns.Select(d)
+		ns.Select(d)                              -- a double-click on the row
+		assert.equal(0, #sent.bids)
+		assert.equal("item_ready", T.Buy().state)
+		assert.same({}, sent.search)              -- ready without a new search
+		env.VendorFloor_BuyNext()                 -- the button says Buy now
+		assert.same({ 71990 }, sent.bids)
+	end)
+
+	it("the button that says Buy buys a find checked before with one press", function()
+		Item(7199, 500)
+		local d = { k = "7199:0:0:0", key = Key(7199), id = 7199, name = "Fish", mode = "vendor",
+			vendor = 500, price = 100, count = 1, profit = 400, bestAt = env.now,
+			best = { auctionID = 71990, buyout = 100, quantity = 1, vendor = 500 } }
+		T.AddDeal(d)
+		ns.selected = d
+		env.VendorFloor_BuyNext()
+		assert.same({ 71990 }, sent.bids)
 	end)
 
 	it("lets a small find wait for the end of the round as before", function()
