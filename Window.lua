@@ -934,14 +934,6 @@ function ns.ShowInfo(titleText, lines, builder, attempt)
 	info:Show()
 end
 
-function ns.StatsLines()
-	local lines = {}
-	if ns.TotalLine then lines[#lines + 1] = ns.TotalLine() end
-	if ns.LedgerLine then lines[#lines + 1] = ns.LedgerLine() end
-	if ns.SessionLine then lines[#lines + 1] = ns.SessionLine() end
-	return lines
-end
-
 local function ShowWindow()
 	BuildUI()
 	if AHT.Embedded() then AHT.CreateTab() end

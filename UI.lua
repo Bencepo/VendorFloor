@@ -35,7 +35,6 @@ end
 -- needs more for "Undercut by" (amount, arrow and verdict) and less for the time left (Ben, Dec 28:
 -- the amounts of two columns touched).
 local COL_ORDER, COL_GAP = { "qty", "profit", "unit", "value", "price" }, 14
-ns.COL_GAP = COL_GAP
 ns.COL_WIDTHS = {
 	default = { qty = 44, profit = 100, unit = 96, value = 104, price = 104 },
 	auctions = { qty = 44, profit = 80, unit = 150, value = 104, price = 104 },

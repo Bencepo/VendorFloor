@@ -64,7 +64,6 @@ local function LatestScan(pk)
 	if l and l[1] then return l[1], l[2] end
 	return nil
 end
-ns.TooltipLatest = LatestScan
 
 -- The game redraws an item tooltip while it shows and on every item data event for it, and other
 -- addons fill hidden tooltips for whole lists of items (SpikeSpotter, Dec 25: 1.5-3.5 ms in every

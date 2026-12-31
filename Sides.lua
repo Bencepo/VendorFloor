@@ -20,7 +20,6 @@ end
 -- the sides in the order of the switch and of the "Next side" key: Snipe, Buy, Sell (2.1)
 local ORDER = { "buy", "shop", "sell" }
 local KNOWN = { shop = true, buy = true, sell = true }
-ns.SIDE_ORDER = ORDER
 local offsets = { buy = 0, sell = 0, shop = 0 } -- the scroll position each side had
 local charDB                                  -- VendorFloorCharDB: the side, per character
 

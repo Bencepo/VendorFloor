@@ -1221,7 +1221,6 @@ local function CancelCost(row)
 	if AH.GetCancelCost then ok, v = pcall(AH.GetCancelCost, row.auctionID) end
 	return row.deposit, ok and Num(v) or nil
 end
-ns.OwnCancelCost = CancelCost
 
 local function Ready()
 	return not AH.IsThrottledMessageSystemReady or AH.IsThrottledMessageSystemReady() ~= false
