@@ -1711,6 +1711,7 @@ function ns.SellScanAll(fresh)
 		if not (fresh and sell.lows[r.key]) then keys[#keys + 1], want[r.key] = r.key, true end
 	end
 	if not keys[1] then return false end
+	if ns.Snipe then ns.Snipe.Mini.Release() end -- your click goes before a find waiting for one
 	sell.all = { keys = keys, want = want, i = 0, began = GetTime() }
 	if type(AH.SearchForItemKeys) == "function" and #keys >= QUICK.LEAST then
 		sell.all.quick = { todo = {} }

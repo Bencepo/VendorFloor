@@ -9,6 +9,7 @@ ns.WhatsNew = {
 	{ 1, "Missed finds stay in sight: a find on Snipe that is gone before you could buy it stays in the list for 30 seconds, struck through, below the ones you can buy. So you see that sniping works, even when others are faster. Settings > Snipe switches it off." },
 	{ 1, "Profit of the week and of all time: two more lines under \"Bought today\" on Snipe, for everyone who likes to see the number go up. Off by default: Settings > Snipe > Show week and all time." },
 	{ 1, "One click less on Snipe: the button says \"Buy\" or \"Get quote\" right away instead of \"Check\", because every find was checked when it was found. An item takes one click, stackable goods two." },
+	{ 1, "Your scan goes first: a click on Full scan always wins over sniping. One click is enough, also while a search is still under way or a find is open. Only a purchase already sent finishes first, then the scan starts by itself." },
 	{ 1, "One sound per find: it plays the moment the find is there, not again at the end of the round. The ready sound is left for purchases you started." },
 	{ 1, "Buy 75 of them: set an amount for goods that do not stack, too. Every auction is still one click, the button counts along (\"Buy 13 of 75\") and stops when you have them. When the next one is clearly dearer than the first, it asks for a second click." },
 	{ 1, "Disenchant shows how many: the list has a \"Units\" column now, the auctions that are worth it at your minimum profit." },
@@ -81,4 +82,4 @@ ns.WhatsNew = {
 	{ 1, "\"Buy anyway\" for a price far over the usual was blocked by the game." },
 	{ 1, "Texts that were cut off, tooltips that stayed on screen, item numbers instead of names." },
 }
-ns.WhatsNewSum = "aa9636f5"
+ns.WhatsNewSum = "07398826"

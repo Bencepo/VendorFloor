@@ -49,10 +49,7 @@ describe("full scan", function()
 		ready = true
 		env.now = 2
 		T.FullTick(env.now)
-		assert.equal(0, requests) -- never without a click
-		assert.equal("again", (ns.FullRoundState()))
-		T.StartFull()
-		assert.equal(1, requests)
+		assert.equal(1, requests) -- one click is enough (Ben, Dec 31)
 		assert.equal("waiting", T.Full().phase)
 	end)
 
@@ -181,14 +178,32 @@ describe("full scan", function()
 		assert.is_false(T.Full().active)
 	end)
 
-	it("a dropped request asks for another click at once", function()
+	it("the click lets an open find of the sniper go; a purchase already sent finishes first", function()
+		for _, state in ipairs({ "item_ready", "commodity_ready", "verifying", "quoting", "quote_ok", "failed" }) do
+			T.Full().active, T.Full().phase, db.lastFull, requests = false, nil, nil, 0
+			T.Buy().state, T.Buy().t, T.Buy().purpose = state, env.now, "buy"
+			T.StartFull()
+			assert.equal(1, requests, state)
+			assert.is_nil(T.Buy().state)
+		end
+		T.Full().active, T.Full().phase, db.lastFull, requests = false, nil, nil, 0
+		T.Buy().state, T.Buy().t = "bought", env.now
+		T.StartFull()
+		assert.equal(0, requests)
+		assert.equal("bought", T.Buy().state)
+		assert.equal("busy", (ns.FullRoundState()))
+		ns.FullWantTick(env.now + 1)
+		assert.equal(0, requests)
+		for k in pairs(T.Buy()) do T.Buy()[k] = nil end
+		ns.FullWantTick(env.now + 2)
+		assert.equal(1, requests)
+	end)
+
+	it("a dropped request goes out again by itself", function()
 		T.StartFull()
 		T.handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 		env.now = 1
 		T.FullTick(env.now)
-		assert.equal(1, requests)
-		assert.equal("again", (ns.FullRoundState()))
-		T.StartFull()
 		assert.equal(2, requests)
 	end)
 

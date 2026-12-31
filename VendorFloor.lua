@@ -55,6 +55,7 @@ function ns.Tick()
 		return
 	end
 	ns.WarmTick(now)
+	ns.FullWantTick(now)
 	if ns.Snipe then ns.Snipe.KeepOn(now) end
 	-- Watchdog: checks waiting and nothing happened for 30 s. The state goes to the purchase
 	-- log, then whatever holds the queue is let go.
@@ -459,7 +460,7 @@ end
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY()
 	if not ns.ahOpen then return end
 	if full.active and full.phase == "sending" then
-		ns.UpdateFullButton() -- the line is free: "Click again" (the request goes out from a click only)
+		ns.UpdateFullButton() -- the line is free
 		return
 	end
 	if ns.pendingSend then
@@ -478,7 +479,7 @@ end
 handlers.AUCTION_HOUSE_THROTTLED_SYSTEM_READY = handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY
 
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
-	-- the full scan request was dropped: the button asks for another click (three tries)
+	-- the full scan request was dropped: it goes out again (three tries)
 	if full.active and full.phase == "waiting" and (full.sends or 0) < 3 and GetTime() - full.t0 < 10 then
 		full.phase, full.t0 = "sending", GetTime()
 		ns.FullLog("request dropped by the auction house")

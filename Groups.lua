@@ -2859,6 +2859,7 @@ end
 function G.Search(what, loop)
 	if not (what and ns.FeatureOn("buy")) then return false end
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return false end
+	if not loop and ns.Snipe then ns.Snipe.Mini.Release() end -- your click goes before a find waiting for one
 	local groups = G.Live(what[1] and what or { what })
 	if not groups[1] then
 		if loop then G.SetContinuous(false) end

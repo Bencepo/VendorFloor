@@ -16,6 +16,8 @@
 
 - **One click less on Snipe**: the button says "Buy" or "Get quote" right away instead of "Check", because every find was checked when it was found. An item takes one click, stackable goods two.
 
+- **Your scan goes first**: a click on Full scan always wins over sniping. One click is enough, also while a search is still under way or a find is open. Only a purchase already sent finishes first, then the scan starts by itself.
+
 - **One sound per find**: it plays the moment the find is there, not again at the end of the round. The ready sound is left for purchases you started.
 
 - **Buy 75 of them**: set an amount for goods that do not stack, too. Every auction is still one click, the button counts along ("Buy 13 of 75") and stops when you have them. When the next one is clearly dearer than the first, it asks for a second click.
