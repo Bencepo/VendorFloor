@@ -130,7 +130,7 @@ local function SendFull(now)
 end
 
 -- Another click sends the request when the line was busy at the first one: a search was still under way, now it is
--- free. Never sent without a click (Ben, Dec 28). One without an answer ends after FULL_WAIT, the button is ready again.
+-- free. Started only by a click (Ben, Dec 28); after a long break ns.WarmTick asks again by itself (Dec 30). One without an answer ends after FULL_WAIT, the button is ready again.
 function ns.FullAgain()
 	return full.active and full.phase == "sending" and AH.IsThrottledMessageSystemReady() or false
 end
