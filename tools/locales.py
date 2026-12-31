@@ -68,8 +68,13 @@ for f in sorted(glob.glob("Locales.????.lua")):
         elif ratio < CARRY or "--carry" not in sys.argv:
             notes.append(f"  {'carry' if ratio >= CARRY else 'maybe the same'} ({ratio:.2f}): {old} -> {new}")
         else:
-            text = re.sub(r"^(\s*)\[" + re.escape(old) + r"\](\s*=.*?,)[^\S\r\n]*(?:-- review: was .*?)?(\r?)$",
-                          lambda m: f"{m[1]}[{new}]{m[2]} -- review: was {old}{m[3]}", text, count=1, flags=re.M)
+            # a note of the translator behind the line stays (#173: it made the line not match, yet it counted as carried)
+            text, n = re.subn(r"^(\s*)\[" + re.escape(old) + r"\](\s*=\s*\"(?:[^\"\\]|\\.)*\",)[^\S\r\n]*(?:-- review: was .*?|(--.*?))?(\r?)$",
+                              lambda m: f"{m[1]}[{new}]{m[2]} -- review: was {old}" + (f" {m[3]}" if m[3] else "") + m[4],
+                              text, count=1, flags=re.M)
+            if not n:
+                notes.append(f"  not carried, the line has an unusual form: {old} -> {new}")
+                continue
             have.add(new)
             have.discard(old)
     if "--carry" in sys.argv:
