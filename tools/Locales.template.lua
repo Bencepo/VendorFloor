@@ -1420,6 +1420,7 @@ local tr = {
 	["Shift + right-click hides an item."] = "Shift + right-click hides an item.",
 	["Shift-click an item, or type its name or ID, then Enter."] = "Shift-click an item, or type its name or ID, then Enter.",
 	["Shift-click the item to search it in Buy yourself."] = "Shift-click the item to search it in Buy yourself.",
+	["Shift-click to view this item's auctions."] = "Shift-click to view this item's auctions.",
 	["Shift-click: the folder and its groups, without asking."] = "Shift-click: the folder and its groups, without asking.",
 	["Shift-click: without asking."] = "Shift-click: without asking.",
 	["Shift-right-click: your floor."] = "Shift-right-click: your floor.",

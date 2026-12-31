@@ -715,7 +715,7 @@ end
 -- amount set for a commodity (the purchase stays the player's click).
 function Kit.OpenListings(id, name, qty)
 	if id and ns.BuySearchItem then
-		ns.BuySearchItem(id, qty)
+		ns.BuySearchItem(id, qty, name)
 	elseif name and ns.BuySearchTerm then
 		ns.BuySearchTerm(name, { exact = true })
 	elseif ns.Print then
