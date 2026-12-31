@@ -262,7 +262,7 @@ describe("round 9 (Dec 24)", function()
 			local W = ns.Waylaid
 			local w, keep = W.DB(), {}
 			for key, c in pairs(w.crates) do
-				if c.tier == "Artisan" and not keep.done then keep[key], keep.done = c, true end
+				if c.kind == "writ" and c.tier == "Artisan" and not keep.done then keep[key], keep.done = c, true end
 			end
 			keep.done = nil
 			w.crates = keep
