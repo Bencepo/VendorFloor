@@ -25,3 +25,4 @@
 - Groups: held back for 14 days after 2 sales in a row below cost.
 - Waylaid: PRs #176 and #177 by Nafancheg, with changes (his quantity sets `S.goal`, longer listings are kept at the same lowest price, shared materials add up, the empty crate keeps its label).
 - Statistics: lost deposits of Snipe purchases posted in the auction house come off the Snipe profit.
+- Snipe: the last 7 days and all time under "Bought today" (CurseForge, user_j5lxywkexmfv8frp, Dec 31): `P.Sums`, `db.snipeSums`, off by default. Same count as today: vendor value minus price, Snipe purchases only.

@@ -17,7 +17,7 @@ ns.ShareDB(function(value) db = value end)
 
 local P = {}
 ns.Snipe = P
-P.H = { band = 60, best = 104, foot = 38, fold = 30, bought = 26 }
+P.H = { band = 60, best = 104, foot = 38, fold = 30, bought = 26, sum = 26 }
 P.BOUGHT = 5 -- rows of today's purchases at once, the rest scrolls
 
 function P.Running()
@@ -88,6 +88,24 @@ function P.Today()
 	local n, spent = day.buys or 0, day.spent or 0
 	if n == 0 then return nil end
 	return n, spent, (day.value or 0) - spent
+end
+
+-- The last 7 days (today included) and all time, counted like today (asked for on CurseForge, Dec 31; Settings > Snipe,
+-- off unless switched on): { { title, purchases, profit } }, empty when switched off or nothing was bought yet.
+function P.Sums()
+	local all = type(db.total) == "table" and db.total or {}
+	if not db.snipeSums or (all.buys or 0) == 0 then return {} end
+	local n, gain = 0, 0
+	local t = date("*t")
+	for i = 0, 6 do
+		-- noon: a day of the clock change has 23 or 25 hours
+		local key = date("%Y-%m-%d", time({ year = t.year, month = t.month, day = t.day - i, hour = 12 }))
+		local day = type(db.days) == "table" and db.days[key]
+		if type(day) == "table" then
+			n, gain = n + (day.buys or 0), gain + (day.value or 0) - (day.spent or 0)
+		end
+	end
+	return { { L["Last 7 days"], n, gain }, { L["All time"], all.buys, (all.value or 0) - (all.spent or 0) } }
 end
 
 -- Today's purchases one by one, the latest first (Trade.lua writes db.snipeLog).
@@ -432,6 +450,21 @@ function P.Build(f)
 	P.bought:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 8)
 	P.bought:Hide()
 	P.foot = foot
+	-- the last 7 days and all time below them (P.Sums)
+	P.sums = {}
+	for i = 1, 2 do
+		local row = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+		ns.Flat(row, C.panel, C.line)
+		row:SetHeight(P.H.sum)
+		row:SetPoint("BOTTOMLEFT", i == 1 and foot or P.sums[1], "TOPLEFT", 0, i == 1 and 8 or -1)
+		row:SetPoint("BOTTOMRIGHT", i == 1 and foot or P.sums[1], "TOPRIGHT", 0, i == 1 and 8 or -1)
+		row.text = Kit.Text(row, { template = "GameFontHighlight" })
+		row.text:SetPoint("LEFT", 32, 0)
+		row.gain = Kit.Text(row, { template = "GameFontHighlight", justify = "RIGHT" })
+		row.gain:SetPoint("RIGHT", -12, 0)
+		row:Hide()
+		P.sums[i] = row
+	end
 
 	panel:SetScript("OnUpdate", function(_, passed)
 		P.wait = (P.wait or 0) + passed
@@ -500,19 +533,36 @@ function P.Click(owner, d, button)
 	ns.Select(d)
 end
 
--- Today's purchases above the bottom row; returns the frame the area above them ends at.
+-- A line of purchases: what, how many, the profit at the right.
+local function PaintSum(row, title, n, gain, left)
+	row.gain:SetText(Kit.Hex(ns.C.muted) .. L["Profit"] .. "|r " .. ns.Money(gain))
+	row.text:SetWidth(max((row:GetWidth() or 0) - (row.gain:GetStringWidth() or 0) - left - 28, 80))
+	Kit.Fit(row.text, title .. " " .. Kit.Hex(ns.C.muted) .. "(" .. n .. ")|r")
+end
+
+-- Today's purchases above the bottom row, the sums between them; returns the frame the area above ends at.
 local function PlaceBought()
+	local sums = P.Sums()
+	local base = sums[1] and P.sums[2] or P.foot
+	-- from the bottom: all time, the last 7 days
+	for i, row in ipairs(P.sums) do
+		local s = sums[#sums + 1 - i]
+		row:SetShown(s ~= nil)
+		if s then PaintSum(row, s[1], s[2], s[3], 32) end
+	end
 	local n, _, gain = P.Today()
 	local fold, open = P.fold, n ~= nil and db.snipeBoughtOpen or false
 	fold:SetShown(n ~= nil)
 	P.bought:SetShown(open)
-	if not n then return P.foot end
+	if not n then return base end
 	fold.chev:SetTexture(P.art .. (open and "chevron_down" or "chevron_right"))
-	fold.gain:SetText(Kit.Hex(ns.C.muted) .. L["Profit"] .. "|r " .. ns.Money(gain))
-	fold.text:SetWidth(max((fold:GetWidth() or 0) - (fold.gain:GetStringWidth() or 0) - 32 - 28, 80))
-	Kit.Fit(fold.text, L["Bought today"] .. " " .. Kit.Hex(ns.C.muted) .. "(" .. n .. ")|r")
+	PaintSum(fold, L["Bought today"], n, gain, 32)
+	local step = base == P.foot and 8 or -1 -- one box with the sums
+	P.bought:ClearAllPoints()
+	P.bought:SetPoint("BOTTOMLEFT", base, "TOPLEFT", 0, step)
+	P.bought:SetPoint("BOTTOMRIGHT", base, "TOPRIGHT", 0, step)
 	fold:ClearAllPoints()
-	local under, gap = open and P.bought or P.foot, open and -1 or 8 -- open: one box with the rows
+	local under, gap = open and P.bought or base, open and -1 or step -- open: one box with the rows
 	fold:SetPoint("BOTTOMLEFT", under, "TOPLEFT", 0, gap)
 	fold:SetPoint("BOTTOMRIGHT", under, "TOPRIGHT", 0, gap)
 	if open then

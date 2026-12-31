@@ -340,6 +340,32 @@ describe("the Snipe page", function()
 		assert.is_false(P.bought:IsShown())
 	end)
 
+	it("the last 7 days and all time under them, only when switched on", function()
+		local now = os.time({ year = 2026, month = 12, day = 31, hour = 20 })
+		env.time = function(t) return t and os.time(t) or now end
+		env.date = function(f, t) return os.date(f, t or now) end
+		ns.RecordBuy(7000, 1, 1000, 3000, "vendor", "Tunic")
+		ns.db.days["2026-12-25"] = { buys = 3, spent = 100, value = 600 }
+		ns.db.days["2026-12-24"] = { buys = 9, spent = 100, value = 900 } -- the eighth day
+		ns.db.total = { buys = 50, spent = 10000, value = 90000 }
+		ns.Refresh()
+		assert.same({}, P.Sums())
+		assert.is_false(P.sums[1]:IsShown())
+		ns.db.snipeSums = true
+		ns.Refresh()
+		local sums = P.Sums()
+		assert.same({ 4, 2500 }, { sums[1][2], sums[1][3] })
+		assert.same({ 50, 80000 }, { sums[2][2], sums[2][3] })
+		assert.is_true(P.fold:IsShown())
+		assert.truthy(P.sums[1].text.text:find("All time", 1, true))
+		assert.truthy(P.sums[2].text.text:find("Last 7 days", 1, true))
+		-- nothing bought today: they stand alone
+		ns.db.days["2026-12-31"] = nil
+		ns.Refresh()
+		assert.is_false(P.fold:IsShown())
+		assert.is_true(P.sums[2]:IsShown())
+	end)
+
 	it("without a purchase today there is no line for them", function()
 		ns.Refresh()
 		assert.is_false(P.fold:IsShown())

@@ -169,6 +169,15 @@ Try("main_snipe_find", function()
 	ns.Refresh()
 	return ns.ui
 end)
+-- today's purchases with the last 7 days and all time (Settings > Snipe)
+Try("main_snipe_sums", function()
+	db.snipeSums, db.snipeBoughtOpen = true, true
+	for i = 1, 3 do ns.RecordBuy(1000 + i, 1, 300 * i, 9000 * i, "vendor", names[i]) end
+	db.total = { buys = 1240, spent = 1000, value = 1636500 }
+	ns.Refresh()
+	return ns.ui
+end)
+db.snipeSums, db.snipeBoughtOpen = false, nil
 -- missed finds below the ones to buy, and with nothing to buy
 Try("main_snipe_gone", function()
 	local at = env.GetTime()
