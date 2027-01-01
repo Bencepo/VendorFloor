@@ -12,6 +12,7 @@ ns.WhatsNew = {
 	{ 1, "Sell: lost deposits no longer make you give up. They are gone either way; only whether another try pays decides." },
 	{ 1, "Search: a button resets everything: text, category, level, rarity and the other filters in one click. It shows while something is set." },
 	{ 1, "The export for the website is gone: the numbers are on Sell > Statistics. A right-click on the minimap button opens it, also away from the auction house." },
+	{ 1, "Groups: weapons \"of Stamina\" are never a find, whatever the group says. Nobody buys them." },
 	{ "h", "Fixed" },
 	{ 1, "Statistics: lost deposits of what you bought in Groups come off the Groups profit, also those of the past." },
 	{ 1, "Sales read from the mail were booked an hour too early. Tries that ran out just before a sale counted as tries since, and the time a sale takes came out too short. Past sales are corrected." },
@@ -56,4 +57,4 @@ ns.WhatsNew = {
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 }
-ns.WhatsNewSum = "c48cedb4"
+ns.WhatsNewSum = "28360e71"

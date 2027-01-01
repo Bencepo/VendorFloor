@@ -534,7 +534,7 @@ local function Physical(entry)
 end
 
 -- Never a find, whatever the group names or you sold before (Ben, Dec 26): a physical suffix on a
--- held-in-off-hand item, pure strength on an off-hand-only weapon, and for druids any physical
+-- held-in-off-hand item, pure strength on an off-hand-only weapon, weapons of Stamina (G.Never), and for druids any physical
 -- suffix on a weapon that is not two-handed (feral druids wield two-handers only).
 local function Barred(entry, class, classID, equipLoc)
 	if not (entry and Physical(entry)) then return false end
@@ -549,6 +549,8 @@ function G.Never(id, name, class, link)
 	if not get then return false end
 	local equipLoc, classID = G.facts.Instant(id)
 	local entry = SuffixEntry(name)
+	-- nobody buys a weapon "of Stamina" (Ben, Jan 1), blue ones came through groups without "Only useful"
+	if classID == WEAPON and entry and entry.name == "stamina" then return true end
 	-- a blue or epic by its own stats; any item without a suffix by its link's
 	local stats = FixedStats(id, link) or not entry and link and G.Stats(link)
 	if stats then entry = AsEntry(stats) end
