@@ -2162,7 +2162,33 @@ function G.OwnValue(id, key, name)
 		if not key then return nil end
 	end
 	local value, days, from = ns.Robust.Value(ns.DealKey(key))
-	if from == "lows" and days >= G.OWN_DAYS then return value, days, days >= G.OWN_LEADS end
+	if from == "lows" and days >= G.OWN_DAYS then return value, days, days >= G.OWN_LEADS and G.Steady(ns.DealKey(key), value) end
+end
+
+-- Asked about the same on most days (Ben, Jan 1: "Sinslayer's Smasher", a green mace of level 13, was listed between
+-- 82g and 251g day by day, and showed as a find at 86g). Wild prices are what sellers dream of, not what it goes for.
+G.STEADY_LOW, G.STEADY_HIGH, G.STEADY_SHARE = 0.6, 1.5, 0.6
+function G.Steady(pk, value)
+	local n, fit, oldest = 0, 0, floor(time() / 86400) - ns.Robust.DAYS
+	for d, v in pairs(db.lowDays and db.lowDays[pk] or {}) do
+		if type(d) == "number" and d > oldest and type(v) == "number" and v > 0 then
+			n = n + 1
+			if v >= value * G.STEADY_LOW and v <= value * G.STEADY_HIGH then fit = fit + 1 end
+		end
+	end
+	return n > 0 and fit >= n * G.STEADY_SHARE
+end
+
+-- The most an own value counts for, as a multiple of the vendor price: what three quarters of the group's items of
+-- that quality do not exceed. nil with fewer than SUFFIX_MIN of them: then nothing tells whether a price is sane.
+function G.fit.Most(group, quality, now)
+	local list, oldest = {}, (now or time()) - G.KEEP_DAYS * 86400
+	for pk, s in pairs(group.samples or {}) do
+		if (s.at or 0) >= oldest and (s.ratio or 0) > 0 and SampleQuality(pk, s) == quality then list[#list + 1] = s.ratio end
+	end
+	if #list < G.SUFFIX_MIN then return nil end
+	tsort(list)
+	return list[ceil(#list * 0.75)]
 end
 
 -- The key a variant's prices are kept under: its suffix text -> the number the auction house gives it
@@ -2188,6 +2214,7 @@ end
 function G.Candidates(group, list, ratio, samples, comps)
 	local out = {} -- without a ratio: only what has a value of its own
 	local each = type(ratio) == "function" and ratio
+	local most = {} -- quality -> G.fit.Most
 	comps = comps or G.Comparables(group, list)
 	for _, e in ipairs(list) do
 		Step()
@@ -2199,12 +2226,19 @@ function G.Candidates(group, list, ratio, samples, comps)
 		if each and vendor > 0 then ratio, samples = each(G.Quality(id), suffix or "") end
 		local fits = vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link))
 		local market, days, leads
+		local topped
 		if fits then market, days, leads = G.OwnValue(id, e.key, e.name) end
+		if leads then
+			local q = G.Quality(id) or 0
+			if most[q] == nil then most[q] = G.fit.Most(group, q) or false end
+			topped = most[q]
+			leads = topped and true or false
+		end
 		if fits and (ratio or leads) then
 			-- how fast yours of this kind sell (GroupLearn.lua) is part of the group value
 			local learnt = G.Learn and G.Learn.Factor(id, e.name) or 1
 			local plain = ratio
-			if leads then plain, learnt = market / vendor, min(learnt, 1) end
+			if leads then plain, learnt = min(market / vendor, topped), min(learnt, 1) end
 			local used = plain * learnt
 			local full = floor(vendor * used + 1e-6)
 			local own = OwnId(id, e.name, e.key.itemLevel)
@@ -3441,6 +3475,8 @@ function G.Tip(c)
 	local by = ("%.1f"):format(plain)
 	if c.leads then
 		Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market))
+		local top = floor(c.vendor * plain + 1e-6)
+		if top < c.market then Pair(L["Most of its kind cost no more than"], Money(top)) end
 	else
 		Pair(c.samples and L["Vendor price × %s, from %d items"]:format(by, c.samples) or L["Vendor price × %s"]:format(by), Money(floor(c.vendor * plain)))
 	end
@@ -4372,7 +4408,7 @@ function G.Draw()
 				subs[1] = "|cffe0b45a" .. L["over your limit of %dg"]:format(limit / 10000) .. "|r"
 				stock = ""
 			elseif limit then
-				subs[1] = suffix:gsub("^ ", "") .. "  |cffe0b45a" .. L["%dg tied up, limit %dg"]:format(floor(sum / 10000 + 0.5), limit / 10000) .. "|r"
+				subs[1] = tostring(suffix):gsub("^ ", "") .. "  |cffe0b45a" .. L["%dg tied up, limit %dg"]:format(floor(sum / 10000 + 0.5), limit / 10000) .. "|r"
 				stock = ""
 			end
 		end

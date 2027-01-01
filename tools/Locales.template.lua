@@ -923,6 +923,7 @@ local tr = {
 	["Minimum profit × %s, yours of this slot sell slowly"] = "Minimum profit × %s, yours of this slot sell slowly",
 	["Month"] = "Month",
 	["More than the market holds near its low (%d items)"] = "More than the market holds near its low (%d items)",
+	["Most of its kind cost no more than"] = "Most of its kind cost no more than",
 	["Move to folder"] = "Move to folder",
 	["Move to top"] = "Move to top",
 	["Name contains"] = "Name contains",

@@ -39,7 +39,12 @@ describe("groups: weapons and blues by their own price", function()
 		db.lowDays[ns.DealKey(Row(id, "", 1, suffix).key)] = days
 	end
 
-	local function Group(type, q) return G.Save(nil, { name = "G", text = "", type = type, min = 0, max = 0, useful = false, qmin = q, qmax = q }) end
+	-- others of its kind, five and more: what most of them cost (here up to the ratio top)
+	local function Group(type, q, top)
+		local g = G.Save(nil, { name = "G", text = "", type = type, min = 0, max = 0, useful = false, qmin = q, qmax = q })
+		for i = 1, 8 do g.samples["9" .. i .. ":35:0:0"] = { ratio = i <= 2 and 1 or top or 20, at = env.time(), q = q or 2, sx = "" } end
+		return g
+	end
 
 	it("a weapon above its group's low quarter is a find below its own price", function()
 		local group = Group("1h")
@@ -70,7 +75,22 @@ describe("groups: weapons and blues by their own price", function()
 		assert.is_nil((G.OwnValue(1, key, "Axe of Unknown")))
 	end)
 
-	it("a blue without enough others for a group price is valued all the same; with two days only capped", function()
+	it("fantasy prices: wild from day to day, or far above its kind", function()
+		local list = { Row(1, "Axe of the Monkey", 90000, 11) }
+		Days(1, 11, 90000, 251000, 82000, 239000, 183000, 90000)
+		assert.same({}, G.Candidates(Group("1h"), list, 1, 5))
+		-- steady, but three quarters of its kind cost up to 4 x vendor
+		Days(1, 11, 200000, 200000, 200000)
+		assert.same({}, G.Candidates(Group("1h", 2, 4), list, 1, 5))
+		list[1].low = 2000
+		local c = G.Candidates(Group("1h", 2, 4), list, 1, 5)[1]
+		assert.equal(4000, c.price)
+		assert.equal(200000, c.market)
+		-- too few others to tell
+		assert.same({}, G.Candidates(G.Save(nil, { name = "E", text = "", type = "1h", min = 0, max = 0, useful = false }), list, 1, 5))
+	end)
+
+	it("a blue needs no group price; with two days only capped", function()
 		local group = Group("1h", 3)
 		local row = Row(2, "Blue Axe", 5000)
 		Days(2, 0, 5000, 9000, 9500)
