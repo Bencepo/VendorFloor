@@ -46,7 +46,7 @@ describe("sale history", function()
 	local function Sale(price)
 		Post(price)
 		now = now + 7200
-		env.mails = { { subject = "Auction successful: " .. NAME, money = price, days = 30 + 1 / 24, invoice = { "seller", NAME, "x", price, price, 0, 0, 0, 0, 0, 1 } } }
+		env.mails = { { subject = "Auction successful: " .. NAME, money = price, days = 30, invoice = { "seller", NAME, "x", price, price, 0, 0, 0, 0, 0, 1 } } }
 		ns.salesTest.ScanMail()
 	end
 	local function Plan(low, extra)
@@ -77,7 +77,7 @@ describe("sale history", function()
 		assert.equal(0, ns.db.total.sold)
 	end)
 
-	it("nobody else lists it: 25 % less after each try, down to a margin, and anew after a sale", function()
+	it("nobody else lists it: 15 % less after each try, down to a margin, and anew after a sale", function()
 		local function Alone()
 			local row = { key = "staff", id = 3185, count = 1, deposit = 404, name = NAME, variant = true,
 				itemKey = { itemID = 3185, itemLevel = 34, itemSuffix = 14331, battlePetSpeciesID = 0 } }
@@ -93,7 +93,7 @@ describe("sale history", function()
 		assert.is_true(first > 50000)
 		local margin = math.ceil((20000 * 1.1 + 404) / 0.95)
 		local want, asked = first, {}
-		for i = 1, 6 do
+		for i = 1, 8 do
 			local p = Alone()
 			asked[i] = p.price
 			assert.is_true(math.abs(p.price - math.max(want, margin)) <= 2, i .. ": " .. p.price .. " / " .. want)
@@ -101,10 +101,10 @@ describe("sale history", function()
 			assert.is_nil(p.vendor)
 			assert.equal(i > 1, p.stepped or false)
 			Fail(p.price)
-			want = math.floor(p.price * 0.75)
+			want = math.floor(p.price * 0.85)
 		end
-		assert.is_true(math.abs(asked[6] - margin) <= 2) -- a margin is left
-		assert.is_true(math.floor(asked[6] * 0.95) - 404 - 20000 >= 1990)
+		assert.is_true(math.abs(asked[8] - margin) <= 2) -- a margin is left
+		assert.is_true(math.floor(asked[8] * 0.95) - 404 - 20000 >= 1990)
 		-- somebody lists it: as before, by the market
 		assert.is_nil(Plan(55000).stepped)
 		-- what ran out below the margin already is not asked more for
@@ -202,7 +202,7 @@ describe("sale history", function()
 		local h = ns.SellHistory(KEY)
 		assert.same({ 5, 1, 4, 0 }, { h.posted, h.sold, h.expired, h.cancelled })
 		assert.equal(13537, h.price)
-		assert.equal("3.0 h", ns.SellSpeed(h))
+		assert.equal("2.0 h", ns.SellSpeed(h))
 		assert.equal(15000, Plan(15000).price)
 	end)
 
@@ -271,7 +271,7 @@ describe("sale history", function()
 		end
 		local first = New().price
 		Fail(first) Fail(first)
-		assert.equal(math.floor(first * 0.75), New().price)
+		assert.equal(math.floor(first * 0.85), New().price)
 	end)
 
 	it("cancels an undercut sooner where yours ran out before", function()
@@ -328,5 +328,33 @@ describe("sale history", function()
 		assert.equal("sold;77;100;" .. at + 1800 .. ";" .. at .. ";0;low;1;50;Belt", ns.db.sellLog[1])
 		assert.truthy(ns.db.sellLog[2]:find(";" .. at - 50000 .. ";", 1, true))
 		assert.truthy(ns.db.sellLog[3]:find(";" .. at .. ";", 1, true))
+	end)
+
+	-- Ben's data, Jan 1: some mails were booked to another post of the same item
+	it("a mail goes to the post its time and price fit, not to the oldest", function()
+		env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
+		local first = now
+		Post(30000)
+		now = first + 3600
+		Post(20000)
+		now = first + 4000
+		Post(20000)
+		now = first + 20000
+		-- read at once: the third sold, the first two ran out
+		env.mails = {
+			{ subject = "Auction expired: " .. NAME, money = 0, days = 30 - (now - first - 3600 - 7200) / 86400 },
+			{ subject = "Auction successful: " .. NAME, money = 19000, days = 30 - (now - first - 7800) / 86400,
+				invoice = { "seller", NAME, "x", 20000, 20000, 0, 0, 0, 0, 0, 1 } },
+			{ subject = "Auction expired: " .. NAME, money = 0, days = 30 - (now - first - 7200) / 86400 },
+		}
+		ns.salesTest.ScanMail()
+		local h, ran = ns.db.sellHist[KEY], {}
+		for _, x in ipairs(h.log) do if x[1] == "expired" then ran[#ran + 1] = { x[2], x[3] - x[4] } end end
+		table.sort(ran, function(a, b) return a[1] < b[1] end)
+		assert.equal(1, h.sold)
+		assert.equal(2, #ran)
+		assert.equal(20000, ran[1][1])
+		assert.equal(30000, ran[2][1])
+		assert.is_true(math.abs(ran[1][2] - 7200) <= 60 and math.abs(ran[2][2] - 7200) <= 60)
 	end)
 end)

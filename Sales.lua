@@ -226,7 +226,10 @@ local FEE_DAYS = 14
 local function Units(id, key)
 	local n, get = 0, C_Item and C_Item.GetItemCount
 	for _, x in ipairs(db.open or {}) do
-		if x.id == id and (x.key or ns.HistoryKey(x.id, x.name)) == key then n = n + (x.qty or 1) end
+		-- a sold post stays in the list for days: of gear nothing is left in it
+		if x.id == id and (x.key or ns.HistoryKey(x.id, x.name)) == key and not (x.hit and ns.IsGearInstant and ns.IsGearInstant(id)) then
+			n = n + (x.qty or 1)
+		end
 	end
 	return n + (get and tonumber((get(id))) or 0)
 end
@@ -466,6 +469,27 @@ local function Oldest(name)
 	return first, firstI
 end
 
+-- The post a mail tells of (Ben's data, Jan 1: with several posts of one item some mails were booked to another post of
+-- it, with its price; a 2 h post that "sold" after 8 h). One that ran out at `at` was posted its hours before; one sold
+-- at `at` was up then, of several the one at that price. Nothing fits (after the realm was down auctions run longer): the
+-- oldest, as before.
+local function PostAt(name, kind, at, unit)
+	local best, bestI, score
+	for i, o in ipairs(at and db.open or {}) do
+		if o.name == name and o.at and not (o.hit and (kind == "sold" or ns.IsGearInstant and ns.IsGearInstant(o.id))) then
+			local ends, s = o.at + (ns.SellHours and ns.SellHours(o.dur or 1) or 2) * 3600, nil
+			if kind == "expired" then
+				if abs(ends - at) <= EARLY then s = abs(ends - at) + (o.hit and EARLY or 0) end
+			elseif at >= o.at - EARLY and at <= ends + EARLY then
+				s = (unit and o.unit and abs(o.unit - unit) > 1) and 1 or 0 -- several alike: the oldest
+			end
+			if s and (not score or s < score) then best, bestI, score = o, i, s end
+		end
+	end
+	if best then return best, bestI end
+	return Oldest(name)
+end
+
 local function Purge()
 	local now = time()
 	local open = db.open
@@ -507,7 +531,7 @@ end
 -- A sale or an expiry, matched to the oldest posted auction of that name.
 -- Returns what the units sold had cost, nil unless the cost of all of them is known (Mailbox.lua).
 local function Sold(name, unit, at, qty)
-	local o = Oldest(name)
+	local o = PostAt(name, "sold", at, unit)
 	if not o then return end
 	local e = Entry(o.id)
 	local saleAt = at or time()
@@ -622,7 +646,7 @@ function ns.CancelledPost(id, unit, name)
 end
 
 local function Expired(name, at)
-	local o, i = Oldest(name)
+	local o, i = PostAt(name, "expired", at)
 	if not o then return end
 	local e = Entry(o.id)
 	if not o.hit then

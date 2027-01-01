@@ -335,6 +335,8 @@ local function Book()
 	if not db then return nil end
 	if type(db.groupBook) ~= "table" then db.groupBook = {} end
 	local b = db.groupBook
+	-- a new book has every deposit in it from the start: nothing to add from the old log (B.BackFees)
+	if type(b.log) ~= "table" then b.fees = true end
 	b.log, b.names, b.last = type(b.log) == "table" and b.log or {}, type(b.names) == "table" and b.names or {}, b.last or 0
 	return b
 end

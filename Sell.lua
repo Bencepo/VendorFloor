@@ -324,7 +324,9 @@ end
 -- that ran out below that already stays there. least: the break-even, the vendor level, your own floor.
 -- Ben, Dec 29; his gear without a competitor, tried again: at the same price 12 of 115 sold, 5 to 20 % lower 7 of 50,
 -- over 20 % lower 10 of 24.
-M.STEP, M.MARGIN = 0.25, 0.1
+-- 15 % since Jan 1 (25 % before): on 2,010 auctions the deep cuts sold no better (21 % a try at 20 % and more below,
+-- 29 % at 10 to 20 % below, 19 % at 5 %), and after three days they are taken from what you paid.
+M.STEP, M.MARGIN = 0.15, 0.1
 
 -- A piece bought for a group, and the only ones listed ask far more than it was counted with (Ben, Jan 1). Of 164 posts
 -- above 1.5 times that price 6 sold, of those up to 1.2 times about one in five: a lone high price is no market. Then
@@ -458,7 +460,9 @@ function M.Fees(row, p, vendor, key, held)
 		if loss > limit then limit, by = loss, "loss" end
 	end
 	p.feeLimit, p.feeBy = limit, by
-	if lost < limit then return end
+	-- lost at prices far above what it was counted with: that says nothing about the price it goes up at now (M.Topped;
+	-- M.GiveUp still looks ahead)
+	if lost < limit or p.topped then return end
 	if max(de, vendor) <= 0 then return end
 	p.deOut = de > vendor and floor(de) or nil
 	p.vendor, p.ahPrice, p.vendorPrice, p.was = "fees", p.price, vendor, p.rule
@@ -688,7 +692,9 @@ local function Plan(row, sunk, unfloored)
 		if vendor > 0 and not flip then
 			least = max(least, Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true))
 		end
-		local lead = p.low and p.low > 0 and min(ns.LeastUnder(p.low), p.price, p.counted or p.price) or 0
+		local lead = p.low and p.low > 0 and min(ns.LeastUnder(p.low), p.price) or 0
+		-- a lone high price is none to stay close to: yours ran out far below it (M.Topped)
+		if p.topped then lead = 0 end
 		local h = p.history ---@type any
 		p.lead = lead > least and h.limit and h.limit < lead and lead or nil
 		local price, unsold = ns.ResalePrice(p.price, histKey, max(least, lead))
@@ -707,7 +713,10 @@ local function Plan(row, sunk, unfloored)
 	-- (a flip: the market value at purchase)
 	local base
 	if flipMV then base = flipMV elseif trusted then base = p.robust end
-	local share = base and Coin(ceil(base * FLOOR_SHARE * min(p.learnt or 1, 1)), true)
+	-- bought for a group: what it was counted with is enough (Ben, Jan 1: "Revenant Boots of the Physician", paid 1g,
+	-- counted at 2g 89s, was held below 3g 19s)
+	local counted = base and not flipMV and p.cost and p.basis ~= "vendor" and ns.GroupBook and row.name and ns.GroupBook.Target(row.id, row.name)
+	local share = base and Coin(ceil(min(base, counted or base) * FLOOR_SHARE * min(p.learnt or 1, 1)), true)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
 	elseif p.lowered or p.topped or p.rule == "new" then

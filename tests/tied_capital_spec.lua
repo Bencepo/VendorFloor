@@ -83,7 +83,7 @@ describe("tied-up capital", function()
 		assert.equal("tries", p.fell)
 		assert.is_nil(p.vendor)
 		assert.is_false(p.hold)
-		assert.is_true(p.price <= 93300 and p.price > 80000)
+		assert.is_true(p.price <= 105740 and p.price > 100000)
 		lowest = p.price
 		assert.is_true(Plan(nil, {}).price < lowest)
 		-- after two tries: still at its break-even
@@ -136,10 +136,20 @@ describe("tied-up capital", function()
 			assert.equal(45000, Plan(45000).price) -- up to 1.5 times it is matched
 		end)
 
-		it("goes further down after tries, to the counted price at most while others ask more", function()
+		it("goes further down after tries, also below the counted price", function()
 			Counted(30000)
 			ns.SellHistory = function() return { fails = 2, failed = 31000, limit = 25000, lowest = 31000 } end
-			assert.equal(30000, Plan(60000).price)
+			assert.equal(25000, Plan(60000).price)
+			ns.FeesLost = function() return 90000, 7 end -- lost at the high price: no reason to give it up now
+			assert.is_nil(Plan(60000).vendor)
+		end)
+
+		it("a price near the counted one is enough, whatever it usually costs", function()
+			Counted(30000)
+			robust = 45000
+			assert.is_false(Plan(27000).hold)
+			ns.db.groupBook.log = {}
+			assert.is_true(Plan(27000).hold) -- under 80 % of 45000
 		end)
 
 		it("keeps the price when yours sold there, without a purchase, and never goes below the cost", function()

@@ -1218,6 +1218,21 @@ end
 -- Events of our own (the main handlers only act on the Profit side's state)
 ---------------------------------------------------------------------------
 
+-- The auction bought was the cheapest listed, and is gone: until the next search it is not the price of others on
+-- Sell (Ben, Jan 1: 20 pieces just bought stood there as "below cost", next to their own purchase).
+function S.ForgetLow(row, name, qty, cost)
+	local key = row and row.key
+	if type(key) ~= "table" or not key.itemID or row.mat or row.commodity or type(db and db.lows) ~= "table" or (qty or 0) < 1 then return end
+	local unit, G = cost / qty, ns.Groups
+	local base = ns.GetItemInfo(key.itemID)
+	local suffix = (key.itemSuffix or 0) == 0 and base and name and name ~= base and name:sub(1, #base) == base and name:sub(#base + 1)
+	for _, k in ipairs({ key, suffix and G and G.SuffixKey and G.SuffixKey(key.itemID, key.itemLevel, suffix) or nil }) do
+		local pk = ns.DealKey(k)
+		local low = db.lows[pk]
+		if low and low[1] >= unit - 1 and low[1] <= unit + 1 then db.lows[pk] = nil end
+	end
+end
+
 -- A purchase, for the books: the finds of the addon's own groups (GroupScan.lua), else what you paid, for
 -- the break-even on Sell.
 function S.Record(row, id, name, qty, cost)
@@ -1231,6 +1246,7 @@ function S.Record(row, id, name, qty, cost)
 	local group = not (row and row.de) and ns.GroupBook and ns.GroupBook.Bought(row, id, name, qty, cost) or nil
 	if not (G and G.Own and G.Own.Record(row, qty, cost)) and ns.Paid then ns.Paid.Add(id, name, qty, cost, nil, group) end
 	if G and G.Stock then G.Stock.Bought(id, name, qty) end
+	S.ForgetLow(row, name, qty, cost)
 	-- a reagent of the crafting tab's run, for the balance (CraftPlan.lua)
 	if not (row and row.group) and ns.CraftPlan and ns.CraftPlan.Record then ns.CraftPlan.Record(id, qty, cost) end
 end
