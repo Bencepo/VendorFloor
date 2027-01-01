@@ -20,7 +20,6 @@ end
 -- the sides in the order of the switch and of the "Next side" key: Snipe, Buy, Sell (2.1)
 local ORDER = { "buy", "shop", "sell" }
 local KNOWN = { shop = true, buy = true, sell = true }
-ns.SIDE_ORDER = ORDER
 local offsets = { buy = 0, sell = 0, shop = 0 } -- the scroll position each side had
 local charDB                                  -- VendorFloorCharDB: the side, per character
 
@@ -71,8 +70,8 @@ function ns.ScanActive()
 end
 
 local SWITCHED = {
-	shop = "Switched to Buy: the purchase waiting for its click was let go.",
-	sell = "Switched to Sell: the purchase waiting for its click was let go.",
+	shop = L["Switched to Buy: the purchase waiting for its click was let go."],
+	sell = L["Switched to Sell: the purchase waiting for its click was let go."],
 }
 
 ---------------------------------------------------------------------------
@@ -150,7 +149,7 @@ function ns.SetSide(side)
 		local st = buy.state
 		if st == "item_ready" or st == "commodity_ready" or st == "quote_ok" then
 			if st == "quote_ok" and ns.CancelQuote then ns.CancelQuote() end
-			ns.ResetBuy(L[SWITCHED[side] or SWITCHED.shop])
+			ns.ResetBuy(SWITCHED[side] or SWITCHED.shop)
 		end
 	elseif old == "shop" and ns.ShopLeave then
 		ns.ShopLeave() -- a quote of the Buy side waiting for its click is let go

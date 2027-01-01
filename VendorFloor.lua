@@ -55,6 +55,7 @@ function ns.Tick()
 		return
 	end
 	ns.WarmTick(now)
+	ns.FullWantTick(now)
 	if ns.Snipe then ns.Snipe.KeepOn(now) end
 	-- Watchdog: checks waiting and nothing happened for 30 s. The state goes to the purchase
 	-- log, then whatever holds the queue is let go.
@@ -144,18 +145,28 @@ function ns.Tick()
 		else
 			if d then
 				if not buy.chain then ns.LearnFind(d, "gone") end
+				ns.FindGone(d)
 				RemoveDeal(d)
 			end
 			ns.Gone(L["Nothing below vendor price any more."])
 		end
 	elseif state == "verifying" and now - buy.t > SEND_TIMEOUT then
 		ns.ResetBuy(L["No answer while checking."])
+	elseif state == "bought" and not buy.confirmed and now - buy.t > 1 and ns.Charged(pendingBuys[buy.auctionID]) then
+		-- no confirmation, but the gold is gone: bought
+		ns.FullLog("purchase confirmed by the gold paid, not by the auction house")
+		buy.confirmed = true
+		ns.RecordPending(buy.auctionID)
+		ns.AfterBuy()
 	elseif state == "bought" and buy.dbErrorAt and not buy.confirmed and now - buy.dbErrorAt > 2 then
 		-- "Internal auction error" and no confirmation after it: this time it was real
 		ns.ShowError(ERR_AUCTION_DATABASE_ERROR)
 		ns.PurchaseFailed(ERR_AUCTION_DATABASE_ERROR)
 	elseif state == "bought" and not buy.confirmed and not buy.dbErrorAt and now - buy.t > 2 then
 		ns.Verify(buy.deal, "buy") -- no confirmation event: look whether it is still listed
+	elseif state == "quoting" and buy.quick and now - buy.t > 4 then
+		CancelQuote()
+		ns.Verify(buy.deal, "buy")
 	elseif (state == "quoting" or state == "confirming") and now - buy.t > 12 then
 		CancelQuote()
 		ns.ResetBuy(L["No answer from the auction house."])
@@ -179,6 +190,7 @@ end
 
 -- Scrub corrupted non-string/table keys and prune stale entries on login.
 function ns.PruneDB()
+	if ns.Better then ns.Better.Prune() end
 	if not db then return end
 	local now = time()
 	local priceCutoff = Today() - MARKET_DAYS
@@ -448,7 +460,7 @@ end
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY()
 	if not ns.ahOpen then return end
 	if full.active and full.phase == "sending" then
-		ns.UpdateFullButton() -- the line is free: "Click again" (the request goes out from a click only)
+		ns.UpdateFullButton() -- the line is free
 		return
 	end
 	if ns.pendingSend then
@@ -467,7 +479,7 @@ end
 handlers.AUCTION_HOUSE_THROTTLED_SYSTEM_READY = handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY
 
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
-	-- the full scan request was dropped: the button asks for another click (three tries)
+	-- the full scan request was dropped: it goes out again (three tries)
 	if full.active and full.phase == "waiting" and (full.sends or 0) < 3 and GetTime() - full.t0 < 10 then
 		full.phase, full.t0 = "sending", GetTime()
 		ns.FullLog("request dropped by the auction house")
@@ -531,9 +543,45 @@ function ns.RecordPending(auctionID)
 	local p = pendingBuys[auctionID]
 	if not p then return end
 	pendingBuys[auctionID] = nil
+	-- the cheapest listing is yours now: below the merchant's price it says nothing about what the item sells for
+	local pk = p.mode == "vendor" and type(p.key) == "table" and ns.DealKey(p.key)
+	if pk and db.lows and db.lows[pk] and db.lows[pk][1] * (p.qty or 1) <= (p.value or 0) then db.lows[pk] = nil end
+	if ns.Better then ns.Better.Forget() end
 	ns.RecordBuy(p.id, p.qty, p.cost, p.value, p.mode, p.link)
 	ns.WishBought(p.id, p.qty, p.mode)
 	ns.LearnBuy(p.id, p.key, p.cost, p.value, p.mode)
+end
+
+-- Was a purchase paid for (Ben, Dec 31: "Purchase sent" in the chat, and it never came under Bought today)? The gold
+-- is down by exactly its price, or by that of all purchases still without a confirmation.
+function ns.Charged(p)
+	if not (p and p.gold) then return false end
+	local down, all = p.gold - GetMoney(), 0
+	if down <= 0 then return false end
+	for _, x in pairs(pendingBuys) do
+		if x.at >= p.at then all = all + x.cost end
+	end
+	return down == p.cost or down == all
+end
+
+-- Some seconds after a bid without a confirmation: booked when the gold is gone, else said in the chat, and the find
+-- shows as missed. The bid is still remembered: a confirmation that comes later books it all the same.
+ns.SETTLE = 5
+function ns.SettleBid(auctionID)
+	local p = pendingBuys[auctionID]
+	if not p then return end
+	if ns.Charged(p) then
+		ns.FullLog("purchase confirmed by the gold paid, not by the auction house")
+		return ns.RecordPending(auctionID)
+	end
+	ns.FullLog(("purchase not confirmed after %d s, gold before %d, now %d, price %d"):format(ns.SETTLE, p.gold or 0, GetMoney(), p.cost))
+	Print(L["Not bought: %s. Somebody was faster, you paid nothing."]:format(p.link or p.name or "?"))
+	local d = p.deal
+	if d and not ns.deals[d.k] then
+		d.mine = nil
+		ns.FindGone(d)
+		ns.FindsChanged()
+	end
 end
 
 function handlers.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
@@ -575,6 +623,10 @@ function handlers.COMMODITY_PRICE_UPDATED(_, total)
 		buy.state, buy.total, buy.t = "quote_ok", total, GetTime()
 		SetStatus(L["Quote: %d× for %s, vendor pays %s."]:format(qty, Money(total), Money(qty * d.vendor)))
 		ns.FindsChanged()
+	elseif buy.quick then
+		-- asked with the count of an earlier check: fewer are left, a search counts anew
+		CancelQuote()
+		ns.Verify(d, "buy")
 	else
 		CancelQuote()
 		ns.ResetBuy(L["The price has risen meanwhile. Not bought."])
@@ -582,6 +634,7 @@ function handlers.COMMODITY_PRICE_UPDATED(_, total)
 end
 
 function handlers.COMMODITY_PRICE_UNAVAILABLE()
+	if buy.state == "quoting" and buy.quick and buy.deal then return ns.Verify(buy.deal, "buy") end
 	if buy.state == "quoting" then ns.ResetBuy(L["No quote received."]) end
 end
 

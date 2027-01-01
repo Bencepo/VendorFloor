@@ -211,6 +211,8 @@ function ns.FlushFinds()
 	db.lastFinds = { at = time(), list = keep }
 end
 
+function ns.FindGone() end -- a find vanished without your purchase: the Snipe page takes it over (Snipe.lua)
+
 local function RemoveDeal(d, noSave)
 	d.dropped = true
 	deals[d.k] = nil
@@ -594,22 +596,29 @@ end
 -- alert just before never swallows the item you are waiting for.
 local lastAlert = {}
 -- now: a big find (BigFind.lua), played at once whatever the minute says.
+-- "snipe": a find of the Snipe page, the moment it is in the list (Ben, Dec 30: it used to come at the end of the
+-- round, up to 35 s later, on top of the ready tone, once for a find already gone); at most every SNIPE_GAP seconds.
+-- On the Master channel: it is the one sound of a find.
+local SNIPE_GAP = 10
 local function Alert(kind, now)
 	kind = kind or "find"
 	local wish = kind == "wish"
 	if wish and not db.wishSound then return end
-	if not now and GetTime() - (lastAlert[kind] or 0) < 60 then return end
+	local snipe = kind == "snipe"
+	local since = lastAlert[kind] and GetTime() - lastAlert[kind] or math.huge
+	if since < (now and 1 or snipe and SNIPE_GAP or 60) then return end -- 1: the big find's own sound has just played
 	lastAlert[kind] = GetTime()
 	if wish then
 		-- on the Master channel like the ready sound: heard even with game sounds turned down
 		ns.PlayPick(db.wishSoundPick, "ALARM_CLOCK_WARNING_3", "Master")
 	elseif db.sound then
-		ns.PlayPick(db.findSoundPick, "RAID_WARNING", "SFX")
+		ns.PlayPick(db.findSoundPick, "RAID_WARNING", snipe and "Master" or "SFX")
 	end
 	if db.flash and FlashClientIcon then FlashClientIcon() end
 end
 
--- Short sound the moment the action button becomes clickable (Check, Buy, Get quote).
+-- Short sound the moment a purchase you started, or the next find after one, is ready for its click. Not for a new
+-- find: that has the find sound (UI.lua ns.Refresh passes only the states of a purchase).
 -- Quiet right after the player's own click or a tab change (they are looking at the
 -- button already) and when the window has just opened.
 function ns.ReadyCue(enabled)
@@ -648,6 +657,7 @@ local function Confirm(d, quiet)
 	if mode == "vendor" then Watch(d.id) end
 	newFinds[mode] = (newFinds[mode] or 0) + 1
 	d.foundAt = GetTime()
+	ns.Alert("snipe")
 	if ns.LearnFind then ns.LearnFind(d, "found") end
 end
 
@@ -800,9 +810,7 @@ ns.NoVendor = NoVendor
 ns.Process = Process
 ns.RemoveDeal = RemoveDeal
 ns.SaveFinds = SaveFinds
-ns.SetMinProfit = SetMinProfit
 ns.SortDeals = SortDeals
-ns.Units = Units
 ns.ItemResultUnit = ItemResultUnit
 ns.StackOf = StackOf
 ns.VendorPrice = VendorPrice

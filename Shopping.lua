@@ -176,12 +176,12 @@ end
 S.SearchOne = SearchOne
 
 -- Searches a whole list in one go (results grouped per term on the Search tab).
-function S.SearchList(l)
+function S.SearchList(l, amountFor)
 	if not (l and l.items and l.items[1]) then return end
 	if ns.BuySearchList then
 		local terms = {}
 		for _, it in ipairs(l.items) do terms[#terms + 1] = { term = it.term, filters = S.Filters(it) } end
-		ns.BuySearchList(terms, l.name)
+		ns.BuySearchList(terms, l.name, amountFor)
 		return
 	end
 	SearchOne(l.items[1].term, S.Filters(l.items[1]))
@@ -193,11 +193,11 @@ function S.SearchList(l)
 end
 
 -- Shows a list on this tab and, with search, searches it.
-function S.Open(l, search)
+function S.Open(l, search, amountFor)
 	for i, x in ipairs(S.Lists()) do if x == l then sel = i end end
 	if ns.ShowBuyTab then ns.ShowBuyTab("Shopping lists") end
 	if ui and ui.root:IsVisible() then S.Refresh() end
-	if search then S.SearchList(l) end
+	if search then S.SearchList(l, amountFor) end
 end
 
 ---------------------------------------------------------------------------
@@ -401,7 +401,7 @@ function ns.BuildSearchHome(parent)
 	strip:SetScript("OnClick", function() ns.ShowBuyTab("Price history") end)
 	home.strip = strip
 	local function Card(title, all, tip, tab)
-		local t = Kit.Table(home, { { title = title }, { title = "", width = 92, justify = "RIGHT" } }, 28)
+		local t = Kit.Table(home, { { title = title, head = "CENTER" }, { title = "", width = 92, justify = "RIGHT" } }, 28)
 		t.zebra = true
 		local b = ns.FlatButton(t, 40, 18)
 		b:SetText(all)
@@ -502,7 +502,7 @@ local function Build(parent)
 	local title = Kit.Title(left, L["Lists"], 14)
 	title:SetPoint("TOPLEFT", 0, -8)
 	title:SetPoint("TOPRIGHT", 0, -8)
-	local lists = Kit.Table(left, { { title = L["Name"] } }, 36)
+	local lists = Kit.Table(left, { { title = L["Name"], head = "CENTER" } }, 36)
 	lists:SetPoint("TOPLEFT", 6, -34)
 	lists:SetPoint("BOTTOMRIGHT", -6, 40)
 	ui.lists = lists

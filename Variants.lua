@@ -99,10 +99,7 @@ end
 -- The suffix text of a link by its bonus IDs, for a link whose name does not tell it (Ben, Dec 29): one bonus ID
 -- belongs to one suffix (4,613 learned entries of his, none with two). nil: not learned, or no suffix.
 local textOf -- bonus list -> "of the Tiger"
-function V.TextOf(link)
-	local id, _, bonus = V.Parse(link)
-	local m = id and Map()
-	if not m then return nil end
+local function TextOfBonus(m, bonus)
 	if not textOf then
 		textOf = {}
 		for key, entry in pairs(m.item) do
@@ -111,7 +108,13 @@ function V.TextOf(link)
 			if text and list then textOf[list] = text end
 		end
 	end
-	return textOf[bonus]
+	return bonus and textOf[bonus]
+end
+function V.TextOf(link)
+	local id, _, bonus = V.Parse(link)
+	local m = id and Map()
+	if not m then return nil end
+	return TextOfBonus(m, bonus)
 end
 
 -- What the name of a variant adds to the item's own name ("of Healing"), or nil.
@@ -125,6 +128,35 @@ function V.SuffixText(id, fullName)
 	end
 	if #fullName > #base + 1 and fullName:sub(1, #base + 1) == base .. " " then return fullName:sub(#base + 2) end
 	return nil
+end
+
+-- The suffix of an item key ("of the Monkey"), for a search result: the auction house names such a row by the item
+-- alone (Ben, Dec 31: nine times "Feral Harness"). name: the row's name, when it has the suffix after all. Else the first line of
+-- the key's own tooltip (in the client's language), else what the auctions seen so far taught. One suffix ID has
+-- one text, on every item. nil: a plain item, or not known.
+local keyText = {} -- itemSuffix -> text
+local keyTried = {} -- itemSuffix -> when it was not known: asked again a second later (names load late)
+function V.KeyText(key, name)
+	if type(key) ~= "table" or not key.itemID then return nil end
+	local suffix = tonumber(key.itemSuffix) or 0
+	local text = V.SuffixText(key.itemID, name) or keyText[suffix]
+	if suffix == 0 or text then return text end
+	local now = GetTime()
+	if keyTried[suffix] and now - keyTried[suffix] < 1 then return nil end
+	keyTried[suffix] = now
+	local tips = rawget(_G, "C_TooltipInfo")
+	if type(tips) == "table" and tips.GetItemKey then
+		local ok, data = pcall(tips.GetItemKey, key.itemID, tonumber(key.itemLevel) or 0, suffix)
+		local line = ok and type(data) == "table" and type(data.lines) == "table" and data.lines[1]
+		text = line and V.SuffixText(key.itemID, line.leftText)
+	end
+	if not text then
+		local m, entry = Map(), V.Entry(key)
+		local _, bonus = Split(entry or "")
+		text = m and TextOfBonus(m, bonus) or nil
+	end
+	keyText[suffix] = text
+	return text
 end
 
 -- Keeps an entry under a loose key; a different bonus list under the same key marks it mixed.

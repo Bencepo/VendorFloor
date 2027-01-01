@@ -1,7 +1,8 @@
 -- VendorFloor: a mailbox window of its own (2.1; Ben, Dec 28, sketch VF-Mailbox). It lies over the game's
 -- mail window, which stays open invisibly below (closing it would end the visit), sorts the auction house
 -- mail into sold, bought, expired and cancelled, and collects all or one kind with one click. Letters of
--- players, C.O.D. and mail of anyone else are never touched. "Blizzard mail" shows the game's window.
+-- players, C.O.D. and mail of anyone else are never collected: a click opens one (MailLetter.lua, 2.2).
+-- The switch at the top leads to the Send page (MailSend.lua, 2.2). "Blizzard mail" shows the game's window.
 --
 -- Speed (Ben: "as high as is still reliable"): no fixed pause. The game takes one mail command at a time;
 -- the next one goes out in the frame in which the server has answered the last (C_Mail.IsCommandPending) and
@@ -17,7 +18,7 @@ ns.ShareDB(function(value) db = value end)
 
 local M = {}
 ns.Mailbox = M
-M.W, M.HEIGHT = 640, 520
+M.W, M.HEIGHT = 640, 552
 M.ANSWER = 1.5      -- seconds to wait for an answer before the inbox is read again
 M.BACKOFF = 0.15    -- pause added by a refusal; every success takes a third of it off
 M.MAX_PAUSE = 0.6
@@ -268,6 +269,8 @@ driver:SetScript("OnUpdate", M.Step)
 -- One click: all of the auction house's mail, or one kind of it. A second click stops.
 function M.Collect(kind)
 	if run then return M.Stop(L["Stopped."]) end
+	if ns.MailSend.job then return end -- one thing at a time: a refusal could not be told apart
+	ns.MailLetter.Close()
 	run = { kind = kind, mails = 0, gold = 0, profit = 0, items = 0, vendor = 0, value = 0, de = 0, post = 0,
 		tries = 0, at = 0 }
 	M.last, M.said = nil, nil
@@ -298,10 +301,22 @@ end
 function M.UseBlizzard(on)
 	M.blizzard = on and true or false
 	ShowGame(M.blizzard)
+	if M.blizzard then ns.MailSend.Show(false) end
 	if M.win then M.win:SetShown(not M.blizzard) end
 	if M.back then M.back:SetShown(M.blizzard) end
 	if ns.UpdateTradeButtons then ns.UpdateTradeButtons() end
 	if not M.blizzard then M.Refresh() end
+end
+
+-- "inbox" or "send".
+function M.ShowPage(key)
+	if ns.MailSend.job then return end
+	M.shown = key == "send" and "send" or "inbox"
+	ns.MailLetter.Close()
+	M.page:SetShown(M.shown == "inbox")
+	ns.MailSend.Show(M.shown == "send")
+	M.switch:Update()
+	M.Refresh()
 end
 
 local function Tile(parent, k)
@@ -357,17 +372,25 @@ local function Build()
 	w:Hide()
 	M.win = w
 	local top = -(34 + (w.dy or 0))
-	local body = CreateFrame("Frame", nil, w)
-	body:SetPoint("TOPLEFT", 12, top)
-	body:SetPoint("BOTTOMRIGHT", -12, 12)
-	M.body = body
+	M.shown = "inbox"
+	M.switch = ns.Segmented(w, { { key = "inbox", label = L["Inbox"], icon = "bag" }, { key = "send", label = L["Send"], icon = "export" } },
+		function() return M.shown end, M.ShowPage)
+	M.switch:SetPoint("TOP", w, "TOP", 0, top)
+	M.switch:Fit(26)
+	local both = CreateFrame("Frame", nil, w)
+	both:SetPoint("TOPLEFT", 12, top - 34)
+	both:SetPoint("BOTTOMRIGHT", -12, 12)
+	local body = CreateFrame("Frame", nil, both)
+	body:SetAllPoints()
+	M.page = body
+	ns.MailSend.Build(both)
 	local game = ns.FlatButton(w, 100, 22)
 	game:SetText(L["Blizzard mail"])
 	if ns.FitButton then ns.FitButton(game, 100) end
 	game:SetPoint("TOPRIGHT", -52, w.modern and -10 or -5)
 	game:SetFrameLevel(w:GetFrameLevel() + 10)
 	game:SetScript("OnClick", function() M.UseBlizzard(true) end)
-	Kit.Tip(game, L["Blizzard mail"], L["Shows the game's own mail window: read letters and send mail. Settings switches this mailbox off for good."])
+	Kit.Tip(game, L["Blizzard mail"], L["Shows the game's own mail window: for anything this one lacks. Settings switches this mailbox off for good."])
 
 	-- the kinds
 	M.tiles = {}
@@ -471,7 +494,7 @@ local function Rows()
 		elseif m.kind == "bought" then last = WAY[M.Way(m.id, m.link)] or L["yours"]
 		elseif m.kind == "expired" or m.kind == "cancelled" then last = L["to post"]
 		elseif m.kind == "pending" then last = L["gold on its way"]
-		elseif m.kind == "other" then last = L["stays here"]
+		elseif m.kind == "other" then last = L["open"]
 		else last = "–" end
 		local tint = m.takes and C.gold or C.muted
 		rows[#rows + 1] = {
@@ -479,8 +502,7 @@ local function Rows()
 			cells = { name, Mark(ICON[m.kind], tint) .. " " .. LABEL[m.kind], m.money > 0 and ns.Money(m.money) or "–", last },
 			colors = { nil, C.muted, nil, m.kind ~= "sold" and C.muted or nil },
 			dim = not m.takes or nil,
-			-- a letter is read in the game's window
-			onClick = function() if m.kind == "other" then M.UseBlizzard(true) end end,
+			onClick = function() if m.kind == "other" and not run then ns.MailLetter.Open(m.i) end end,
 			enter = function(frame)
 				GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
 				if m.id and GameTooltip.SetInboxItem then
@@ -490,7 +512,7 @@ local function Rows()
 				end
 				if m.kind == "other" then
 					if m.sender then GameTooltip:AddLine(m.sender, 0.8, 0.8, 0.8) end
-					GameTooltip:AddLine(L["Never collected by VendorFloor. Click: open it in the game's mail window."], 0.8, 0.8, 0.8, true)
+					GameTooltip:AddLine(L["Never collected with the rest. Click: open it."], 0.8, 0.8, 0.8, true)
 				elseif m.kind == "sold" and not m.profit then
 					GameTooltip:AddLine(L["What it cost is not known, so no profit is shown."], 0.8, 0.8, 0.8, true)
 				end
@@ -546,6 +568,7 @@ function M.Refresh()
 		M.done.profit:SetText(last.known and muted .. L["Profit"] .. "|r  " .. ns.Gain(last.profit) or "")
 		M.done.items:SetText(muted .. L["Items"] .. "|r  " .. last.items)
 	end
+	ns.MailLetter.Paint()
 	M.list:SetRows(Rows())
 	M.list:SetEmpty(L["No mail."])
 	M.go:SetText(run and L["Stop"] or M.todo == 0 and L["Nothing to collect"] or M.todo == 1 and L["Collect 1 mail"] or L["Collect all: %d mails"]:format(M.todo))
@@ -581,6 +604,8 @@ end
 function M.Left()
 	M.open = false
 	if run then M.Stop() end
+	ns.MailSend.Closed()
+	ns.MailLetter.Close()
 	if M.win then M.win:Hide() end
 	if M.back then M.back:Hide() end
 	ShowGame(true)
@@ -594,7 +619,10 @@ function M.OnEvent(event, arg, msg)
 		M.open, M.last, M.said, M.pause = true, nil, nil, 0
 		if not ns.MailboxOn() then return end
 		Build()
-		if M.win then M.UseBlizzard(false) end
+		if M.win then
+			M.UseBlizzard(false)
+			M.ShowPage("inbox")
+		end
 	elseif event == "MAIL_CLOSED" then
 		M.Left()
 	elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
@@ -602,11 +630,11 @@ function M.OnEvent(event, arg, msg)
 	elseif not M.open then
 		return
 	elseif event == "MAIL_INBOX_UPDATE" then
-		if run then run.dirty = true else Later() end
+		if run then run.dirty = true else ns.MailLetter.Update() Later() end
 	elseif event == "MAIL_SUCCESS" then
-		if run then run.dirty = true end
+		if run then run.dirty = true else ns.MailLetter.Update() end
 	elseif event == "MAIL_FAILED" then
-		if run and run.pending then run.failed = true end
+		if run and run.pending then run.failed = true elseif not run then ns.MailLetter.Update(true) end
 	elseif event == "UI_ERROR_MESSAGE" then
 		if run and ERR_INV_FULL and Clean(msg) == ERR_INV_FULL then
 			-- the gold still fits: go on with the sales only

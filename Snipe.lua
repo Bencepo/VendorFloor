@@ -8,7 +8,7 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 
 local _, ns = ...
-local ceil, max, min = math.ceil, math.max, math.min
+local ceil, floor, max, min = math.ceil, math.floor, math.max, math.min
 local L = ns.L
 local Kit = ns.Kit
 local buy, craft, full, queue, scan = ns.buy, ns.craft, ns.full, ns.queue, ns.scan
@@ -17,7 +17,7 @@ ns.ShareDB(function(value) db = value end)
 
 local P = {}
 ns.Snipe = P
-P.H = { band = 60, best = 104, foot = 38, fold = 30, bought = 26 }
+P.H = { band = 60, best = 104, foot = 38, fold = 30, bought = 26, sum = 26 }
 P.BOUGHT = 5 -- rows of today's purchases at once, the rest scrolls
 
 function P.Running()
@@ -90,6 +90,24 @@ function P.Today()
 	return n, spent, (day.value or 0) - spent
 end
 
+-- The last 7 days (today included) and all time, counted like today (asked for on CurseForge, Dec 31; Settings > Snipe,
+-- off unless switched on): { { title, purchases, profit } }, empty when switched off or nothing was bought yet.
+function P.Sums()
+	local all = type(db.total) == "table" and db.total or {}
+	if not db.snipeSums or (all.buys or 0) == 0 then return {} end
+	local n, gain = 0, 0
+	local t = date("*t")
+	for i = 0, 6 do
+		-- noon: a day of the clock change has 23 or 25 hours
+		local key = date("%Y-%m-%d", time({ year = t.year, month = t.month, day = t.day - i, hour = 12 }))
+		local day = type(db.days) == "table" and db.days[key]
+		if type(day) == "table" then
+			n, gain = n + (day.buys or 0), gain + (day.value or 0) - (day.spent or 0)
+		end
+	end
+	return { { L["Last 7 days"], n, gain }, { L["All time"], all.buys, (all.value or 0) - (all.spent or 0) } }
+end
+
 -- Today's purchases one by one, the latest first (Trade.lua writes db.snipeLog).
 function P.Bought()
 	local out, today = {}, date("%Y-%m-%d")
@@ -126,9 +144,91 @@ function P.Line(left)
 	if left and (said == "" or now - (P.saidAt or 0) > 4) then
 		local n = ns.SnipeCount()
 		local finds = n == 1 and L["1 find"] or L["%d finds"]:format(n)
-		return Kit.Hex(Kit.GREEN) .. finds .. "|r · " .. L["next round in %d s"]:format(left)
+		local missed = #P.Gone()
+		return Kit.Hex(Kit.GREEN) .. finds .. "|r · " .. (missed > 0 and L["%d gone"]:format(missed) .. " · " or "") .. L["next round in %d s"]:format(left)
 	end
 	return said
+end
+
+---------------------------------------------------------------------------
+-- Missed finds (Ben, Dec 30, sketch vendorfloor_snipe_gone): with much going on a find is sold again within
+-- seconds and the page looked as if it found nothing. One that vanished without your purchase stays below the
+-- others for P.GONE.keep seconds, struck through, not clickable. db.snipeGone = false: off. Session only.
+---------------------------------------------------------------------------
+
+P.GONE = { keep = 30, most = 5 }
+local gone = {} -- newest first: { k, id, name, link, icon, price, vendor, count, at }
+P.gone = gone
+
+function P.ShowsGone() return db.snipeGone ~= false end
+
+-- Called right before the find leaves the list. Not for your own purchase (d.mine, Buy.lua), what the list
+-- hid anyway, or a find kept from an earlier visit (no d.foundAt).
+function ns.FindGone(d)
+	if not (d and d.k and d.foundAt) or d.mine or (d.mode or "vendor") ~= "vendor" or not ns.Shown(d) then return end
+	for i = #gone, 1, -1 do
+		if gone[i].k == d.k and gone[i].price == d.price then table.remove(gone, i) end
+	end
+	table.insert(gone, 1, { k = d.k, id = d.id, name = d.name, link = d.link, icon = d.icon, price = d.price,
+		vendor = d.vendor, count = d.count, at = GetTime() })
+end
+
+-- The missed finds still to be seen, newest first. One that is on offer again at the same price was not gone.
+function P.Gone()
+	local now, out = GetTime(), {}
+	for i = #gone, 1, -1 do
+		if now - gone[i].at >= P.GONE.keep then table.remove(gone, i) end
+	end
+	if not P.ShowsGone() then return out end
+	for _, g in ipairs(gone) do
+		local live = ns.deals[g.k]
+		if not (live and live.price == g.price) then out[#out + 1] = g end
+	end
+	return out
+end
+
+local function GoneRows(list)
+	local rows, C, now = {}, ns.C, GetTime()
+	for i = 1, min(#list, P.GONE.most) do
+		local g = list[i]
+		rows[i] = { icon = g.icon or 134400, link = g.link, itemID = g.id, dim = true, struck = true,
+			cells = { g.name or "?", (g.count or 1) .. "×", ns.Money(g.price or 0), ns.Money(g.vendor or 0),
+				L["gone %d s"]:format(max(floor(now - g.at), 0)) },
+			colors = { C.muted, C.muted, nil, nil, C.muted },
+			enter = function(frame)
+				GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+				if not (g.link and pcall(GameTooltip.SetHyperlink, GameTooltip, g.link)) then pcall(GameTooltip.SetItemByID, GameTooltip, g.id) end
+				GameTooltip:AddLine(L["No longer on sale: somebody else bought it, or the seller took it back."], 1, 1, 1, true)
+				GameTooltip:Show()
+			end }
+	end
+	return rows
+end
+
+-- The list: the finds you can buy, the missed ones below them.
+function P.FillList()
+	local list = P.Gone()
+	P.goneShown = #list
+	local rows = {}
+	for _, row in ipairs(P.live or {}) do rows[#rows + 1] = row end
+	for _, row in ipairs(GoneRows(list)) do rows[#rows + 1] = row end
+	P.list:SetRows(rows)
+end
+
+local function IdleText()
+	if not P.Running() then return L["Start sniping or run a full scan."] end
+	local n = P.goneShown or 0
+	if n == 0 then return L["The next find appears here, ready to buy."] end
+	return n == 1 and L["1 find is already gone. The next one appears here."] or L["%d finds are already gone. The next one appears here."]:format(n)
+end
+
+-- Twice a second with the page on screen: the seconds count on. Only the list is drawn; the page is laid out
+-- anew when the last one goes and nothing else is there.
+function P.TickGone()
+	if (P.goneShown or 0) == 0 then return end
+	if #P.Gone() == 0 and not P.shown then return ns.RefreshWindow() end
+	P.FillList()
+	if not P.shown then P.best.idle.text:SetText(IdleText()) end
 end
 
 -- The switch at the bottom for big finds: they are shown at once instead of at the end of the round.
@@ -239,6 +339,8 @@ function P.Build(f)
 	P.action = ns.GoldButton(ns.FlatButton(best, 190, 58, "primary"))
 	P.action:SetPoint("RIGHT", -16, 0)
 	P.action:SetScript("OnClick", function() VendorFloor_BuyNext() end)
+	P.action:HookScript("OnEnter", function() ns.BuyHover(true) end)
+	P.action:HookScript("OnLeave", function() ns.BuyHover(false) end)
 	best.what = Kit.Text(best, { color = C.muted, justify = "RIGHT" })
 	best.what:SetPoint("TOPRIGHT", P.action, "TOPLEFT", -18, -5)
 	best.profit = Kit.Text(best, { size = 24, justify = "RIGHT" })
@@ -247,6 +349,9 @@ function P.Build(f)
 	best.name:SetPoint("TOPLEFT", best.icon, "TOPRIGHT", 16, -10)
 	best.deal = Kit.Text(best, { template = "GameFontHighlight" })
 	best.deal:SetPoint("BOTTOMLEFT", best.icon, "BOTTOMRIGHT", 16, 10)
+	-- another way brings more than the merchant (Better.lua)
+	best.more = Kit.Text(best, { color = C.gold })
+	best.more:SetPoint("BOTTOMLEFT", best.icon, "BOTTOMRIGHT", 16, 2)
 	best:EnableMouse(true)
 	best:SetScript("OnEnter", function(self)
 		local d = P.shown
@@ -345,12 +450,28 @@ function P.Build(f)
 	P.bought:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 8)
 	P.bought:Hide()
 	P.foot = foot
+	-- the last 7 days and all time below them (P.Sums)
+	P.sums = {}
+	for i = 1, 2 do
+		local row = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+		ns.Flat(row, C.panel, C.line)
+		row:SetHeight(P.H.sum)
+		row:SetPoint("BOTTOMLEFT", i == 1 and foot or P.sums[1], "TOPLEFT", 0, i == 1 and 8 or -1)
+		row:SetPoint("BOTTOMRIGHT", i == 1 and foot or P.sums[1], "TOPRIGHT", 0, i == 1 and 8 or -1)
+		row.text = Kit.Text(row, { template = "GameFontHighlight" })
+		row.text:SetPoint("LEFT", 32, 0)
+		row.gain = Kit.Text(row, { template = "GameFontHighlight", justify = "RIGHT" })
+		row.gain:SetPoint("RIGHT", -12, 0)
+		row:Hide()
+		P.sums[i] = row
+	end
 
 	panel:SetScript("OnUpdate", function(_, passed)
 		P.wait = (P.wait or 0) + passed
 		if P.wait < 0.5 then return end
 		P.wait = 0
 		P.PaintBand()
+		P.TickGone()
 	end)
 end
 
@@ -412,19 +533,36 @@ function P.Click(owner, d, button)
 	ns.Select(d)
 end
 
--- Today's purchases above the bottom row; returns the frame the area above them ends at.
+-- A line of purchases: what, how many, the profit at the right.
+local function PaintSum(row, title, n, gain, left)
+	row.gain:SetText(Kit.Hex(ns.C.muted) .. L["Profit"] .. "|r " .. ns.Money(gain))
+	row.text:SetWidth(max((row:GetWidth() or 0) - (row.gain:GetStringWidth() or 0) - left - 28, 80))
+	Kit.Fit(row.text, title .. " " .. Kit.Hex(ns.C.muted) .. "(" .. n .. ")|r")
+end
+
+-- Today's purchases above the bottom row, the sums between them; returns the frame the area above ends at.
 local function PlaceBought()
+	local sums = P.Sums()
+	local base = sums[1] and P.sums[2] or P.foot
+	-- from the bottom: all time, the last 7 days
+	for i, row in ipairs(P.sums) do
+		local s = sums[#sums + 1 - i]
+		row:SetShown(s ~= nil)
+		if s then PaintSum(row, s[1], s[2], s[3], 32) end
+	end
 	local n, _, gain = P.Today()
 	local fold, open = P.fold, n ~= nil and db.snipeBoughtOpen or false
 	fold:SetShown(n ~= nil)
 	P.bought:SetShown(open)
-	if not n then return P.foot end
+	if not n then return base end
 	fold.chev:SetTexture(P.art .. (open and "chevron_down" or "chevron_right"))
-	fold.gain:SetText(Kit.Hex(ns.C.muted) .. L["Profit"] .. "|r " .. ns.Money(gain))
-	fold.text:SetWidth(max((fold:GetWidth() or 0) - (fold.gain:GetStringWidth() or 0) - 32 - 28, 80))
-	Kit.Fit(fold.text, L["Bought today"] .. " " .. Kit.Hex(ns.C.muted) .. "(" .. n .. ")|r")
+	PaintSum(fold, L["Bought today"], n, gain, 32)
+	local step = base == P.foot and 8 or -1 -- one box with the sums
+	P.bought:ClearAllPoints()
+	P.bought:SetPoint("BOTTOMLEFT", base, "TOPLEFT", 0, step)
+	P.bought:SetPoint("BOTTOMRIGHT", base, "TOPRIGHT", 0, step)
 	fold:ClearAllPoints()
-	local under, gap = open and P.bought or P.foot, open and -1 or 8 -- open: one box with the rows
+	local under, gap = open and P.bought or base, open and -1 or step -- open: one box with the rows
 	fold:SetPoint("BOTTOMLEFT", under, "TOPLEFT", 0, gap)
 	fold:SetPoint("BOTTOMRIGHT", under, "TOPRIGHT", 0, gap)
 	if open then
@@ -468,6 +606,7 @@ function P.Refresh(view, text, enabled)
 	local found = false
 	for _, x in ipairs(view) do found = found or x == d end
 	if not found then d = ns.BestFind(view) end
+	if d ~= P.shown and ns.buyHoverAt then ns.BuyHover(true) end -- another find under the mouse
 	P.shown = d
 	local best, low = P.best, PlaceBought()
 	-- a find always stands at the top in the same height, so that its button never moves; without one the area
@@ -475,12 +614,22 @@ function P.Refresh(view, text, enabled)
 	best:ClearAllPoints()
 	best:SetPoint("TOPLEFT", P.band, "BOTTOMLEFT", 0, -8)
 	best:SetPoint("TOPRIGHT", P.band, "BOTTOMRIGHT", 0, -8)
-	if d then best:SetHeight(P.H.best) else best:SetPoint("BOTTOM", low, "TOP", 0, 8) end
+	-- with missed finds below the area keeps that height, too
+	P.goneShown = #P.Gone()
+	local listed = d ~= nil or P.goneShown > 0
+	if listed then best:SetHeight(P.H.best) else best:SetPoint("BOTTOM", low, "TOP", 0, 8) end
 	P.list:ClearAllPoints()
 	P.list:SetPoint("TOPLEFT", best, "BOTTOMLEFT", 0, -8)
 	P.list:SetPoint("BOTTOMRIGHT", low, "TOPRIGHT", 0, 8)
-	P.list:SetShown(d ~= nil)
+	P.list:SetShown(listed)
 	for _, w in ipairs({ best.icon, best.what, best.profit, best.name, best.deal, P.action }) do w:SetShown(d ~= nil) end
+	local way = d and ns.Better and ns.Better.Of({ id = d.id, link = d.link or d.name, key = type(d.key) == "table" and d.key or nil, pk = d.pk,
+		commodity = d.commodity }, true) or nil
+	best.more:SetShown(way ~= nil)
+	best.name:ClearAllPoints()
+	best.name:SetPoint("TOPLEFT", best.icon, "TOPRIGHT", 16, way and -1 or -10)
+	best.deal:ClearAllPoints()
+	best.deal:SetPoint("BOTTOMLEFT", best.icon, "BOTTOMRIGHT", 16, way and 22 or 10)
 	best.idle:SetShown(d == nil)
 	ns.Flat(best, ns.C.panel, d and ns.C.gold or ns.C.line)
 	if d then
@@ -494,13 +643,17 @@ function P.Refresh(view, text, enabled)
 		local room = max((best:GetWidth() or 0) - side, 80)
 		best.name:SetWidth(room)
 		best.deal:SetWidth(room)
+		if way then
+			best.more:SetWidth(room)
+			Kit.Fit(best.more, ns.Better.Text(way, d.count))
+		end
 		local n = d.count or 1
 		Kit.Fit(best.name, ns.ColouredName(d.link, d.name, d.id) .. (n > 1 and " |cff9d9180×" .. n .. "|r" or ""))
 		Kit.Fit(best.deal, "|cff9d9180" .. L["Buy"] .. "|r " .. ns.Money(d.price or 0) .. "   |cff9d9180" .. L["Vendor pays"] .. "|r " .. ns.Money(d.vendor or 0))
 	else
 		local idle = best.idle
 		idle.title:SetText(P.Running() and L["Watching the auction house"] or L["No find right now"])
-		idle.text:SetText(P.Running() and L["The next find appears here, ready to buy."] or L["Start sniping or run a full scan."])
+		idle.text:SetText(IdleText())
 		P.PlaceIdle()
 	end
 	local rows = {}
@@ -517,7 +670,8 @@ function P.Refresh(view, text, enabled)
 	end
 	local s = db.sort
 	P.list:SetSort(s and s.key or "profit", not s or s.desc)
-	P.list:SetRows(rows)
+	P.live = rows
+	P.FillList()
 	P.list:SetEmpty(L["No further finds."])
 end
 
@@ -585,7 +739,7 @@ function M.Click()
 	if READY[buy.state] then
 		ns.BuyAction()
 	else
-		ns.Select(d)
+		ns.Select(d, true)
 	end
 	-- what the page was asking goes on after it
 	if M.Buying() then

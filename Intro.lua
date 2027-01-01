@@ -13,14 +13,14 @@ local W = 250
 
 -- target: which part of the window; side: where the callout sits relative to it.
 local STEPS = {
-	{ target = "scan", side = "below", title = "Snipe",
-		text = "Start sniping: VendorFloor keeps looking for auctions below what a vendor pays." },
-	{ target = "list", side = "below", title = "Check",
-		text = "The best find stands on top, the next ones in this list. Click one: VendorFloor checks it against the live auctions." },
-	{ target = "action", side = "above", title = "Buy",
-		text = "Click this button to buy. Purchases come by mail: collect them at the mailbox, sell them at a merchant." },
-	{ target = "menu", side = "belowright", title = "Share prices", share = true,
-		text = "Turn on price sharing: VendorFloor players of your faction swap the auction prices they see, so your quick rounds start with the items that bring gold right now. The more players share, the better it works for everyone. Only item prices, no gold or purchases. Settings > Prices switches it off again." },
+	{ target = "scan", side = "below", title = L["Snipe"],
+		text = L["Start sniping: VendorFloor keeps looking for auctions below what a vendor pays."] },
+	{ target = "list", side = "below", title = L["Check"],
+		text = L["The best find stands on top, the next ones in this list. Click one: VendorFloor checks it against the live auctions."] },
+	{ target = "action", side = "above", title = L["Buy"],
+		text = L["Click this button to buy. Purchases come by mail: collect them at the mailbox, sell them at a merchant."] },
+	{ target = "menu", side = "belowright", title = L["Share prices"], share = true,
+		text = L["Turn on price sharing: VendorFloor players of your faction swap the auction prices they see, so your quick rounds start with the items that bring gold right now. The more players share, the better it works for everyone. Only item prices, no gold or purchases. Settings > Prices switches it off again."] },
 }
 
 local box, step
@@ -99,8 +99,8 @@ local function ShowStep(i)
 	local target = Target(ui, s.target)
 	if not target then return end
 	step = i
-	box.title:SetText(L[s.title])
-	box.text:SetText(L[s.text])
+	box.title:SetText(s.title)
+	box.text:SetText(s.text)
 	box.count:SetText(("%d/%d"):format(i, #STEPS))
 	box.next:SetText(s.share and L["Turn on"] or i < #STEPS and L["Next"] or L["Got it"])
 	box.later:SetShown(s.share and true or false)

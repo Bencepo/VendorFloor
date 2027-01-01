@@ -119,4 +119,36 @@ describe("Sell tab: one query for all items", function()
 		assert.equal(0, posted)
 		assert.same({ S.rows[5].id }, sent)
 	end)
+
+	-- Ben, Dec 31: "it never scans all, it starts at 12 of 20"
+	it("asks again what got no answer, says how many are missing and what came at once", function()
+		local timers = {}
+		env.C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+		local function TimeOut() local t = timers timers = {} for _, fn in ipairs(t) do fn() end end
+		browse[3].containsOwnerItem, browse[4].containsOwnerItem = true, true
+		ns.SellScanAll(true)
+		Answer()
+		ns.SellScanTick()
+		assert.equal("38 of 40 priced at once. Now the rest: 1 of 2 …", ns.sideStatus.sell)
+		assert.equal(103, S.search.id)
+		TimeOut()
+		ns.SellScanTick()
+		assert.equal(104, S.search.id)
+		ns.sellTest.OnEvent(nil, "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 104 })
+		ns.SellScanTick()
+		assert.same({ 103, 104, 103 }, sent) -- once more
+		assert.truthy(ns.sideStatus.sell:find("2 of 2", 1, true))
+		TimeOut()
+		ns.SellScanTick()
+		assert.is_nil(S.all)
+		assert.truthy(ns.sideStatus.sell:find("Scanned: 39 of 40", 1, true))
+	end)
+
+	it("the line keeps the result of the scan while the row to post is searched", function()
+		ns.SellScanAll(true)
+		Answer()
+		ns.SellScanTick()
+		assert.equal("Scanned: 40 items.", ns.sideStatus.sell)
+		assert.is_true(S.search.summary)
+	end)
 end)

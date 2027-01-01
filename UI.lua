@@ -17,8 +17,8 @@ local FullWait = ns.FullWait
 ---------------------------------------------------------------------------
 
 local TAB_HINT = {
-	vendor = "Auctions below what a merchant pays. Scan, or a full scan every 15 minutes.",
-	craft = "Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it. \"Professions\" picks which professions are shown.",
+	vendor = L["Auctions below what a merchant pays. Scan, or a full scan every 15 minutes."],
+	craft = L["Your learned recipes that make a profit: product (auction house after the cut, or merchant) minus reagents (auction house or merchant, whichever is cheaper). Open each profession window once so VendorFloor can read your recipes. \"Prices\" looks up the current price of each reagent and product; full scans and merchants you visit add to it. \"Professions\" picks which professions are shown."],
 }
 
 -- Result list columns (built in BuildUI): price, value, profit per unit, net profit and quantity per row.
@@ -35,12 +35,14 @@ end
 -- needs more for "Undercut by" (amount, arrow and verdict) and less for the time left (Ben, Dec 28:
 -- the amounts of two columns touched).
 local COL_ORDER, COL_GAP = { "qty", "profit", "unit", "value", "price" }, 14
-ns.COL_GAP = COL_GAP
 ns.COL_WIDTHS = {
 	default = { qty = 44, profit = 100, unit = 96, value = 104, price = 104 },
 	auctions = { qty = 44, profit = 80, unit = 150, value = 104, price = 104 },
 	sell = { qty = 44, profit = 100, unit = 96, value = 104, price = 172 }, -- the price or why there is none
 }
+-- The Sell list's rows are taller: under a price stands in small what it comes from (Ben, Dec 30; SellRows.lua).
+ns.ROW_HEIGHTS = { sell = 32 }
+function ns.RowHeight() return ns.ROW_HEIGHTS[ns.ui and ns.ui.colKind or "default"] or ROW_HEIGHT end
 function ns.LayoutColumns(auctions, sell)
 	local ui = ns.ui
 	local kind = auctions and "auctions" or sell and "sell" or "default"
@@ -49,17 +51,29 @@ function ns.LayoutColumns(auctions, sell)
 	ui.colKind = kind
 	local widths = ns.COL_WIDTHS[kind]
 	local x = -6
+	for i, row in ipairs(ui.rows) do
+		row:SetHeight(ns.RowHeight())
+		row:SetPoint("TOPLEFT", 12, -ns.LIST_TOP() - (i - 1) * ns.RowHeight())
+		row.colX = row.colX or {}
+	end
 	for _, key in ipairs(COL_ORDER) do
 		local w = widths[key]
 		ui.hdrCells[key]:SetWidth(w)
 		for _, row in ipairs(ui.rows) do
 			local fs = row[key]
+			row.colX[key] = x
 			fs:ClearAllPoints()
 			fs:SetPoint("RIGHT", x, 0)
 			fs:SetWidth(w - COL_GAP)
 		end
 		x = x - w
 	end
+	-- the name ends at the column's edge, not at the price: that one moves up for its note
+	for _, row in ipairs(ui.rows) do
+		row.nameX = x + COL_GAP - 6
+		row.name:SetPoint("RIGHT", row, "RIGHT", row.nameX, 0)
+	end
+	ns.LayoutRows()
 end
 
 -- Profit per unit: net profit spread over the units (several price levels: the average),
@@ -312,17 +326,17 @@ local function RefreshCraft()
 	end
 	ns.cachedView, ns.cachedCraft = list, true
 	ns.ui.empty:SetShown(#list == 0)
-	ns.ui.empty:SetText(L[TAB_HINT.craft])
+	ns.ui.empty:SetText(TAB_HINT.craft)
 	ns.RenderRows()
 	local all = ns.CraftProfessions and ns.CraftProfessions() or {}
 	local on = ns.CraftProfessions and ns.CraftProfessions(true) or all
 	local profText = table.concat(on, ", ")
 	-- first: the button takes its room from the summary's line, which is fitted to what is left
 	if ns.CraftPlan then ns.CraftPlan.UpdateIgnored(true) end
-	local short = L[#list == 1 and "1 craft with profit" or "%d crafts with profit"]:format(#list)
+	local short = (#list == 1 and L["1 craft with profit"] or L["%d crafts with profit"]):format(#list)
 	local summary = ns.ui.summary
 	ns.FitLine(summary, #list == 0 and "" or profText == "" and short
-		or L[#list == 1 and "1 craft with profit; %s" or "%d crafts with profit; %s"]:format(#list, profText))
+		or (#list == 1 and L["1 craft with profit; %s"] or L["%d crafts with profit; %s"]):format(#list, profText))
 	-- still too long in the smallest font: without the professions (the button's menu lists them)
 	local room = summary.GetWidth and summary:GetWidth()
 	local need = summary.GetUnboundedStringWidth and summary:GetUnboundedStringWidth()
@@ -495,7 +509,7 @@ ns.Refresh = function()
 	ns.cachedView, ns.cachedCraft = view, false
 	ns.ui.empty:SetShown(#view == 0)
 	ns.ui.empty:SetText(full.active and L["Full scan running: every auction is read at once. The first finds appear in about a minute."]
-		or L[TAB_HINT[curTab] or TAB_HINT.vendor])
+		or TAB_HINT[curTab] or TAB_HINT.vendor)
 	ns.RenderRows()
 
 	-- summary: what the whole list of this tab would cost and bring
@@ -511,7 +525,7 @@ ns.Refresh = function()
 	local text, enabled = ns.BuyButtonState(view)
 	ns.ui.action:SetText(text)
 	ns.ui.action:SetEnabled(enabled)
-	ns.ReadyCue(enabled)
+	ns.ReadyCue(enabled and (buy.state == "item_ready" or buy.state == "commodity_ready" or buy.state == "quote_ok"))
 	if ns.Snipe then ns.Snipe.Refresh(view, text, enabled) end
 end
 
@@ -519,8 +533,15 @@ end
 function ns.BuyButtonState(view)
 	local state, text, enabled = buy.state, L["Click a find"], false
 	if not state or buy.purpose == "check" then
-		if ns.selected and deals[ns.selected.k] and Shown(ns.selected) then text, enabled = L["Check"], true
-		elseif view[1] then text, enabled = L["Check"], true end
+		-- the find a click takes (Buy.lua VendorFloor_BuyNext). The text says what the click does: a find checked
+		-- before is bought at once, "Check" is left for one never checked (Ben, Dec 30)
+		local d = ns.selected and deals[ns.selected.k] and Shown(ns.selected) and ns.selected or view[1] and ns.BestFind(view)
+		if d then
+			local kind, qty, cost = ns.QuickBuy(d)
+			enabled = true
+			text = kind == "item" and L["Buy: %d× for %s"]:format(qty, Money(cost))
+				or kind == "commodity" and L["Get quote: %d× (about %s)"]:format(qty, Money(cost)) or L["Check"]
+		end
 	elseif state == "verifying" then
 		text = L["Checking …"]
 	elseif state == "item_ready" then
@@ -568,16 +589,15 @@ local function AgoText(at)
 end
 
 -- What the Full scan pill shows: "run" (with fraction or nil), "done" (for ns.FULL_DONE_SHOW
--- seconds after the end), "ready", "busy" (a purchase under way) or "wait" (with the seconds left).
+-- seconds after the end), "ready", "busy" (clicked during a purchase, it starts after that) or "wait" (with the seconds left).
 -- Kept apart for the tests.
 function ns.FullRoundState()
-	if ns.FullAgain() then return "again" end
 	if full.active then
 		return "run", ns.FullFraction()
 	end
 	if full.doneAt and GetTime() - full.doneAt < (ns.FULL_DONE_SHOW or 5) then return "done" end
 	if not ns.FullReady() then return "wait", FullWait() end
-	if buy.state and buy.purpose ~= "check" then return "busy" end
+	if ns.fullWant then return "busy" end
 	if ns.fullWarm then return "warm", GetTime() - ns.fullWarm.at end
 	return "ready"
 end
@@ -691,8 +711,6 @@ function ns.BuildFullPill(f, UI)
 			return L["Full scan %s"]:format(("%d:%02d"):format(floor((v or 0) / 60), (v or 0) % 60))
 		elseif state == "done" then
 			return L["Full scan done"]
-		elseif state == "again" then
-			return L["Click again"]
 		elseif state == "warm" then
 			return L["Waiting %d s"]:format(floor(v))
 		end
@@ -711,7 +729,7 @@ function ns.BuildFullPill(f, UI)
 	function b:Measure()
 		SetFontSize(PILL_FONT[self.compact and 2 or 1])
 		local widest = 0
-		for _, s in ipairs({ self:Label("ready"), self:Label("wait", 3599), self:Label("run", 1), self:Label("done"), L["Full scan …"], L["Waiting %d s"]:format(88), self:Label("again"), self:Label("warm", 188) }) do
+		for _, s in ipairs({ self:Label("ready"), self:Label("wait", 3599), self:Label("run", 1), self:Label("done"), L["Full scan …"], L["Waiting %d s"]:format(88), self:Label("warm", 188) }) do
 			text:SetText(s)
 			widest = max(widest, text:GetStringWidth() or 0)
 		end
@@ -743,7 +761,7 @@ function ns.BuildFullPill(f, UI)
 		local w = self.w or PILL_W
 		self.fillW = PlaceFill(self.share, w - 2, PILL_H - 2)
 		local rc, tc, ic, fc, fa
-		if state == "ready" or state == "again" or state == "warm" then
+		if state == "ready" or state == "warm" then
 			rc, tc, ic = ac, ac, ac
 		elseif state == "run" then
 			rc, tc, ic, fc, fa = dim, C.text, C.text, ac, 0.38
@@ -771,15 +789,15 @@ function ns.BuildFullPill(f, UI)
 		icon:SetPoint("CENTER", self, "LEFT", floor((w - total) / 2 + PILL_ICON / 2 + 0.5), 0)
 		text:ClearAllPoints()
 		text:SetPoint("LEFT", self, "LEFT", floor((w - total) / 2 + PILL_ICON + PILL_GAP + 0.5), 0)
-		self:SetEnabled(state == "ready" or state == "again" or state == "warm")
+		self:SetEnabled(state == "ready" or state == "warm")
 	end
 	b:SetScript("OnClick", function()
 		local state = ns.FullRoundState()
-		if state == "ready" or state == "again" or state == "warm" then ns.StartFull() end
+		if state == "ready" or state == "warm" then ns.StartFull() end
 	end)
 	b:SetScript("OnEnter", function(self)
 		local state, v = ns.FullRoundState()
-		if state == "ready" or state == "again" then ns.FullHover(true) end
+		if state == "ready" then ns.FullHover(true) end
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(L["Full scan"], 1, 1, 1)
 		GameTooltip:AddLine(L["Every auction of the auction house at once: prices, variants and Waylaid prices. The auction house allows one every 15 minutes."], nil, nil, nil, true)
@@ -791,13 +809,11 @@ function ns.BuildFullPill(f, UI)
 		elseif state == "done" then
 			GameTooltip:AddLine(L["Full scan done"], 1, 0.82, 0)
 			GameTooltip:AddDoubleLine(L["Available again in"], ("%d:%02d"):format(floor(FullWait() / 60), FullWait() % 60), 0.8, 0.8, 0.8, 1, 1, 1)
-		elseif state == "again" then
-			GameTooltip:AddLine(L["Full scan: a search was still under way. Click again."], 1, 0.82, 0, true)
 		elseif state == "warm" then
 			GameTooltip:AddLine(L["Full scan: the auction house needs a moment after a long break. It starts by itself, usually within two minutes."], 1, 0.82, 0, true)
 			GameTooltip:AddLine(L["Click: ask again now."], 0.7, 0.7, 0.7, true)
 		elseif state == "busy" then
-			GameTooltip:AddLine(L["Full scan: finish the purchase first."], 1, 0.82, 0, true)
+			GameTooltip:AddLine(L["Full scan: starts right after the purchase."], 1, 0.82, 0, true)
 		else
 			GameTooltip:AddLine(L["Click: start the full scan."], 0.7, 0.7, 0.7, true)
 		end
@@ -855,7 +871,9 @@ local AHT = {
 function AHT.Layout(f)
 	f = f or ns.ui
 	if not f or not f.rows then return end
-	ns.ROWS = max(3, min(AHT.maxRows, floor((f.body:GetHeight() - AHT.top - AHT.bottom) / ROW_HEIGHT)))
+	local high = f.body:GetHeight()
+	if type(high) ~= "number" then return end
+	ns.ROWS = max(3, min(AHT.maxRows, floor((high - AHT.top - AHT.bottom) / ns.RowHeight())))
 	for i = ns.ROWS + 1, AHT.maxRows do f.rows[i]:Hide() end
 end
 
@@ -872,6 +890,7 @@ function ns.PlaceBody()
 	ns.ui.body:SetPoint("BOTTOMRIGHT", 0, ns.DayBar and ns.DayBar.Room() or 0)
 end
 function ns.LayoutRows() AHT.Layout() end
+function ns.LIST_TOP() return AHT.top end
 
 local function PlaceWindow()
 	ns.ui:ClearAllPoints()

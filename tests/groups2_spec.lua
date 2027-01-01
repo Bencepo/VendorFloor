@@ -817,23 +817,34 @@ describe("groups, round 2", function()
 	end)
 
 	it("a price that is not the exact live low or your own is tagged and explained", function()
-		assert.is_nil(ns.SellSourceTag({ price = 5, rule = "low" }))
-		assert.is_nil(ns.SellSourceTag({ price = 5, rule = "yours" }))
-		assert.is_nil(ns.SellSourceTag({ price = 5, rule = "substitute", hold = true }))
-		assert.equal("~", ns.SellSourceTag({ price = 5, rule = "low", lowOld = true }))
-		assert.equal("grp", ns.SellSourceTag({ price = 5, rule = "group" }))
-		assert.equal("mkt", ns.SellSourceTag({ price = 5, rule = "market" }))
+		assert.is_nil(ns.SellPriceNote({ price = 5, rule = "low" }))
+		assert.is_nil(ns.SellPriceNote({ price = 5, rule = "yours" }))
+		assert.is_nil(ns.SellPriceNote({ price = 5, rule = "substitute", hold = true }))
+		assert.is_nil(ns.SellPriceNote({ price = 5, rule = "low", lowOld = true }))
+		assert.equal("last scan", ns.SellLowNote({ low = 5, lowOld = true }))
+		assert.equal("too high, ignored", ns.SellLowNote({ tooHigh = 5 }))
+		assert.equal("too low, ignored", ns.SellLowNote({ ignored = 5 }))
+		assert.is_nil(ns.SellLowNote({ low = 5 }))
+		assert.equal("2 tries unsold", (ns.SellPriceNote({ price = 5, rule = "similar", lowered = 9, history = { fails = 2 } })))
+		assert.equal("30 h unsold", (ns.SellPriceNote({ price = 5, rule = "low", lowered = 9, staleHours = 30 })))
+		assert.equal("from your group", ns.SellPriceNote({ price = 5, rule = "group" }))
+		assert.equal("usual price", ns.SellPriceNote({ price = 5, rule = "market" }))
 		local ref = { name = "Bandit's Gloves of the Eagle", level = 22, listed = 1021 }
 		local p = { price = 1021, rule = "substitute", sub = ref, subCount = 3 }
-		assert.equal("sim", ns.SellSourceTag(p))
+		assert.equal("like similar items", ns.SellPriceNote(p))
 		local text = ns.SellSourceText(p)
 		assert.truthy(text:find("Capped by a similar item: Bandit's Gloves of the Eagle, lvl 22", 1, true))
 		assert.truthy(text:find("(references: 3)", 1, true))
-		local row = env.CreateFrame("Button")
-		row.name, row.price = row:CreateFontString(), row:CreateFontString()
-		row.price.GetStringWidth = function() return 60 end
+		local said, shown = nil, nil
+		local note = setmetatable({ SetText = function(_, t) said = t end, Show = function() shown = true end, Hide = function() shown = false end,
+			IsShown = function() return shown end, GetFont = function() end }, { __index = function() return function() end end })
+		local text2 = setmetatable({}, { __index = function() return function() end end })
+		local row = { name = text2, price = text2, value = text2, CreateFontString = function() return note end }
 		ns.DecorateRow(row, { plan = p, id = 901, name = "x", key = "x" })
-		assert.is_not_nil(row.srcTag)
+		assert.equal("like similar items", said)
+		assert.is_true(shown)
+		ns.DecorateRow(row, { plan = { price = 5, rule = "low", low = 5 }, id = 901, name = "x", key = "x" })
+		assert.is_false(shown)
 	end)
 
 	local function KnightCape()
@@ -855,7 +866,7 @@ describe("groups, round 2", function()
 		assert.is_nil(p.vendor)
 		assert.is_falsy(p.hold)
 		assert.equal(600, p.price)
-		assert.equal("new", ns.SellSourceTag(p))
+		assert.equal("no offers yet", ns.SellPriceNote(p))
 	end)
 
 	it("the reference search widens step by step and names the step", function()
@@ -919,6 +930,32 @@ describe("groups, round 2", function()
 		for _, key in ipairs({ "value", "unit", "profit" }) do
 			ns.db.sellSort = { key = key, desc = true }
 			assert.equal(3, #Names())
+		end
+	end)
+
+	it("sorted by price: what can be posted first, then by why there is no price", function()
+		local rows, plans = {}, {
+			Listed = { price = 9000, post = 1, waits = true, up = 1 }, Cost = { price = 8000, post = 1, hold = true, floorBy = "breakeven" },
+			Usual = { price = 100, post = 1, hold = true, floorBy = "market" }, Vendor = { price = 7000, post = 1, vendor = true },
+			Dust = { price = 50, post = 1, vendor = true, deOut = true }, None = { post = 1 },
+			Cheap = { price = 200, post = 1 }, Dear = { price = 600, post = 1 }, Listed2 = { price = 9500, post = 1, waits = true, up = 1 },
+		}
+		local n = 0
+		for name in pairs(plans) do
+			n = n + 1
+			Item(970 + n, name, 100, 2, 7, "INVTYPE_WEAPON")
+			bags[n] = { itemID = 970 + n, stackCount = 1, hyperlink = Link(970 + n, name) }
+		end
+		env.C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 9 or 0 end
+		ns.SellPlan = function(r) return plans[r.name] end
+		ns.db.tab = "sell"
+		for _, key in ipairs({ "price", "profit" }) do
+			ns.db.sellSort = { key = key, desc = true }
+			for i, r in ipairs(ns.SellScan()) do rows[i] = r.name end
+			assert.same({ "Dear", "Cheap", "Listed2", "Listed", "Usual", "Cost", "Dust", "Vendor", "None" }, rows)
+			ns.db.sellSort.desc = false
+			for i, r in ipairs(ns.SellScan()) do rows[i] = r.name end
+			assert.same({ "Cheap", "Dear", "Listed", "Listed2", "Usual", "Cost", "Dust", "Vendor", "None" }, rows)
 		end
 	end)
 

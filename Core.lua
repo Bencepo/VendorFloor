@@ -75,6 +75,8 @@ local defaults = {
 	confirmOver = 50,
 	bigOn = true,         -- big finds shown at once, the round waits (BigFind.lua, round 23)
 	bigProfit = 2500,     -- big find: profit from 25 silver (copper)
+	snipeSums = false,    -- the last 7 days and all time under "Bought today" on the Snipe page (Snipe.lua P.Sums)
+	snipeGone = true,     -- missed finds stay on the Snipe page for 30 s (Snipe.lua P.GONE)
 	groupLoopPause = 30,  -- Buy > Groups, continuous mode: seconds between two rounds
 	groupMinProfit = 0,   -- Buy > Groups: the least profit of a find, in copper; a group's own counts when it is higher
 	groupTied = 0,        -- Buy > Groups: the most gold in unsold gear of one suffix (0: no limit)
@@ -459,7 +461,8 @@ function ns.FullFirst()
 end
 
 function ns.FlushSend()
-	if not ns.pendingSend or ns.FullFirst() or (ns.CancelFirst and ns.CancelFirst()) then return false end
+	if not ns.pendingSend or ns.FullFirst() or (ns.CancelFirst and ns.CancelFirst())
+		or (ns.BuyFirst and ns.BuyFirst()) then return false end
 	local now = GetTime()
 	if AH.IsThrottledMessageSystemReady() or now - ns.pendingAt > SEND_FORCE then
 		local fn = ns.pendingSend

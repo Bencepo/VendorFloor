@@ -12,14 +12,16 @@
 - **It goes on while you do something else.** On Buy and Sell a small window keeps the best find and its buy button in view.
 - **Your minimums.** One for the whole find, one per unit, so goods that earn a copper apiece stay out.
 - **Big finds at once.** A large find is checked first and shown the moment it is confirmed, with sound.
+- **Missed finds stay in sight.** What was gone before you could buy it stays in the list for 30 seconds, struck through.
+- **Watch the number go up.** The profit of today's purchases, and if you like of the last 7 days and of all time.
 
 ## Buy
 
-- **Search.** The game's categories, suggestions while you type, filters, and the usual price next to the cheapest one. One click per purchase, stackable goods by amount.
+- **Search.** The game's categories, suggestions while you type, filters, and the usual price next to the cheapest one. One click per purchase, stackable goods by amount. Set a number for goods that do not stack and the button counts along. Ctrl-click tries gear on.
 - **Groups.** Name what you want to sell again, such as one-hand weapons "of the Monkey", level 1-30, or a list of materials. A full scan or a live search shows what is on sale clearly below its value.
 - **Disenchant, watchlist, Market Flips.** Three ready-made groups: gear below its disenchant value, items up to your own limit, and auctions far below their usual price.
 - **Crafting.** Which recipes make a profit right now, what is missing of the stock you set, and the reagents one click at a time.
-- **Waylaid crates and writs.** What each one costs per favor or reputation, with a goal planner and a short turn-in route.
+- **Waylaid crates and writs.** What each one costs per favor or reputation, with a goal planner and a short turn-in route. It takes only writs your level allows and says what you pay first and what comes back.
 - **Shopping lists and price history.** Named lists with limits, import and export as text; 21 days of prices as a chart and a table.
 
 ## Sell
@@ -32,7 +34,7 @@
 ## Also
 
 - **Item card:** right-click an item in any list. What is left of it at the auction house, disenchanted or at a merchant, next to what you paid and your own sales.
-- **Mailbox:** sold, bought, expired and cancelled auctions at a glance, with the profit of every sale, collected with one click.
+- **Mailbox:** sold, bought, expired and cancelled auctions at a glance, with the profit of every sale, collected with one click. Read and send letters there, too: your characters stand in a list, and more than 12 items go out in several letters by themselves.
 - **Today** (`/vf today`): what is worth doing now, the most gold first.
 - **One key for everything:** a key binding or a macro clicks the main button of every page.
 - **Only want to snipe?** Buy and Sell can be switched off.

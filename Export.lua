@@ -359,7 +359,7 @@ local function MinimapClick(button)
 end
 
 local function RowProfit(row)
-	return row and floor((row.sold or 0) - (row.soldCost or 0)) or 0
+	return row and floor(ns.LedgerProfit(row)) or 0
 end
 
 local function MinimapTooltip(tip)

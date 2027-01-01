@@ -319,6 +319,21 @@ function M.Alone(row, ratio, refs)
 	return both, asked, sold
 end
 
+-- Nobody else lists it and yours ran out: M.STEP less than the lowest price that did, after every try, until it sells
+-- (then it starts anew). Never without a margin: M.MARGIN of what you paid is left after the cut and the deposit; one
+-- that ran out below that already stays there. least: the break-even, the vendor level, your own floor.
+-- Ben, Dec 29; his gear without a competitor, tried again: at the same price 12 of 115 sold, 5 to 20 % lower 7 of 50,
+-- over 20 % lower 10 of 24.
+M.STEP, M.MARGIN = 0.25, 0.1
+function M.Descend(row, p, h, least)
+	-- an auction left out as unrealistic asks more, it does not make yours the only one (Ben, Dec 30, "Tracker's Gloves
+	-- of the Beast": 66s next to one at 2g 48s): the small steps of ns.ResalePrice then
+	if row.commodity or p.ignored or p.tooHigh or not (h and h.lowest) then return nil end
+	local paid = p.basis ~= "vendor" and p.cost or 0
+	local margin = min(Coin(ceil(p.breakEven + paid * M.MARGIN / AH_CUT), true), h.lowest)
+	return max(Coin(floor(h.lowest * (1 - M.STEP))), margin, least)
+end
+
 -- The least a purchase is offered at while nobody competes: the break-even, the deposits until it sells (from
 -- the hours your gear takes, GroupLearn.lua, at most 6 posts) and the minimum profit of Buy > Groups.
 function M.Worthwhile(row, p)
@@ -445,7 +460,8 @@ end
 -- least 1, at most what is in the bags); the rest waits. Without a sales speed: everything.
 -- Returns a table: price, rule, low, lowOld, mv, breakEven, basis, floor, floorBy, hold, units,
 -- post, perDay, perDayFrom, deposit, postDeposit, paid.
-function ns.SellPlan(row)
+-- sunk, unfloored: the second look of M.Fell (what you paid does not count; the 80 % floor does not hold it).
+local function Plan(row, sunk, unfloored)
 	local p = row.plan or {}
 	row.plan = p
 	wipe(p)
@@ -463,7 +479,11 @@ function ns.SellPlan(row)
 	-- prices): with the first one posted, the second was counted with its own purchase alone
 	local up, upCount
 	if ns.OwnUp then up, upCount = ns.OwnUp(row) end
-	p.breakEven, p.basis, p.cost, p.paid = ns.BreakEven(row.id, p.deposit, units, ns.OwnKey(row), (row.count or 1) + (upCount or 0))
+	if sunk then
+		p.breakEven, p.basis = ceil((VendorPrice(row.id) * units + max(p.deposit, 0)) / units / AH_CUT - 1e-6), "vendor"
+	else
+		p.breakEven, p.basis, p.cost, p.paid = ns.BreakEven(row.id, p.deposit, units, ns.OwnKey(row), (row.count or 1) + (upCount or 0))
+	end
 	p.breakEven, p.up = Coin(p.breakEven, true), upCount
 	p.perDay, p.perDayFrom = PerDay(row)
 	-- everything goes up (round 8, Ben: with many of an item only a few were posted): a commodity in
@@ -471,7 +491,7 @@ function ns.SellPlan(row)
 	p.post = units
 	p.copies = row.count or 1
 	p.postDeposit = units > 0 and floor(p.deposit * p.post / units + 0.5) or p.deposit
-	local flipMV = select(3, ns.FlipHolding(row.id))
+	local flipMV = not sunk and select(3, ns.FlipHolding(row.id)) or nil
 	local low, old, search = LowOf(row)
 	-- the robust value and the plausible low (round 14): an outlier low is shown, never matched
 	p.mv = flipMV or MarketValueOf(row)
@@ -481,7 +501,7 @@ function ns.SellPlan(row)
 		pk = PriceKey(row), low = low or false, list = search and search.list, fallback = not flipMV and p.mv or nil })
 	low = src == "listing" and value or nil
 	-- a remembered target (below) is as good a reference as a flip's market value
-	local basis = flipMV or ns.Targets and (ns.Targets.Get(row.id)) or nil
+	local basis = flipMV or not sunk and ns.Targets and (ns.Targets.Get(row.id)) or nil
 	if low and M.Fantasy(row, low, basis, p.robust, p.robustDays, p.robustFrom) then p.tooHigh, low = low, nil end
 	if p.tooHigh then
 		old = nil
@@ -513,7 +533,7 @@ function ns.SellPlan(row)
 	-- counted with. Proposed as it is, never below the break-even; a current low above it is matched.
 	-- A low below it is matched further down while it pays; one that does not is only shown (p.below).
 	local target, tUnits, tKind = nil, nil, nil
-	if ns.Targets then target, tUnits, tKind = ns.Targets.Get(row.id) end
+	if ns.Targets and not sunk then target, tUnits, tKind = ns.Targets.Get(row.id) end
 	if target then
 		target = max(Coin(target, true), p.breakEven)
 		p.target, p.targetUnits, p.targetKind = target, tUnits, tKind
@@ -658,6 +678,11 @@ function ns.SellPlan(row)
 		p.lead = lead > least and h.limit and h.limit < lead and lead or nil
 		local price, unsold = ns.ResalePrice(p.price, histKey, max(least, lead))
 		if unsold then p.lowered, p.unlowered, p.staleHours, p.price = unsold.failed, p.price, unsold.stale, price end
+		-- nobody else lists it: a big step down after each try, down to a margin (M.Descend)
+		local ask = not p.low and M.Descend(row, p, h, least)
+		if ask and ask < p.price then
+			p.unlowered, p.lowered, p.staleHours, p.price, p.stepped = p.unlowered or p.price, h.lowest, nil, ask, true
+		end
 	end
 	Lower()
 	if own then p.suggested, p.price, p.rule, p.vendor, p.lowered = p.price, own, "yours", nil, nil p.lead = nil end
@@ -679,7 +704,7 @@ function ns.SellPlan(row)
 		if p.price < p.floor and p.basis == "vendor" then p.vendor, p.ahPrice, p.price = p.rule, p.price, vendor end
 	elseif target then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
-	elseif share and share > p.breakEven and not M.SoldNear(p) then
+	elseif share and share > p.breakEven and not unfloored and not M.SoldNear(p) then
 		p.floor, p.floorBy = share, "market"
 	else
 		p.floor, p.floorBy = p.breakEven, "breakeven"
@@ -741,6 +766,90 @@ function ns.SellPlan(row)
 	return p
 end
 
+-- Tied up for too long (Ben, Dec 31: "7 days are too long for tied-up capital, go down to 3"): what you paid is spent,
+-- holding does not bring it back. A row held or stuck at its break-even is looked at once more without it:
+--   "low":   every day with a listing since you bought it (M.MARKS of them, today's low too) was below what it holds
+--            for. The day of the purchase never counts: its lowest price is the one you bought (Ben's data: 47 of 145
+--            purchases looked fallen the day after, 16 were).
+--   "tries": M.PROOFS of yours ran out since the last sale, and nobody asks less than the break-even.
+-- Both only M.TIED days after the purchase. Then it goes up at what the market pays, or the merchant or disenchanting
+-- when they bring more. The 80 % floor (also for items of your own) lets go after M.TIED days with a lower low.
+-- Never with a price or floor of your own. Still your click, with the loss shown.
+M.TIED, M.MARKS, M.LOOK = 3, 2, 7
+
+-- Was the lowest price of each of the last days below limit? since: a time, only later days count.
+function M.LowsUnder(pk, limit, since, need, now)
+	local days = pk and db and type(db.lowDays) == "table" and db.lowDays[pk]
+	if type(days) ~= "table" then return false end
+	local today, n = floor(now / 86400), 0
+	local first = max(today - M.LOOK + 1, since and floor(since / 86400) + 1 or 0)
+	for d = first, today do
+		local v = days[d]
+		if type(v) == "number" and v > 0 then
+			if v >= limit then return false end
+			n = n + 1
+		end
+	end
+	return n >= need
+end
+
+-- When the units held were bought: the first and the last purchase; nil: not bought to sell again.
+function M.Bought(row, held)
+	local first, last
+	local f = db and db.flipBought and db.flipBought[row.id]
+	if f and (f.units or 0) > 0 and f.ts then first, last = f.ts, f.ts end
+	local a, b
+	if ns.Paid and ns.Paid.When then a, b = ns.Paid.When(ns.OwnKey(row), held) end
+	if a then first, last = min(first or a, a), max(last or b, b) end
+	return first, last
+end
+
+function M.Fell(row, p)
+	if not p.price or p.vendor or p.rule == "yours" or p.floorBy == "yours" or p.basis == "craft" then return nil end
+	local now = time()
+	local first, last = M.Bought(row, (row.count or 1) + (p.up or 0))
+	if p.hold and p.floorBy == "market" and p.low then
+		return M.LowsUnder(PriceKey(row), p.floor, last, M.TIED, now) and "open" or nil
+	end
+	if not (first and p.basis == "flip") or now - first < M.TIED * 86400 then return nil end
+	if p.low and p.low < p.breakEven then
+		return M.LowsUnder(PriceKey(row), p.breakEven, last, M.MARKS, now) and "low" or nil
+	end
+	return p.history and (p.history.fails or 0) >= M.PROOFS and "tries" or nil
+end
+
+function ns.SellPlan(row)
+	local p = Plan(row)
+	local why = M.Fell(row, p)
+	if why == "open" then
+		local floorWas = p.floor
+		p = Plan(row, nil, true)
+		p.opened = not p.hold and floorWas or nil
+		return p
+	elseif not why then
+		return p
+	end
+	local was, breakEven, cost, paid, basis = p.price, p.breakEven, p.cost, p.paid, p.basis
+	local held = p.hold
+	p = Plan(row, true, true)
+	-- step by step: what similar items or a merchant bring is no answer to three tries at the break-even alone
+	local vendor, h = VendorPrice(row.id), p.history
+	if why == "tries" and p.price and not p.low and h and h.lowest then
+		local ask = Coin(floor(h.lowest * (1 - M.STEP)))
+		if (p.vendor or p.price < ask) and ask > M.VendorLimit(vendor, p.breakEven) and floor(ask * AH_CUT) > max(vendor, M.Disenchant(row)) then
+			p.unlowered, p.lowered, p.stepped, p.price, p.rule = was, h.lowest, true, ask, "market"
+			p.vendor, p.deOut, p.ahPrice, p.odds, p.oddsFails, p.hold = nil, nil, nil, nil, nil, false
+			p.waits = ns.SellWaits(row) or nil
+		end
+	end
+	-- it brought nothing new: as it was
+	if not p.price or p.hold and not p.vendor or not p.vendor and not held and p.price >= was then return Plan(row) end
+	p.breakEven, p.cost, p.paid, p.basis = breakEven, cost, paid, basis
+	local loss = floor((cost or 0) - (p.vendor and p.price or p.price * AH_CUT) + 0.5)
+	p.fell, p.loss = why, loss > 0 and loss or nil
+	return p
+end
+
 local RULE_TEXT = {
 	market = L["the market value"],
 	cap = L["%d%% above the current low (cap)"],
@@ -771,16 +880,32 @@ function ns.SellRuleText(p)
 	return text
 end
 
--- A short tag before the price in the list when it is neither the exact item's live low nor your own
--- price; nil: none (also for held rows, which show no amount).
-local SOURCE_TAG = { substitute = L["sim"], similar = L["sim"], group = L["grp"], market = L["mkt"], cap = L["cap"],
-	target = L["tgt"], sold = L["sold"], new = L["new"], same = L["own"] }
 local STEP_TEXT = { L["same suffix, level ±3"], L["same suffix, level ±5"], L["same stats, level ±5"],
 	L["any suffix, level ±5"] }
-function ns.SellSourceTag(p)
-	if not (p and p.price) or p.vendor or p.hold or p.waits then return nil end
-	if p.rule == "low" then return p.lowOld and "~" or nil end
-	return SOURCE_TAG[p.rule]
+-- What a price in the list comes from, small under it (Ben, Dec 30, sketch "vf_sell_preisherkunft" B; the short tags
+-- "sim", "mkt" and so on explained nothing). nil: the current low, your own price, or no price at all, which says why
+-- itself. The second value: it was changed by what your auctions did.
+local SOURCE_NOTE = { substitute = L["like similar items"], similar = L["like similar items"], group = L["from your group"],
+	market = L["usual price"], cap = L["capped by the low"], target = L["your target"], sold = L["your last sales"],
+	new = L["no offers yet"], same = L["same as yours"] }
+function ns.SellPriceNote(p)
+	if not (p and p.price) or p.vendor or p.hold or p.waits or p.rule == "yours" then return nil end
+	if p.loss then return L["at a loss of %s"]:format(Money(p.loss)), true end
+	if p.fell == "low" or p.opened then return L["market fell"], true end
+	if p.lowered then
+		if p.staleHours then return L["%d h unsold"]:format(p.staleHours), true end
+		local n = p.history and p.history.fails or 0
+		return n > 1 and L["%d tries unsold"]:format(n) or n == 1 and L["1 try unsold"] or L["ran out unsold"], true
+	end
+	if p.raised then return L["raised to cover your cost"], true end
+	return SOURCE_NOTE[p.rule]
+end
+
+-- The same under the current low: an offer that does not count, or one that was not looked up now.
+function ns.SellLowNote(p)
+	if not p then return nil end
+	if p.low then return p.lowOld and L["last scan"] or nil end
+	return p.tooHigh and L["too high, ignored"] or p.ignored and L["too low, ignored"] or nil
 end
 
 -- Where such a price comes from, with its reference, for the tooltip.
@@ -950,14 +1075,32 @@ local SORT = {
 	qty = function(r) return r.count end,
 }
 
+-- Price and After cut (Ben, Dec 31: "a mess"): what can be posted comes first, then the rest by what the price column
+-- says (NoPrice), each kind by its price. Was: rows "already listed" stood between the ones to post.
+local BY_KIND = { price = true, profit = true }
+local function Kind(p)
+	if not p.price then return 9 end
+	if p.vendor then return p.deOut and 6 or 7 end
+	if p.hold then return p.floorBy == "market" and 3 or p.floorBy == "yours" and 5 or 4 end
+	return p.waits and 2 or 1
+end
+
 -- kept: rows whose plan is already worked out are sorted by it (the list was just drawn)
 local function SortRows(rows, kept)
 	local s = db and db.sellSort
 	local get = s and SORT[s.key]
 	if not get then return tsort(rows, ByFlipThenName) end
-	local value = {}
-	for _, r in ipairs(rows) do value[r] = get(r, kept and r.plan or ns.SellPlan(r)) end
+	local value, kind = {}, {}
+	for _, r in ipairs(rows) do
+		local p = kept and r.plan or ns.SellPlan(r)
+		value[r] = get(r, p)
+		if BY_KIND[s.key] then
+			kind[r] = Kind(p)
+			if kind[r] > 1 then value[r] = p.price end
+		end
+	end
 	tsort(rows, function(a, b)
+		if kind[a] ~= kind[b] then return kind[a] < kind[b] end
 		local x, y = value[a], value[b]
 		if x == y then return ByFlipThenName(a, b) end
 		if x == nil or y == nil then return x ~= nil end
@@ -1251,6 +1394,17 @@ local function DropAuto()
 	end
 end
 
+-- A search of Scan all without an answer (Ben, Dec 31: the row counted as scanned): asked once more at the end of
+-- the scan, then the status line says how many are missing.
+local function Unanswered(all, row)
+	if not all or sell.all ~= all then return end
+	if all.again[row.key] then
+		all.missed = all.missed + 1
+	else
+		all.again[row.key], all.i = row, all.i - 1
+	end
+end
+
 -- The full scan or a purchase in the small Snipe window starts: what the Sell side was searching is asked
 -- again after it.
 function ns.SellMakeWay(why)
@@ -1303,7 +1457,7 @@ function ns.SellSearch(row, auto)
 	row.itemKey = key
 	row.deposit = Deposit(row, loc)
 	if not auto then DropAuto() end
-	local s = { row = row, id = row.id, key = key, commodity = row.commodity, at = GetTime(), auto = auto or nil }
+	local s = { row = row, id = row.id, key = key, commodity = row.commodity, at = GetTime(), auto = auto or nil, all = auto and sell.all or nil }
 	sell.search = s
 	ns.Send(function() AH.SendSearchQuery(key, ns.SORTS, true) end)
 	-- right after a reload the bag's link has no name yet ("[]")
@@ -1313,7 +1467,7 @@ function ns.SellSearch(row, auto)
 		C_Timer.After(SEARCH_WAIT, function()
 			if sell.search == s then
 				sell.search = nil
-				if not s.auto then ns.SellStatus(L["No answer from the auction house. Click the item again."]) end
+				if s.auto then Unanswered(s.all, row) else ns.SellStatus(L["No answer from the auction house. Click the item again."]) end
 				ns.RefreshWindow()
 			end
 		end)
@@ -1391,7 +1545,7 @@ local function SearchAnswered(s)
 		ns.SellStatus(ns.SellHoldText(p))
 	elseif p.below then
 		ns.SellStatus(ns.SellBelowText(p))
-	else
+	elseif not s.summary then -- (else the line keeps what Scan all did)
 		ns.SellStatus(L["%s: current low %s."]:format(row.link or row.name, Money(a[1][1])))
 	end
 	ns.RefreshWindow()
@@ -1568,7 +1722,8 @@ function ns.SellScanAll(fresh)
 		if not (fresh and sell.lows[r.key]) then keys[#keys + 1], want[r.key] = r.key, true end
 	end
 	if not keys[1] then return false end
-	sell.all = { keys = keys, want = want, i = 0, began = GetTime() }
+	if ns.Snipe then ns.Snipe.Mini.Release() end -- your click goes before a find waiting for one
+	sell.all = { keys = keys, want = want, i = 0, again = {}, missed = 0, began = GetTime() }
 	if type(AH.SearchForItemKeys) == "function" and #keys >= QUICK.LEAST then
 		sell.all.quick = { todo = {} }
 		for i, r in ipairs(sell.rows) do sell.all.quick.todo[i] = r end
@@ -1605,12 +1760,21 @@ function ns.SellScanTick()
 		end
 		if all.quick then return end
 	end
+	all.atOnce = all.atOnce or all.i -- what the quick look answered
 	while true do
 		local row = NextToScan(all.want)
+		if not row and next(all.again) and not all.second then
+			all.second = true
+			for key in pairs(all.again) do all.want[key] = true end
+			row = NextToScan(all.want)
+		end
 		if not row then
 			sell.all = nil
 			if SelectTop(all.picked) then
-				if not sell.search then ns.SellStatus(L["Scanned: %d items."]:format(#all.keys)) end
+				local text = all.missed > 0 and L["Scanned: %d of %d items. No answer for the rest, scan again."]:format(#all.keys - all.missed, #all.keys)
+					or L["Scanned: %d items."]:format(#all.keys)
+				ns.SellStatus(text)
+				if sell.search then sell.search.summary = true end
 				ns.Log("sell: %d items in %.0f s, %d searched one by one", #all.keys, GetTime() - (all.began or 0), all.single or 0)
 			else
 				ns.SellStatus(L["All items done."])
@@ -1620,9 +1784,14 @@ function ns.SellScanTick()
 		all.i, all.want[row.key] = all.i + 1, nil
 		if ns.SellSearch(row, true) then
 			all.single = (all.single or 0) + 1
-			ns.SellStatus(L["Scanning %d of %d …"]:format(all.i, #all.keys))
+			if all.atOnce > 0 then
+				ns.SellStatus(L["%d of %d priced at once. Now the rest: %d of %d …"]:format(all.atOnce, #all.keys, all.i - all.atOnce, #all.keys - all.atOnce))
+			else
+				ns.SellStatus(L["Scanning %d of %d …"]:format(all.i, #all.keys))
+			end
 			break
 		end
+		Unanswered(all, row) -- not found in the bags right now (locked)
 	end
 	ns.RefreshWindow()
 end
@@ -2100,6 +2269,9 @@ function ns.SellTip(tt, row)
 			tt:AddLine(L["Lowered hard from %s: %d hours in the auction house without a sale."]:format(Money(p.unlowered), p.staleHours), 1, 0.82, 0, true)
 		elseif p.lowered then
 			tt:AddLine(L["Lowered from %s: yours ran out unsold at %s."]:format(Money(p.unlowered), Money(p.lowered)), 1, 0.82, 0, true)
+			if p.stepped then
+				tt:AddLine(L["Nobody else lists it: %d%% less after each try, never without a margin."]:format(floor(M.STEP * 100 + 0.5)), 0.8, 0.8, 0.8, true)
+			end
 		end
 		if p.lead then
 			tt:AddLine(L["Not lower: others ask more, and a much cheaper one of yours would pull the market price down."], 1, 0.82, 0, true)
@@ -2115,6 +2287,15 @@ function ns.SellTip(tt, row)
 		end
 		if p.rule == "yours" and p.suggested then Line(L["Suggested price"], p.suggested) end
 		if p.vendor and p.ahPrice then Line(L["Auction house price left out"], p.ahPrice) end
+		if p.fell == "low" then
+			tt:AddLine(L["The market fell: for days it has been listed below what it cost you. Better sold now than held."], 1, 0.82, 0, true)
+		elseif p.fell then
+			local h = p.history ---@type any
+			tt:AddLine(L["Bought %d days ago or more, and yours ran out %d times. Better sold for less than held."]:format(M.TIED, h and h.fails or M.PROOFS), 1, 0.82, 0, true)
+		elseif p.opened then
+			tt:AddLine(L["The market fell: below %s for %d days, so it is no longer held for its usual price."]:format(Money(p.opened), M.TIED), 1, 0.82, 0, true)
+		end
+		if p.loss then Line(L["Loss per unit"], p.loss, 1, 0.35, 0.35) end
 		if hold then tt:AddLine(ns.SellHoldText(p), 1, 0.35, 0.35, true) end
 		if p.kept then
 			tt:AddLine(L["Not given up: a merchant or disenchanting would lose %s of what you paid for it."]:format(Money(floor(p.kept))), 1, 0.82, 0, true)
@@ -2126,7 +2307,7 @@ function ns.SellTip(tt, row)
 		else
 			Line(L["After cut and deposit (%d×)"]:format(p.post), net)
 		end
-		if p.paid then Line(L["Profit (%d×)"]:format(p.post), net - floor(p.cost * p.post + 0.5), 0.25, 1, 0.25) end
+		if p.paid and not p.loss then Line(L["Profit (%d×)"]:format(p.post), net - floor(p.cost * p.post + 0.5), 0.25, 1, 0.25) end
 	else
 		tt:AddLine(L["No price yet: click to search the current low."], 0.7, 0.7, 0.7, true)
 	end
@@ -2170,11 +2351,6 @@ function ns.SellTop()
 	if not sell.sel and not sell.all and SelectTop() and not sell.lows[sell.sel.key] then ns.SellSearch(sell.sel) end
 end
 
--- An amount without its coin colours, for a price that does not count.
-local function PlainCoins(copper)
-	return (Money(copper):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
-end
-
 -- Why there is no price to post at, in the price column (Ben, Dec 29: "waits" and "hold" said too little): what is
 -- up already, what the price would be below of, and what giving it up brings.
 local function NoPrice(p)
@@ -2192,10 +2368,10 @@ function ns.SellColumns(row)
 	if row.auctionID then return ns.OwnColumns(row) end
 	local p = ns.SellPlan(row)
 	local price = not p.price and "–" or NoPrice(p) or Money(p.price)
-	-- a listing left out (far too high or too low) shows in grey and brackets: it is there, but sets no price
+	-- a listing left out (far too high or too low): the note under it says that it sets no price
 	local left = not p.low and (p.tooHigh or p.ignored)
-	local low = p.low and ((p.lowOld and "~" or "") .. (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low)))
-		or left and "|cff8a8272(" .. PlainCoins(left) .. ")|r" or "–"
+	local low = p.low and (p.below and ns.MoneyMark(p.low, "loss") or Money(p.low))
+		or left and Money(left) or "–"
 	-- coin colours and a small arrow (Ben, Dec 24), not the whole number in green
 	-- price x units after the 5% cut; the deposit comes back with a sale and is named in the tooltip
 	local net = p.price and not p.hold and not p.waits and ns.Gain(floor(p.price * AH_CUT * p.post + 0.5)) or "–"

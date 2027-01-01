@@ -241,16 +241,16 @@ local function Build()
 	bar:SetPoint("TOPRIGHT", body, "TOPRIGHT", -16, -39)
 	bar:SetHeight(62)
 	bar.parts = {}
-	-- three amounts across the whole width: on sale left, in the mail in the middle, total right
+	-- three amounts, each in the middle of its third (Ben, Dec 30; before: left, middle, right edge)
 	local defs = {
-		{ key = "sale", label = L["ON SALE"], point = "LEFT" },
-		{ key = "mail", label = L["IN THE MAIL"], point = "CENTER" },
-		{ key = "total", label = L["TOTAL"], point = "RIGHT" },
+		{ key = "sale", label = L["ON SALE"], third = -1 },
+		{ key = "mail", label = L["IN THE MAIL"], third = 0 },
+		{ key = "total", label = L["TOTAL"], third = 1 },
 	}
 	for _, d in ipairs(defs) do
 		local hit = CreateFrame("Frame", nil, bar)
 		hit:SetHeight(26)
-		hit:SetPoint(d.point, bar, "TOP" .. (d.point == "CENTER" and "" or d.point), 0, -13)
+		hit.third = d.third
 		local label = hit:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 		label:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
 		label:SetText(d.label)
@@ -295,11 +295,9 @@ local function Build()
 	green:SetHeight(8)
 	bar.track, bar.gold, bar.green = track, gold, green
 	local left = bar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	left:SetPoint("TOPLEFT", track, "BOTTOMLEFT", 0, -6)
-	left:SetJustifyH("LEFT")
+	left:SetJustifyH("CENTER")
 	local right = bar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	right:SetPoint("TOPRIGHT", track, "BOTTOMRIGHT", 0, -6)
-	right:SetJustifyH("RIGHT")
+	right:SetJustifyH("CENTER")
 	for _, fs in ipairs({ left, right }) do fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end
 	bar.left, bar.right = left, right
 	bar:SetScript("OnSizeChanged", function() ns.RefreshOwnSummary() end)
@@ -315,6 +313,16 @@ function ns.RefreshOwnSummary()
 		hit:SetWidth(math.ceil(hit.label:GetStringWidth() + 8 + hit.amount:GetStringWidth()))
 	end
 	local w = bar.track:GetWidth() or 0
+	local third = w / 3
+	for _, hit in pairs(bar.parts) do
+		hit:ClearAllPoints()
+		hit:SetPoint("CENTER", bar, "TOP", floor(hit.third * third + 0.5), -16) -- midway between the tabs' line and the bar
+	end
+	-- each hint under the amount it belongs to: on sale, in the mail
+	bar.left:ClearAllPoints()
+	bar.left:SetPoint("TOP", bar.track, "BOTTOM", floor(0.5 - third), -6)
+	bar.right:ClearAllPoints()
+	bar.right:SetPoint("TOP", bar.track, "BOTTOM", 0, -6)
 	local total = s.total or 0
 	local gw = total > 0 and w * s.sale / total or 0
 	local mw = total > 0 and w * s.mail / total or 0
@@ -322,9 +330,9 @@ function ns.RefreshOwnSummary()
 	bar.gold:SetShown(gw >= 1)
 	bar.green:SetWidth(max(mw, 0.01))
 	bar.green:SetShown(mw >= 1)
-	-- half the width each, never cut (the font gets smaller only when the room is too small)
-	bar.left:SetWidth(max(floor(w / 2) - 8, 40))
-	bar.right:SetWidth(max(floor(w / 2) - 8, 40))
+	-- a third of the width each, never cut (the font gets smaller only when the room is too small)
+	bar.left:SetWidth(max(floor(third) - 12, 40))
+	bar.right:SetWidth(max(floor(third) - 12, 40))
 	ns.FitLine(bar.left, L["%d auctions · %d expire within 1 h"]:format(s.saleN, s.expiring))
 	ns.FitLine(bar.right, s.mailN > 0 and L["%d sold · mail in %s"]:format(s.mailN, Minutes(s.mailIn)) or L["nothing sold right now"])
 end

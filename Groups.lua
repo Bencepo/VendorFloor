@@ -2859,6 +2859,7 @@ end
 function G.Search(what, loop)
 	if not (what and ns.FeatureOn("buy")) then return false end
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return false end
+	if not loop and ns.Snipe then ns.Snipe.Mini.Release() end -- your click goes before a find waiting for one
 	local groups = G.Live(what[1] and what or { what })
 	if not groups[1] then
 		if loop then G.SetContinuous(false) end
@@ -3294,7 +3295,7 @@ local SORT = {
 	level = function(c) return c.level end,
 	price = function(_, now) return now end,
 	group = function(c) return c.price end,
-	below = function(c) return c.below or 0 end,
+	below = function(c) return c.de and (G.Own.DeUnits(c)) or c.below or 0 end,
 	rate = function(c, now)
 		if c.de then return nil end -- its materials sell, not the item
 		local profit = not c.mat and now and G.Profit(c, now) or c.mat and c.profit or nil
@@ -3684,10 +3685,16 @@ local function Build(parent)
 	page.edit:SetPoint("RIGHT", page.export, "LEFT", -6, 0)
 	page.title = Kit.Text(root, { template = "GameFontNormal" })
 	page.title:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -5)
-	page.title:SetPoint("RIGHT", page.edit, "LEFT", -8, 0)
+	page.title:SetJustifyH("CENTER")
+	-- in the middle of its panel, or of the room its buttons leave
+	function page:PlaceTitle()
+		self.title:SetPoint("RIGHT", self.edit:IsShown() and self.edit or root, self.edit:IsShown() and "LEFT" or "RIGHT", self.edit:IsShown() and -8 or 0, 0)
+	end
+	page:PlaceTitle()
 	page.info = Kit.Text(root, { color = C.muted })
 	page.info:SetPoint("TOPLEFT", list, "TOPRIGHT", 12, -30)
 	page.info:SetPoint("RIGHT", root, "RIGHT", 0, 0)
+	page.info:SetJustifyH("CENTER")
 
 	page.items = Kit.Table(root, {
 		{ title = L["Item"], sort = "name" },
@@ -3717,6 +3724,7 @@ local function Build(parent)
 	-- gear to disenchant, on its own: what the materials bring, and its one minimum in place of the margins
 	page.de = Kit.Table(root, {
 		{ title = L["Item"], sort = "name" },
+		{ title = L["Units"], width = 48, justify = "RIGHT", sort = "below" },
 		{ title = L["Price"], width = 84, justify = "RIGHT", sort = "price" },
 		{ title = L["Materials"], width = 84, justify = "RIGHT", sort = "group" },
 		{ title = L["Profit"], width = 84, justify = "RIGHT", sort = "profit" },
@@ -4182,6 +4190,7 @@ function G.Draw()
 	local seen = false
 	for _, row in ipairs(rows) do seen = seen or row.selected end
 	for _, b in ipairs({ page.edit, page.export, page.del }) do b:SetShown(seen) end
+	page:PlaceTitle()
 	page.edit:SetText(G.folderSel and L["Rename"] or L["Edit"])
 	if ns.FitButton then ns.FitButton(page.edit, 80) end
 	ns.FitLine(page.status, ns.sideStatus.shop or "")
@@ -4296,9 +4305,13 @@ function G.Draw()
 				cells = { name, Kit.Money(c.unit), "–", profit, sells }
 			end
 		elseif deOnly then
-			cells = { name, now and Kit.Money(now) or "–", Kit.Money(c.price), now and Kit.Money(G.Profit(c, now)) or L["gone"] }
+			local count, more = G.Own.DeUnits(c)
+			cells = { name, now and count .. (more and "+" or "") or "–", now and Kit.Money(now) or "–", Kit.Money(c.price), now and Kit.Money(G.Profit(c, now)) or L["gone"] }
 		else
-			if c.de then subs = { L["to disenchant"] } end
+			if c.de then
+				local count, more = G.Own.DeUnits(c)
+				subs = { L["to disenchant"] .. (count > 1 and " · " .. count .. (more and "+" or "") .. "×" or "") }
+			end
 			cells = { name, now and Kit.Money(now) or "–", c.below and c.below .. (c.more and "+" or "") or "–",
 				now and Kit.Money(G.Profit(c, now)) or L["gone"], sells }
 		end

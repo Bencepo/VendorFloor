@@ -166,17 +166,19 @@ function ns.LayoutModern(f)
 	f.side.Relayout = LayoutHeader
 
 	-- a symbol in front of a button's text, in the colour of its text
-	local function addIcon(b, icon, color)
+	local function addIcon(b, icon, color, size)
+		size = size or 14
+		local shift = size / 2 + 3 -- icon, 6 px gap and text centred together
 		local fs = b:GetFontString()
 		local ic = b:CreateTexture(nil, "ARTWORK")
 		ic:SetTexture(f.art .. icon)
-		ic:SetSize(14, 14)
+		ic:SetSize(size, size)
 		fs:ClearAllPoints()
-		b.textX = 9
-		fs:SetPoint("CENTER", 9, 0)
+		b.textX = shift
+		fs:SetPoint("CENTER", shift, 0)
 		ic:SetPoint("RIGHT", fs, "LEFT", -6, 0)
-		b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", 9, -1) end end)
-		b:SetScript("OnMouseUp", function() fs:SetPoint("CENTER", 9, 0) end)
+		b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then fs:SetPoint("CENTER", shift, -1) end end)
+		b:SetScript("OnMouseUp", function() fs:SetPoint("CENTER", shift, 0) end)
 		local restyle = b.Restyle
 		function b:Restyle()
 			restyle(self)
@@ -209,11 +211,10 @@ function ns.LayoutModern(f)
 	for mode, tab in pairs(f.tabs) do
 		tab:SetParent(tabsRow)
 		tab:SetHeight(28)
-		addIcon(tab, TAB_ICONS[mode] or "list")
+		addIcon(tab, TAB_ICONS[mode] or "list", nil, 16)
 		local fs = tab:GetFontString()
 		local path, size = fs:GetFont()
 		if path then fs:SetFont(path, (size or 12) + 2, "") end
-		tab.icon:SetSize(16, 16)
 		fs:SetText(tab.label .. " (88)") -- room for the count
 		tab.segWidth = math.ceil(fs:GetStringWidth() + 44)
 		fs:SetText(tab.label)
@@ -268,7 +269,7 @@ function ns.LayoutModern(f)
 	end
 	addIcon(f.gearDur, "shirt")
 	addIcon(f.sellDur, "layers")
-	filterRow:SetWidth(x - 8)
+	filterRow:SetWidth(x - 14)
 	-- the Sell side has only the post durations in this row: in the middle (#113)
 	for _, b in ipairs({ f.gearDur, f.sellDur }) do
 		b:ClearAllPoints()
@@ -931,14 +932,6 @@ function ns.ShowInfo(titleText, lines, builder, attempt)
 	info.text:SetText(table.concat(lines, "\n"))
 	info.content:SetHeight(info.text:GetStringHeight() + 10)
 	info:Show()
-end
-
-function ns.StatsLines()
-	local lines = {}
-	if ns.TotalLine then lines[#lines + 1] = ns.TotalLine() end
-	if ns.LedgerLine then lines[#lines + 1] = ns.LedgerLine() end
-	if ns.SessionLine then lines[#lines + 1] = ns.SessionLine() end
-	return lines
 end
 
 local function ShowWindow()

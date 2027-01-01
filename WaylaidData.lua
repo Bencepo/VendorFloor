@@ -33,6 +33,7 @@ local W = {}
 ns.Waylaid = W
 
 W.FAVOR = "Merchant's Favor"
+W.FAVOR_ID = 3402 -- Merchant's Favor (Forever), independent of the client's language or collapsed headers
 W.FACTIONS = { Alliance = "Azeroth Commerce Authority", Horde = "Durotar Supply and Logistics" }
 -- reputation needed from the start of Neutral (the game's absolute values)
 W.RANKS = {
@@ -57,6 +58,14 @@ W.RANKS_WORDS = { "Apprentice", "Journeyman", "Expert", "Artisan" }
 W.CRATE_FAVOR = { Apprentice = 5, Journeyman = 10, Expert = 15, Artisan = 20 }
 W.CRAFTED_WORDS = { "Fabric", "Ingot", "Parts" }
 W.WRIT_REP = { Journeyman = 175, Expert = 225, Artisan = 300 }
+-- A writ's Coin Pouch pays "up to" this much, and an Expert or Artisan writ needs this level (Blizzard's hotfix notes of
+-- Dec 8, 2026). Planned with POUCH_LEAST of it: the least reported after the hotfix (Wowhead's guide, 40 writs: 70 to
+-- 100 %). Until Dec 31 single amounts from Wowhead's comments counted, some from before the hotfix, two of them made
+-- 8g 50s of a "profit" of 10g 69s (Ben: "that cannot be"), and nobody asked for the level.
+W.POUCH_MOST = { Journeyman = 10000, Expert = 25000, Artisan = 60000 }
+W.POUCH_LEAST = 0.7
+W.POUCH_OWN = 3 -- so many pouches of a rank opened: your own average
+W.WRIT_LEVEL = { Journeyman = 10, Expert = 20, Artisan = 35 }
 W.WRIT_PREFIX = "Craftsman's Writ:"
 
 W.STATIC = ns.WaylaidStatic or { WRITS = {}, CRATES = {}, SEALED = {} }
@@ -96,6 +105,43 @@ function W.DB()
 end
 
 local function Secret(v) return issecretvalue and issecretvalue(v) end
+
+-- Use client names for display only. English names in the catalog still drive rank detection,
+-- tooltip parsing and name-to-ID lookups. Keep only actual client answers for this session.
+local locale = ns.WaylaidLocale or {}
+local namesByID, pendingNames = {}, {}
+local function IsName(name)
+	return type(name) == "string" and not Secret(name) and name:find("%S") ~= nil
+end
+
+function W.DisplayName(id, fallback)
+	if id then
+		if namesByID[id] then return namesByID[id] end
+		local name = GetItemInfo and GetItemInfo(id)
+		if not IsName(name) and C_Item and C_Item.GetItemNameByID then
+			local ok, n = pcall(C_Item.GetItemNameByID, id)
+			if ok then name = n end
+		end
+		if IsName(name) then
+			namesByID[id], pendingNames[id] = name, nil
+			return name
+		end
+		if pendingNames[id] == nil then
+			pendingNames[id] = true
+			if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+		end
+		local cache = ns.db and ns.db.itemNames
+		if type(cache) == "table" and cache.locale == GetLocale() and type(cache.names) == "table" and IsName(cache.names[id]) then
+			return cache.names[id]
+		end
+		if locale.items and locale.items[id] then return locale.items[id] end
+	end
+	return IsName(fallback) and fallback or (id and ("#" .. id) or "?")
+end
+
+function W.DisplayNPC(id, name)
+	return locale.npcs and locale.npcs[id] or name
+end
 
 -- A tooltip or quest text without colour codes and textures, × written as x; nil if hidden.
 local function Clean(s)
@@ -263,6 +309,10 @@ local function TooltipLines(id)
 	return out
 end
 
+local function CatalogItem(id)
+	return W.STATIC.CRATES[id] or W.STATIC.WRITS[id]
+end
+
 local readAt = {} -- itemID -> GetTime() of the last read (each item at most every 30 s)
 
 -- Reads a crate or writ item (by ID) and keeps it when its tooltip names materials.
@@ -274,7 +324,7 @@ function W.LearnItem(id, name, force)
 	local now = GetTime and GetTime() or 0
 	if not force and readAt[id] and now - readAt[id] < 30 then return false end
 	if W.IsSealed(id) then return false end
-	local st = W.STATIC.CRATES[id] or W.STATIC.WRITS[id]
+	local st = CatalogItem(id)
 	name = name or GetItemInfo(id) or (st and (st.name or (W.WRIT_PREFIX .. " " .. st.item)))
 	if not W.IsCrateName(name) then return false end
 	local lines = TooltipLines(id)
@@ -353,8 +403,7 @@ function W.SeedStatic(w)
 		c.questID, c.npc, c.zone, c.once = d.quest, d.npc, d.zone, d.once or nil
 		-- the turn-in NPC's place in its zone (round 10, Wowhead's map data): the route goes by it
 		c.npcX, c.npcY, c.npcID = d.x, d.y, d.npcID
-		-- the Coin Pouch's money from Wowhead's comments (round 9): an estimate until a turn-in tells it
-		c.wowPouch, c.wowPouchN = d.pouch, d.pouchN
+		c.wowPouch, c.wowPouchN = nil, nil -- single reports, kept in the saved data by older versions
 	end
 	-- a sealed writ read by an older version is no crate
 	for id in pairs(S.SEALED or {}) do w.crates["i:" .. id] = nil end
@@ -420,24 +469,48 @@ end
 
 -- Crates and writs in the bags (read when the tab is shown) and the bag count of each.
 W.bagCounts = {}
+local carried = {}
+
+-- Like the planner, count only the material the player is carrying.
+function W.InBags(id)
+	if not id then return 0 end
+	local n = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id)
+	if type(n) == "number" and not Secret(n) then return max(n, 0) end
+	return carried[id] or 0
+end
+
 function W.ScanBags()
 	local CC = C_Container
 	if not (CC and CC.GetContainerNumSlots and CC.GetContainerItemInfo) then return end
 	local counts = {}
+	carried = {}
 	for _, bag in ipairs(ns.BAGS or { 0, 1, 2, 3, 4 }) do
 		for slot = 1, tonumber(CC.GetContainerNumSlots(bag)) or 0 do
 			local info = CC.GetContainerItemInfo(bag, slot)
 			local id = info and info.itemID
 			if id and not Secret(id) then
+				local n = info.stackCount
+				if type(n) ~= "number" or Secret(n) then n = 1 end
+				carried[id] = (carried[id] or 0) + n
 				local name = GetItemInfo(id)
-				if W.IsCrateName(name) then
-					W.LearnItem(id, name)
+				-- The tooltip parser needs a recognized name. Ownership only needs a known ID.
+				local recognized = W.IsCrateName(name)
+				if recognized then W.LearnItem(id, name) end
+				if recognized or CatalogItem(id) then
 					counts[id] = (counts[id] or 0) + (info.stackCount or 1)
 				end
 			end
 		end
 	end
+	-- Do not keep a cached shopping plan after adding or removing a crate or writ.
+	local previous = W.bagCounts
 	W.bagCounts = counts
+	for id, n in pairs(previous) do
+		if counts[id] ~= n then return W.PlanChanged() end
+	end
+	for id in pairs(counts) do
+		if not previous[id] then return W.PlanChanged() end
+	end
 end
 
 -- Crates and writs VendorFloor has seen before by name (db.itemNames: names kept from earlier
@@ -541,6 +614,12 @@ function W.ChangeSoon()
 end
 
 function W.OnItemData(id)
+	-- A batch of names needs just one redraw. This also covers materials and writs,
+	-- which never enter the crate tooltip retry queue.
+	if pendingNames[id] then
+		pendingNames[id] = false
+		W.ChangeSoon()
+	end
 	if not (id and W.loadTries[id]) then return end
 	local function read()
 		local w = W.DB()
@@ -669,14 +748,21 @@ end
 function W.Favor()
 	local CI = C_CurrencyInfo
 	local w = W.DB()
-	if CI and w and w.favorCurrency and CI.GetCurrencyInfo then
-		local info = CI.GetCurrencyInfo(w.favorCurrency)
-		if info and type(info.quantity) == "number" then return info.quantity end
+	if CI and CI.GetCurrencyInfo then
+		local function amount(id)
+			local ok, info = pcall(CI.GetCurrencyInfo, id)
+			if ok and type(info) == "table" and type(info.quantity) == "number" and not Secret(info.quantity) then return info.quantity end
+			return nil
+		end
+		local n = amount(W.FAVOR_ID)
+		if n == nil and w and w.favorCurrency and w.favorCurrency ~= W.FAVOR_ID then n = amount(w.favorCurrency) end
+		if n ~= nil then return n end
 	end
 	if CI and CI.GetCurrencyListSize and CI.GetCurrencyListInfo then
 		for i = 1, CI.GetCurrencyListSize() or 0 do
 			local info = CI.GetCurrencyListInfo(i)
-			if info and info.name == W.FAVOR and type(info.quantity) == "number" then
+			if info and IsName(info.name) and (info.name == W.FAVOR or info.name == L["Merchant's Favor"])
+				and type(info.quantity) == "number" and not Secret(info.quantity) then
 				local link = CI.GetCurrencyListLink and CI.GetCurrencyListLink(i)
 				local cid = type(link) == "string" and tonumber(link:match("currency:(%d+)"))
 				if w and cid then w.favorCurrency = cid end
@@ -688,6 +774,12 @@ function W.Favor()
 	local id = W.Resolve(W.FAVOR)
 	if id and C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id, true) end
 	return nil
+end
+
+function W.DisplayFaction(name)
+	if IsName(name) and name ~= W.FactionName() then return name end
+	local group = UnitFactionGroup and UnitFactionGroup("player")
+	return locale.factions and locale.factions[group or "Alliance"] or W.FactionName()
 end
 
 function W.FactionName()
@@ -786,6 +878,12 @@ local function CrateOfTurnIn(questID)
 	return nil
 end
 
+local function Character()
+	local guid = UnitGUID and UnitGUID("player")
+	return type(guid) == "string" and not Secret(guid) and guid or "?"
+end
+W.Character = Character
+
 function W.OnTurnIn(questID, money)
 	local w = W.DB()
 	if not (w and questID) then return end
@@ -799,7 +897,9 @@ function W.OnTurnIn(questID, money)
 	if not key then return end
 	local tc = w.crates[key]
 	if tc and tc.kind == "writ" then
-		w.writDone[key] = true
+		-- by character: each of yours can do every writ once
+		if type(w.writDone[key]) ~= "table" then w.writDone[key] = {} end
+		w.writDone[key][Character()] = true
 		w.writQuest[key] = questID
 		W.PlanChanged()
 	end
@@ -886,23 +986,39 @@ function W.OnLootClosed()
 	local function done()
 		local w = W.DB()
 		local money = max((GetMoney and GetMoney() or 0) - o.money, 0)
-		if w and money + o.items > 0 then AddSample(w.pouch, o.id, money + o.items) end
+		-- every rank has the same pouch: the amount tells the rank (their ranges lie far apart)
+		local got = money + o.items
+		for _, tier in ipairs({ "Journeyman", "Expert", "Artisan" }) do
+			local most = W.POUCH_MOST[tier]
+			if w and got >= most * 0.6 and got <= most * 1.05 then
+				AddSample(w.pouch, tier, got)
+				W.PlanChanged()
+				break
+			end
+		end
 	end
 	if C_Timer and C_Timer.After then C_Timer.After(0.5, done) else done() end
 end
 
 -- The money back from one turn-in: cash (the quest's money), pouch (the Coin Pouch's value), est
 -- (true when a value is Wowhead's, not learned from your own turn-ins), and where each comes from
--- ("learned", "wowhead" or nil). Learned values win (round 9: Wowhead's when nothing is learned).
+-- ("learned", "wowhead", "rank" or nil). Learned values win; a pouch without them: the least its rank pays.
 function W.Cashback(c)
 	local w = W.DB()
 	if not w then return nil, nil end
 	local cash, cashSrc = W.Avg(w.cash, c.key), nil
 	if cash then cashSrc = "learned" elseif c.wowCash then cash, cashSrc = c.wowCash, "wowhead" end
-	local pid = w.pouchOf[c.key]
-	local pouch, pouchSrc = pid and W.Avg(w.pouch, pid) or nil, nil
-	if pouch then pouchSrc = "learned" elseif c.wowPouch then pouch, pouchSrc = c.wowPouch, "wowhead" end
-	local est = (cashSrc == "wowhead" or pouchSrc == "wowhead") or nil
+	local pouch, pouchSrc = nil, nil
+	local most = c.kind == "writ" and W.POUCH_MOST[c.tier or W.Tier(c.name) or ""]
+	if most then
+		local own = w.pouch[c.tier or W.Tier(c.name)]
+		if type(own) == "table" and (own[2] or 0) >= W.POUCH_OWN then
+			pouch, pouchSrc = own[1] / own[2], "learned"
+		else
+			pouch, pouchSrc = most * W.POUCH_LEAST, "rank"
+		end
+	end
+	local est = (cashSrc == "wowhead" or pouchSrc == "rank") or nil
 	return cash, pouch, est, cashSrc, pouchSrc
 end
 
@@ -956,26 +1072,41 @@ W.SAVED_STEPS = 12   -- price steps kept per item in db.waylaid.prices
 
 -- A listing of one item (cheapest first): kept for this session and saved (the first steps), so the
 -- planner has the prices of the last full scan or fast scan after a reload too.
-function W.SetListing(id, a, full)
+function W.SetListing(id, a, full, search)
 	if not id then return end
 	W.PlanChanged()
 	local now = Now()
-	W.listings[id] = { a = a, at = now, full = full or nil }
+	W.listings[id] = { a = a, at = now, full = full or nil, search = search }
 	local w = W.DB()
 	if not w then return end
 	local keep = {}
 	for i = 1, min(#a, W.SAVED_STEPS) do keep[i] = { a[i][1], a[i][2] } end
-	w.prices[id] = { a = keep, at = now, full = full or nil }
+	w.prices[id] = { a = keep, at = now, full = full or nil, search = search }
 end
 
 -- The listing behind an item's price: this session's, else the saved one (W.SAVED_KEEP).
 function W.Listing(id)
 	local l = W.listings[id]
-	if l then return l end
-	local w = W.DB()
-	local s = w and w.prices[id]
-	if type(s) == "table" and type(s.a) == "table" and s.at and Now() - s.at < W.SAVED_KEEP then return s end
-	return nil
+	if not l then
+		local w = W.DB()
+		local s = w and w.prices[id]
+		if type(s) == "table" and type(s.a) == "table" and s.at and Now() - s.at < W.SAVED_KEEP then l = s end
+	end
+	-- Search keeps the latest prices of other sellers. A newer listing supersedes
+	-- a previous full scan. Preserve quantities for multi-unit requests.
+	if ns.Lowest then
+		local unit, at, steps = ns.Lowest(id)
+		-- ns.Lowest keeps only the first few prices: while the cheapest is the same, a longer listing knows more
+		if l and l.a[1] and l.a[1][1] == unit and #l.a > #(steps or {}) / 2 then return l end
+		if unit and at and steps and steps[1] == unit and (not l or at > (l.at or 0)) and not (ns.IsGearInstant and ns.IsGearInstant(id)) then
+			local a = {}
+			for i = 1, #steps - 1, 2 do
+				a[#a + 1] = { steps[i], steps[i + 1] }
+			end
+			if a[1] then return { a = a, at = at, recent = true } end
+		end
+	end
+	return l
 end
 
 -- What a merchant sells one unit for (read at a merchant, Craft.lua ns.VendorBuyPrice), Barter
@@ -999,8 +1130,9 @@ function W.PriceInfo(id)
 	if l and l.a[1] then
 		local units = 0
 		for _, e in ipairs(l.a) do units = units + e[2] end
-		out = { unit = l.a[1][1], listed = units, at = l.at, src = l.full and "full" or "listing", ladder = l.a, browse = l.browse }
-	else
+		local src = l.search and "Search" or l.recent and "low" or l.full and "full" or "listing"
+		out = { unit = l.a[1][1], listed = units, at = l.at, src = src, ladder = l.a, browse = l.browse }
+	elseif not (l and l.search) then
 		local pk = ns.PlainKey and ns.PlainKey(id)
 		local low = pk and ns.LowValue and ns.LowValue(pk)
 		local rec = low and ns.db and ns.db.lows and ns.db.lows[pk]
@@ -1139,24 +1271,61 @@ function W.OptionCost(opt, used, bags)
 	return total, est, listed, mats, short
 end
 
+-- Cost of obtaining one crate or writ for this row. An accepted delivery quest needs
+-- no second purchase. An unknown price must never make an item look free.
+local function RowItemPrice(c, useBags)
+	if c.quest then return 0 end
+	local id = c.id
+	if not id then return nil end
+	if useBags and (W.bagCounts[id] or 0) > 0 then return 0, true end
+	local listing, browse = W.Listing(id), W.crateAH[id]
+	-- A fresh browse may be newer than the detailed listing retained by a fast scan.
+	if browse and browse[1] > 0 and (not listing or browse[3] > (listing.at or 0)) then
+		return browse[1], false, { src = "browse", at = browse[3], est = Now() - browse[3] > W.STALE }
+	end
+	-- An empty response carries no buy price, even when a historical low exists.
+	if listing and not listing.a[1] then return nil end
+	local price = W.PriceInfo(id)
+	if not price or not price.unit or price.unit <= 0 then return nil end
+	if not price.ladder and not price.vendor then price.est = true end
+	return price.unit, false, price
+end
+
 -- Rows of the Crates or Writs view: one per known crate of that kind with its options priced.
 function W.Rows(kind)
 	local w = W.DB()
 	local out = {}
 	if not w then return out end
+	local bags = w.use.bags and {} or nil
 	for _, c in pairs(w.crates) do
 		if c.kind == kind then
 			W.WritUpdate(c)
 			local favor, rep, givesEst = W.Gives(c)
 			local r = { c = c, favor = favor, rep = rep, givesEst = givesEst, options = {} }
+			local cost, owned, price = RowItemPrice(c, w.use.bags)
+			local item = { c = c, cost = cost, owned = owned, price = price, est = price and price.est }
+			r.item = item
 			for _, opt in ipairs(c.options or {}) do
 				-- an item that was not loaded when the crate was read may be known by now
 				for _, m in ipairs(opt.mats or {}) do
 					if not m.id and m.name then m.id = W.Resolve(m.name, true) end
+					if bags and m.id and bags[m.id] == nil then bags[m.id] = W.InBags(m.id) end
 				end
-				local total, est, listed, mats = W.OptionCost(opt)
-				r.options[#r.options + 1] = { opt = opt, cost = total, est = est, listed = listed, mats = mats }
-				if total and (not r.cost or total < r.cost) then r.cost, r.est, r.best = total, est, #r.options end
+				local total, est, listed, mats = W.OptionCost(opt, nil, bags)
+				-- An unknown price hides the total, but the quantities are still known.
+				if not mats and bags then
+					mats = {}
+					for i, m in ipairs(opt.mats) do
+						mats[i] = { id = m.id, name = m.name, need = m.need, fromBags = min(bags[m.id] or 0, m.need) }
+					end
+				end
+				r.options[#r.options + 1] = { opt = opt, item = item, cost = total, est = est, listed = listed, mats = mats }
+				if total and (not r.matCost or total < r.matCost) then
+					r.matCost, r.matEst, r.best = total, est, #r.options
+				end
+			end
+			if r.matCost and item.cost then
+				r.cost, r.est = r.matCost + item.cost, r.matEst or item.est
 			end
 			r.perFavor = r.cost and favor and favor > 0 and r.cost / favor or nil
 			local cash, pouch, cashEst = W.Cashback(c)
@@ -1177,9 +1346,13 @@ function W.Materials(rows, bestOnly)
 				for _, m in ipairs(o.opt.mats) do
 					-- a material known only by name too: the fast scan finds its item by name
 					local key = m.id or m.name
-					if key and not seen[key] then
-						seen[key] = true
-						ids[#ids + 1] = { id = m.id, name = m.name, need = m.need }
+					local known = key and seen[key]
+					if key and not known then
+						seen[key] = { id = m.id, name = m.name, need = m.need }
+						ids[#ids + 1] = seen[key]
+					elseif known then
+						-- the best options are all bought: their amounts add up; else the ways are alternatives
+						known.need = bestOnly and known.need + m.need or max(known.need, m.need)
 					end
 				end
 			end
@@ -1207,6 +1380,23 @@ function W.WatchedIds()
 	matSet, matSetAt = set, now
 	return set
 end
+
+-- A detailed Search answer supersedes an older scan for this item. A single
+-- gear variant cannot replace the merged item-wide listing from a full scan.
+function ns.WaylaidSearchListings(r, rows)
+	local id, key = r.id, r.key
+	if not id or not ns.db or not ns.db.waylaid then return end
+	if key and ((key.itemSuffix or 0) ~= 0 or (key.battlePetSpeciesID or 0) ~= 0) then return end
+	if not W.WatchedIds()[id] or (ns.KeepsLevel and ns.KeepsLevel(id)) then return end
+	local a = {}
+	for _, row in ipairs(rows) do
+		local n = (row.qty or 0) - (row.own or 0)
+		if n > 0 and row.unit and row.unit > 0 then a[#a + 1] = { row.unit, n } end
+	end
+	W.crateAH[id] = nil
+	W.SetListing(id, a, nil, true)
+end
+
 -- Gear has one item key per item level or suffix (a writ's crafted armour too): the auctions of every
 -- key of the item in this scan are merged (round 7: writ targets that are gear got no price).
 function ns.WaylaidFullItem(id, auctions)
@@ -1390,7 +1580,8 @@ local function LearnBrowsed(cur)
 		if id and not Secret(id) then
 			local name = NameOf(key)
 			if not name and load then pcall(load, id) end
-			if not name or W.IsCrateName(name) then
+			-- A known ID is sufficient for pricing, even if its localized tooltip cannot be parsed.
+			if CatalogItem(id) or not name or W.IsCrateName(name) then
 				f.found[id] = { name = name, key = key }
 				local unit, qty = tonumber(b.minPrice), tonumber(b.totalQuantity) or 1
 				if unit and unit > 0 then
@@ -1614,7 +1805,7 @@ NextSearch = function()
 				local cur = { id = m.id, key = key, commodity = commodity }
 				f.inflight[m.id], f.nIn, f.sending = cur, (f.nIn or 0) + 1, cur
 				f.gearIn = not commodity or nil
-				W.status = W.PricedText(f) .. " · " .. (m.name or (GetItemInfo(m.id)) or tostring(m.id)) .. " …"
+				W.status = W.PricedText(f) .. (locale.separator or " · ") .. W.DisplayName(m.id, m.name) .. " …"
 				if W.OnChange then W.OnChange() end
 				Ask(f, cur, function() AH.SendSearchQuery(key, ns.SORTS, true) end, commodity)
 				return
@@ -1663,9 +1854,9 @@ local function LearnTerms(crates, writs, force)
 	local function add(term)
 		if force or not W.browsedAt[term] or Now() - W.browsedAt[term] > BROWSE_KEEP then terms[#terms + 1] = term end
 	end
-	if crates then add("Waylaid") end
+	if crates then add(locale.crate or "Waylaid") end
 	-- "Craftsman's Writ", not "Writ" (round 12): fewer other items, fewer pages
-	if writs then add("Craftsman's Writ") end
+	if writs then add(locale.writ or "Craftsman's Writ") end
 	return terms
 end
 W.LearnTerms = LearnTerms
@@ -1986,12 +2177,25 @@ end
 W.planVersion = 0
 function W.PlanChanged() W.planVersion = W.planVersion + 1 end
 
+function W.Level()
+	local n = UnitLevel and UnitLevel("player")
+	return type(n) == "number" and not Secret(n) and n > 0 and n or nil
+end
+
+-- The level a writ needs when this character has not reached it, else nil.
+function W.LevelMissing(c)
+	local need = c.kind == "writ" and W.WRIT_LEVEL[c.tier or W.Tier(c.name) or ""]
+	local level = W.Level()
+	return need and level and level < need and need or nil
+end
+
 -- Was this writ's quest done already? (Wowhead, Dec 8 hotfix: each writ quest only once.) The game
 -- by its quest ID, else your own turn-in recorded by VendorFloor.
 function W.WritDone(c)
 	if not (c and c.kind == "writ") then return false end
 	local w = W.DB()
-	if w and w.writDone[c.key] then return true end
+	local mine = w and w.writDone[c.key]
+	if type(mine) == "table" and mine[W.Character()] then return true end
 	local Q = C_QuestLog
 	local qid = c.questID or (w and w.writQuest[c.key])
 	if qid and Q and Q.IsQuestFlaggedCompleted then
@@ -2016,10 +2220,10 @@ function W.TurnIn(c)
 		local camp = W.STATIC.CRATE_TURNIN
 		local group = UnitFactionGroup and UnitFactionGroup("player")
 		local t = camp and (camp[group or ""] or camp.Alliance)
-		if t then return t.npc, t.zone end
+		if t then return locale.camps and locale.camps[group or "Alliance"] or t.npc, t.zone end
 		return nil, nil
 	end
-	return c.npc, c.zone
+	return W.DisplayNPC(c.npcID, c.npc), c.zone
 end
 
 -- "Plan a short route" (round 10, Ben: no gold per zone): among the turn-ins that reach the goal at a
@@ -2090,7 +2294,7 @@ end
 --   noPrice = { { id, name, count, crate } } (without a price: search them), reason (when no step) }.
 function W.Plan(o)
 	local w = W.DB()
-	local plan = { steps = {}, total = 0, achieved = 0, mats = {}, crates = {}, bagsUsed = {}, bagsValue = 0, buy = {}, noPrice = {} }
+	local plan = { steps = {}, total = 0, pay = 0, tooHigh = 0, achieved = 0, mats = {}, crates = {}, bagsUsed = {}, bagsValue = 0, buy = {}, noPrice = {} }
 	if not w then plan.reason = "nodata" return plan end
 	if (o.missing or 0) <= 0 then plan.reason = "reached" return plan end
 	local kind = W.GoalKind(o)
@@ -2103,7 +2307,10 @@ function W.Plan(o)
 			W.WritUpdate(c)
 			local favor, rep = W.Gives(c)
 			local gives = kind == "writ" and rep or favor
-			if gives and gives > 0 and not W.WritDone(c) then
+			local open = gives and gives > 0 and not W.WritDone(c)
+			if open and W.LevelMissing(c) then
+				plan.tooHigh = plan.tooHigh + 1
+			elseif open then
 				local npc, zone = W.TurnIn(c)
 				entries[#entries + 1] = { c = c, gives = gives, cap = W.TurnInCap(c), npc = npc, zone = zone }
 				-- a material read by name before its item was known: its ID may be known by now
@@ -2115,12 +2322,12 @@ function W.Plan(o)
 			end
 		end
 	end
-	if not entries[1] then plan.reason = "none" end
-	if o.bags and C_Item and C_Item.GetItemCount then
+	if not entries[1] then plan.reason = plan.tooHigh > 0 and "level" or "none" end
+	if o.bags then
 		for _, e in ipairs(entries) do
 			for _, opt in ipairs(e.c and e.c.options or {}) do
 				for _, m in ipairs(opt.mats) do
-					if m.id and not bags[m.id] then bags[m.id] = C_Item.GetItemCount(m.id) or 0 end
+					if m.id and not bags[m.id] then bags[m.id] = W.InBags(m.id) end
 				end
 			end
 		end
@@ -2148,12 +2355,12 @@ function W.Plan(o)
 	end
 	-- what has no price: listed so the player can search it (the plan goes on with the rest)
 	local missingPrice = {}
-	local function NoPrice(id, name, count, crate)
+	local function NoPrice(id, name, count, crate, any)
 		local key = id or name
 		if not key then return end
 		local e = missingPrice[key]
 		if not e then
-			e = { id = id, name = name, count = 0, crate = crate or nil }
+			e = { id = id, name = name, count = 0, crate = crate or nil, any = any or nil }
 			missingPrice[key] = e
 			plan.noPrice[#plan.noPrice + 1] = e
 		end
@@ -2174,7 +2381,7 @@ function W.Plan(o)
 			if not id then
 				if not e.noted then
 					e.noted = true
-					NoPrice(W.AnyCrate(), L["Waylaid Crate (empty, for a receipt)"], e.cap, true)
+					NoPrice(W.AnyCrate(), L["Waylaid Crate (empty, for a receipt)"], e.cap, true, true)
 				end
 				return nil
 			end
@@ -2210,7 +2417,8 @@ function W.Plan(o)
 		if crate and not priced and not e.notedMats and e.c.options and e.c.options[1] then
 			e.notedMats = true
 			for _, m in ipairs(e.c.options[1].mats or {}) do
-				if not (m.id and W.PriceInfo(m.id)) then NoPrice(m.id, m.name, m.need) end
+				local need = m.need - (m.id and bags[m.id] or 0)
+				if need > 0 and not (m.id and W.PriceInfo(m.id)) then NoPrice(m.id, m.name, need) end
 			end
 		end
 		if best then Rank(best) end
@@ -2267,7 +2475,7 @@ function W.Plan(o)
 	-- counts a taken entry in and puts it back at its new price (crates repeat)
 	local function Taken(best)
 		local e = best.e
-		plan.total = plan.total + best.net
+		plan.total, plan.pay = plan.total + best.net, plan.pay + best.cost
 		plan.achieved = plan.achieved + e.gives
 		left = left - e.gives
 		e.taken = (e.taken or 0) + 1
@@ -2347,6 +2555,7 @@ function W.Plan(o)
 			st.times, st.gives, st.cost = st.times + 1, st.gives + e.gives, st.cost + best.net
 			if best.crate and best.crate > 0 then st.crateCost, st.crates = st.crateCost + best.crate, st.crates + 1 end
 			st.est = st.est or best.est
+			if o.cash and select(3, W.Cashback(e.c)) then plan.backEst = true end
 			Taken(best)
 		end
 	end
@@ -2411,7 +2620,7 @@ W.PLAN_KEEP = 30
 W.planCache = {}
 function W.CachedPlan(o)
 	local key = table.concat({ tostring(o.kind), tostring(floor(o.missing or 0)), tostring(o.crates), tostring(o.writs),
-		tostring(o.cash), tostring(o.bags), tostring(o.places), tostring(o.route), tostring(o.haveFavor or 0), tostring(o.crateCost), tostring(W.planVersion),
+		tostring(o.cash), tostring(o.bags), tostring(o.places), tostring(o.route), tostring(o.haveFavor or 0), tostring(o.crateCost), tostring(W.planVersion), tostring(W.Level()),
 		tostring(ns.db and ns.db.lastFull) }, "|")
 	local now = GetTime and GetTime() or 0
 	local e = W.planCache[key]
@@ -2430,9 +2639,9 @@ end
 
 -- The plan as a shopping list: one line per item to buy (crates and writs first, then materials) with
 -- count, unit price, total and where the price comes from.
-local SRC_NAMES = { full = "full scan", listing = "fast scan", browse = "browse scan", low = "latest low price", usual = "usual price",
-	vendor = "vendor", community = "shared prices", craft = "crafted" }
-function W.SrcName(src) return L[SRC_NAMES[src] or "price"] end
+local SRC_NAMES = { full = L["full scan"], listing = L["fast scan"], Search = L["Search"], browse = L["browse scan"], low = L["latest low price"], usual = L["usual price"],
+	vendor = L["vendor"], community = L["shared prices"], craft = L["crafted"] }
+function W.SrcName(src) return SRC_NAMES[src] or L["price"] end
 function W.BuyList(plan)
 	local names = {}
 	-- each item goes under the place of the first turn-in that needs it (round 8: the buy list is
@@ -2526,6 +2735,14 @@ end
 function W.ShortName(name)
 	if type(name) ~= "string" then return name end
 	local short = name:match("^Waylaid Crate:%s*(.+)$") or name:match("^Craftsman's Writ:%s*(.+)$")
+	if not short and locale.crate and locale.writ then
+		for _, prefix in ipairs({ locale.crate, locale.writ }) do
+			if name:sub(1, #prefix + 1) == prefix .. ":" then
+				local label = name:sub(#prefix + 2):match("^%s*(.+)") or name
+				return locale.title and locale.title(label) or label
+			end
+		end
+	end
 	return short or name
 end
 
@@ -2536,6 +2753,9 @@ end
 -- item = { c, id, name, short, count, bought, total, unit, src, est, mats = { { id, name, count, total, unit, src, est } } }.
 function W.BuyGroups(plan, zoneRank)
 	local writs = false
+	-- Several turn-ins can use the same material. Allocate each held unit once.
+	local remaining = {}
+	for id, n in pairs(plan.bagsUsed or {}) do remaining[id] = n end
 	local byC, items = {}, {}
 	for _, s in ipairs(plan.steps or {}) do
 		if s.c then
@@ -2574,7 +2794,12 @@ function W.BuyGroups(plan, zoneRank)
 			it.src = p and (p.browse and "browse" or p.src)
 		end
 		for _, mm in ipairs(it.mats) do
-			if mm.id then
+			local held = mm.id and min(mm.count, remaining[mm.id] or 0) or 0
+			if held > 0 then remaining[mm.id] = remaining[mm.id] - held end
+			mm.need, mm.fromBags, mm.count = mm.count, held, mm.count - held
+			if mm.count == 0 then
+				mm.total = 0
+			elseif mm.id then
 				local total, est = W.Cost(mm.id, mm.count)
 				local p = W.PriceInfo(mm.id)
 				mm.total, mm.est = total, est or (p and p.est) or nil
@@ -2625,6 +2850,7 @@ end
 function W.PlanEmptyText(plan, o)
 	local r = plan and plan.reason
 	if r == "reached" then return L["Goal reached."] end
+	if r == "level" then return L["Your level is too low for the writs that are left: Expert ones need level 20, Artisan ones level 35."] end
 	if r == "off" then
 		return o and o.kind == "rep" and L["Reputation comes from Craftsman's Writs: switch on Craftsman's Writs."]
 			or L["Merchant's Favor comes from Waylaid Crates: switch on Waylaid Crates."]
@@ -2646,7 +2872,7 @@ function W.GoalNeed()
 		local rep = W.Rep()
 		local rank = W.RANKS[g.rank or 3] or W.RANKS[3]
 		local have = rep and rep.value or 0
-		return max(rank.at - have, 0), have, rank.at, rep ~= nil
+		return max(rank.at - have, 0), have, rank.at, rep ~= nil, rep and rep.name
 	end
 	local have = W.Favor()
 	W.lastFavor = have or W.lastFavor
@@ -2684,6 +2910,10 @@ local function OnEvent(_, event, a1, a2, a3)
 		W.OnLootClosed()
 	elseif event == "QUEST_ACCEPTED" or event == "QUEST_LOG_UPDATE" then
 		if W.shown and W.OnChange then W.OnChange() end
+	elseif event == "BAG_UPDATE_DELAYED" then
+		learnedAt = nil
+		W.PlanChanged()
+		if W.shown then W.ChangeSoon() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		if W.fast then Finish("") end
 	elseif event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
@@ -2697,7 +2927,7 @@ if CreateFrame then
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "QUEST_TURNED_IN",
 		"CHAT_MSG_COMBAT_FACTION_CHANGE", "CHAT_MSG_LOOT", "LOOT_OPENED", "LOOT_CLOSED", "QUEST_ACCEPTED",
-		"AUCTION_HOUSE_CLOSED", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "SPELL_DATA_LOAD_RESULT" }) do
+		"BAG_UPDATE_DELAYED", "AUCTION_HOUSE_CLOSED", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "SPELL_DATA_LOAD_RESULT" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", OnEvent)

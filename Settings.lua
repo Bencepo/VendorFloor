@@ -241,7 +241,9 @@ local function BuildSettings()
 			or L["Set a key binding or put the macro on an action bar."])
 	end)
 	-- lists and tools (what the old menu held), as tiles three per row
-	tip:Caption(2, -80, L["Lists and tools"])
+	local caption = tip:Caption(0, -80, L["Lists and tools"])
+	caption:SetPoint("TOPRIGHT", 0, -80)
+	caption:SetJustifyH("CENTER")
 	local tiles = {}
 	for i, e in ipairs(ns.MENU_ENTRIES) do
 		tiles[i] = { e[3], e[1], e.feature and function()
@@ -277,7 +279,7 @@ local function BuildSettings()
 	-- each alert switch next to its sound (menu audit); the taskbar flash under the find alert it goes with
 	Check(sec, 16, -54, L["Watchlist alert"], L["A sound of its own when a watched item is found within your price limit, on the Master channel. The taskbar flashes too if that is on."],
 		function() return db.wishSound end, function(v) db.wishSound = v and true or false end)
-	Check(sec, 16, -100, L["Sound when ready to click"], L["Short sound each time the Check or Buy button becomes clickable, so you can react at once. Quiet right after your own click."],
+	Check(sec, 16, -100, L["Sound when ready to click"], L["Short sound when a purchase you started, or the next find after one, is ready for your click. A new find has the find sound. Quiet right after your own click."],
 		function() return db.readySound end, function(v) db.readySound = v end)
 	Check(sec, 16, -32, L["Flash the taskbar"], L["Flash the game's taskbar icon on new finds while the game is in the background."],
 		function() return db.flash end, function(v) db.flash = v end)
@@ -305,7 +307,7 @@ local function BuildSettings()
 		end)
 
 	w:Tab("profit")
-	sec = w:Section("scanning", L["Scanning"], 52, "search")
+	sec = w:Section("scanning", L["Scanning"], 104, "search")
 	Slider(sec, 16, -8, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
@@ -314,6 +316,16 @@ local function BuildSettings()
 			db.miniSnipe = v and true or false
 			if v then ns.Snipe.Mini.Reset() end
 			ns.Snipe.Mini.Update()
+		end)
+	Check(sec, 270, -40, L["Show missed finds"], L["A find that is gone before you could buy it stays in the list for 30 seconds, struck through, below the ones you can buy."],
+		function() return db.snipeGone ~= false end, function(v)
+			db.snipeGone = v and true or false
+			ns.RefreshWindow()
+		end)
+	Check(sec, 270, -66, L["Show week and all time"], L["Two more lines under \"Bought today\": what your Snipe purchases of the last 7 days, today included, and of all time bring."],
+		function() return db.snipeSums == true end, function(v)
+			db.snipeSums = v and true or false
+			ns.RefreshWindow()
 		end)
 
 	sec = buyPages.groups:Section("groups", L["Groups"], 96, "grid")
@@ -424,11 +436,12 @@ local function BuildSettings()
 		sec = buyPages.flips:Section("flips", L["Market Flips"], 206, "chart")
 		-- its minimums stand nowhere else
 		for i, c in ipairs({ { "unit", L["Min. profit/unit"] }, { "pct", L["Min. profit in %"] }, { "net", L["Min. net profit"] } }) do
-			local x = 16 + (i - 1) * 166
-			sec:Text(x, -156, c[2], 150)
+			-- three columns over the section's width, name and field in the middle of each
+			local x = 8 + (i - 1) * 163
+			sec:Text(x, -156, c[2], 160):SetJustifyH("CENTER")
 			local box = ns.MinBox(sec, c[1], "flips", 108)
 			box:SetHeight(24)
-			box:SetPoint("TOPLEFT", x, -172)
+			box:SetPoint("TOPLEFT", x + 26, -172)
 			box:SetJustifyH("CENTER")
 		end
 		sec:OnRefresh(function() ns.ShowMins() end)
@@ -607,7 +620,7 @@ local SHARED = { "sound", "wishSound", "readySound", "flash", "findSoundPick", "
 	"spendLimit", "keepSlots", "maxPrice", "maxUnits", "smallTab", "tooltip", "sellButton", "marketDays",
 	"marketSettings", "sellDuration", "gearDuration", "sellUnder", "sellFlipCap", "sellPostNext", "sellOne", "sellAutoScan", "peerShare", "useAuctionator",
 	"noDE", "noVendor", "craftOff", "style", "look", "wishlist", "ignore", "hidden", "sellHidden",
-	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit", "featureBuy", "featureSell", "featureMail", "featureDay" }
+	"startTab", "openVF", "confirmOver", "bigOn", "bigProfit", "snipeGone", "snipeSums", "featureBuy", "featureSell", "featureMail", "featureDay" }
 local function RegisterShared()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	if not (UI and UI.Register and db) then return end

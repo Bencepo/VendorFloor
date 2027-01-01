@@ -184,6 +184,17 @@ function P.Of(key, held, now)
 	return units, cost
 end
 
+-- The times of the first and the last purchase behind the units held (the newest lots, as in P.Of); nil without any.
+function P.When(key, held, now)
+	local lots, left, first, last = Lots(key, now) or {}, held or 1, nil, nil
+	for i = #lots, 1, -1 do
+		if left <= 0 then break end
+		local t = lots[i][3] or 0
+		first, last, left = min(first or t, t), max(last or t, t), left - lots[i][1]
+	end
+	return first, last
+end
+
 -- Is this piece of gear one you bought to sell again (Ben, Dec 29: "that must never happen")? By its full name:
 -- several variants share an item ID, and the lists of what goes to a merchant or is disenchanted go by the ID. A
 -- name not known yet counts as yes when any variant of the ID was bought.

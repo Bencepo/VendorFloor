@@ -1,5 +1,63 @@
 # Changelog
 
+## 2.2.0
+
+### New
+
+- **Worth more than the merchant pays**: what you bought on Snipe is no longer sold to a merchant when disenchanting or the auction house brings clearly more. The merchant's panel lists those items with the better way and how much more it brings; the x sells one there all the same. A find on Snipe says it before you buy.
+
+- **Alone in the auction house**: a piece of gear nobody else lists gets 25% cheaper after every try that ran out, until it sells. A margin is always left. Not when the only other auction asks far more: then yours goes down in small steps.
+
+- **Mailbox: send and read letters**. Your characters stand in a list, the one you write to most is chosen already. The subject fills itself from the gold and the items. Attach as much as you like: more than 12 items go out in several letters by themselves. Letters open right in the window, with reply, return and delete.
+
+- **Missed finds stay in sight**: a find on Snipe that is gone before you could buy it stays in the list for 30 seconds, struck through, below the ones you can buy. So you see that sniping works, even when others are faster. Settings > Snipe switches it off.
+
+- **Profit of the week and of all time**: two more lines under "Bought today" on Snipe, for everyone who likes to see the number go up. Off by default: Settings > Snipe > Show week and all time.
+
+- **One click less on Snipe**: the button says "Buy" or "Get quote" right away instead of "Check", because every find was checked when it was found. An item takes one click, stackable goods two.
+
+- **Your scan goes first**: a click on Full scan always wins over sniping. One click is enough, also while a search is still under way or a find is open. Only a purchase already sent finishes first, then the scan starts by itself.
+
+- **One sound per find**: it plays the moment the find is there, not again at the end of the round. The ready sound is left for purchases you started.
+
+- **Buy 75 of them**: set an amount for goods that do not stack, too. Every auction is still one click, the button counts along ("Buy 13 of 75") and stops when you have them. When the next one is clearly dearer than the first, it asks for a second click.
+
+- **Disenchant shows how many**: the list has a "Units" column now, the auctions that are worth it at your minimum profit.
+
+- **Sell sorts by what you can do**: sorted by price, the goods to post stand on top. Below them the rest by kind: already listed, below usual price, below cost, disenchant, vendor.
+
+- **Sell says where a price comes from**: under it stands in small what it follows, such as "like similar items", "usual price" or "2 tries unsold", in place of short tags like "sim" and "mkt". The same under a current low that does not count ("too high, ignored").
+
+- **The right amount from the profession window**: Search there, click a reagent, and the amount you still need is filled in, less what is in your bags. Shopping lists with amounts do the same.
+
+- **Which one is it?** Results on Buy show the suffix, such as "of the Monkey", under the name. Before, the same name could stand there many times.
+
+- **Try it on**: Ctrl-click an item in the search on Buy, in the results or among its auctions, and the dressing room shows it on your character.
+
+- **No gold tied up for long**: what you bought to sell again is no longer held for weeks as "below cost". Three days after the purchase, when the market has stayed below it or yours ran out three times, Sell offers it at today's price, or says merchant or disenchant when that brings more. The loss stands under the price, and nothing goes out without your click. The hold "below usual price" ends after three days, too.
+
+- **No second mistake**: Groups holds an item back for two weeks when your last two sales of it brought less than they cost.
+
+- **Easier to read**: the small page switch in the settings has larger, brighter text, and none of the shadow that blurred the selected page. The main buttons lost that shadow, too.
+
+### Waylaid
+
+- Costs include the crate or writ itself, with a breakdown in the tooltip. Thanks, Nafancheg (#177).
+- Materials in your bags are counted and the missing amount is filled in for you; what several best options need adds up. Thanks, Nafancheg (#177).
+- Crates, writs, materials and places appear in the language of your client. On Russian clients the fast scan and the bag counts work now. Thanks, Nafancheg (#176).
+
+### Fixed
+
+- Snipe: a purchase the auction house does not confirm is counted all the same when the gold was paid. When somebody was faster, the chat says so and the find shows as missed. Before, "Purchase sent" was the last you heard of it.
+- Sell: Scan all asks an item again when the auction house gave no answer, and says how many are missing. Before, such an item counted as scanned. The line below now tells how many prices came at once and how many are left.
+- Statistics take the lost deposits of Snipe purchases you put in the auction house (ran out or cancelled) off the Snipe profit.
+- Russian is complete: 113 new texts, and 169 revised or added after testing in the game. Thanks, Nafancheg (#170).
+- Waylaid: when the turn-ins give back more than they cost, the plan and the lists show it as a profit, not as a minus.
+- Waylaid: the money from a writ's Coin Pouch is now a careful estimate for every writ, by its rank, instead of single reports for a few. The planner shows what you pay first and what comes back later.
+- Waylaid: the planner leaves out writs your character is too low for (Expert from level 20, Artisan from level 35), and remembers finished writs for each character.
+- Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170).
+- Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173).
+
 ## 2.1.3
 
 - Fixed: disenchant values follow WoW Forever's drops. Green weapons of item level 21-30 give Greater Magic Essence, blue gear of item level 16-20 dust and essence instead of a sure shard, green gear of item level 21-25 more shards, item level 61 and up more essence. Thanks, Nafancheg (#178).

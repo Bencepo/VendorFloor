@@ -395,6 +395,18 @@ describe("Sell tab: flip sales in the Market Flips totals (#96)", function()
 		assert.same(ledger, { sold = db.total and db.total.sold, soldCost = db.total and db.total.soldCost })
 	end)
 
+	it("counts sales below cost in a row, a gain ends the row", function()
+		ns.RecordBuy(7000, 4, 14000, 38000, "flips") -- 3500 each
+		local function Sell(unit)
+			S.OnPost({ id = 7000 }, 1, unit)
+			S.Sold("Silk Cloth", unit, env.time(), 1)
+			return db.sellHist[7000].losses
+		end
+		assert.equal(1, Sell(3600)) -- 3420 after the cut
+		assert.equal(2, Sell(2000))
+		assert.is_nil(Sell(5000))
+	end)
+
 	it("only the units bought as flips count when more are sold", function()
 		ns.RecordBuy(7000, 2, 7000, 19000, "flips")
 		S.OnPost({ id = 7000 }, 5, 5000)

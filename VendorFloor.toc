@@ -72,9 +72,12 @@ GroupLearn.lua
 Snipe.lua
 DayBar.lua
 Mailbox.lua
+MailSend.lua
+MailLetter.lua
 Shopping.lua
 History.lua
 ItemCard.lua
+Better.lua
 Today.lua
 WaylaidStatic.lua
 WaylaidData.lua

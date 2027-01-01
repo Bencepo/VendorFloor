@@ -263,14 +263,14 @@ end
 
 -- The history of an item: its record with rate (share of the ended auctions that sold, from 3 on),
 -- fails (tries that ran out since the last sale), failed (the price that was too high twice) and
--- limit (the most to ask now), or nil. key: ns.HistoryKey.
+-- limit (the most to ask now), lowest (the lowest price that ran out since then), or nil. key: ns.HistoryKey.
 function ns.SellHistory(key, now)
 	local h = key and db and type(db.sellHist) == "table" and db.sellHist[key]
 	if not h then return nil end
 	now = now or time()
 	local ended = (h.sold or 0) + (h.expired or 0)
 	h.rate = ended >= MIN_ENDED and h.sold / ended or nil
-	h.fails, h.failed, h.limit, h.stale = 0, nil, nil, nil
+	h.fails, h.failed, h.limit, h.stale, h.lowest = 0, nil, nil, nil, nil
 	-- a day in the auction house without a sale: the price comes down hard
 	local function Stale()
 		if h.airLimit and h.airLimit < (h.limit or math.huge) and now - (h.airAt or h.airTo or 0) < FAIL_DAYS * 86400 then
@@ -290,6 +290,7 @@ function ns.SellHistory(key, now)
 		end
 	end
 	h.fails = #tries
+	for _, t in ipairs(tries) do h.lowest = min(h.lowest or t[1], t[1]) end
 	if #tries >= FAILS then
 		tsort(tries, function(a, b) return a[1] < b[1] end)
 		h.failed = tries[FAILS][1]
@@ -357,6 +358,12 @@ local function OnPost(loc, qty, unit, duration, commodity)
 	db.open = db.open or {}
 	local o = { id = id, name = name, unit = unitVal, at = time(), deposit = PostDeposit(loc, qty, duration, commodity, id), qty = commodity and qty or nil }
 	o.key = ns.HistoryKey(id, name)
+	-- bought on Snipe for a merchant and posted instead (Better.lua): its sale counts for Snipe (Trade.lua)
+	local paid = db.paid and db.paid[o.key]
+	if not paid and ns.SnipeToPost and (not ns.FlipHolding or (ns.FlipHolding(id) or 0) == 0) then
+		local n = min(ns.SnipeToPost(id), qty or 1)
+		if n > 0 then o.snipe, o.of = n, qty or 1 end
+	end
 	local info = ns.postInfo
 	if info then o.low, o.rule, o.dur, ns.postInfo = info.low, info.rule, info.dur, nil end
 	if not commodity and ns.DealKey and C_AuctionHouse.GetItemKeyFromItem then
@@ -511,11 +518,26 @@ local function Sold(name, unit, at, qty)
 		local made, cost = ns.CraftPlan.Sold(o.id, rest, unit, o.at)
 		rest, known, spent = rest - made, known + made, spent + (cost or 0)
 	end
+	-- then what Snipe bought: at the merchant's price or above, booked like a sale to one
+	local of = o.of or o.qty or o.snipe or 1
+	o.of = o.snipe and of or nil
+	if ns.SnipeSold then
+		local n, cost = ns.SnipeSold(o, rest, unit)
+		rest, known, spent = rest - n, known + n, spent + cost
+	end
+	-- the units sold are gone from the post, whoever they were booked for: their deposit is not lost
+	if o.snipe then
+		o.gone = (o.gone or 0) + (qty or 1)
+		o.snipe = max(min(o.snipe, of - o.gone), 0)
+	end
 	-- what was neither comes off your other purchases (Targets.lua)
 	if ns.Paid then ns.Paid.Take(o.key or ns.HistoryKey(o.id, o.name), rest, function(group, units, cost)
 		ns.GroupBook.Sold(group, o.id, o.name, units, cost, unit)
 		known, spent = known + units, spent + cost
 	end) end
+	-- sales below what they cost, in a row: Buy > Groups stops buying it (GroupLearn.lua S.Held)
+	local h = known > 0 and unit and unit > 0 and db.sellHist and db.sellHist[o.key or ns.HistoryKey(o.id, o.name)]
+	if h then h.losses = unit * known * (ns.AH_CUT or 0.95) < spent and (h.losses or 0) + 1 or nil end
 	return known >= (qty or 1) and spent or nil
 end
 
@@ -544,8 +566,16 @@ function ns.OpenPostFor(id, unit, taken, qty, name)
 	return same or any
 end
 
+-- A post that ran out or was cancelled lost its deposit (#96): the share of the Snipe units in it comes off the
+-- Snipe profit, only the rest can be a Market Flips deposit (Trade.lua).
+local function LostDeposit(o)
+	if not o.deposit then return end
+	local snipe = ns.RecordSnipeDeposit and ns.RecordSnipeDeposit(o) or 0
+	if ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit - snipe) end
+end
+
 -- An auction of yours was cancelled (#97): its post is over. Returns the deposit lost (nil when
--- unknown); a Market Flips post's deposit comes off the flip profit (7a).
+-- unknown); a Snipe or Market Flips post's deposit comes off that profit (7a).
 function ns.CancelledPost(id, unit, name)
 	local o = ns.OpenPostFor(id, unit, nil, nil, name)
 	if not o then return nil end
@@ -553,7 +583,7 @@ function ns.CancelledPost(id, unit, name)
 	for i, x in ipairs(db.open) do
 		if x == o then tremove(db.open, i) break end
 	end
-	if o.deposit and ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit) end
+	LostDeposit(o)
 	return o.deposit
 end
 
@@ -565,8 +595,7 @@ local function Expired(name, at)
 		Remember("expired", o, o.unit, at or time())
 		e.expired = e.expired + 1
 	end
-	-- a flip post that expired lost its deposit (#96)
-	if o.deposit and ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit) end
+	LostDeposit(o)
 	tremove(db.open, i)
 end
 

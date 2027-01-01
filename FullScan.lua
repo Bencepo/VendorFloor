@@ -129,8 +129,10 @@ local function SendFull(now)
 	Ask("click", now)
 end
 
--- Another click sends the request when the line was busy at the first one: a search was still under way, now it is
--- free. Never sent without a click (Ben, Dec 28). One without an answer ends after FULL_WAIT, the button is ready again.
+-- The line was busy at the click (a search still under way) and is free now. The request then goes out by itself
+-- (FullTick; Ben, Dec 31: "the scan by hand must always override the sniper", until then it took a second click).
+-- Started only by a click (Ben, Dec 28); after a long break ns.WarmTick asks again (Dec 30). One without an answer
+-- ends after FULL_WAIT, the button is ready again.
 function ns.FullAgain()
 	return full.active and full.phase == "sending" and AH.IsThrottledMessageSystemReady() or false
 end
@@ -153,6 +155,20 @@ local function MakeWay()
 	if ns.OwnMakeWay then ns.OwnMakeWay() end
 end
 
+-- A purchase sent to the auction house: its answer is waited for.
+local PAID = { confirming = true, bought = true }
+local WANT = 15 -- seconds a click on Full scan is remembered during a purchase
+
+-- Every tick: the full scan clicked during a purchase starts once that is done.
+function ns.FullWantTick(now)
+	if not ns.fullWant then return end
+	if not ns.ahOpen or full.active or now - ns.fullWant > WANT then
+		ns.fullWant = nil
+		return ns.UpdateFullButton()
+	end
+	if not PAID[buy.state] then ns.StartFull() end
+end
+
 ns.StartFull = function()
 	if not ns.ahOpen then
 		Print(L["The auction house must be open."])
@@ -171,16 +187,20 @@ ns.StartFull = function()
 		SetStatus(L["The full scan is available every 15 minutes."])
 		return
 	end
-	-- a big find waiting for its click (BigFind.lua) never holds up the full scan: the click on
-	-- Full scan wins and lets the find go (Ben, Dec 25); a purchase under way still finishes first
-	if buy.big and (buy.state == "item_ready" or buy.state == "commodity_ready") then
+	-- a find open or waiting for its click never holds up the full scan: the click on Full scan wins and lets it go
+	-- (Ben, Dec 25 big finds, Dec 31 all). Only a purchase already sent finishes first, then the scan starts by itself.
+	if buy.state and buy.purpose ~= "check" then
+		if PAID[buy.state] then
+			ns.fullWant = GetTime()
+			SetStatus(L["Full scan: starts right after the purchase."])
+			ns.UpdateFullButton()
+			return
+		end
+		if buy.state == "quote_ok" or buy.state == "quoting" then ns.CancelQuote() end
 		wipe(buy)
 		ns.pendingSend, ns.sentAt = nil, nil
 	end
-	if buy.state and buy.purpose ~= "check" then
-		SetStatus(L["Full scan: finish the purchase first."])
-		return
-	end
+	ns.fullWant = nil
 	if craft.active then ns.StopCraftScan() end
 	-- the click wins over a running scan (continuous mode picks up again afterwards)
 	if scan.active then ns.StopScan() end
@@ -196,7 +216,7 @@ ns.StartFull = function()
 		SetStatus(L["Full scan: waiting for the auction house, one click is enough. This can take up to a minute."])
 	else
 		ns.FullLog("a search was still under way at the click")
-		SetStatus(L["Full scan: a search was still under way. Click again."])
+		SetStatus(L["Full scan: waiting for the auction house, one click is enough. This can take up to a minute."])
 	end
 	ns.Refresh()
 end
@@ -695,9 +715,14 @@ end
 
 local function FullTick(now)
 	if full.phase == "sending" then
-		-- a search was still under way: the button asks for another click (ns.FullAgain); without one the
-		-- other searches go on after a while
-		if now - full.t0 > CLICK_WAIT then ns.CancelFull() end
+		-- a search was still under way at the click, or the auction house dropped the request: it goes out as soon as
+		-- the line is free; when it never is, the other searches go on after a while
+		if AH.IsThrottledMessageSystemReady() then
+			SendFull(now)
+			ns.UpdateFullButton()
+		elseif now - full.t0 > CLICK_WAIT then
+			ns.CancelFull()
+		end
 	elseif full.phase == "waiting" then
 		-- no answer: the auction house may have ignored the request because another addon ran a
 		-- full scan within the last 15 minutes. Its list is still there: read that one.

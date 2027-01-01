@@ -74,6 +74,198 @@ describe("the Snipe page", function()
 		assert.is_not_nil(c)
 	end)
 
+	describe("missed finds", function()
+		local function Known(k, price, worth)
+			local d = Find(k, "vendor", price, worth)
+			d.foundAt = env.now
+			return d
+		end
+		local function Lose(d)
+			ns.FindGone(d)
+			ns.RemoveDeal(d)
+		end
+		before_each(function() env.now = 1000 end)
+
+		it("stay 30 s below the finds, struck through and not clickable", function()
+			local a, b, c = Known("Gauntlet", 950, 2140), Known("Boots", 1400, 2060), Known("Hide", 400, 625)
+			Lose(b)
+			ns.Refresh()
+			assert.equal(a, P.shown)
+			assert.equal(2, #P.list.data)
+			assert.truthy(P.list.data[1].cells[1]:find("Hide", 1, true))
+			local row = P.list.data[2]
+			assert.equal("Boots", row.cells[1])
+			assert.is_true(row.struck)
+			assert.is_nil(row.onClick)
+			env.now = 1012
+			P.TickGone()
+			assert.equal("gone 12 s", P.list.data[2].cells[5])
+			env.now = 1030
+			P.TickGone()
+			assert.equal(1, #P.list.data)
+			assert.is_not_nil(c)
+		end)
+
+		it("without a find the page says so and goes back to the large ring afterwards", function()
+			P.Start()
+			Lose(Known("Gauntlet", 950, 2140))
+			Lose(Known("Boots", 1400, 2060))
+			ns.Refresh()
+			assert.is_nil(P.shown)
+			assert.is_true(P.list:IsShown())
+			assert.equal("2 finds are already gone. The next one appears here.", P.best.idle.text.text)
+			assert.equal("Boots", P.list.data[1].cells[1]) -- the newest first
+			env.now = 1031
+			P.TickGone()
+			assert.is_false(P.list:IsShown())
+			assert.equal("The next find appears here, ready to buy.", P.best.idle.text.text)
+		end)
+
+		it("at most five rows, the oldest go first", function()
+			for i = 1, 7 do Lose(Known("Item" .. i, 100, 200)) end
+			ns.Refresh()
+			assert.equal(5, #P.list.data)
+			assert.equal("Item7", P.list.data[1].cells[1])
+			assert.equal(7, #P.Gone())
+		end)
+
+		it("leaves out your purchases, hidden and old finds, and one that is back at its price", function()
+			local mine, old, small, back = Known("Mine", 100, 900), Known("Old", 100, 900), Known("Small", 100, 105), Known("Back", 100, 900)
+			ns.db.minProfit = 50
+			mine.mine, old.foundAt = true, nil
+			for _, d in ipairs({ mine, old, small, back }) do Lose(d) end
+			assert.equal(1, #P.Gone())
+			Known("Back", 100, 900)
+			assert.equal(0, #P.Gone())
+			ns.deals.Back.price = 120 -- another auction of the same item
+			assert.equal(1, #P.Gone())
+		end)
+
+		it("can be switched off", function()
+			ns.db.snipeGone = false
+			Lose(Known("Boots", 1400, 2060))
+			ns.Refresh()
+			assert.equal(0, #P.Gone())
+			assert.is_false(P.list:IsShown())
+		end)
+
+		it("a check that finds nothing any more reports it", function()
+			local d = Known("Boots", 1400, 2060)
+			ns.buy.deal, ns.buy.state, ns.buy.purpose = d, "verifying", "check"
+			for _ = 1, 4 do -- an empty answer is asked again first
+				if ns.deals.Boots then
+					ns.buy.deal, ns.buy.state, ns.buy.purpose = d, "verifying", "check"
+					ns.FinishCheck(d, nil)
+				end
+			end
+			assert.is_nil(ns.deals.Boots)
+			assert.equal(1, #P.Gone())
+		end)
+	end)
+
+	describe("the buy button without a search in between", function()
+		local played
+		before_each(function()
+			env.now, played = 1000, {}
+			ns.PlayPick = function(_, name) played[#played + 1] = name end
+			env.GetMoney = function() return 100000 end
+			env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return true end
+		end)
+		local function Item(age)
+			local d = Find("Gauntlet", "vendor", 950, 2140)
+			d.best, d.bestAt = { auctionID = 7, buyout = 950, quantity = 1, vendor = 2140 }, env.now - age
+			return d
+		end
+		local function Goods(age)
+			local d = Find("Claw", "vendor", 400, 500)
+			d.commodity, d.count, d.profit, d.checkedAt = true, 3, 300, env.now - age
+			return d
+		end
+
+		it("says Buy for an item checked before and buys it with one click", function()
+			local bid
+			env.C_AuctionHouse.PlaceBid = function(id, price) bid = { id, price } end
+			Item(80)
+			ns.Refresh()
+			assert.truthy(P.action:GetText():find("Buy", 1, true))
+			P.action.scripts.OnClick(P.action)
+			assert.same({ 7, 950 }, bid)
+			assert.equal("bought", ns.buy.state)
+		end)
+
+		it("a row of the list does not buy with an old check", function()
+			local bid
+			env.C_AuctionHouse.PlaceBid = function() bid = true end
+			ns.Select(Item(80))
+			assert.is_nil(bid)
+			assert.equal("verifying", ns.buy.state)
+		end)
+
+		it("a row never buys, however fresh the check: not an item, no quote for goods (2.1.2)", function()
+			local bid, asked
+			env.C_AuctionHouse.PlaceBid = function() bid = true end
+			env.C_AuctionHouse.StartCommoditiesPurchase = function() asked = true end
+			env.IsAltKeyDown = function() return false end
+			local d = Item(1)
+			P.Click(P.action, d, "LeftButton")
+			P.Click(P.action, d, "LeftButton")
+			assert.equal("item_ready", ns.buy.state)
+			ns.ResetBuy()
+			P.Click(P.action, Goods(1), "LeftButton")
+			assert.equal("verifying", ns.buy.state)
+			assert.is_nil(bid)
+			assert.is_nil(asked)
+		end)
+
+		it("goods: one click asks for the quote, a dearer one is counted anew, nothing is bought", function()
+			local asked, confirmed
+			env.C_AuctionHouse.StartCommoditiesPurchase = function(id, n) asked = { id, n } end
+			env.C_AuctionHouse.ConfirmCommoditiesPurchase = function() confirmed = true end
+			local d = Goods(60)
+			ns.Refresh()
+			assert.truthy(P.action:GetText():find("Get quote: 3×", 1, true))
+			P.action.scripts.OnClick(P.action)
+			assert.same({ d.id, 3 }, asked)
+			assert.equal("quoting", ns.buy.state)
+			ns.test.handlers.COMMODITY_PRICE_UPDATED(500, 1800) -- 600 each, the vendor pays 500
+			assert.equal("verifying", ns.buy.state)
+			assert.is_nil(confirmed)
+		end)
+
+		it("searches first with an old check, a busy auction house or not enough gold for all", function()
+			local d = Goods(130)
+			assert.is_nil(ns.QuickBuy(d))
+			d.checkedAt = env.now
+			assert.equal("commodity", (ns.QuickBuy(d)))
+			env.GetMoney = function() return 1000 end
+			assert.is_nil(ns.QuickBuy(d))
+			env.GetMoney = function() return 100000 end
+			env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return false end
+			ns.Select(d, true)
+			assert.equal("verifying", ns.buy.state)
+		end)
+
+		it("one sound per find, at once; none for the button alone", function()
+			ns.Confirm(Find("Boots", "vendor", 1400, 2060))
+			ns.deals.Boots = nil
+			ns.order[#ns.order] = nil
+			local d = { k = "Boots", id = 9, name = "Boots", mode = "vendor", price = 1400, vendor = 2060, profit = 660, count = 1 }
+			played = {}
+			env.now = 1100
+			ns.Confirm(d)
+			ns.Refresh()
+			assert.same({ "RAID_WARNING" }, played)
+			ns.Alert("snipe", true) -- the same find as a big one, in the same moment
+			assert.equal(1, #played)
+			env.now = 1105
+			ns.Alert("snipe")
+			assert.equal(1, #played)
+			env.now = 1111
+			ns.Alert("snipe")
+			assert.equal(2, #played)
+		end)
+	end)
+
 	it("one button starts and stops it", function()
 		env.now = 100
 		assert.is_false(P.Running())
@@ -146,6 +338,32 @@ describe("the Snipe page", function()
 		assert.equal(P.BOUGHT, P.bought:Visible())
 		P.fold.scripts.OnClick(P.fold)
 		assert.is_false(P.bought:IsShown())
+	end)
+
+	it("the last 7 days and all time under them, only when switched on", function()
+		local now = os.time({ year = 2026, month = 12, day = 31, hour = 20 })
+		env.time = function(t) return t and os.time(t) or now end
+		env.date = function(f, t) return os.date(f, t or now) end
+		ns.RecordBuy(7000, 1, 1000, 3000, "vendor", "Tunic")
+		ns.db.days["2026-12-25"] = { buys = 3, spent = 100, value = 600 }
+		ns.db.days["2026-12-24"] = { buys = 9, spent = 100, value = 900 } -- the eighth day
+		ns.db.total = { buys = 50, spent = 10000, value = 90000 }
+		ns.Refresh()
+		assert.same({}, P.Sums())
+		assert.is_false(P.sums[1]:IsShown())
+		ns.db.snipeSums = true
+		ns.Refresh()
+		local sums = P.Sums()
+		assert.same({ 4, 2500 }, { sums[1][2], sums[1][3] })
+		assert.same({ 50, 80000 }, { sums[2][2], sums[2][3] })
+		assert.is_true(P.fold:IsShown())
+		assert.truthy(P.sums[1].text.text:find("All time", 1, true))
+		assert.truthy(P.sums[2].text.text:find("Last 7 days", 1, true))
+		-- nothing bought today: they stand alone
+		ns.db.days["2026-12-31"] = nil
+		ns.Refresh()
+		assert.is_false(P.fold:IsShown())
+		assert.is_true(P.sums[2]:IsShown())
 	end)
 
 	it("without a purchase today there is no line for them", function()

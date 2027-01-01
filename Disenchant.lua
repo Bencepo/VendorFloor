@@ -3,7 +3,7 @@
 
 local _, ns = ...
 local GetItemInfo = ns.GetItemInfo
-local min, max = math.min, math.max
+local floor, min, max = math.floor, math.min, math.max
 local db -- the saved variables, set at ADDON_LOADED (ns.SetDB)
 ns.ShareDB(function(value) db = value end)
 -- from Core.lua
@@ -186,12 +186,14 @@ local function BookOut(id, link, before, mats)
 			if tonumber(tostring(k):match("^%d+")) == id and (now[k] or 0) < n then key = k break end
 		end
 	end
-	if not key then return end
+	local snipe = not key and db.bought and db.bought[id] and not (db.deBasket and db.deBasket[id])
+	if not (key or snipe) then return end
 	local value = 0
 	for mat, n in pairs(mats) do
 		local pk = ns.PlainKey and ns.PlainKey(mat)
 		value = value + (pk and ns.MarketValue and (ns.MarketValue(pk)) or 0) * n * (ns.AH_CUT or 0.95)
 	end
+	if snipe then return ns.SnipeToDe(id, floor(value + 0.5)) end
 	P.Book(key, P.Out(key, 1), value)
 end
 

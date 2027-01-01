@@ -66,12 +66,12 @@ local function GroupDays()
 	return days
 end
 
--- Net of one day: vendor finds sold minus their cost, Market Flips sold (after the 5% cut) minus
+-- Net of one day: vendor finds sold minus their cost and lost deposits, Market Flips sold (after the 5% cut) minus
 -- their cost and lost deposits, crafted goods minus their materials, and g (GroupDays) of that day.
 local function DayNet(d, g)
 	local net = g and g.sold - g.cost or 0
 	if not d then return net end
-	return net + (d.sold or 0) - (d.soldCost or 0) + (d.fSold or 0) - (d.fCost or 0) - (d.fDep or 0)
+	return net + (d.sold or 0) - (d.soldCost or 0) - (d.deposits or 0) + (d.fSold or 0) - (d.fCost or 0) - (d.fDep or 0)
 		+ (d.cSold or 0) - (d.cCost or 0)
 end
 Stats.DayNet = DayNet
@@ -108,7 +108,7 @@ local function Sum(keys)
 			s.vBuys, s.fBuys = s.vBuys + (d.buys or 0), s.fBuys + (d.fBuys or 0)
 			s.fProfit = s.fProfit + (d.fSold or 0) - (d.fCost or 0) - (d.fDep or 0)
 			s.fCost = s.fCost + (d.fCost or 0)
-			Into(s.snipe, d.spent, d.sold, d.soldCost, d.buys, d.sales)
+			Into(s.snipe, d.spent, d.sold, d.soldCost, d.buys, d.sales, d.deposits)
 			-- to disenchant: no sales (nobody can tell which dust came from where), only the estimate
 			Into(s.de, d.deSpent, nil, nil, d.deBuys)
 			s.de.value = (s.de.value or 0) + (d.deValue or 0)
@@ -197,7 +197,7 @@ function Stats.Data(period, now)
 		-- and the numbers of purchases and sales are what the kept days give
 		local t, f, c, de = db.total or {}, db.fliptotal or {}, db.crafttotal or {}, db.detotal or {}
 		local snipe, groups, craft = Row(), Row(), Row()
-		Into(snipe, t.spent, t.sold, t.soldCost, cur.snipe.buys, cur.snipe.sales)
+		Into(snipe, t.spent, t.sold, t.soldCost, cur.snipe.buys, cur.snipe.sales, t.deposits)
 		Into(groups, f.spent, f.sold, f.soldCost, cur.groups.buys, cur.groups.sales, f.deposits)
 		for _, g in pairs(GroupDays()) do
 			Into(groups, g.spent, g.sold, g.cost)

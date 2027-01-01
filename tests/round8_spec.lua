@@ -56,7 +56,9 @@ describe("round 8 (Dec 24)", function()
 			-- or your own turn-in recorded by VendorFloor
 			rawset(env, "C_QuestLog", { IsQuestFlaggedCompleted = function() return false end })
 			assert.is_false(W.WritDone(W.DB().crates["i:264036"]))
-			W.DB().writDone["i:264036"] = true
+			W.DB().writDone["i:264036"] = { ["Player-other"] = true }
+			assert.is_false(W.WritDone(W.DB().crates["i:264036"])) -- another character's
+			W.DB().writDone["i:264036"] = { [W.Character()] = true }
 			assert.is_true(W.WritDone(W.DB().crates["i:264036"]))
 		end)
 

@@ -210,26 +210,32 @@ describe("round 9 (Dec 24)", function()
 			W = ns.Waylaid
 		end)
 
-		it("takes Wowhead's Coin Pouch reports until a turn-in of your own tells it", function()
-			local c = W.DB().crates["i:264012"] -- Elixir of Wisdom: three reports
-			assert.equal(ns.WaylaidStatic.WRITS[264012].pouch, c.wowPouch)
-			assert.equal(3, c.wowPouchN)
-			assert.equal(3903, c.wowPouch) -- the middle one of 25 s 61 c, 39 s 3 c, 1 g 91 s 25 c
+		it("counts the least a writ's rank pays until pouches of your own tell it", function()
+			local c = W.DB().crates["i:264012"] -- Elixir of Wisdom, Journeyman
+			assert.equal("Journeyman", c.tier)
 			local cash, pouch, est, _, pouchSrc = W.Cashback(c)
 			assert.is_nil(cash)
-			assert.equal(3903, pouch)
+			assert.near(7000, pouch, 0.01)
 			assert.is_true(est)
-			assert.equal("wowhead", pouchSrc)
-			assert.equal(20000 - 3903, (W.Net(c, 20000)))
-			-- learned from a turn-in: wins
+			assert.equal("rank", pouchSrc)
+			-- one report of 5 g 8 s from before the hotfix no longer counts for a single writ
+			local tiers = {}
+			for _, x in pairs(W.DB().crates) do
+				if x.kind == "writ" then
+					local _, p = W.Cashback(x)
+					tiers[x.tier] = tiers[x.tier] or p
+					assert.equal(tiers[x.tier], p)
+				end
+			end
+			assert.near(17500, tiers.Expert, 0.01)
+			assert.near(42000, tiers.Artisan, 0.01)
+			-- your own pouches of the rank win from the third on
 			local w = W.DB()
-			w.pouchOf[c.key] = 284584
-			w.pouch[284584] = { 5000, 1 }
-			assert.equal(15000, (W.Net(c, 20000)))
-			-- a writ without any report: nothing until learned
-			local other = W.DB().crates["i:264013"]
-			assert.is_nil(other.wowPouch)
-			assert.is_nil(W.Net(other, 20000))
+			w.pouch.Journeyman = { 18000, 2 }
+			assert.equal("rank", select(5, W.Cashback(c)))
+			w.pouch.Journeyman = { 27000, 3 }
+			assert.equal(11000, (W.Net(c, 20000)))
+			assert.is_nil(select(2, W.Net(c, 20000)))
 			-- crates: the money a turn-in pays, where Wowhead has it
 			local crate = W.DB().crates["i:248682"]
 			assert.equal(250, (W.Cashback(crate)))
@@ -243,6 +249,37 @@ describe("round 9 (Dec 24)", function()
 			local _, pouch = W.Cashback(s.c)
 			assert.equal("i:264012", s.c.key)
 			assert.equal(20000 - pouch, s.cost)
+		end)
+	end)
+
+	describe("writs above your level", function()
+		it("stay out of the plan and say so", function()
+			local level = 16
+			Load(WAYLAID, function(e)
+				e.UnitFactionGroup = function() return "Horde" end
+				e.UnitLevel = function() return level end
+			end)
+			local W = ns.Waylaid
+			local w, keep = W.DB(), {}
+			for key, c in pairs(w.crates) do
+				if c.kind == "writ" and c.tier == "Artisan" and not keep.done then keep[key], keep.done = c, true end
+			end
+			keep.done = nil
+			w.crates = keep
+			local _, c = next(keep)
+			for _, r in ipairs(c.req or {}) do
+				for _, m in ipairs(r.mats or r) do if type(m) == "table" and m.id then W.listings[m.id] = { a = { { 100, 99 } }, at = os.time() } end end
+			end
+			assert.equal(35, W.LevelMissing(c))
+			local o = { kind = "rep", missing = 100, writs = true, crateCost = false }
+			local plan = W.Plan(o)
+			assert.is_nil(plan.steps[1])
+			assert.equal(1, plan.tooHigh)
+			assert.equal("level", plan.reason)
+			assert.truthy(W.PlanEmptyText(plan, o):find("level 35", 1, true))
+			level = 35
+			assert.is_nil(W.LevelMissing(c))
+			assert.equal(0, W.Plan(o).tooHigh)
 		end)
 	end)
 

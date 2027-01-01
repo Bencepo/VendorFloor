@@ -154,6 +154,7 @@ local function FinishCheck(d, offer)
 		if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
 		if deals[d.k] then
 			ns.LearnFind(d, "gone")
+			ns.FindGone(d)
 			RemoveDeal(d)
 			changed = true
 		end
@@ -279,6 +280,7 @@ local function ReadCommodity()
 			return
 		end
 		if not buy.chain then ns.LearnFind(d, "gone") end
+		ns.FindGone(d)
 		RemoveDeal(d)
 		ns.Gone(L["Nothing below vendor price any more."])
 		return
@@ -310,11 +312,12 @@ local function ReadItem()
 			return
 		end
 		if not buy.chain then ns.LearnFind(d, "gone") end
+		ns.FindGone(d)
 		RemoveDeal(d)
 		ns.Gone(L["Nothing below vendor price any more."])
 		return
 	end
-	d.askedAgain = nil
+	d.askedAgain, d.mine = nil, nil
 	local best = offer.best
 	ns.Log("offer %s: auction %s, %s for %d", tostring(d.name), tostring(best.auctionID), tostring(best.buyout), best.quantity)
 	if d.triedPlain and d.plainKey then keyStyle[d.id] = "plain" end
@@ -371,6 +374,7 @@ local function Action()
 		end
 		ns.Log("PlaceBid %s @ %s (%s)", tostring(buy.auctionID), tostring(buy.buyout), tostring(d.name))
 		ns.ExpectDbError()
+		local gold, bid = GetMoney(), buy.auctionID
 		AH.PlaceBid(buy.auctionID, buy.buyout)
 		-- an auction is bid on once: if it is still listed afterwards, the purchase failed
 		-- ("Internal auction error") and the next check moves on instead of offering it again
@@ -380,10 +384,12 @@ local function Action()
 			if GetTime() - p.at > 120 then pendingBuys[id] = nil end
 		end
 		pendingBuys[buy.auctionID] = { id = d.id, link = buy.link or d.link or d.name, qty = buy.qty, cost = buy.buyout, value = buy.vendor * buy.qty,
-			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key }
+			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key, gold = gold, deal = d }
+		C_Timer.After(ns.SETTLE, function() ns.SettleBid(bid) end)
 		Print(L["Purchase sent: %s ×%d for %s (vendor pays %s)."]:format(buy.link or d.link or d.name, buy.qty,
 			Money(buy.buyout), Money(buy.vendor * buy.qty)))
 		buy.state, buy.t, buy.chain, buy.confirmed, buy.dbErrorAt = "bought", GetTime(), true, nil, nil
+		d.mine = true -- gone after this: bought by you, not missed (Snipe.lua ns.FindGone)
 	elseif state == "commodity_ready" then
 		local stop = ns.Guard(buy.cost or 0, ns.SlotsFor(d.id, buy.qty))
 		if stop then
@@ -412,13 +418,61 @@ end
 
 local BUSY = { quoting = true, confirming = true, bought = true, failed = true }
 
--- Hot deals: a find checked a few seconds ago is ready to buy without a new search. The auction
--- keeps its buyout, so the price cannot have risen; should it be sold by now, the next auction
--- of the item is tried (PurchaseFailed). It never buys by itself: only a press of the button that
--- says "Buy" does (2.1.2: a click on a row bought at once, a player only wanted to look at it).
-local function MakeReady(d)
+-- Hot deals: a find checked a few seconds ago is bought on the button's first click, without a new
+-- search. The auction keeps its buyout, so the price cannot have risen; should it be sold
+-- by now, the next auction of the item is tried (PurchaseFailed).
+-- Stackable goods the same way (Ben, Dec 30: "do we need Check at all?"): the click asks for the quote of what the
+-- check counted. The quote names today's price, one above the vendor's is refused (VendorFloor.lua), so an old
+-- count can only cost a second search. age: how old the check may be; the button says "Buy" (QUICK), a row only gets
+-- an item ready (HOT).
+local QUICK, HOT = 120, 15
+
+-- What a click on the button does with a find: "item" or "commodity", units, copper; nil: it needs a search first.
+function ns.QuickBuy(d, age)
+	age = age or QUICK
+	if not d.commodity then
+		local b = d.best
+		if not b or not d.bestAt or GetTime() - d.bestAt > age or triedBids[b.auctionID] then return nil end
+		return "item", b.quantity, b.buyout
+	end
+	local n = d.count or 0
+	if n <= 0 or not d.vendor or not d.profit or not d.checkedAt or GetTime() - d.checkedAt > age then return nil end
+	local cost = n * d.vendor - d.profit
+	local cap = ns.PriceCap()
+	-- limits (gold, max price, units per purchase) need the price ladder of a fresh search
+	if cost <= 0 or cost > ns.Budget(GetMoney()) or cap and cost > cap or (db.maxUnits or 0) > 0 and n > db.maxUnits then return nil end
+	return "commodity", n, cost
+end
+
+-- The mouse on the buy button of a find that can be bought: the round's next query waits up to HOVER seconds, so the
+-- auction house is free for the click.
+local HOVER = 6
+function ns.BuyHover(on) ns.buyHoverAt = on and GetTime() or nil end
+function ns.BuyFirst()
+	local at = ns.buyHoverAt
+	if not at or GetTime() - at > HOVER or not ns.ahOpen or buy.state == "verifying" and buy.purpose == "buy" then return false end
+	local d = ns.Snipe and ns.Snipe.shown
+	return d ~= nil and deals[d.k] ~= nil and ns.QuickBuy(d) ~= nil
+end
+
+local function QuoteNow(d, qty, cost)
+	if not (AH.IsThrottledMessageSystemReady and AH.IsThrottledMessageSystemReady()) then return false end
+	if scan.active and not scan.paused then ns.StopScan() end
+	scan.nextAt, queued[d.k] = nil, nil
+	ns.Unqueue(d, true)
+	wipe(buy)
+	buy.state, buy.deal, buy.t, buy.purpose = "commodity_ready", d, GetTime(), "buy"
+	buy.qty, buy.cost, buy.quick = qty, cost, true
+	ns.Log("quote at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.checkedAt)
+	Action()
+	return buy.state == "quoting"
+end
+
+-- An item checked a moment ago, ready to buy without a new search. Never a purchase by itself: only the button (or key)
+-- buys, while it says so (2.1.2: a click on a row bought at once, a player only wanted to look at it).
+local function MakeReady(d, age)
+	if ns.QuickBuy(d, age) ~= "item" then return false end
 	local b = d.best
-	if d.commodity or not b or not d.bestAt or GetTime() - d.bestAt > 15 or triedBids[b.auctionID] then return false end
 	wipe(buy)
 	buy.state, buy.deal, buy.t, buy.purpose = "item_ready", d, GetTime(), "buy"
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = b.auctionID, b.buyout, b.quantity, b.vendor, b.link
@@ -430,8 +484,17 @@ local function MakeReady(d)
 	return true
 end
 
--- Picks a find and gets it ready to buy. Never a purchase.
-local function Select(d)
+-- What the gold button's click does with a find checked a while ago, just as its text says (ns.BuyButtonState).
+local function BuyNow(d)
+	local kind, qty, cost = ns.QuickBuy(d, QUICK)
+	if kind == "commodity" then return QuoteNow(d, qty, cost) end
+	if not (kind and MakeReady(d, QUICK)) then return false end
+	Action()
+	return buy.state == "bought"
+end
+
+-- Picks a find and gets it ready to buy. It buys only with button set: a press of the button (or key) that says "Buy".
+local function Select(d, button)
 	local state = buy.state
 	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
 	if state == "quote_ok" then CancelQuote() end
@@ -443,7 +506,11 @@ local function Select(d)
 		table.insert(queue, 1, buy.deal)
 		ns.pendingSend, ns.sentAt = nil, nil
 	end
-	if state ~= "quote_ok" and MakeReady(d) then
+	local done
+	if state ~= "quote_ok" then
+		if button then done = BuyNow(d) else done = MakeReady(d, HOT) end
+	end
+	if done then
 		ns.selected = d
 		return
 	end
@@ -488,7 +555,7 @@ function VendorFloor_BuyNext()
 	end
 	if BUSY[state] or (state == "verifying" and buy.purpose == "buy") then return end
 	local d = (ns.selected and deals[ns.selected.k] and Shown(ns.selected) and ns.selected) or ns.BestFind(View())
-	if d then Select(d) end
+	if d then Select(d, true) end
 end
 
 -- A confirmed purchase: more of this find below the vendor price? Else on to the next find.
@@ -554,10 +621,12 @@ function ns.PurchaseFailed(msg)
 	local d = buy.deal
 	ns.Log("purchase failed: %s (auction %s)", tostring(msg), tostring(buy.auctionID))
 	if d then
+		d.mine = nil
 		-- the auction house keeps listing auctions that are gone: three refusals and the find is dropped
 		d.fails = (d.fails or 0) + 1
 		if d.fails >= 3 then
 			ns.Log("%s dropped after %d refused auctions", tostring(d.name), d.fails)
+			ns.FindGone(d)
 			RemoveDeal(d)
 			ns.Gone(L["Nothing below vendor price any more."])
 			return
