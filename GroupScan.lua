@@ -626,6 +626,17 @@ end
 
 O.Entry, O.SuffixNumbers = Entry, SuffixNumbers
 
+-- The lowest price of a variant, under the key a live search keeps it (Ben, Jan 1): the scan's own price keys mix all
+-- suffixes, so only live group searches fed the daily lows a weapon or blue with a suffix is valued by. Once per
+-- scan, and not from an older one: a live search may have told a newer price since.
+X.STORE_AGE = 600
+function X.Store(row, e)
+	e.stored = true
+	local suffix = G.fit.Suffix(row.key.itemID, row.name)
+	local key = suffix and G.SuffixKey(row.key.itemID, e.level, suffix)
+	if key then ns.StoreLow(ns.DealKey(key), row.low) end
+end
+
 -- Evaluates groups from the scan, in slices, as a search does with what it read.
 function X.Run(groups)
 	local scan = X.Here()
@@ -711,6 +722,7 @@ function X.Evaluate(run, missing)
 	G.kit.Start(function()
 		local numbers = SuffixNumbers()
 		local gear, mats, lost = {}, false, 0
+		local fresh = time() - scan.time <= X.STORE_AGE
 		for _, group in ipairs(groups) do
 			if G.IsMat(group) then mats = true else gear[#gear + 1] = group end
 		end
@@ -725,7 +737,12 @@ function X.Evaluate(run, missing)
 					for _, e in pairs(item) do
 						G.Step()
 						local row = Entry(id, e, numbers)
-						if row then run.list[#run.list + 1] = row else lost = lost + 1 end
+						if row then
+							run.list[#run.list + 1] = row
+							if fresh and not e.stored then X.Store(row, e) end
+						else
+							lost = lost + 1
+						end
 					end
 				end
 			end

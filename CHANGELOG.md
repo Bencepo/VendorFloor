@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Groups: weapons and blue items by their own price**. A weapon, a blue or an epic is valued by what this very item usually costs (from 3 days of prices on), no longer by the low end of its whole group. That low end is about the vendor price for weapons, so good weapons and blue items hardly ever showed up. The tooltip says where the value comes from.
+- **Groups: the full scan keeps prices per suffix**, so "of the Monkey" and "of the Owl" of one item have their own price history without a live search.
+
 ## 2.2.0
 
 ### New
