@@ -6,6 +6,7 @@
 
 - **Groups: weapons and blue items by their own price**. A weapon, a blue or an epic is valued by what this very item usually costs (from 3 days of prices on), no longer by the low end of its whole group. That low end is about the vendor price for weapons, so good weapons and blue items hardly ever showed up. Wild asking prices do not count: the price has to be steady, and the value is at most what most items of its kind cost. The tooltip says where the value comes from.
 - **Groups: the full scan keeps prices per suffix**, so "of the Monkey" and "of the Owl" of one item have their own price history without a live search.
+- **Groups learn from what your sales bring**: when your sales brought less than the finds were counted with, new finds are counted lower. It starts after 30 finished purchases, and details like slot, suffix or item only count once they foretold your sales better. The tooltip shows it.
 - **Groups: "Max. per suffix" counts for gear without a suffix, too**: a single piece that costs more waits under Held back.
 - **Sell: a lone high price is not followed**. When the only others ask more than 1.5 times what you counted on when you bought a piece, yours goes up at 1.2 times that, and lower after tries that ran out. Far above it hardly anything sells.
 - **Sell: smaller steps down**. Gear nobody else lists gets 15% cheaper after each try that ran out, no longer 25%. Deeper cuts sold no better.

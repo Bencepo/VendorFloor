@@ -2136,7 +2136,10 @@ function G.Passes(c, now)
 	if c.de then return G.Own.DePasses(c, now) end
 	local least = G.LeastProfit(c)
 	if least > 0 and G.Profit(c, now) < least then return false end
-	return (c.price - now) * 100 >= G.Below(c.group) * c.price
+	-- the margin goes by the price counted without what your sales made of it (N.Brings): that share is in the profit
+	-- already. Both at once cut 73 purchases that had earned 24g (Ben's data, Jan 1)
+	local counted = c.price / (c.brings or 1)
+	return (counted - now) * 100 >= G.Below(c.group) * counted
 end
 
 -- What of the items found is listed below its group price, the most profitable first. The margins
@@ -2261,9 +2264,12 @@ function G.Candidates(group, list, ratio, samples, comps)
 			if ns.ResalePrice then price, unsold = ns.ResalePrice(price, ns.HistoryKey(id, e.name), G.Floor(id, vendor)) end
 			local twin, twins = G.fit.Twin(rivals, vendor, own, price)
 			if twin then price = twin end
+			-- what your sales brought of such prices so far (GroupLearn.lua N.Brings)
+			local brings = e.low < price and not group.virtual and G.Learn and G.Learn.Brings and G.Learn.Brings(id, e.name, group) or 1
+			price = floor(price * brings + 1e-6)
 			if e.low < price then
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
-					price = price, full = full, vendor = vendor, ratio = used, plain = plain, leads = leads, grouped = grouped, learnt = learnt, group = group, samples = samples,
+					price = price, full = full, vendor = vendor, ratio = used, plain = plain, leads = leads, grouped = grouped, learnt = learnt, brings = brings, group = group, samples = samples,
 					comps = rivals, own = own, lowered = lowered, twin = twin, twins = twins,
 					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
 					unsold = unsold and unsold.failed or nil,
@@ -3494,6 +3500,7 @@ function G.Tip(c)
 	if c.market and not c.leads then Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market)) end
 	if c.unsold then Pair(L["Yours ran out unsold at"], Money(c.unsold)) end
 	if c.twin then Pair(L["The same once more, %d× from"]:format(c.twins), Money(c.twin)) end
+	if (c.brings or 1) < 1 then Pair(L["Your sales so far brought less than counted"], ("−%d %%"):format(floor((1 - c.brings) * 100 + 0.5))) end
 	Pair(L["Sell for"], Money(c.price), true)
 	Gap()
 	Pair(L["5% cut and deposit"], "−" .. Money(c.price - floor(c.price * CUT) + (c.deposit or 0)))
@@ -3587,6 +3594,7 @@ function G.Check(c)
 	if ns.ResalePrice then price = ns.ResalePrice(price, ns.HistoryKey(c.id, c.name), G.Floor(c.id, c.vendor)) end
 	local twin, twins = G.fit.Twin(comps, c.vendor, c.own, price)
 	if twin then price = twin end
+	price = floor(price * (c.brings or 1) + 1e-6)
 	-- a find of the full scan: none of its auctions under this key, the item's next one is tried
 	if not first and c.keys and c.keys[2] then
 		tremove(c.keys, 1)

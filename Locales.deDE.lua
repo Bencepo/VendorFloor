@@ -1654,6 +1654,7 @@ local de = {
 	["enough of them, unsold, or limit reached"] = "genug davon, unverkauft oder Grenze erreicht",
 	["Held back: with this one more than %s would be tied up in this suffix (now %s)"] = "Zurückgehalten: Damit wären mehr als %s in diesem Suffix gebunden (jetzt %s)",
 	["The most gold to tie up in unsold gear of one suffix, over all groups. Finds that would go over it wait under Held back until something sells. A piece without a suffix may cost this much at most. 0: no limit."] = "So viel Gold darf höchstens in unverkaufter Ausrüstung eines Suffixes stecken, über alle Gruppen. Funde darüber warten unter Zurückgehalten, bis etwas verkauft ist. Ein Teil ohne Suffix darf höchstens so viel kosten. 0: keine Grenze.",
+	["Your sales so far brought less than counted"] = "Deine Verkäufe brachten bisher weniger als erwartet",
 	["Most of its kind cost no more than"] = "Die meisten dieser Art kosten höchstens",
 	["below a lone high price"] = "unter einem einzelnen hohen Preis",
 	["Lowered from %s: you counted on %s when you bought it, and far above that hardly anything sells."] = "Gesenkt von %s: Beim Kauf war mit %s gerechnet, und weit darüber verkauft sich kaum etwas.",

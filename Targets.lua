@@ -310,7 +310,7 @@ end
 
 ---------------------------------------------------------------------------
 -- What came through which group (Ben, Dec 28; the page showing it comes later): db.groupBook.log[i] =
---   "buy;time;group;item;units;cost;counted sale price per unit;counted hours to a sale;name"
+--   "buy;time;group;item;units;cost;counted sale price per unit;counted hours to a sale[*what your sales made of the price];name"
 --   "sold;time;group;item;units;cost;income after the cut;;name"
 --   "out;time;group;item;units;cost;income;;name" (Dec 29: given to a merchant, or disenchanted: what its materials bring)
 --   "fee;time;group;item;units;deposit;0;;name" (Jan 1: a post of it ran out or was cancelled, its deposit is lost)
@@ -362,7 +362,10 @@ function B.Bought(row, id, name, units, cost)
 	if not uid then return nil end
 	local learn = ns.Groups and ns.Groups.Learn
 	local hours = learn and learn.Of(id, name)
-	Line("buy", Now(), uid, id, units, floor(cost + 0.5), floor(row.price or row.value or 0), hours and ("%.1f"):format(hours) or "", name or "")
+	Line("buy", Now(), uid, id, units, floor(cost + 0.5), floor(row.price or row.value or 0),
+		-- "8.0*0.89": what your sales so far made of the counted price (GroupLearn.lua N.Brings)
+		(hours and ("%.1f"):format(hours) or "") .. ((row.brings or 1) < 1 and ("*%.2f"):format(row.brings) or ""),
+		name or "")
 	return uid
 end
 
@@ -430,8 +433,11 @@ function B.Target(id, name)
 	if targets.log ~= log or targets.n ~= #log or targets.last ~= log[#log] then
 		targets = { log = log, n = #log, last = log[#log], by = {} }
 		for _, text in ipairs(log) do
-			local t, item, value, full = tostring(text):match("^buy;(%d+);[^;]*;(%d+);%d+;%d+;(%d+);[^;]*;(.*)$")
-			if t and tonumber(value) > 0 then targets.by[item .. ":" .. full] = { tonumber(value), tonumber(t) } end
+			local t, item, value, last, full = tostring(text):match("^buy;(%d+);[^;]*;(%d+);%d+;%d+;(%d+);([^;]*);(.*)$")
+			if t and tonumber(value) > 0 then
+				-- without what your sales made of it: the Sell rules (M.Topped) are measured against the market's price
+				targets.by[item .. ":" .. full] = { floor(tonumber(value) / (tonumber(last:match("%*([%d.]+)$")) or 1) + 0.5), tonumber(t) }
+			end
 		end
 	end
 	local hit = targets.by[id .. ":" .. name]

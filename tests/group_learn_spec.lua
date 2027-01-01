@@ -329,4 +329,62 @@ describe("learning what sells", function()
 		assert.equal(10, c.plain)
 		assert.equal(slow, c.learnt)
 	end)
+
+	-- Ben, Jan 1: "my sales have to improve the purchases"
+	describe("what sales bring of the counted price", function()
+		local NAME = { [501] = "Ranger Cloak of the Bear", [502] = "Bandit Cloak of the Bear" }
+		local at
+		before_each(function()
+			at = env.time() - 90000
+			ns.db.groupBook = { fees = true, last = 1, names = { [1] = "A / Cloaks" }, log = {} }
+		end)
+		local function Deal(id, share, kind, last)
+			at = at + 10
+			local log = ns.db.groupBook.log
+			log[#log + 1] = ("buy;%d;1;%d;1;500;1000;%s;%s"):format(at, id, last or "8.0", NAME[id])
+			log[#log + 1] = ("fee;%d;1;%d;1;5;0;;%s"):format(at, id, NAME[id])
+			log[#log + 1] = ("%s;%d;1;%d;1;500;%d;;%s"):format(kind or "sold", at + 5, id, math.floor(1000 * 0.95 * share + 0.5), NAME[id])
+		end
+
+		it("nothing with few sales, then the share they brought; at most 20 % less, never more", function()
+			for _ = 1, 30 do Deal(501, 0.9) end
+			assert.equal(1, (N.Brings(501, NAME[501])))
+			for _ = 1, 60 do Deal(501, 0.9) end
+			local share, n = N.Brings(502, NAME[502])
+			assert.is_true(share >= 0.9 and share <= 0.91)
+			assert.equal(90, n)
+			for _ = 1, 400 do Deal(501, 0.4, "out") end
+			assert.equal(0.8, (N.Brings(501, NAME[501])))
+			ns.db.groupBook.log = {}
+			for _ = 1, 90 do Deal(501, 1.3) end
+			assert.equal(1, (N.Brings(501, NAME[501])))
+		end)
+
+		it("an item counts for itself once that foretold its sales better", function()
+			for _ = 1, 60 do Deal(501, 1) Deal(502, 0.8) end
+			assert.is_true(N.Level() ~= "all")
+			assert.is_true(N.Brings(501, NAME[501], { folder = "A", name = "Cloaks" }) > N.Brings(502, NAME[502], { folder = "A", name = "Cloaks" }) + 0.1)
+		end)
+
+		it("does not learn from its own correction, and the book keeps it", function()
+			-- counted 1000 after 10 % off: the price before was 1111
+			for _ = 1, 90 do Deal(501, 1, nil, "8.0*0.90") end
+			local share = N.Brings(501, NAME[501])
+			assert.is_true(share >= 0.9 and share <= 0.91)
+			assert.equal(1111, (ns.GroupBook.Target(501, NAME[501])))
+			ns.GroupBook.Bought({ group = { name = "Cloaks" }, price = 900, brings = 0.9 }, 501, NAME[501], 1, 500)
+			local log = ns.db.groupBook.log
+			assert.truthy(log[#log]:find(";500;900;[%d.]+%*0.90;Ranger"))
+		end)
+
+		it("the profit falls with it, the margin goes by the counted price", function()
+			ns.db.groupBelow, ns.db.groupMinProfit = 30, 0
+			local group = { name = "Cloaks" }
+			local c = { id = 501, name = NAME[501], group = group, unit = 690, price = 890, brings = 0.89, deposit = 0 }
+			assert.equal(155, G.Profit(c, 690))
+			assert.is_true(G.Passes(c)) -- 31 % below 1000, 22 % below 890
+			c.brings = nil
+			assert.is_false(G.Passes(c))
+		end)
+	end)
 end)

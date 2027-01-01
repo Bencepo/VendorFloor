@@ -1779,6 +1779,7 @@ local tr = {
 	["Your price"] = "Your price",
 	["your price"] = "your price",
 	["your recent sales"] = "your recent sales",
+	["Your sales so far brought less than counted"] = "Your sales so far brought less than counted",
 	["Your shopping lists: add and remove terms, rename, delete, import and export."] = "Your shopping lists: add and remove terms, rename, delete, import and export.",
 	["Your target (crafting tab)"] = "Your target (crafting tab)",
 	["Your target (purchase)"] = "Your target (purchase)",

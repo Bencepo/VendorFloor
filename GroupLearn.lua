@@ -80,6 +80,103 @@ end
 
 function N.Forget() indexAt = -KEEP end
 
+-- What your sales bring of what a find was counted with (Ben, Jan 1: "my sales have to improve the purchases"; his
+-- first 249 brought 89 %). From the books of the groups (Targets.lua db.groupBook.log): each purchase, first in first out,
+-- with its sale after the cut, or what giving it up brought.
+-- Which estimate counts is measured, not assumed: at every purchase each level of LEVELS says what it will bring, at
+-- its end that is compared. Checked on Ben's data: all gear together foretold later sales better than no learning,
+-- slot, suffix, group and item no better than that. So a level counts only from DEALS_FROM ended purchases on and
+-- when its error was smaller than that of the level before it: by GAIN, a finer one by FINER.
+-- Only ever lower, at most to BRINGS_LEAST: a price above the counted one is the market's, not yours.
+N.DEALS_FROM, N.GAIN, N.FINER, N.DEAL_WEIGHT, N.BRINGS_LEAST = 30, 0.99, 0.95, 8, 0.8
+N.LEVELS = { "slot", "suffix", "group", "item" } -- each drawn towards "all" by DEAL_WEIGHT purchases
+local RATIO_LEAST, RATIO_MOST, DEAL_CUT = 0.3, 1.5, 0.95
+local deals
+
+local function DealKeys(id, name, group)
+	local _, suffix, _, slot = Keys(id, name)
+	return { slot = slot, suffix = suffix, group = group and "g:" .. group or nil, item = "i:" .. id .. ":" .. name }
+end
+
+local function Expect(keys)
+	local all = deals.sums.all
+	local out = { none = 1, all = (all[1] + N.DEAL_WEIGHT) / (all[2] + N.DEAL_WEIGHT) }
+	for _, level in ipairs(N.LEVELS) do
+		local e = keys[level] and deals.sums[keys[level]]
+		out[level] = e and (e[1] + N.DEAL_WEIGHT * out.all) / (e[2] + N.DEAL_WEIGHT) or out.all
+	end
+	return out
+end
+
+local function Ended(deal, ratio)
+	ratio = min(max(ratio, RATIO_LEAST), RATIO_MOST)
+	if deals.sums.all[2] >= N.DEAL_WEIGHT then
+		deals.tested = deals.tested + 1
+		for level, said in pairs(deal.said) do deals.errors[level] = (deals.errors[level] or 0) + (ratio - said) ^ 2 end
+	end
+	local function Into(key)
+		local e = deals.sums[key] or { 0, 0 }
+		deals.sums[key] = e
+		e[1], e[2] = e[1] + ratio, e[2] + 1
+	end
+	Into("all")
+	for _, key in pairs(deal.keys) do Into(key) end
+end
+
+-- Reads the lines added since the last time.
+local function Deals()
+	local book = db and type(db.groupBook) == "table" and db.groupBook or nil
+	local log = book and type(book.log) == "table" and book.log or nil
+	if not log then return nil end
+	if not deals or deals.log ~= log or #log < deals.read then
+		deals = { log = log, read = 0, sums = { all = { 0, 0 } }, errors = {}, tested = 0, open = {} }
+	end
+	for i = deals.read + 1, #log do
+		local kind, group, id, units, value, last, name = tostring(log[i]):match("^(%a+);%d+;([^;]*);(%d+);(%d+);%d+;(%d+);([^;]*);(.*)$")
+		id, units, value = tonumber(id), tonumber(units), tonumber(value)
+		-- Market Flips and the watchlist count with other prices; only gear
+		if kind and kind ~= "fee" and group ~= "rest" and group ~= "watch" and units > 0 and G.IsGear(id) then
+			local key = id .. ":" .. name
+			local list = deals.open[key] or {}
+			deals.open[key] = list
+			if kind == "buy" and value > 0 then
+				-- the value as it was without this learning, else it would learn from itself
+				local brings = tonumber(last:match("%*([%d.]+)$")) or 1
+				local keys = DealKeys(id, name, book.names and (book.names[tonumber(group)] or book.names[group]) or group)
+				local said = Expect(keys)
+				for _ = 1, min(units, 50) do list[#list + 1] = { value = value / brings, keys = keys, said = said } end
+			elseif kind == "sold" or kind == "out" then
+				for _ = 1, min(units, #list) do
+					local deal = table.remove(list, 1)
+					Ended(deal, value / units / DEAL_CUT / deal.value)
+				end
+			end
+		end
+	end
+	deals.read = #log
+	return deals
+end
+
+-- The level that foretold best so far, nil while there are too few or none beats "no learning".
+function N.Level()
+	local d = Deals()
+	if not d or d.tested < N.DEALS_FROM or d.errors.all > d.errors.none * N.GAIN then return nil, d end
+	local best, least = "all", d.errors.all * N.FINER
+	for _, level in ipairs(N.LEVELS) do
+		if d.errors[level] < least then best, least = level, d.errors[level] end
+	end
+	return best, d
+end
+
+-- The share of the counted price a find really brings, 1 while nothing is known; second and third: how many ended
+-- purchases it rests on, the level.
+function N.Brings(id, name, group)
+	local level, d = N.Level()
+	if not (level and d and id and name) or not G.IsGear(id) then return 1 end
+	local said = Expect(DealKeys(id, name, type(group) == "table" and (group.folder and group.folder .. " / " or "") .. (group.name or "?") or nil))[level]
+	return floor(min(max(said, N.BRINGS_LEAST), 1) * 100 + 0.5) / 100, d.sums.all[2], level
+end
+
 -- Hours until a sale of this item, and what it rests on: { item, kind, suffix, all = { sold, hours } or nil,
 -- known = your own auctions of it tell something }. Third: the hours of the average.
 function N.Of(id, name)
