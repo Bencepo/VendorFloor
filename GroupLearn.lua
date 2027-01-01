@@ -311,13 +311,13 @@ function S.Tied(suffix)
 	return sum
 end
 
--- The limit in copper (db.groupTied, gold; 0 = off) and what is tied up, when this find would go over it.
+-- The limit in copper (db.groupTied, gold; 0 = off) and what is tied up, when this find would go over it. A piece
+-- without a suffix (most blues) counts alone (Ben, Jan 1: finds of 50g with 120g in hand): 0 tied up, its price decides.
 function S.Over(c)
 	local limit = (db and tonumber(db.groupTied) or 0) * 10000
 	if limit <= 0 or c.mat or c.de then return nil end
 	local suffix = G.fit.Suffix(c.id, c.name)
-	if not suffix then return nil end
-	local sum = S.Tied(suffix)
+	local sum = suffix and S.Tied(suffix) or 0
 	if sum + (c.unit or 0) <= limit then return nil end
 	return limit, sum
 end
@@ -376,7 +376,9 @@ end
 -- The tooltip's lines for it.
 function S.Lines(c, lines, pair, gap)
 	local why, n, limit = S.Held(c)
-	if why == "tied" then
+	if why == "tied" and not G.fit.Suffix(c.id, c.name) then
+		lines[#lines + 1] = "|cffe0705a" .. L["Held back: costs more than your limit of %s for one piece"]:format(ns.Money(limit or 0)) .. "|r"
+	elseif why == "tied" then
 		lines[#lines + 1] = "|cffe0705a" .. L["Held back: with this one more than %s would be tied up in this suffix (now %s)"]:format(ns.Money(limit or 0), ns.Money(floor(n or 0))) .. "|r"
 	elseif why then
 		lines[#lines + 1] = "|cffe0705a" .. (why == "tries" and L["Held back: %d of yours ran out unsold"]

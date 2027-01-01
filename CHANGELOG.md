@@ -4,6 +4,13 @@
 
 ### New
 
+- **Groups: weapons and blue items by their own price**. A weapon, a blue or an epic is valued by what this very item usually costs (from 3 days of prices on), no longer by the low end of its whole group. That low end is about the vendor price for weapons, so good weapons and blue items hardly ever showed up. The tooltip says where the value comes from.
+- **Groups: the full scan keeps prices per suffix**, so "of the Monkey" and "of the Owl" of one item have their own price history without a live search.
+
+## 2.2.0
+
+### New
+
 - **Worth more than the merchant pays**: what you bought on Snipe is no longer sold to a merchant when disenchanting or the auction house brings clearly more. The merchant's panel lists those items with the better way and how much more it brings; the x sells one there all the same. A find on Snipe says it before you buy.
 
 - **Alone in the auction house**: a piece of gear nobody else lists gets 25% cheaper after every try that ran out, until it sells. A margin is always left. Not when the only other auction asks far more: then yours goes down in small steps.

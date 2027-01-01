@@ -968,6 +968,13 @@ function G.Rivals(comps, id, name, level)
 	return out
 end
 
+-- Of these the listings of the item itself.
+function G.fit.Same(comps, own)
+	local out = {}
+	for _, x in ipairs(comps) do if x.of == own then out[#out + 1] = x end end
+	return out
+end
+
 local function Scaled(vendor, r) return floor(vendor * r + 1e-6) end
 
 -- A listing of another quality is no comparison.
@@ -2101,7 +2108,7 @@ function G.SetMinProfit(silver)
 	ns.RefreshWindow()
 end
 
--- gold: the most to tie up in unsold gear of one suffix (GroupLearn.lua G.Stock.Over); empty or 0 is no limit.
+-- gold: the most to tie up in unsold gear of one suffix, and in one piece without a suffix (GroupLearn.lua G.Stock.Over); empty or 0 is no limit.
 function G.SetTied(gold)
 	if not db then return end
 	db.groupTied = max(floor(tonumber(gold) or 0), 0)
@@ -2140,15 +2147,46 @@ end
 -- sit far below what others of their kind cost. The median of its daily lows; nil for greens and with
 -- fewer than OWN_DAYS days (then only the group's price is known).
 G.OWN_DAYS = 2
-function G.OwnValue(id, key)
-	if (G.Quality(id) or 0) < FIXED then return nil end
+-- Weapons, too (Ben, Jan 1): what one goes for hangs on its own damage and speed. The low quarter of a weapon group
+-- is the vendor price (1.0 to 1.3 x), so none was ever a find; his own sold weapons went at their own usual low
+-- (1.2 to 3.9 x). From OWN_LEADS days on the value of a weapon, a blue or an epic is its own, not its group's.
+-- name: tells the suffix where the key does not (weapons in lists and in the scan); nil when its number is unknown,
+-- the plain key of an item with suffixes mixes them all.
+G.OWN_LEADS = 3
+function G.OwnValue(id, key, name)
+	local _, classID = G.facts.Instant(id)
+	if classID ~= WEAPON and (G.Quality(id) or 0) < FIXED then return nil end
+	local suffix = SuffixOf(id, name)
+	if suffix and (key.itemSuffix or 0) == 0 then
+		key = G.SuffixKey(id, key.itemLevel, suffix)
+		if not key then return nil end
+	end
 	local value, days, from = ns.Robust.Value(ns.DealKey(key))
-	if from == "lows" and days >= G.OWN_DAYS then return value, days end
+	if from == "lows" and days >= G.OWN_DAYS then return value, days, days >= G.OWN_LEADS end
+end
+
+-- The key a variant's prices are kept under: its suffix text -> the number the auction house gives it
+-- (db.suffixText, learned by the searches); nil when it is not known.
+local numbers, numbersOf, numbersN = {}, nil, 0
+function G.SuffixKey(id, level, suffix)
+	local t = db and db.suffixText
+	t = type(t) == "table" and t.locale == (GetLocale and GetLocale() or "enUS") and t.text
+	if type(t) ~= "table" then return nil end
+	local num = numbersOf == t and numbers[suffix]
+	if not num and (numbersOf ~= t or GetTime() - numbersN > 5) then
+		numbers, numbersOf, numbersN = {}, t, GetTime()
+		for n, text in pairs(t) do
+			-- the lowest number, so that the key is the same every time
+			n = tonumber(n)
+			if n and n ~= 0 and type(text) == "string" and not (numbers[text] and numbers[text] < n) then numbers[text] = n end
+		end
+		num = numbers[suffix]
+	end
+	return num and { itemID = id, itemLevel = level or 0, itemSuffix = num, battlePetSpeciesID = 0 } or nil
 end
 
 function G.Candidates(group, list, ratio, samples, comps)
-	local out = {}
-	if not ratio then return out end
+	local out = {} -- without a ratio: only what has a value of its own
 	local each = type(ratio) == "function" and ratio
 	comps = comps or G.Comparables(group, list)
 	for _, e in ipairs(list) do
@@ -2159,14 +2197,21 @@ function G.Candidates(group, list, ratio, samples, comps)
 		local suffix = SuffixOf(id, e.name)
 		if each then ratio, samples = nil, nil end
 		if each and vendor > 0 then ratio, samples = each(G.Quality(id), suffix or "") end
-		if ratio and vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link)) then
+		local fits = vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link))
+		local market, days, leads
+		if fits then market, days, leads = G.OwnValue(id, e.key, e.name) end
+		if fits and (ratio or leads) then
 			-- how fast yours of this kind sell (GroupLearn.lua) is part of the group value
 			local learnt = G.Learn and G.Learn.Factor(id, e.name) or 1
-			local used = ratio * learnt
-			local full = floor(vendor * used)
+			local plain = ratio
+			if leads then plain, learnt = market / vendor, min(learnt, 1) end
+			local used = plain * learnt
+			local full = floor(vendor * used + 1e-6)
 			local own = OwnId(id, e.name, e.key.itemLevel)
-			-- only what competes with it; at or above the group value it is no find anyway
+			-- only what competes with it; at or above the group value it is no find anyway. With a value of its
+			-- own: only the same item (others of its kind are worth what they are worth)
 			local rivals = e.low < full and G.Rivals(comps, id, e.name, Level(e.key, id)) or {}
+			if leads then rivals = G.fit.Same(rivals, own) end
 			local price = G.Price(id, vendor, used, rivals, own)
 			local grouped = price
 			local lowered = price < full and G.Under(rivals, vendor, full, id) or nil
@@ -2176,8 +2221,7 @@ function G.Candidates(group, list, ratio, samples, comps)
 					class = group.class })
 			end
 			if cap and cap < price then price = cap else ref, cap = nil, nil end
-			local market, days = G.OwnValue(id, e.key)
-			if market and market < price then price = market else market = nil end
+			if leads or not (market and market < price) then market = leads and market or nil else price = market end
 			-- yours ran out unsold at that price: it is not what you get (Sales.lua)
 			local unsold
 			if ns.ResalePrice then price, unsold = ns.ResalePrice(price, ns.HistoryKey(id, e.name), G.Floor(id, vendor)) end
@@ -2185,7 +2229,7 @@ function G.Candidates(group, list, ratio, samples, comps)
 			if twin then price = twin end
 			if e.low < price then
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
-					price = price, full = full, vendor = vendor, ratio = used, plain = ratio, grouped = grouped, learnt = learnt, group = group, samples = samples,
+					price = price, full = full, vendor = vendor, ratio = used, plain = plain, leads = leads, grouped = grouped, learnt = learnt, group = group, samples = samples,
 					comps = rivals, own = own, lowered = lowered, twin = twin, twins = twins,
 					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
 					unsold = unsold and unsold.failed or nil,
@@ -3395,7 +3439,11 @@ function G.Tip(c)
 	end
 	local plain = c.plain or c.ratio
 	local by = ("%.1f"):format(plain)
-	Pair(c.samples and L["Vendor price × %s, from %d items"]:format(by, c.samples) or L["Vendor price × %s"]:format(by), Money(floor(c.vendor * plain)))
+	if c.leads then
+		Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market))
+	else
+		Pair(c.samples and L["Vendor price × %s, from %d items"]:format(by, c.samples) or L["Vendor price × %s"]:format(by), Money(floor(c.vendor * plain)))
+	end
 	if G.Learn and c.learnt and c.learnt ~= 1 then
 		Pair(G.Learn.FactorLabel(c.learnt, c.id, c.name), ("%s%d %%"):format(c.learnt < 1 and "−" or "+", floor(math.abs(c.learnt - 1) * 100 + 0.5)))
 	end
@@ -3407,7 +3455,7 @@ function G.Tip(c)
 	local least, times = G.LeastProfit(c)
 	if times > 1 then Pair(L["Minimum profit × %s, yours of this slot sell slowly"]:format(("%.1f"):format(times)), Money(least)) end
 	if c.substitute then Pair(L["Similar: %s, lvl %d"]:format(c.substitute.name, c.substitute.level), Money(c.cap)) end
-	if c.market then Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market)) end
+	if c.market and not c.leads then Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market)) end
 	if c.unsold then Pair(L["Yours ran out unsold at"], Money(c.unsold)) end
 	if c.twin then Pair(L["The same once more, %d× from"]:format(c.twins), Money(c.twin)) end
 	Pair(L["Sell for"], Money(c.price), true)
@@ -3788,7 +3836,7 @@ local function Build(parent)
 		function(v) G.Mat.SetBelow(v) end,
 		L["Units less than this far below the market value are not bought."])
 	page.tied = Margin("bag", L["Max. per suffix"], ns.GOLD or "g", 4, function() return db.groupTied or 0 end, G.SetTied,
-		L["The most gold to tie up in unsold gear of one suffix, over all groups. Finds that would go over it wait under Held back until something sells. 0: no limit."], true)
+		L["The most gold to tie up in unsold gear of one suffix, over all groups. Finds that would go over it wait under Held back until something sells. A piece without a suffix may cost this much at most. 0: no limit."], true)
 	-- spread over the room right of the list; too narrow: without the icons, then smaller (never cut)
 	function page:PlaceMargins()
 		local room = self.items:GetWidth() or 0
@@ -4318,9 +4366,12 @@ function G.Draw()
 		-- what you have of it, and the hours under the profit an hour
 		local stock = not c.de and G.Stock and G.Stock.Text(c) or ""
 		subs = subs or {}
-		if dim and suffix and G.Stock then
+		if dim and G.Stock then
 			local limit, sum = G.Stock.Over(c)
-			if limit then
+			if limit and not suffix then
+				subs[1] = "|cffe0b45a" .. L["over your limit of %dg"]:format(limit / 10000) .. "|r"
+				stock = ""
+			elseif limit then
 				subs[1] = suffix:gsub("^ ", "") .. "  |cffe0b45a" .. L["%dg tied up, limit %dg"]:format(floor(sum / 10000 + 0.5), limit / 10000) .. "|r"
 				stock = ""
 			end
