@@ -369,6 +369,8 @@ Suffix("strength", "str", "warrior paladin shaman druid")
 Suffix("agility", "agi", "rogue hunter shaman druid")
 Suffix("power", "ap", "warrior paladin rogue hunter shaman druid")
 Suffix("knight", "str spell", "paladin shaman")
+-- worn by 21 % of the shamans and 10 % of the paladins (rankedboost.com, Jan 1); his sold 24 of 100 tries, 17 on average
+Suffix("gorilla", "int str", "paladin shaman")
 -- tank
 Suffix("champion", "str", "warrior paladin druid")
 Suffix("defender", "spell", "paladin")
@@ -390,7 +392,7 @@ Suffix("prophet", "int spi spell", "paladin shaman druid priest", "heal")
 Suffix("physician", "int spell", "paladin shaman druid priest", "heal")
 Suffix("hierophant", "spi spell", "paladin shaman druid priest", "heal")
 -- situational: the classic two-stat suffixes
-for name, stats in pairs({ owl = "int spi", eagle = "int", whale = "spi", gorilla = "int str", boar = "spi str",
+for name, stats in pairs({ owl = "int spi", eagle = "int", whale = "spi", boar = "spi str",
 	falcon = "agi int", wolf = "agi spi" }) do
 	Suffix(name, stats, "")
 	SUFFIXES[name].situational = true
@@ -1025,6 +1027,13 @@ function G.Floor(id, vendor)
 	return ceil((vendor + deposit) / CUT)
 end
 
+-- The deposits a find will cost until it sells (Ben, Jan 1): one was counted, 2.4 posts ran out on average. Gear: your own average (GroupLearn.lua N.Tries). Returns the sum and the number of posts.
+function G.Deposits(id)
+	local one = ns.UnitDeposit and ns.UnitDeposit(id) or 0
+	local tries = G.IsGear(id) and G.Learn and G.Learn.Tries and G.Learn.Tries() or 1
+	return floor(one * tries + 0.5), tries
+end
+
 -- The group price of one item: vendor price x ratio, lowered for what is on offer below it. With more
 -- than 3 comparable listings below: the 4th cheapest of them. Then UNDER_STEP less for each of them,
 -- UNDER_MOST at most (Ben, Dec 27), but never under the cheapest one (that sells first anyway) and
@@ -1056,7 +1065,7 @@ end
 function G.Profit(c, unit)
 	if c.de then return c.price - unit end -- its value is after the cut and deposits
 	if c.mat then return c.profit end -- all units of the find; nil without a price history
-	return floor(c.price * CUT) - (c.deposit or 0) - unit
+	return floor(c.price * CUT) - (c.deposit or 0) - unit -- deposit: of all tries it takes (G.Deposits)
 end
 
 ---------------------------------------------------------------------------
@@ -2097,6 +2106,16 @@ function G.Below(group)
 	return Percent(max(group and tonumber(group.pct) or 0, db and tonumber(db.groupBelow) or 20))
 end
 
+-- Dear gear needs more room (Ben, Jan 1): 65 purchases from 2g on counted with less than 1.6 times their price tied up
+-- 228g and earned 18g; the field's tooltip says so. All of them were priced by their group: a weapon, a blue or an
+-- epic valued by its own steady price (c.leads) is left out, else no blue was ever a find again.
+G.DEAR, G.DEAR_BELOW = 20000, 38
+function G.BelowAt(c, unit)
+	local pct = G.Below(c.group)
+	if unit >= G.DEAR and not c.leads and not (c.group and c.group.virtual) and G.IsGear(c.id) then pct = max(pct, G.DEAR_BELOW) end
+	return pct
+end
+
 function G.MinProfit(group)
 	return max(group and tonumber(group.minProfit) or 0, db and tonumber(db.groupMinProfit) or 0)
 end
@@ -2141,7 +2160,7 @@ function G.Passes(c, now)
 	-- the margin goes by the price counted without what your sales made of it (N.Brings): that share is in the profit
 	-- already. Both at once cut 73 purchases that had earned 24g (Ben's data, Jan 1)
 	local counted = c.price / (c.brings or 1)
-	return (counted - now) * 100 >= G.Below(c.group) * counted
+	return (counted - now) * 100 >= G.BelowAt(c, now) * counted
 end
 
 -- What of the items found is listed below its group price, the most profitable first. The margins
@@ -2270,10 +2289,11 @@ function G.Candidates(group, list, ratio, samples, comps)
 			local brings = e.low < price and not group.virtual and G.Learn and G.Learn.Brings and G.Learn.Brings(id, e.name, group) or 1
 			price = floor(price * brings + 1e-6)
 			if e.low < price then
+				local deposit, tries = G.Deposits(id)
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
 					price = price, full = full, vendor = vendor, ratio = used, plain = plain, leads = leads, grouped = grouped, learnt = learnt, brings = brings, group = group, samples = samples,
 					comps = rivals, own = own, lowered = lowered, twin = twin, twins = twins,
-					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
+					floor = G.Floor(id, vendor), deposit = deposit, tries = tries,
 					unsold = unsold and unsold.failed or nil,
 					keys = e.keys, cap = cap, substitute = ref, market = market, marketDays = market and days, quality = e.quality or quality, link = e.link, drilled = e.drilled,
 					icon = e.icon, commodity = e.commodity, level = level,
@@ -3509,7 +3529,7 @@ function G.Tip(c)
 	if (c.brings or 1) < 1 then Pair(L["Your sales so far brought less than counted"], ("−%d %%"):format(floor((1 - c.brings) * 100 + 0.5))) end
 	Pair(L["Sell for"], Money(c.price), true)
 	Gap()
-	Pair(L["5% cut and deposit"], "−" .. Money(c.price - floor(c.price * CUT) + (c.deposit or 0)))
+	Pair((c.tries or 1) > 1 and L["5%% cut and the deposits of %s tries"]:format(("%.1f"):format(c.tries)) or L["5% cut and deposit"], "−" .. Money(c.price - floor(c.price * CUT) + (c.deposit or 0)))
 	Pair(L["Better than the vendor from"], Money(c.floor or G.Floor(c.id, c.vendor)))
 	if G.Learn then
 		Gap()
@@ -3881,7 +3901,7 @@ local function Build(parent)
 	page.profit = Margin("coin", L["Min. profit"], ns.SILVER or "s", 4, function() return floor((db.groupMinProfit or 0) / 100) end,
 		G.SetMinProfit, L["In silver, after the cut and the deposit. Finds with less are left out; for materials the whole find counts."])
 	page.below = Margin("shirt", L["Gear below"], "%", 2, G.Below, G.SetBelow,
-		L["Weapons, armour and jewelry less than this far below the group price are left out."])
+		L["Weapons, armour and jewelry less than this far below the group price are left out. From %s on it is at least %d %%: dear pieces earned little with less. Weapons and blue items valued by their own price are left out of that."]:format(ns.Money(G.DEAR), G.DEAR_BELOW))
 	page.matBelow = Margin("layers", L["Materials below"], "%", 2, function() return G.Mat and G.Mat.Below() or 0 end,
 		function(v) G.Mat.SetBelow(v) end,
 		L["Units less than this far below the market value are not bought."])

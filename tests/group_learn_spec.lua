@@ -387,4 +387,34 @@ describe("learning what sells", function()
 			assert.is_false(G.Passes(c))
 		end)
 	end)
+
+	-- Ben, Jan 1: the profit counted one deposit, his pieces lost 2.4 until they were gone
+	it("counts the deposits of all tries, by time and not by the order of the lines", function()
+		local log = {}
+		ns.db.groupBook = { fees = true, last = 1, names = {}, log = log }
+		rawset(ns, "UnitDeposit", function() return 100 end)
+		assert.equal(N.TRIES, N.Tries())
+		assert.equal(1, select(2, G.Deposits(701))) -- no gear
+		for i = 1, 30 do
+			log[#log + 1] = ("buy;%d;1;501;1;1000;3000;2.0;Ranger Cloak of Agility"):format(i * 1000)
+			log[#log + 1] = ("sold;%d;1;501;1;1000;3000;;Ranger Cloak of Agility"):format(i * 1000 + 900)
+		end
+		for i = 1, 30 do -- the past's deposits come last
+			for k = 1, 4 do log[#log + 1] = ("fee;%d;1;501;1;100;0;;Ranger Cloak of Agility"):format(i * 1000 + k * 100) end
+		end
+		env.now = (env.now or 0) + 1000
+		assert.equal(4, N.Tries())
+		assert.equal(400, (G.Deposits(501)))
+	end)
+
+	it("dear gear needs more room, not what is valued by its own price", function()
+		ns.db.groupBelow, ns.db.groupMinProfit = 20, 0
+		local c = { id = 501, name = "Ranger Cloak of Agility", price = 30000, unit = 20000, units = 1, group = {} }
+		assert.is_false(G.Passes(c))
+		assert.is_true(G.Passes(c, 18500))
+		c.leads = true
+		assert.is_true(G.Passes(c))
+		c.leads, c.price, c.unit = nil, 25000, 19000
+		assert.is_true(G.Passes(c)) -- below 2g your own percentage counts
+	end)
 end)

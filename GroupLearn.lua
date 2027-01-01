@@ -177,6 +177,49 @@ function N.Brings(id, name, group)
 	return floor(min(max(said, N.BRINGS_LEAST), 1) * 100 + 0.5) / 100, d.sums.all[2], level
 end
 
+-- The posts of a piece that ran out before it was gone, on average over your ended purchases of gear; N.TRIES while
+-- there are too few. By time, not by the order of the lines: the lost deposits of the past were added later
+-- (Targets.lua B.BackFees). Worked out anew at most every TRIES_KEEP seconds, from the last TRIES_LINES lines.
+N.TRIES, N.TRIES_MOST = 2, 8
+local TRIES_KEEP, TRIES_LINES = 600, 3000
+local ORDER = { buy = 1, fee = 2, sold = 3, out = 3 }
+local tries = {}
+function N.Tries()
+	local book = db and type(db.groupBook) == "table" and db.groupBook or nil ---@type any
+	local log = book and type(book.log) == "table" and book.log or nil ---@type any
+	if not log then return N.TRIES end
+	local now = GetTime()
+	if tries.log == log and (tries.lines == #log or now - tries.at < TRIES_KEEP) then return tries.value end
+	local events = {}
+	for i = max(#log - TRIES_LINES + 1, 1), #log do
+		local kind, at, group, id, units, name = tostring(log[i]):match("^(%a+);(%d+);([^;]*);(%d+);(%d+);%d+;%d+;[^;]*;(.*)$")
+		id = tonumber(id)
+		if kind and ORDER[kind] and group ~= "rest" and group ~= "watch" and G.IsGear(id) then
+			events[#events + 1] = { kind = kind, at = tonumber(at) or 0, i = i, units = min(tonumber(units) or 0, 50), key = id .. ":" .. name }
+		end
+	end
+	table.sort(events, function(a, b)
+		if a.at ~= b.at then return a.at < b.at end
+		if ORDER[a.kind] ~= ORDER[b.kind] then return ORDER[a.kind] < ORDER[b.kind] end
+		return a.i < b.i
+	end)
+	local open, ended, lost = {}, 0, 0
+	for _, e in ipairs(events) do
+		local list = open[e.key] or {} -- the lost posts of each piece not gone yet, oldest first
+		open[e.key] = list
+		if e.kind == "buy" then
+			for _ = 1, e.units do list[#list + 1] = 0 end
+		elseif e.kind == "fee" then
+			if list[1] then list[1] = list[1] + 1 end
+		else
+			for _ = 1, min(e.units, #list) do ended, lost = ended + 1, lost + table.remove(list, 1) end
+		end
+	end
+	tries.log, tries.lines, tries.at = log, #log, now
+	tries.value = ended >= N.DEALS_FROM and min(max(lost / ended, 1), N.TRIES_MOST) or N.TRIES
+	return tries.value
+end
+
 -- Hours until a sale of this item, and what it rests on: { item, kind, suffix, all = { sold, hours } or nil,
 -- known = your own auctions of it tell something }. Third: the hours of the average.
 function N.Of(id, name)

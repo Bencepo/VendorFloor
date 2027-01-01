@@ -1759,7 +1759,6 @@ local ru = {
 	["Watching the auction house"] = "Поиск на аукционе",
 	["watchlist, limit %s"] = "список наблюдения, лимит %s",
 	["Weapons"] = "Оружие",
-	["Weapons, armour and jewelry less than this far below the group price are left out."] = "Оружие, доспехи и украшения с меньшей скидкой от цены группы исключаются.",
 	["What is missing of the stock you set for a recipe (right-click it under Buy > Crafting)."] = "Недостающее количество до запаса, заданного для рецепта (ПКМ по рецепту в разделе «Купить > Ремесло»).",
 	["What it cost is not known, so no profit is shown."] = "Закупочная цена неизвестна, поэтому прибыль не отображается.",
 	["What sells"] = "Что продаётся",

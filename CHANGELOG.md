@@ -14,6 +14,9 @@
 - **Search: a button resets everything**: text, category, level, rarity and the other filters in one click. It shows while something is set.
 - **The export for the website is gone**: the numbers are on Sell > Statistics. A right-click on the minimap button opens it, also away from the auction house.
 - **Groups: weapons "of Stamina" are never a find**, whatever the group says. Nobody buys them.
+- **Groups: dear gear needs more room**. From 2g on a piece has to be at least 38% below its group price: with less it tied up much gold and earned little. Weapons and blue items valued by their own price are left out of that.
+- **Groups: the profit counts the deposits of every try**, as many as your own pieces took until they were gone, no longer just one.
+- **Groups: "of the Gorilla" counts as sought after** by shamans and paladins.
 
 ### Fixed
 
