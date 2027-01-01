@@ -2108,7 +2108,7 @@ function G.SetMinProfit(silver)
 	ns.RefreshWindow()
 end
 
--- gold: the most to tie up in unsold gear of one suffix (GroupLearn.lua G.Stock.Over); empty or 0 is no limit.
+-- gold: the most to tie up in unsold gear of one suffix, and in one piece without a suffix (GroupLearn.lua G.Stock.Over); empty or 0 is no limit.
 function G.SetTied(gold)
 	if not db then return end
 	db.groupTied = max(floor(tonumber(gold) or 0), 0)
@@ -3836,7 +3836,7 @@ local function Build(parent)
 		function(v) G.Mat.SetBelow(v) end,
 		L["Units less than this far below the market value are not bought."])
 	page.tied = Margin("bag", L["Max. per suffix"], ns.GOLD or "g", 4, function() return db.groupTied or 0 end, G.SetTied,
-		L["The most gold to tie up in unsold gear of one suffix, over all groups. Finds that would go over it wait under Held back until something sells. 0: no limit."], true)
+		L["The most gold to tie up in unsold gear of one suffix, over all groups. Finds that would go over it wait under Held back until something sells. A piece without a suffix may cost this much at most. 0: no limit."], true)
 	-- spread over the room right of the list; too narrow: without the icons, then smaller (never cut)
 	function page:PlaceMargins()
 		local room = self.items:GetWidth() or 0
@@ -4366,9 +4366,12 @@ function G.Draw()
 		-- what you have of it, and the hours under the profit an hour
 		local stock = not c.de and G.Stock and G.Stock.Text(c) or ""
 		subs = subs or {}
-		if dim and suffix and G.Stock then
+		if dim and G.Stock then
 			local limit, sum = G.Stock.Over(c)
-			if limit then
+			if limit and not suffix then
+				subs[1] = "|cffe0b45a" .. L["over your limit of %dg"]:format(limit / 10000) .. "|r"
+				stock = ""
+			elseif limit then
 				subs[1] = suffix:gsub("^ ", "") .. "  |cffe0b45a" .. L["%dg tied up, limit %dg"]:format(floor(sum / 10000 + 0.5), limit / 10000) .. "|r"
 				stock = ""
 			end
