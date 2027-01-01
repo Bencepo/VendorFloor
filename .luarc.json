@@ -6,7 +6,6 @@
     ".release",
     "tests",
     "tools/layout",
-    "web",
     ".github"
   ],
   "diagnostics.globals": [

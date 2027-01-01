@@ -11,6 +11,7 @@
 - **Sell: a lone high price is not followed**. When the only others ask more than 1.5 times what you counted on when you bought a piece, yours goes up at 1.2 times that, and lower after tries that ran out. Far above it hardly anything sells.
 - **Sell: smaller steps down**. Gear nobody else lists gets 15% cheaper after each try that ran out, no longer 25%. Deeper cuts sold no better.
 - **Sell: lost deposits no longer make you give up**. They are gone either way; only whether another try pays decides.
+- **The export for the website is gone**: the numbers are on Sell > Statistics. A right-click on the minimap button opens it, also away from the auction house.
 
 ### Fixed
 

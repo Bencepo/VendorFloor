@@ -1,126 +1,19 @@
 -- VendorFloor
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
--- /vfloor export: the ledger as JSON in a window, ready to copy (Ctrl+C) and paste
--- into the web page bencepo.github.io/vendorfloor. The export itself is not sent anywhere.
+-- The realm's name, your own auction prices for sharing in game (Comm.lua) and the minimap button.
+-- The ledger export for the website went in Jan 2027: the numbers are on Sell > Statistics.
 
 local _, ns = ...
-local getmetatable, next, pairs, pcall, select, setmetatable, tonumber, tostring, type =
-	getmetatable, next, pairs, pcall, select, setmetatable, tonumber, tostring, type
-local floor, huge, min = math.floor, math.huge, math.min
-local format = string.format
-local tconcat, tsort = table.concat, table.sort
+local next, pairs, pcall, select, setmetatable, tonumber, tostring, type =
+	next, pairs, pcall, select, setmetatable, tonumber, tostring, type
+local floor, huge = math.floor, math.huge
 
 local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
 local TITLE = "VendorFloor"
-local SITE = "bencepo.github.io/vendorfloor"
 
 local function ChatPrint(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99VendorFloor:|r " .. msg)
-end
-
-local ARR_MT = { __arr = true }
-local function A(t) return setmetatable(t or {}, ARR_MT) end
-
-local function EscapeChar(c)
-	if c == '"' then return '\\"'
-	elseif c == "\\" then return "\\\\"
-	elseif c == "\n" then return "\\n"
-	else return format("\\u%04x", c:byte()) end
-end
-
-local function enc(v, out)
-	local t = type(v)
-	if t == "nil" then out[#out + 1] = "null"
-	elseif t == "boolean" then out[#out + 1] = v and "true" or "false"
-	elseif t == "number" then
-		if v ~= v or v == huge or v == -huge then out[#out + 1] = "null"
-		elseif v == floor(v) then out[#out + 1] = format("%.0f", v)
-		else out[#out + 1] = (format("%.2f", v):gsub("0+$", ""):gsub("%.$", "")) end
-	elseif t == "string" then
-		out[#out + 1] = '"' .. v:gsub('[%c"\\]', EscapeChar) .. '"'
-	elseif t == "table" then
-		local n = #v
-		local mt = getmetatable(v)
-		local isArr = n > 0 or (mt and mt.__arr) or false
-		if isArr then for k in pairs(v) do if type(k) ~= "number" then isArr = false break end end end
-		if isArr then
-			out[#out + 1] = "["
-			for i = 1, n do if i > 1 then out[#out + 1] = "," end enc(v[i], out) end
-			out[#out + 1] = "]"
-		else
-			out[#out + 1] = "{"
-			local first = true
-			for k, val in pairs(v) do
-				if not first then out[#out + 1] = "," end
-				first = false
-				enc(tostring(k), out) out[#out + 1] = ":" enc(val, out)
-			end
-			out[#out + 1] = "}"
-		end
-	else
-		out[#out + 1] = "null"
-	end
-end
-
-function ns.JsonEncode(v)
-	local out = {}
-	enc(v, out)
-	return tconcat(out)
-end
-
-local EXPORT_HINT = L["Press Ctrl+C, then paste it at %s (\"Website link\" above). Esc closes."]:format(SITE)
-
-local exportFrame
-local function showExport(text, summary, hint, url)
-	if not exportFrame then
-		-- in VendorFloor's look like every extra window (round 13, Lists.lua ns.DialogWindow)
-		local win = ns.DialogWindow("VendorFloorExportFrame", 560, 360)
-		win:SetPoint("CENTER")
-		win.title:SetText(TITLE)
-		-- addons cannot open a browser: the button shows the page link selected for Ctrl+C
-		local link = ns.DialogButton(win, 110, 22)
-		link:SetPoint("TOPRIGHT", -14, -30 - win.dy)
-		link:SetText(L["Website link"])
-		if ns.FitButton then ns.FitButton(link, 110) end
-		link:SetScript("OnClick", function()
-			local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
-			if UI and win.url then
-				UI:ShowLink(ns.ui and ns.ui.T, L["Website link"], win.url, L["Press Ctrl+C, then paste it in your browser."])
-			end
-		end)
-		win.link = link
-		win.info = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		win.info:SetPoint("TOPLEFT", 14, -30 - win.dy)
-		win.info:SetPoint("RIGHT", link, "LEFT", -8, 0)
-		win.info:SetJustifyH("LEFT")
-		win.info:SetWordWrap(true)
-		local scroll = CreateFrame("ScrollFrame", "VendorFloorExportScroll", win, "UIPanelScrollFrameTemplate")
-		scroll:SetPoint("TOPLEFT", 14, -64 - win.dy)
-		scroll:SetPoint("BOTTOMRIGHT", -34, 14)
-		local edit = CreateFrame("EditBox", nil, scroll)
-		edit:SetMultiLine(true)
-		edit:SetAutoFocus(false)
-		edit:SetFontObject(ChatFontNormal)
-		edit:SetWidth(500)
-		edit:SetMaxLetters(0)
-		edit:SetScript("OnEscapePressed", function() win:Hide() end)
-		-- keep the text unchanged and selected so Ctrl+C always copies everything
-		edit:SetScript("OnTextChanged", function(self, user)
-			if user and win.text then self:SetText(win.text) self:HighlightText() end
-		end)
-		edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
-		scroll:SetScrollChild(edit)
-		win.edit = edit
-		exportFrame = win
-	end
-	exportFrame.text = text
-	exportFrame.url = url or ("https://" .. SITE .. "/")
-	exportFrame.info:SetText((summary or "") .. "\n" .. (hint or EXPORT_HINT))
-	exportFrame.edit:SetText(text)
-	exportFrame:Show()
-	exportFrame.edit:SetFocus()
-	exportFrame.edit:HighlightText()
 end
 
 -- Realm name: on Forever GetRealmName() and GetNormalizedRealmName() can be empty while
@@ -134,56 +27,6 @@ function ns.RealmName()
 	return NonEmpty(GetRealmName and GetRealmName())
 		or NonEmpty(GetNormalizedRealmName and GetNormalizedRealmName())
 		or NonEmpty(UnitFullName and select(2, UnitFullName("player")))
-end
-
-local MAX_ITEMS = 150
-
----@param a table
----@param b table
-local function ByItemProfit(a, b) return (a.sold - a.soldCost) > (b.sold - b.soldCost) end
-
-local function buildExport()
-	local db = ns.db
-	local ledger = VendorFloor_Ledger()
-	if not db or not ledger then return nil end
-	local days = A()
-	local keys = {}
-	for k in pairs(ledger.days) do keys[#keys + 1] = k end
-	tsort(keys)
-	for i = 1, #keys do
-		local k = keys[i]
-		local d = ledger.days[k]
-		days[i] = { d = k, buys = d.buys, spent = d.spent, sold = d.sold, soldCost = d.soldCost }
-	end
-	local items = {}
-	if db.items then
-		for id, it in pairs(db.items) do
-			items[#items + 1] = { id = id, name = it.name, buys = it.buys or 0, units = it.units or 0, spent = it.spent or 0,
-				value = it.value or 0, soldUnits = it.soldUnits or 0, sold = it.sold or 0, soldCost = floor(it.soldCost or 0),
-				heldSec = it.heldSec and floor(it.heldSec) or nil, heldUnits = it.heldUnits }
-		end
-		tsort(items, ByItemProfit)
-	end
-	local top = A()
-	for i = 1, min(#items, MAX_ITEMS) do top[i] = items[i] end
-	local name, realm = UnitName("player"), ns.RealmName() or ""
-	return { vendorFloor = 1, version = ns.VERSION, date = date("%Y-%m-%d %H:%M"), ts = time(),
-		char = { name = name, realm = realm }, minProfit = db.minProfit,
-		total = { buys = ledger.buys, spent = ledger.spent, sold = ledger.sold, soldCost = ledger.soldCost,
-			profit = ledger.profit, unsoldUnits = ledger.unsoldUnits, unsoldValue = ledger.unsoldValue },
-		days = days, items = top, disenchant = db.detotal }
-end
-
-function ns.ShowExport()
-	local ok, data = pcall(buildExport)
-	if not ok or not data then
-		ChatPrint(L["Export failed: %s"]:format(tostring(data)))
-		return
-	end
-	local json = ns.JsonEncode(data)
-	local summary = L["%d buys, profit %s, still to sell %s"]:format(data.total.buys,
-		ns.Money(data.total.profit), ns.Money(data.total.unsoldValue))
-	showExport(json, summary)
 end
 
 ---------------------------------------------------------------------------
@@ -349,10 +192,10 @@ end
 
 local minimapButton
 
--- Left-click: settings, like every Bencepo addon. Right-click: the ledger for the website.
+-- Left-click: settings, like every Bencepo addon. Right-click: Sell > Statistics.
 local function MinimapClick(button)
 	if button == "RightButton" then
-		ns.ShowExport()
+		ns.ToggleStats()
 	elseif ns.ToggleSettings then
 		ns.ToggleSettings()
 	end
@@ -376,7 +219,7 @@ local function MinimapTooltip(tip)
 	end
 	tip:AddLine(" ")
 	tip:AddLine(L["Left-click: settings"], 0.6, 0.8, 1)
-	tip:AddLine(L["Right-click: ledger for bencepo.github.io/vendorfloor"], 0.6, 0.8, 1, true)
+	tip:AddLine(L["Right-click: statistics"], 0.6, 0.8, 1)
 	tip:AddLine(L["Drag: move. Hide it in the settings."], 0.6, 0.8, 1)
 end
 
