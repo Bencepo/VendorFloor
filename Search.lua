@@ -17,6 +17,9 @@ local buy, craft, full, scan = ns.buy, ns.craft, ns.full, ns.scan
 local MAX_RESULTS = 500   -- browse results read at most (more pages are asked for up to this)
 local SEND_WAIT = 0.6     -- seconds after a stopped Profit scan before our query goes out
 local ANSWER_WAIT = 10    -- seconds a query may take
+local ASK_WAIT = 4        -- seconds without an answer before a search goes out again, at most ASK_TRIES times
+local ASK_TRIES = 2
+local OLD_WAIT = 2        -- seconds a new search waits for the page of the old one still on its way
 local LISTING_WAIT = 4    -- an item's auctions: no answer means none (the game sends none for an empty list), asked twice
 local HELD_WAIT = 0.8     -- listings the client already holds come without an event: read after this
 local QUOTE_KEEP = 10     -- seconds a price quote of stackable goods stays valid
@@ -309,9 +312,36 @@ end
 -- Queues a query: kind "browse", "more" or "listing". A newer one takes the place of one waiting.
 local function Ask(kind, fn)
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return end
+	-- another tab's query waiting steps back, it goes out afterwards
+	if S.pending and S.pending.kind == "ext" then S.parked = S.pending end
 	S.pending = { kind = kind, fn = fn }
 	S.pendingAt, S.heldText, S.asked = GetTime(), nil, nil
 	S.Tick(GetTime()) -- out at once when the auction house is free
+end
+
+-- Is something the player asked for waiting? (not the next page of a list, not another tab's query)
+local function Wanted()
+	local p = S.pending
+	return p and (p.kind == "browse" or p.kind == "listing") and p.kind or nil
+end
+
+-- The last searches with their times, for /vf debug.
+S.times = {}
+local function Timed(what)
+	local t = S.times[#S.times]
+	if t then t[#t + 1] = ("%s %.1f"):format(what, GetTime() - t.at) end
+end
+
+-- The player asked for something else while a query is under way (Ben, Jan 1: the search waited forever):
+-- an item's auctions and, for an item clicked, the next page are not waited for. A new search waits a
+-- moment for the old one's page: its answer looks the same.
+local function StepAside(now)
+	local want = Wanted()
+	if not want or S.inflight == "ext" then return end
+	local unsent = ns.pendingSend ~= nil and ns.pendingSend == S.sentFn
+	if not (unsent or want == "listing" or S.inflight == "listing" or now - (S.sentAt or now) > OLD_WAIT) then return end
+	if unsent then ns.pendingSend = nil end
+	S.inflight = nil
 end
 
 -- Every tick of the window's clock (VendorFloor.lua Tick). true: our query is under way and
@@ -335,8 +365,16 @@ function S.Tick(now)
 		g.wait = nil
 		S.Reread()
 	end
+	if S.inflight then StepAside(now) end
 	if S.inflight then
 		local age = now - (S.sentAt or now)
+		if (S.inflight == "browse" or S.inflight == "more") and age > ASK_WAIT and not ns.pendingSend and S.sentFn
+			and (S.tries or 0) < ASK_TRIES then
+			S.tries, S.sentAt = (S.tries or 0) + 1, now
+			Timed("again")
+			ns.Send(S.sentFn)
+			return true
+		end
 		if (S.inflight == "listing") and age > HELD_WAIT and S.ReadListings(true) then return true end
 		if S.inflight == "listing" and age > LISTING_WAIT and age <= ANSWER_WAIT and not ns.pendingSend and S.sentFn then
 			-- once more (another query may have taken its place), a further key of a find at once
@@ -351,12 +389,14 @@ function S.Tick(now)
 		if age > ANSWER_WAIT then
 			local kind = S.inflight
 			S.inflight, S.doneAt = nil, now
+			Timed("given up")
 			if kind == "listing" then
 				S.loading = false
 				S.ReadListings(false)
 			elseif kind == "ext" then
 				return false -- another tab's query (Waylaid): that tab handles its own timeout
 			else
+				S.searching = false
 				Status(L["No answer from the auction house. Search again."])
 			end
 			ns.RefreshWindow()
@@ -364,8 +404,9 @@ function S.Tick(now)
 		end
 		return true
 	end
+	if not S.pending and S.parked then S.pending, S.parked = S.parked, nil end
 	if S.pending then
-		if not ns.ahOpen then S.pending = nil return false end
+		if not ns.ahOpen then S.pending, S.parked = nil, nil return false end
 		-- what it waits for stands in the status line, not a search that never ends
 		local held = Held()
 		if held then
@@ -390,7 +431,11 @@ function S.Tick(now)
 		local p = S.pending
 		S.pending, S.holdUntil = nil, nil
 		S.inflight, S.sentAt = p.kind, now
-		S.sentFn = p.fn
+		S.sentFn, S.tries = p.fn, 0
+		if #S.times >= 8 then table.remove(S.times, 1) end
+		S.times[#S.times + 1] = { at = S.pendingAt or now, p.kind }
+		Timed("ready")
+		if p.kind == "browse" then ns.browseGen = (ns.browseGen or 0) + 1 end
 		if S.heldText and p.kind == "listing" and S.sel then Status(L["Searching the auctions of %s …"]:format(S.FullName(S.sel))) end
 		S.heldText = nil
 		ns.Send(p.fn)
@@ -418,6 +463,12 @@ end
 -- ns.BuyAnswered() once its answer is read (or given up). false: the auction house is closed.
 function ns.BuyAsk(fn)
 	if not ns.ahOpen then return false end
+	if Wanted() then
+		-- never in place of what the player asked for: it goes out after that
+		S.parked = { kind = "ext", fn = fn }
+		S.Tick(GetTime())
+		return true
+	end
 	S.pending = { kind = "ext", fn = fn }
 	S.pendingAt = GetTime()
 	S.Tick(GetTime())
@@ -426,7 +477,7 @@ end
 
 -- Is a query handed to ns.BuyAsk still waiting or under way (not replaced by another one)?
 function ns.BuyWaiting(fn)
-	return (S.pending and S.pending.fn == fn) or (S.inflight == "ext" and S.sentFn == fn) or false
+	return (S.pending and S.pending.fn == fn) or (S.parked and S.parked.fn == fn) or (S.inflight == "ext" and S.sentFn == fn) or false
 end
 
 -- Nothing waits or is under way: a query that is gone was thrown out, no other search took its place.
@@ -723,7 +774,7 @@ function S.ReadBrowse()
 		end
 		return
 	end
-	if not S.full and #out < MAX_RESULTS and AH.RequestMoreBrowseResults then
+	if not S.full and #out < MAX_RESULTS and AH.RequestMoreBrowseResults and not Wanted() then
 		Ask("more", AH.RequestMoreBrowseResults)
 	end
 	if S.variant and S.VariantDone() then return end
@@ -909,6 +960,15 @@ function S.Back()
 	if S.Goal() then Status("") end -- what the rest costs says nothing without the item
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.listOffset = nil, {}, nil, 0
+	-- the list was left before it was complete: an answer never read is searched again, missing pages are
+	-- read on as long as nobody else searched meanwhile
+	if S.queryAt and not S.batch and not S.variant and not S.pending and not (S.inflight and S.inflight ~= "listing") then
+		if S.searching then
+			S.Search()
+		elseif not S.full and S.results[1] and #S.results < MAX_RESULTS and ns.lastSend == S.sentFn then
+			S.ReadBrowse()
+		end
+	end
 	ns.RefreshWindow()
 end
 
@@ -1003,6 +1063,7 @@ function S.ReadListings(held, answered)
 			end
 		end
 	end
+	if answered then Timed("answer") end
 	S.inflight, S.doneAt, S.reread = nil, GetTime(), nil
 	-- the cheapest auction of someone else is picked for the button
 	S.pick = not r.commodity and NextPick() or nil
@@ -1301,8 +1362,9 @@ end
 local ev = {}
 function ev.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 	if S.inflight ~= "browse" and S.inflight ~= "more" then return end
-	if not S.queryAt then
-		-- the answer of a search cleared meanwhile (S.Reset)
+	Timed("answer")
+	if not S.queryAt or Wanted() == "browse" then
+		-- the answer of a search cleared meanwhile (S.Reset), or of the one before the search waiting
 		S.inflight, S.doneAt = nil, GetTime()
 		return
 	end
@@ -1460,7 +1522,7 @@ end
 ev.GET_ITEM_INFO_RECEIVED = ev.ITEM_KEY_ITEM_INFO_RECEIVED
 ev.ITEM_DATA_LOAD_RESULT = ev.ITEM_KEY_ITEM_INFO_RECEIVED
 function ev.AUCTION_HOUSE_CLOSED()
-	S.pending, S.inflight, S.buying, S.quote, S.resume, S.holdUntil = nil, nil, nil, nil, nil, nil
+	S.pending, S.inflight, S.buying, S.quote, S.resume, S.holdUntil, S.parked = nil, nil, nil, nil, nil, nil, nil
 	S.loading, S.searching = false, false
 end
 local events = CreateFrame("Frame")

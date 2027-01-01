@@ -19,6 +19,7 @@ ns.WhatsNew = {
 	{ 1, "Sales and auctions that ran out are booked to the post they belong to when several of one item were up." },
 	{ 1, "Deposits lost on a piece you have sold no longer count against the next one." },
 	{ 1, "Search: weapons without a suffix, like blue ones, show their DPS again." },
+	{ 1, "Search: a search or a clicked item no longer waits forever when another page of results came in at that moment. What you ask for goes first, and a search the auction house dropped goes out again by itself." },
 	{ "h", "Version 2.2.0" },
 	{ "h", "New" },
 	{ 1, "Worth more than the merchant pays: what you bought on Snipe is no longer sold to a merchant when disenchanting or the auction house brings clearly more. The merchant's panel lists those items with the better way and how much more it brings; the x sells one there all the same. A find on Snipe says it before you buy." },
@@ -54,4 +55,4 @@ ns.WhatsNew = {
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 }
-ns.WhatsNewSum = "4ab36be5"
+ns.WhatsNewSum = "9a1ab5df"

@@ -94,8 +94,8 @@ describe("Buy | Profit | Sell (#119)", function()
 			return { { itemKey = { itemID = 2589 }, totalQuantity = 5, minPrice = 80 }, { itemKey = { itemID = 2590 }, totalQuantity = 1, minPrice = 500 } }
 		end
 		ns.shop.events.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
-		env.now = 5
-		ns.shop.Tick(5)
+		env.now = 1
+		ns.shop.Tick(1)
 		assert.equal(2, #queries)
 		assert.equal("Wool", queries[2].searchString)
 		assert.is_true(ns.shop.exact)
@@ -319,5 +319,102 @@ describe("Buy | Profit | Sell (#119)", function()
 		if S.flushAt then S.FlushArrived() end
 		assert.equal(14.5, r.dps)
 		assert.is_nil(r.dpsWait)
+	end)
+
+	-- Ben, Jan 1: "the search waits forever": a page of the results came while a click waited, the request for
+	-- the page after it took the click's place, and the click was never sent
+	describe("what the player asks for is never replaced by the next page", function()
+		local S, sent, full
+		local function Row(id) return { itemKey = { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }, totalQuantity = 1, minPrice = 100 } end
+		before_each(function()
+			Load(nil, { tab = "vendor" })
+			ns.ahOpen = true
+			S, sent, full = ns.shop, {}, false
+			env.now = 100
+			local AH = env.C_AuctionHouse
+			AH.SendBrowseQuery = function(q) sent[#sent + 1] = "browse " .. q.searchString end
+			AH.RequestMoreBrowseResults = function() sent[#sent + 1] = "more" end
+			AH.SendSearchQuery = function(key) sent[#sent + 1] = "item " .. key.itemID end
+			AH.HasFullBrowseResults = function() return full end
+			AH.GetBrowseResults = function() return { Row(7000), Row(7001) } end
+			AH.GetItemKeyInfo = function(key) return { itemName = "Cloth " .. key.itemID, quality = 1 } end
+			AH.GetNumItemSearchResults = function() return 0 end
+			AH.GetNumCommoditySearchResults = function() return 0 end
+			S.Search("cloth")
+			S.events.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+			assert.same({ "browse cloth", "more" }, sent)
+		end)
+
+		it("an item clicked", function()
+			S.Open(S.results[1])
+			S.events.AUCTION_HOUSE_BROWSE_RESULTS_ADDED()
+			ns.Tick()
+			assert.equal("item 7000", sent[3])
+			S.events.ITEM_SEARCH_RESULTS_UPDATED({ itemID = 7000 })
+			assert.is_false(S.loading)
+			-- back on the list the rest is read
+			S.Back()
+			assert.equal("more", sent[4])
+		end)
+
+		it("a new search: the old page is not shown as its answer", function()
+			S.Search("bar")
+			S.events.AUCTION_HOUSE_BROWSE_RESULTS_ADDED()
+			assert.same({}, S.results)
+			ns.Tick()
+			assert.equal("browse bar", sent[3])
+			full = true
+			S.events.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+			assert.equal(2, #S.results)
+		end)
+
+		it("another tab's next query does not take its place either", function()
+			S.inflight, S.pending = nil, nil
+			local group = function() sent[#sent + 1] = "group" end
+			ns.BuyAsk(group)
+			S.Search("bar")
+			ns.BuyAnswered()
+			local more = function() sent[#sent + 1] = "group more" end
+			ns.BuyAsk(more)
+			assert.equal("browse bar", sent[#sent])
+			-- it waits behind the search and goes out after it
+			assert.is_true(ns.BuyWaiting(more))
+			full = true
+			S.events.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+			ns.Tick()
+			assert.equal("group more", sent[#sent])
+		end)
+
+		it("no answer: asked again, and a dropped one at once", function()
+			S.inflight, S.pending = nil, nil
+			S.Search("bar")
+			local n = #sent
+			ns.test.handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
+			ns.Tick()
+			assert.equal(n + 1, #sent)
+			env.now = env.now + 5
+			ns.Tick()
+			ns.Tick()
+			assert.equal(n + 2, #sent)
+			assert.equal("browse bar", sent[#sent])
+			for _ = 1, 20 do env.now = env.now + 1 ns.Tick() end
+			assert.is_nil(S.inflight)
+			assert.is_false(S.searching)
+			assert.is_true(#sent <= n + 4)
+		end)
+
+		it("the wait for an answer starts when the query goes out", function()
+			S.inflight, S.pending = nil, nil
+			local ready = false
+			env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return ready end
+			local n = #sent
+			S.Search("bar")
+			assert.equal(n, #sent)
+			env.now = env.now + 6
+			ready = true
+			ns.Tick()
+			assert.equal(n + 1, #sent)
+			assert.equal(env.now, S.sentAt)
+		end)
 	end)
 end)

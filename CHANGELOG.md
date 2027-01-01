@@ -22,6 +22,7 @@
 - Sales and auctions that ran out are booked to the post they belong to when several of one item were up.
 - Deposits lost on a piece you have sold no longer count against the next one.
 - Search: weapons without a suffix, like blue ones, show their DPS again.
+- Search: a search or a clicked item no longer waits forever when another page of results came in at that moment. What you ask for goes first, and a search the auction house dropped goes out again by itself.
 
 ## 2.2.0
 
