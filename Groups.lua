@@ -2195,10 +2195,10 @@ end
 -- (db.suffixText, learned by the searches); nil when it is not known.
 local numbers, numbersOf, numbersN = {}, nil, 0
 function G.SuffixKey(id, level, suffix)
-	local t = db and db.suffixText
-	t = type(t) == "table" and t.locale == (GetLocale and GetLocale() or "enUS") and t.text
-	if type(t) ~= "table" then return nil end
-	local num = numbersOf == t and numbers[suffix]
+	local known = db and db.suffixText
+	if type(known) ~= "table" or type(known.text) ~= "table" or known.locale ~= (GetLocale and GetLocale() or "enUS") then return nil end
+	local t = known.text
+	local num = numbersOf == t and numbers[suffix] or nil
 	if not num and (numbersOf ~= t or GetTime() - numbersN > 5) then
 		numbers, numbersOf, numbersN = {}, t, GetTime()
 		for n, text in pairs(t) do
