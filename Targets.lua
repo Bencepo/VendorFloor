@@ -392,7 +392,7 @@ function B.BackFees()
 			local key = id .. ";" .. name
 			local list = held[key] or {}
 			held[key] = list
-			for _ = 1, min(tonumber(units), 200) do
+			for _ = 1, min(tonumber(units) or 0, 200) do
 				if kind == "buy" then
 					list[#list + 1] = { tonumber(t), nil, group }
 				elseif kind == "sold" or kind == "out" then
