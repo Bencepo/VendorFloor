@@ -94,9 +94,9 @@ describe("never at a loss without proof", function()
 		local p = Plan(8000)
 		assert.is_truthy(p.vendor)
 		assert.equal(9132, p.deOut)
-		-- the deposits lost are as much as the loss
+		-- lost deposits are no proof (Ben, Jan 1)
 		fails, robust = 0, 14000
-		assert.equal("fees", Plan(14000, 2900).vendor)
+		assert.is_nil(Plan(14000, 2900).vendor)
 	end)
 
 	it("the merchant's button and the basket leave the variant bought to sell alone", function()

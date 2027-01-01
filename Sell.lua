@@ -103,7 +103,7 @@ local function Num(v) if type(v) == "number" and not Secret(v) then return v end
 -- Default 2 h (Ben, Dec 25): the lowest deposit, and VendorFloor posts to sell quickly.
 -- Gear has a duration of its own (Ben, Dec 28). 2 h by default as well (Ben, the same day): 23 of 28 sales with a
 -- known time came within the first hour, and the newest of the lowest sells first. What does not sell is
--- ended by its lost deposits (ns.FeesLost), not by a longer post.
+-- ended by M.GiveUp, not by a longer post.
 -- id: the item to post; without one the duration of everything that is no gear.
 function ns.SellDuration(id)
 	if id and ns.IsGearInstant and ns.IsGearInstant(id) then
@@ -409,9 +409,8 @@ end
 
 -- The last word on giving up something you paid for (Ben, Dec 29: "that must never happen", the turban above).
 -- Whatever said merchant or disenchant: when that loses more than M.LOSS of the price paid, it stands only
---   "fees": the deposits lost are already as much as the loss,
---   else:   yours ran out M.PROOFS times, and what giving it up brings still wins against the BEST value known for
---           it (its usual price, not one cheap listing of the moment), the deposits until a sale included.
+-- when yours ran out M.PROOFS times, and what giving it up brings still wins against the BEST value known for it (its
+-- usual price, not one cheap listing of the moment), the deposits until a sale included.
 -- Otherwise it goes on: posted where that pays, else held.
 M.LOSS, M.PROOFS = 0.1, 3
 function M.Keep(p, vendor)
@@ -420,54 +419,25 @@ function M.Keep(p, vendor)
 	local paid = p.cost
 	local net = floor(max(p.ahPrice or 0, p.robust or 0) * AH_CUT)
 	if paid - out <= paid * M.LOSS then return end
-	if p.vendor == "fees" and (p.fees or 0) >= paid - out then return end
 	local fails = p.history and p.history.fails or 0
 	if fails >= M.PROOFS and out + (p.odds or 0) >= net then return end
 	p.kept = paid - out
 	local ask = p.ahPrice or p.low or p.robust or 0
 	-- nobody else lists it: tried at the break-even at least
 	if not p.low and not p.ignored then ask = max(ask, p.breakEven) end
-	p.rule = p.was or p.low and "low" or ask == p.breakEven and "new" or p.vendor ~= "slow" and p.vendor ~= "de" and p.vendor ~= "odds" and p.vendor ~= "fees" and p.vendor or "market"
+	p.rule = p.was or p.low and "low" or ask == p.breakEven and "new" or p.vendor ~= "slow" and p.vendor ~= "de" and p.vendor ~= "odds" and p.vendor or "market"
 	p.newRatio = p.rule == "new" and vendor > 0 and ask / vendor or p.newRatio
 	p.price, p.vendor, p.deOut, p.ahPrice, p.odds, p.oddsFails = max(ask, COPPER), nil, nil, nil, nil, nil
 	if (p.floor or 0) < p.breakEven then p.floor, p.floorBy = p.breakEven, "breakeven" end
 end
 
--- The deposits lost so far end the posting (Ben, Dec 28): once they reach what a sale would earn, or leave less
--- of it than the minimum profit you set in Buy > Groups (its field, a group's own when it is higher), the item
--- is better disenchanted or sold to a merchant. An item whose profit is small to begin with may lose the minimum
--- profit once. (Dec 29: the minimum profit alone as the limit threw out legplates that still earned 3g 60s,
--- after one night's 8 h deposit of 20s.) Not with a price of your own, nor below the break-even (that is held anyway).
-function M.Fees(row, p, vendor, key, held)
+-- The deposits lost so far, for the tooltip. They ended the posting from Dec 28 on once they reached the profit; not any
+-- more (Ben, Jan 1): they are gone either way. Whether another try pays is M.GiveUp's question (gear) and that of the
+-- slow sellers (ns.SellRate).
+function M.Fees(p, key, held)
 	local lost, posts = 0, 0
 	if ns.FeesLost then lost, posts = ns.FeesLost(key, held) end
 	p.fees, p.feePosts = lost > 0 and lost or nil, posts
-	if lost <= 0 or not p.price or p.vendor or p.rule == "yours" or p.price < p.breakEven then return end
-	local profit = max(floor(p.price * AH_CUT) - floor((p.cost or 0) + 0.5), 0)
-	local de = M.Disenchant(row)
-	local limit, by, G = profit, "profit", ns.Groups
-	if not row.commodity and G and G.MinProfit then
-		local least = G.MinProfit((G.For(row.id, row.name, row.link)))
-		-- giving up costs too: an expensive item may lose as much in deposits as the way out would (Ben, Dec 28:
-		-- 20s of deposits are no reason to lose 1g 85s at the merchant)
-		local loss = max(floor((p.cost or 0) + 0.5) - floor(max(de, vendor)), 0)
-		local most = max(profit - least, least)
-		if least > 0 and most < profit then
-			limit, by, p.feeLeast = most, most > least and "left" or "margin", least
-		end
-		-- also when next to no profit is left (Ben, Dec 29, "Duskwoven Turban of Shadow Wrath": paid 11g 78s, up at
-		-- its break-even, to be disenchanted for 91s because of 7s 66c of deposits)
-		if loss > limit then limit, by = loss, "loss" end
-	end
-	p.feeLimit, p.feeBy = limit, by
-	-- lost at prices far above what it was counted with: that says nothing about the price it goes up at now (M.Topped;
-	-- M.GiveUp still looks ahead)
-	if lost < limit or p.topped then return end
-	if max(de, vendor) <= 0 then return end
-	p.deOut = de > vendor and floor(de) or nil
-	p.vendor, p.ahPrice, p.vendorPrice, p.was = "fees", p.price, vendor, p.rule
-	p.price, p.rule = p.deOut or vendor, "fees"
-	p.lowered, p.lead, p.raised, p.worked, p.other, p.learnt, p.below = nil, nil, nil, nil, nil, nil, nil
 end
 
 -- The price a row is posted at and the rule that set it (#96):
@@ -745,7 +715,7 @@ local function Plan(row, sunk, unfloored)
 	end
 	-- a purchase nobody else lists, worth less than you paid by the prices of others: tried at the break-even
 	-- instead of held (Ben, Dec 28, "Master's Vest of the Channeler"). Also after it ran out there (Ben, Dec 29, "Duskwoven Turban of
-	-- Shadow Wrath": "below cost" with no other auction): held it never sells. The deposits lost end it (M.Fees).
+	-- Shadow Wrath": "below cost" with no other auction): held it never sells. M.GiveUp ends it, or the steps down after three days (M.Fell).
 	p.raised = nil
 	local open = not p.low and (p.basis == "flip" or p.tooHigh) and not p.lowered
 	local worth = open and M.Worthwhile(row, p) or p.breakEven
@@ -775,7 +745,7 @@ local function Plan(row, sunk, unfloored)
 			p.other = up
 		end
 	end
-	M.Fees(row, p, vendor, histKey, (row.count or 1) + (upCount or 0))
+	M.Fees(p, histKey, (row.count or 1) + (upCount or 0))
 	M.GiveUp(row, p, vendor, (row.count or 1) + (upCount or 0))
 	-- every vendor verdict: disenchanted when that brings more (Ben, Dec 29)
 	if p.vendor and not p.deOut then
@@ -961,14 +931,8 @@ function ns.SellHoldText(p)
 	if p.vendor == "odds" then
 		return L["Yours ran out %d times without a sale. At that rate the deposits until one sells (about %s) cost more than a sale brings on top."]
 			:format(p.oddsFails, Money(p.odds)) .. " " .. Out()
-	elseif p.vendor == "de" or p.deOut and p.vendor ~= "fees" then
+	elseif p.vendor == "de" or p.deOut then
 		return L["Disenchanting brings more than a sale after the cut or a vendor."] .. " " .. Out()
-	elseif p.vendor == "fees" then
-		local why = (p.feeBy == "margin" and L["%s in deposits lost over %d posts: as much as your minimum profit of %s."]
-			or p.feeBy == "left" and L["%s in deposits lost over %d posts: a sale would leave less than your minimum profit of %s."]
-			or p.feeBy == "loss" and L["%s in deposits lost over %d posts: as much as giving it up costs (%s)."]
-			or L["%s in deposits lost over %d posts: as much as a sale would still earn (%s)."]):format(Money(p.fees), p.feePosts, Money(p.feeBy == "left" and p.feeLeast or p.feeLimit))
-		return why .. " " .. Out()
 	elseif p.vendor == "group" then
 		return L["Vendor it: the price of the group %s (%s) is below the floor %s. A vendor pays %s."]:format(p.group or "?",
 			Money(p.ahPrice), Money(p.floor), Money(p.vendorPrice))
@@ -2268,7 +2232,6 @@ function ns.SellTip(tt, row)
 	Line(L["Deposit (%d h)"]:format(ns.SellHours(ns.SellDuration(row.id))), p.postDeposit > 0 and p.postDeposit or nil)
 	if p.fees then
 		Line(L["Deposits lost so far (%d posts)"]:format(p.feePosts), p.fees, 1, 0.82, 0)
-		if p.feeLimit and p.vendor ~= "fees" then Line(L["Give up from"], p.feeLimit) end
 	end
 	if p.target then
 		Line(p.targetKind == "craft" and L["Your target (crafting tab)"] or L["Your target (purchase)"], p.target)
