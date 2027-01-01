@@ -295,4 +295,29 @@ describe("Buy | Profit | Sell (#119)", function()
 		ns.Tick()
 		assert.equal(1, started)
 	end)
+
+	-- Ben, Jan 1: blue weapons had no DPS in the search: read while the game had forgotten their data, kept as "none"
+	it("a weapon whose data the game has forgotten is asked for and read when it comes", function()
+		local S, loaded, asked = ns.shop, false, {}
+		env.items[2256] = { name = "Skeletal Club", sell = 100, classID = 2, subclassID = 4, equipLoc = "INVTYPE_WEAPONMAINHAND", minLevel = 19, ilvl = 24, quality = 3 }
+		rawset(env, "DPS_TEMPLATE", "(%s damage per second)")
+		rawset(env.C_Item, "GetItemStats", function() return loaded and { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 14.5 } or nil end)
+		rawset(env.C_Item, "IsItemDataCachedByID", function() return loaded end)
+		rawset(env.C_Item, "RequestLoadItemDataByID", function(id) asked[#asked + 1] = id end)
+		rawset(env, "C_TooltipInfo", { GetItemByID = function() return { lines = { { leftText = "Retrieving item information" } } } end })
+		env.C_AuctionHouse.HasFullBrowseResults = function() return true end
+		env.C_AuctionHouse.GetBrowseResults = function()
+			return { { itemKey = { itemID = 2256, itemLevel = 24, itemSuffix = 0, battlePetSpeciesID = 0 }, totalQuantity = 15, minPrice = 10595 } }
+		end
+		S.ReadBrowse()
+		local r = S.results[1]
+		assert.equal(19, r.level)
+		assert.is_nil(r.dps)
+		assert.same({ 2256 }, asked)
+		loaded = true
+		S.events.ITEM_DATA_LOAD_RESULT(2256, true)
+		if S.flushAt then S.FlushArrived() end
+		assert.equal(14.5, r.dps)
+		assert.is_nil(r.dpsWait)
+	end)
 end)

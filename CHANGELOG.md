@@ -20,6 +20,7 @@
 - Sell: a piece is no longer held for the usual price when the current low is near what you counted on when you bought it.
 - Sales and auctions that ran out are booked to the post they belong to when several of one item were up.
 - Deposits lost on a piece you have sold no longer count against the next one.
+- Search: weapons without a suffix, like blue ones, show their DPS again.
 
 ## 2.2.0
 

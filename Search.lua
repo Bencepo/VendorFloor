@@ -611,8 +611,20 @@ function S.BuiltDps(key, name)
 	return S.KeepVariantDps(key, link)
 end
 
+-- Does the game have the item's data now? ns.GetItemInfo also answers from what it kept of a full scan, while the
+-- game has long forgotten it: then neither the stats nor the tooltip know the damage.
+local function Loaded(id)
+	local f = C_Item and C_Item.IsItemDataCachedByID
+	if not f then return true end
+	local ok, yes = pcall(f, id)
+	return not ok or yes and true or false
+end
+local DPS_TRIES = 3
+S.dpsTries = {} -- item ID -> how often its data was asked for
+
 -- id, link: the item; variant: S.VariantLink(key) (non-nil for a random-suffix variant); name: the
--- variant's full name (the full scan's name map).
+-- variant's full name (the full scan's name map). Second result true: the item's data is on its way, read it again
+-- when it came (Ben, Jan 1: blue weapons showed no DPS, "none" was kept from a read without their data).
 function S.ReadDps(id, link, variant, key, name)
 	if variant then return S.VariantDps(key) or S.BuiltDps(key, name) end
 	local known = dpsCache[id]
@@ -629,9 +641,15 @@ function S.ReadDps(id, link, variant, key, name)
 		local ok, data = pcall(tips.GetItemByID, id)
 		if ok then dps = DpsFromLines(data) end
 	end
+	dps = dps or LinkDps(link)
 	if dps and dps > 0 then
 		dpsCache[id] = dps
 		return dps
+	end
+	if not Loaded(id) and (S.dpsTries[id] or 0) < DPS_TRIES then
+		S.dpsTries[id] = (S.dpsTries[id] or 0) + 1
+		if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+		return nil, true
 	end
 	if link then dpsCache[id] = false end -- loaded and shows no DPS
 	return nil
@@ -645,7 +663,8 @@ local function Facts(r)
 	r.level = type(minLevel) == "number" and minLevel or 0
 	r.classID = classID
 	local variant = S.VariantLink(r.key)
-	r.dps = classID == 2 and S.ReadDps(r.id, link, variant, r.key, r.name) or nil
+	r.dps, r.dpsWait = nil, nil
+	if classID == 2 then r.dps, r.dpsWait = S.ReadDps(r.id, link, variant, r.key, r.name) end
 	r.dpsUnknown = (classID == 2 and variant and not r.dps) and true or nil
 	r.facts = true
 	return true
@@ -661,7 +680,7 @@ function S.ReadBrowse()
 		if type(key) == "table" and key.itemID then
 			local r = { key = key, id = key.itemID, qty = b.totalQuantity or 0, unit = b.minPrice or 0 }
 			if not KeyInfo(r) then r.name, S.missing, S.waiting[r.id] = "item:" .. r.id, true, true end
-			if not Facts(r) then S.missing, S.waiting[r.id] = true, true end
+			if not Facts(r) or r.dpsWait then S.missing, S.waiting[r.id] = true, true end
 			if ns.WaylaidSeen and r.name then ns.WaylaidSeen(r.id, r.name) end
 			r.usual = Usual(key, r.id)
 			-- the cheapest listing now, for crafting costs (round 16): plain items only
@@ -952,6 +971,20 @@ function S.ReadListings(held, answered)
 				for _, e in ipairs(S.results or {}) do
 					if e.key and S.KeyString(e.key) == ks then e.dps, e.dpsUnknown = d, nil end
 				end
+				break
+			end
+		end
+	end
+	-- a weapon without suffix whose data would not come: the auction's link shows it
+	if r.classID == 2 and not r.dps and not S.VariantLink(r.key) then
+		for _, a in ipairs(out) do
+			local d = LinkDps(a.link)
+			if d and d > 0 then
+				dpsCache[r.id] = d
+				for _, e in ipairs(S.results or {}) do
+					if e.id == r.id and not S.VariantLink(e.key) then e.dps, e.dpsWait = d, nil end
+				end
+				r.dps = d
 				break
 			end
 		end
@@ -1367,8 +1400,9 @@ function S.FlushArrived()
 			if r.name and r.name:find("^item:") then
 				if KeyInfo(r) then changed = true else S.waiting[r.id] = true end
 			end
-			if not r.header and not r.facts then
-				if Facts(r) then changed, resort = true, true else S.waiting[r.id] = true end
+			if not r.header and (not r.facts or r.dpsWait) then
+				if Facts(r) then changed, resort = true, true end
+				if not r.facts or r.dpsWait then S.waiting[r.id] = true end
 			end
 		end
 		if i < #results and Clock() - t0 > FLUSH_BUDGET then
@@ -1410,6 +1444,7 @@ function ev.ITEM_KEY_ITEM_INFO_RECEIVED(id)
 	if C_Timer and C_Timer.After then C_Timer.After(FLUSH_DELAY, S.FlushArrived) else S.FlushArrived() end
 end
 ev.GET_ITEM_INFO_RECEIVED = ev.ITEM_KEY_ITEM_INFO_RECEIVED
+ev.ITEM_DATA_LOAD_RESULT = ev.ITEM_KEY_ITEM_INFO_RECEIVED
 function ev.AUCTION_HOUSE_CLOSED()
 	S.pending, S.inflight, S.buying, S.quote, S.resume, S.holdUntil = nil, nil, nil, nil, nil, nil
 	S.loading, S.searching = false, false
