@@ -41,7 +41,7 @@ local function GroupDays()
 			local key = date("%Y-%m-%d", tonumber(t))
 			local d = days[key]
 			if not d then
-				d = { spent = 0, sold = 0, cost = 0, buys = 0, sales = 0, out = 0, lost = 0, it = {} }
+				d = { spent = 0, sold = 0, cost = 0, buys = 0, sales = 0, out = 0, lost = 0, dep = 0, it = {} }
 				days[key] = d
 			end
 			cost, value, id = tonumber(cost) or 0, tonumber(value) or 0, tonumber(id) or 0
@@ -52,6 +52,11 @@ local function GroupDays()
 				local e = d.it[id] or { net = 0, n = 0 }
 				d.it[id] = e
 				e.net, e.n = e.net + value - cost, e.n + 1
+			elseif kind == "fee" then
+				d.dep = d.dep + cost
+				local e = d.it[id] or { net = 0, n = 0 }
+				d.it[id] = e
+				e.net = e.net - cost
 			elseif kind == "out" then
 				-- given to a merchant or disenchanted: what it cost counts, else a group looks better than it is
 				d.sold, d.cost = d.sold + value, d.cost + cost
@@ -69,7 +74,7 @@ end
 -- Net of one day: vendor finds sold minus their cost and lost deposits, Market Flips sold (after the 5% cut) minus
 -- their cost and lost deposits, crafted goods minus their materials, and g (GroupDays) of that day.
 local function DayNet(d, g)
-	local net = g and g.sold - g.cost or 0
+	local net = g and g.sold - g.cost - g.dep or 0
 	if not d then return net end
 	return net + (d.sold or 0) - (d.soldCost or 0) - (d.deposits or 0) + (d.fSold or 0) - (d.fCost or 0) - (d.fDep or 0)
 		+ (d.cSold or 0) - (d.cCost or 0)
@@ -118,7 +123,7 @@ local function Sum(keys)
 		end
 		if g then
 			s.sold, s.sales, s.bought = s.sold + g.sold, s.sales + g.sales, s.bought + g.spent
-			Into(s.groups, g.spent, g.sold, g.cost, g.buys, g.sales)
+			Into(s.groups, g.spent, g.sold, g.cost, g.buys, g.sales, g.dep)
 			s.groups.out, s.groups.lost = s.groups.out + g.out, s.groups.lost + g.lost
 			for id, e in pairs(g.it) do Item(id, e.net, e.n) end
 		end
@@ -200,7 +205,7 @@ function Stats.Data(period, now)
 		Into(snipe, t.spent, t.sold, t.soldCost, cur.snipe.buys, cur.snipe.sales, t.deposits)
 		Into(groups, f.spent, f.sold, f.soldCost, cur.groups.buys, cur.groups.sales, f.deposits)
 		for _, g in pairs(GroupDays()) do
-			Into(groups, g.spent, g.sold, g.cost)
+			Into(groups, g.spent, g.sold, g.cost, nil, nil, g.dep)
 			groups.out, groups.lost = groups.out + g.out, groups.lost + g.lost
 		end
 		Into(craft, c.spent, c.sold, c.soldCost, cur.craft.buys, cur.craft.sales)

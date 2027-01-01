@@ -313,11 +313,12 @@ end
 --   "buy;time;group;item;units;cost;counted sale price per unit;counted hours to a sale;name"
 --   "sold;time;group;item;units;cost;income after the cut;;name"
 --   "out;time;group;item;units;cost;income;;name" (Dec 29: given to a merchant, or disenchanted: what its materials bring)
+--   "fee;time;group;item;units;deposit;0;;name" (Jan 1: a post of it ran out or was cancelled, its deposit is lost)
 -- group: the number in group.uid (a name may change), "watch" or "rest" for the addon's own groups;
 -- db.groupBook.names[group] = its latest name.
 ---------------------------------------------------------------------------
 
-local B = { MOST = 4000 }
+local B = { MOST = 12000 } -- lost deposits are two thirds of the lines: about a month of his trading
 ns.GroupBook = B
 
 local function Line(...)
@@ -366,6 +367,73 @@ end
 function B.Out(uid, id, name, units, cost, income)
 	if not Book() then return end
 	Line("out", Now(), uid, id, units, floor(cost + 0.5), floor((income or 0) + 0.5), "", name or "")
+end
+
+-- A post that ran out or was cancelled: the deposit goes to the group the piece came from (Ben, Jan 1: 40g of lost
+-- deposits stood nowhere, a quarter of what his groups seemed to earn). Market Flips count theirs in Trade.lua.
+function B.Fee(key, id, name, deposit)
+	local lot = key and ns.Paid and (db and type(db.paid) == "table" and db.paid[key] or {})[1]
+	local uid = lot and lot[4]
+	if not uid or uid == "rest" or (deposit or 0) <= 0 or not Book() then return end
+	Line("fee", Now(), uid, id, 1, floor(deposit + 0.5), 0, "", name or "")
+end
+
+-- Once: the deposits lost before they were booked, from the log of ended auctions (Sales.lua ns.Journal; 5 % of the
+-- vendor price for 2 h) and the purchases and sales of the same piece by their times.
+local HOURS = { 2, 8, 24 }
+function B.BackFees()
+	local b = db and type(db.groupBook) == "table" and db.groupBook or nil
+	if not b or b.fees or type(b.log) ~= "table" then return end
+	b.fees = true
+	local held = {} -- "id;name" -> { { from, to or nil, group }, ... } oldest first
+	for _, text in ipairs(b.log) do
+		local kind, t, group, id, units, name = tostring(text):match("^(%a+);(%d+);([^;]*);(%d+);(%d+);[^;]*;[^;]*;[^;]*;(.*)$")
+		if kind and group ~= "rest" then
+			local key = id .. ";" .. name
+			local list = held[key] or {}
+			held[key] = list
+			for _ = 1, min(tonumber(units), 200) do
+				if kind == "buy" then
+					list[#list + 1] = { tonumber(t), nil, group }
+				elseif kind == "sold" or kind == "out" then
+					for _, x in ipairs(list) do
+						if not x[2] then x[2] = tonumber(t) break end
+					end
+				end
+			end
+		end
+	end
+	local lines = {}
+	for _, text in ipairs(type(db.sellLog) == "table" and db.sellLog or {}) do
+		local kind, id, at, posted, dur, vendor, name = tostring(text):match("^(%a+);(%d+);%d+;(%d+);(%d+);[^;]*;[^;]*;(%d+);(%d+);(.*)$")
+		if kind == "expired" or kind == "cancelled" then
+			for _, x in ipairs(held[id .. ";" .. name] or {}) do
+				if x[1] <= tonumber(posted) and (not x[2] or x[2] > tonumber(posted)) then
+					local lost = floor(tonumber(vendor) * 0.05 * (HOURS[tonumber(dur)] or 2) / 2 + 0.5)
+					if lost > 0 then lines[#lines + 1] = table.concat({ "fee", at, x[3], id, 1, lost, 0, "", name }, ";") end
+					break
+				end
+			end
+		end
+	end
+	for _, line in ipairs(lines) do b.log[#b.log + 1] = line end
+end
+
+-- The price the latest purchase of a piece for a group was counted with, and when; nil after TARGET_DAYS days.
+B.TARGET_DAYS = 14
+local targets = {}
+function B.Target(id, name)
+	local log = db and type(db.groupBook) == "table" and db.groupBook.log or nil
+	if type(log) ~= "table" or not (id and name) then return nil end
+	if targets.log ~= log or targets.n ~= #log or targets.last ~= log[#log] then
+		targets = { log = log, n = #log, last = log[#log], by = {} }
+		for _, text in ipairs(log) do
+			local t, item, value, full = tostring(text):match("^buy;(%d+);[^;]*;(%d+);%d+;%d+;(%d+);[^;]*;(.*)$")
+			if t and tonumber(value) > 0 then targets.by[item .. ":" .. full] = { tonumber(value), tonumber(t) } end
+		end
+	end
+	local hit = targets.by[id .. ":" .. name]
+	if hit and Now() - hit[2] <= B.TARGET_DAYS * 86400 then return hit[1], hit[2] end
 end
 
 function B.Sold(uid, id, name, units, cost, unit)

@@ -23,7 +23,10 @@ local FRESH = 3 * 86400  -- a sold price counts this long
 local MIN_ENDED = 3      -- ended auctions needed before the sell rate counts
 local MAIL_DAYS = 30
 local SEEN_KEEP = (MAIL_DAYS + 1) * 86400
-local SALE_MAIL_OFFSET = MAIL_DAYS * 86400 + 3600
+-- The countdown of a sale's mail runs from the sale, though the mail comes an hour later (Ben's data, Jan 1: with that
+-- hour taken off too, half of his 2 h auctions had sold before they were posted; the auction house's own sale times
+-- were 60 minutes later in 46 of 49 cases).
+local SALE_MAIL_OFFSET = MAIL_DAYS * 86400
 local EARLY = 900        -- a mail's sale time is about right: this much before the post is still that post
 local DAY_KEEP = 30      -- days of units sold kept per item
 local RATE_DAYS = 7      -- units per day: the average over the last 7 days
@@ -119,6 +122,36 @@ function ns.MarkLateCancels()
 		for _, x in ipairs(h.log or {}) do
 			local up = x[1] == "cancelled" and x[3] and x[4] and x[3] - x[4] or 0
 			if up >= LATE * 7200 and up <= 7500 then x[5], h.late = true, true end
+		end
+	end
+end
+
+-- Once: sales booked from the mail stood an hour too early (SALE_MAIL_OFFSET). Moved: those an hour later still
+-- within the 2 h they were posted for (8 h and 24 h where the journal knows it). With them the hours listed until a
+-- sale and the time of the last one: tries that ran out before a sale counted as tries since.
+local EARLY_BY = 3600
+function ns.FixSaleTimes()
+	if not db or db.saleTimeFix then return end
+	db.saleTimeFix = 1
+	for _, h in pairs(type(db.sellHist) == "table" and db.sellHist or {}) do
+		local last
+		for _, x in ipairs(h.log or {}) do
+			if x[1] == "sold" and x[3] and x[4] then
+				if x[3] - x[4] <= 7200 - EARLY_BY then
+					local was = max(x[3] - x[4], SOLD_LEAST)
+					x[3] = x[3] + EARLY_BY
+					if h.airSold then h.air = (h.air or 0) + max(x[3] - x[4], SOLD_LEAST) - was end
+				end
+				last = max(last or 0, x[3])
+			end
+		end
+		if last and h.lastSold and last > h.lastSold and last - h.lastSold <= EARLY_BY then h.lastSold = last end
+	end
+	local hours = { 2, 8, 24 }
+	for i, line in ipairs(type(db.sellLog) == "table" and db.sellLog or {}) do
+		local head, at, posted, mid, dur, tail = tostring(line):match("^(sold;%d+;%d+;)(%d+);(%d+);([^;]*;[^;]*;)(%d+)(;.*)$")
+		if head and tonumber(at) - tonumber(posted) <= (hours[tonumber(dur)] or 2) * 3600 - EARLY_BY then
+			db.sellLog[i] = head .. ("%d"):format(tonumber(at) + EARLY_BY) .. ";" .. posted .. ";" .. mid .. dur .. tail
 		end
 	end
 end
@@ -572,6 +605,7 @@ local function LostDeposit(o)
 	if not o.deposit then return end
 	local snipe = ns.RecordSnipeDeposit and ns.RecordSnipeDeposit(o) or 0
 	if ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit - snipe) end
+	if ns.GroupBook then ns.GroupBook.Fee(o.key or ns.HistoryKey(o.id, o.name), o.id, o.name, o.deposit - snipe) end
 end
 
 -- An auction of yours was cancelled (#97): its post is over. Returns the deposit lost (nil when
@@ -730,7 +764,6 @@ local function ScanMail()
 					local price = PositiveNum(bid) or PositiveNum(buyout)
 					local qty = PositiveNum(count)
 					local unit = price and qty and floor(price / qty + 0.5) or nil
-					-- the money mail goes out about an hour after the sale
 					local cost = Sold(itemName, unit, expires - SALE_MAIL_OFFSET, qty)
 					local before = type(prev) == "table" and prev.cost
 					if cost and (occ == 1 or before) then seenMail[key].cost = (before or 0) + cost end
@@ -813,6 +846,8 @@ events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		if db then
 			ns.FixDoubleSales()
+			ns.FixSaleTimes()
+			if ns.GroupBook then ns.GroupBook.BackFees() end
 			ns.CountAirTime()
 			ns.MarkLateCancels()
 			if C_Timer and C_Timer.After then C_Timer.After(15, function() ns.FillFacts() end) end

@@ -202,7 +202,7 @@ describe("sale history", function()
 		local h = ns.SellHistory(KEY)
 		assert.same({ 5, 1, 4, 0 }, { h.posted, h.sold, h.expired, h.cancelled })
 		assert.equal(13537, h.price)
-		assert.equal("2.0 h", ns.SellSpeed(h))
+		assert.equal("3.0 h", ns.SellSpeed(h))
 		assert.equal(15000, Plan(15000).price)
 	end)
 
@@ -306,5 +306,27 @@ describe("sale history", function()
 		Post(15000)
 		assert.equal(KEY, ns.HistoryKeyOf("3185:34:14331:0"))
 		assert.is_nil(ns.HistoryKeyOf("3185:34:99:0"))
+	end)
+
+	-- Ben's data, Jan 1: half of his 2 h auctions had "sold" up to an hour before they were posted
+	it("sales booked an hour too early are moved once, with the hours and the tries after them", function()
+		local now = env.time()
+		local at = now - 20000
+		ns.db.saleTimeFix = nil
+		ns.db.sellHist = { [77] = { id = 77, name = "Belt", sold = 2, expired = 1, air = 900 + 5000, airSold = 2, lastSold = at - 1800, log = {
+			{ "sold", 100, at - 1800, at }, { "expired", 100, at + 1000, at - 6200 }, { "sold", 100, at - 50000, at - 55000 } } } }
+		ns.db.sellLog = { "sold;77;100;" .. at - 1800 .. ";" .. at .. ";0;low;1;50;Belt", "sold;77;100;" .. at - 50000 .. ";" .. at - 55000 .. ";0;low;1;50;Belt",
+			"expired;77;100;" .. at .. ";" .. at - 7200 .. ";0;low;1;50;Belt" }
+		ns.FixSaleTimes()
+		ns.FixSaleTimes()
+		local h = ns.db.sellHist[77]
+		assert.equal(at + 1800, h.log[1][3])
+		assert.equal(at - 50000, h.log[3][3]) -- an hour later is past its 2 h: left
+		assert.equal(at + 1800, h.lastSold)
+		assert.equal(1800 + 5000, h.air)
+		assert.equal(0, ns.SellHistory(77).fails) -- ran out before the sale, not after it
+		assert.equal("sold;77;100;" .. at + 1800 .. ";" .. at .. ";0;low;1;50;Belt", ns.db.sellLog[1])
+		assert.truthy(ns.db.sellLog[2]:find(";" .. at - 50000 .. ";", 1, true))
+		assert.truthy(ns.db.sellLog[3]:find(";" .. at .. ";", 1, true))
 	end)
 end)

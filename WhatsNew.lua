@@ -6,6 +6,10 @@ ns.WhatsNew = {
 	{ 1, "Groups: weapons and blue items by their own price. A weapon, a blue or an epic is valued by what this very item usually costs (from 3 days of prices on), no longer by the low end of its whole group. That low end is about the vendor price for weapons, so good weapons and blue items hardly ever showed up. Wild asking prices do not count: the price has to be steady, and the value is at most what most items of its kind cost. The tooltip says where the value comes from." },
 	{ 1, "Groups: the full scan keeps prices per suffix, so \"of the Monkey\" and \"of the Owl\" of one item have their own price history without a live search." },
 	{ 1, "Groups: \"Max. per suffix\" counts for gear without a suffix, too: a single piece that costs more waits under Held back." },
+	{ 1, "Sell: a lone high price is not followed. When the only others ask more than 1.5 times what you counted on when you bought a piece, yours goes up at 1.2 times that. Far above it hardly anything sells." },
+	{ "h", "Fixed" },
+	{ 1, "Statistics: lost deposits of what you bought in Groups come off the Groups profit, also those of the past." },
+	{ 1, "Sales read from the mail were booked an hour too early. Tries that ran out just before a sale counted as tries since, and the time a sale takes came out too short. Past sales are corrected." },
 	{ "h", "Version 2.2.0" },
 	{ "h", "New" },
 	{ 1, "Worth more than the merchant pays: what you bought on Snipe is no longer sold to a merchant when disenchanting or the auction house brings clearly more. The merchant's panel lists those items with the better way and how much more it brings; the x sells one there all the same. A find on Snipe says it before you buy." },
@@ -41,4 +45,4 @@ ns.WhatsNew = {
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 }
-ns.WhatsNewSum = "15aefe20"
+ns.WhatsNewSum = "3c19b2a2"

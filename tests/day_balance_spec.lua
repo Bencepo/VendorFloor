@@ -173,4 +173,27 @@ describe("the daily balance", function()
 		assert.is_false(page.balance:IsShown())
 		assert.is_false(page.total:IsShown())
 	end)
+
+	it("Groups: deposits lost come off the profit; what was before is booked once from the log", function()
+		local now = env.time()
+		ns.db.paid = { ["9:Vest of the Owl"] = { { 1, 1000, now, 3 } }, ["8:Ring"] = { { 1, 1000, now, "rest" } } }
+		ns.GroupBook.Fee("9:Vest of the Owl", 9, "Vest of the Owl", 40)
+		ns.GroupBook.Fee("8:Ring", 8, "Ring", 40) -- Market Flips count theirs themselves
+		ns.GroupBook.Fee("7:None", 7, "None", 40)
+		local r = Stats.Data("today")
+		assert.equal(40, r.rows.groups.dep)
+		assert.equal(-40, r.net)
+
+		db.groupBook = { names = {}, last = 3, log = {
+			"buy;" .. now - 900 .. ";3;9;1;1000;3000;8.0;Vest of the Owl",
+			"sold;" .. now - 300 .. ";3;9;1;1000;2850;;Vest of the Owl" } }
+		local function Ended(kind, posted, name) return ("%s;9;3000;%d;%d;0;low;1;2000;%s"):format(kind, now, posted, name) end
+		db.sellLog = { Ended("expired", now - 800, "Vest of the Owl"), Ended("cancelled", now - 700, "Vest of the Owl"),
+			Ended("sold", now - 600, "Vest of the Owl"), Ended("expired", now - 1000, "Vest of the Owl"), -- before the purchase
+			Ended("expired", now - 200, "Vest of the Owl"), Ended("expired", now - 800, "Vest of the Bear") }
+		ns.GroupBook.BackFees()
+		ns.GroupBook.BackFees()
+		assert.equal(4, #db.groupBook.log)
+		assert.equal(200, Stats.Data("today").rows.groups.dep)
+	end)
 end)
