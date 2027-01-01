@@ -489,7 +489,10 @@ function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 	local tries = (ns.dropResends or 0) + 1
 	-- Waylaid's Fast scan too (round 12): its browse look-up must not wait for the timeout
 	local waylaid = ns.Waylaid and ns.Waylaid.fast
-	if ns.lastSend and tries <= 3 and (scan.active or buy.state == "verifying" or craft.active or waylaid) then
+	-- and a search of the Buy side (groups ask again themselves)
+	local shop = ns.shop
+	local search = shop and shop.inflight and shop.inflight ~= "ext" and shop.sentFn == ns.lastSend
+	if ns.lastSend and tries <= 3 and (scan.active or buy.state == "verifying" or craft.active or waylaid or search) then
 		Send(ns.lastSend, true)
 		ns.dropResends = tries
 	end
@@ -819,6 +822,8 @@ local function DebugState()
 	if t and t[1] then
 		ns.Print("full, seconds after the click: " .. table.concat(t, ", ") .. (full.active and (", now %.1f"):format(GetTime() - (full.began or GetTime())) or ""))
 	end
+	-- the last searches of the Buy side: seconds after the click
+	for _, s in ipairs(ns.shop and ns.shop.times or {}) do ns.Print("search: " .. table.concat(s, ", ")) end
 	-- the last tries, also those before a /reload
 	local log = type(db.fullLog) == "table" and db.fullLog or {}
 	for i = max(#log - 14, 1), #log do ns.Print("full log: " .. log[i]) end

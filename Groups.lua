@@ -3011,7 +3011,11 @@ function G.OnEvent(_, event, arg)
 	ns.BuyAnswered()
 	if AH.HasFullBrowseResults and not AH.HasFullBrowseResults() and run.pages < MAX_PAGES then
 		Progress(run)
-		return Ask(run, AH.RequestMoreBrowseResults)
+		-- a search of the player's came in between: the next page would be that one's
+		local gen, q = ns.browseGen, run.queries[run.qi]
+		return Ask(run, function()
+			if ns.browseGen == gen then AH.RequestMoreBrowseResults() else AH.SendBrowseQuery(q) end
+		end)
 	end
 	local rows = {}
 	for _, b in ipairs(AH.GetBrowseResults and AH.GetBrowseResults() or {}) do

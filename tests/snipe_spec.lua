@@ -566,6 +566,32 @@ describe("the Snipe page", function()
 		assert.is_true(S.AtHome())
 	end)
 
+	it("the reset button shows while something is set and clears text, level and filters", function()
+		local S = ns.shop
+		ns.SetSide("shop")
+		ns.ShowBuyTab("Search")
+		S.ResetAll()
+		assert.is_false(S.resetBtn:IsShown())
+		for key, value in pairs({ minLevel = "17", maxLevel = "19", usable = true, exact = true, rarity = 3 }) do
+			S[key] = value
+			S.PaintFilters()
+			assert.is_true(S.resetBtn:IsShown(), key)
+			S.resetBtn.scripts.OnClick(S.resetBtn)
+			assert.is_false(S.resetBtn:IsShown(), key)
+		end
+		S.node, S.results = { path = { 1 } }, { { id = 1, key = { itemID = 1 } } }
+		S.box:SetText("mace")
+		S.minLevel, S.maxLevel = "17", "19"
+		S.PaintFilters()
+		assert.same({ "17", "19" }, { S.minLevel, S.maxLevel })
+		S.resetBtn.scripts.OnClick(S.resetBtn)
+		assert.equal("", S.box:GetText())
+		assert.is_nil(S.node)
+		assert.same({ "", "", false, false, 1 }, { S.minLevel, S.maxLevel, S.usable, S.exact, S.rarity })
+		assert.is_true(S.AtHome())
+		assert.is_false(S.resetBtn:IsShown())
+	end)
+
 	it("an item's auctions carry its price history, a click opens it", function()
 		local S = ns.shop
 		ns.SetSide("shop")

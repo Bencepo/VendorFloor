@@ -10,6 +10,7 @@ ns.WhatsNew = {
 	{ 1, "Sell: a lone high price is not followed. When the only others ask more than 1.5 times what you counted on when you bought a piece, yours goes up at 1.2 times that, and lower after tries that ran out. Far above it hardly anything sells." },
 	{ 1, "Sell: smaller steps down. Gear nobody else lists gets 15% cheaper after each try that ran out, no longer 25%. Deeper cuts sold no better." },
 	{ 1, "Sell: lost deposits no longer make you give up. They are gone either way; only whether another try pays decides." },
+	{ 1, "Search: a button resets everything: text, category, level, rarity and the other filters in one click. It shows while something is set." },
 	{ 1, "The export for the website is gone: the numbers are on Sell > Statistics. A right-click on the minimap button opens it, also away from the auction house." },
 	{ "h", "Fixed" },
 	{ 1, "Statistics: lost deposits of what you bought in Groups come off the Groups profit, also those of the past." },
@@ -18,6 +19,8 @@ ns.WhatsNew = {
 	{ 1, "Sell: a piece is no longer held for the usual price when the current low is near what you counted on when you bought it." },
 	{ 1, "Sales and auctions that ran out are booked to the post they belong to when several of one item were up." },
 	{ 1, "Deposits lost on a piece you have sold no longer count against the next one." },
+	{ 1, "Search: weapons without a suffix, like blue ones, show their DPS again." },
+	{ 1, "Search: a search or a clicked item no longer waits forever when another page of results came in at that moment. What you ask for goes first, and a search the auction house dropped goes out again by itself." },
 	{ "h", "Version 2.2.0" },
 	{ "h", "New" },
 	{ 1, "Worth more than the merchant pays: what you bought on Snipe is no longer sold to a merchant when disenchanting or the auction house brings clearly more. The merchant's panel lists those items with the better way and how much more it brings; the x sells one there all the same. A find on Snipe says it before you buy." },
@@ -53,4 +56,4 @@ ns.WhatsNew = {
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 }
-ns.WhatsNewSum = "d1e2587b"
+ns.WhatsNewSum = "c48cedb4"

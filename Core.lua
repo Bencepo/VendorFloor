@@ -469,6 +469,9 @@ function ns.FlushSend()
 		ns.pendingSend, ns.sentAt = nil, now
 		if buy.state == "verifying" then buy.t = now end
 		if craft.active and craft.cur then craft.t = now end
+		-- the Buy side waits for its answer from now on
+		local shop = ns.shop
+		if shop and shop.inflight and shop.sentFn == fn then shop.sentAt = now end
 		fn()
 		return true
 	end
