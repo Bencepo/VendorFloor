@@ -59,6 +59,22 @@ describe("features switched off", function()
 	local OFF_BUY = "Buy is switched off: Settings > General > Features."
 	local OFF_SELL = "Sell is switched off: Settings > General > Features."
 
+	it("opens and closes the statistics from the minimap button, never with Sell off", function()
+		ns.ToggleStats()
+		assert.equal("sell", ns.Side())
+		assert.equal("stats", ns.SellPage())
+		assert.is_true(ns.ui.shown)
+		ns.ToggleStats()
+		assert.is_false(ns.ui.shown)
+		ns.ToggleStats()
+		assert.is_true(ns.ui.shown)
+		ns.ui:Hide()
+		Off("sell")
+		ns.ToggleStats()
+		assert.is_false(ns.ui.shown)
+		assert.equal(OFF_SELL, printed[#printed])
+	end)
+
 	it("counts as on until switched off, and takes any key", function()
 		assert.is_true(ns.FeatureOn("buy"))
 		assert.is_true(ns.FeatureOn("sell"))

@@ -862,8 +862,6 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		Print(#names > 0 and L["Ignore list: %s"]:format(table.concat(names, ", ")) or L["The ignore list is empty."])
 	elseif cmd == "stats" then
 		Print(ns.TotalLine())
-	elseif cmd == "export" then
-		ns.ShowExport()
 	elseif cmd == "flash" then
 		db.flash = not db.flash
 		Print(L["Taskbar flash: %s"]:format(db.flash and L["on"] or L["off"]))

@@ -450,21 +450,6 @@ function ns.ShareText()
 	return table.concat(lines, " ")
 end
 
--- Read-only view of the ledger for other addons (LevelTrail reads it if installed).
--- Amounts in copper; days maps "YYYY-MM-DD" to { buys, spent, sold, soldCost }.
-function VendorFloor_Ledger()
-	if not db or not db.total then return nil end
-	local t = db.total
-	local units, unsold = ns.Unsold()
-	local days = {}
-	for k, d in pairs(db.days or {}) do
-		days[k] = { buys = d.buys or 0, spent = d.spent or 0, sold = d.sold or 0, soldCost = floor(d.soldCost or 0) }
-	end
-	return { version = 1, buys = t.buys or 0, spent = t.spent or 0, sold = t.sold or 0,
-		soldCost = floor(t.soldCost or 0), profit = floor((t.sold or 0) - (t.soldCost or 0)),
-		unsoldUnits = units, unsoldValue = unsold, days = days }
-end
-
 function ns.ForgetPurchases()
 	if db and db.bought then wipe(db.bought) end
 	Changed()

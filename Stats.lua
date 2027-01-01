@@ -870,12 +870,7 @@ function ns.BuildStats(f)
 	note:SetPoint("BOTTOMLEFT", 16, 18)
 	note:SetText(L["Profit counts what sold, against what those pieces cost. Unsold stock is listed on hover."])
 	note:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-	local export = ns.FlatButton(page, 120, 30)
-	export:SetText(L["Export ledger"])
-	export:SetWidth(max(120, math.ceil(export:GetFontString():GetStringWidth() + 32)))
-	export:SetPoint("BOTTOMRIGHT", -16, 9)
-	export:SetScript("OnClick", function() ns.ShowExport() end)
-	note:SetPoint("RIGHT", export, "LEFT", -12, 0)
+	note:SetPoint("RIGHT", page, "RIGHT", -16, 0)
 	note:SetJustifyH("LEFT")
 	page.note = note
 
@@ -1039,6 +1034,20 @@ function ns.ShowStats(on)
 		if f.empty then f.empty:Hide() end
 		ns.RefreshStats(true)
 	end
+end
+
+-- The window on Sell > Statistics, from anywhere (minimap button, right-click). Away from the auction
+-- house a second call closes it.
+function ns.ToggleStats()
+	if not (ns.db and ns.OpenTab) then return end
+	if not ns.SideOn("sell") then return ns.FeatureOffLine("sell") end
+	local f = ns.ui
+	if f and f:IsShown() and not f.embedded and ns.Side() == "sell" and ns.SellPage() == "stats" then
+		f:Hide()
+		return
+	end
+	ns.SetSellPage("stats")
+	ns.OpenTab("sell")
 end
 
 -- The list's scroll calls (UI.lua): the page does not scroll.

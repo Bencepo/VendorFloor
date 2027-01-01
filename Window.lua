@@ -24,7 +24,6 @@ local StopAll = ns.StopAll
 ns.MENU_ENTRIES = {
 	{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end, "basket" },
 	{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end, "sparkle" },
-	{ L["Export for the website"], function() ns.ShowExport() end, "export" },
 	{ L["Purchase log"], function() if ns.ShowCopy then ns.ShowCopy(L["VendorFloor: purchase log"], ns.Diagnose(buy.deal)) end end, "file" },
 	{ L["How it works"], function() if ns.ShowIntro then ns.ShowIntro(true) end end, "help" },
 }
@@ -815,7 +814,7 @@ local function BuildUI()
 	f.share:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Share"])
-		GameTooltip:AddLine(L["Today's and all-time profit as a short text to copy, e.g. for Discord. For a share image: Menu > Export for the website."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Today's and all-time profit as a short text to copy, e.g. for Discord."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	f.share:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)

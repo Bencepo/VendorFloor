@@ -71,6 +71,7 @@ Wowhead data (wowhead.com/forever or similar) is allowed only for the Waylaid ta
 - A tick in Groups is no precondition (none ticked = all); no watchlist items are ever "held back" (Dec 28).
 - The group "rest" is called Market Flips (Dec 28).
 - The "Auction house (Blizzard)" style is gone (Dec 27).
+- The ledger export for the website, `VendorFloor_Ledger()` and `web/` are gone (Jan 1 2027); Statistics shows the numbers. Nothing another Bencepo addon already does is built or kept here.
 - The full scan button stays in the header; the scan starts with a click (retry after a long break: `docs/notes/scan.md`).
 
 ## API quirks of the Forever client (measured)
@@ -130,7 +131,7 @@ Load order is the `.toc`; each file only needs the ones it works on. `Libs/` hol
 | `Craft.lua` / `CraftPlan.lua` / `CraftInfo.lua` | crafting tab, `ns.CraftPrice` / reagent runs, ignored recipes, stock / lines in the profession window |
 | `Sales.lua` / `Sell.lua` / `SellRows.lua` | own sales and history / Sell tab and price logic / row decoration, own price |
 | `Auctions.lua` / `AuctionsSum.lua` | your auctions, undercut check, cancel / summary bar, sold in the mail |
-| `Export.lua` / `Community.lua` / `Comm.lua` | ledger export, minimap button / community prices / price sharing in game (opt-in) |
+| `Export.lua` / `Community.lua` / `Comm.lua` | realm name, own prices for sharing, minimap button (right-click: Statistics) / community prices / price sharing in game (opt-in) |
 | `Lists.lua` / `Tooltip.lua` / `Cheapest.lua` / `Intro.lua` | extra and list windows / item tooltip lines / cheapest bag items / first steps |
 | `BuyKit.lua` / `SearchHistory.lua` / `Shopping.lua` / `History.lua` | Buy tab widgets (`Kit.Register`, `Kit.Table`) / search history / shopping lists, Search home / price history |
 | `GroupList.lua` / `Groups.lua` / `GroupsEdit.lua` / `GroupsMat.lua` / `GroupScan.lua` / `GroupLearn.lua` | group list / Groups tab / texts, folders, edit window / material groups / groups from the full scan, own groups / learning, held back |
@@ -139,9 +140,8 @@ Load order is the `.toc`; each file only needs the ones it works on. `Libs/` hol
 | `ItemCard.lua` / `Better.lua` / `Today.lua` | item card / worth more than the merchant pays / Today |
 | `WaylaidStatic.lua` (generated) / `WaylaidData.lua` / `WaylaidRoute.lua` / `Waylaid.lua` | Waylaid writs and crates |
 | `Locales.lua` / `Locales.xxXX.lua` / `WhatsNew.lua` (generated) | item info shims and `L` / translations / What's new lines |
-| `web/index.html` | ledger page on bencepo.github.io/vendorfloor |
 
-`docs`, `tests`, `tools`, `web`, `media` and `*.md` are excluded from the package (`.pkgmeta`).
+`docs`, `tests`, `tools`, `media` and `*.md` are excluded from the package (`.pkgmeta`).
 
 ## Not built on purpose (Dec 29)
 

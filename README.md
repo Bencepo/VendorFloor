@@ -75,7 +75,6 @@ The code was written with the help of an AI assistant (Claude). Bencepo designed
 
 ## Development
 
-- Ledger page: `web/index.html`, published from `Bencepo/bencepo.github.io`.
 - Tests: `busted`. Release: new version heading at the top of `CHANGELOG.md`, push to `main`; the workflow checks the code and uploads to CurseForge and Wago. Changes wait under `## Unreleased` for the weekly release.
 
 ## License
