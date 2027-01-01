@@ -146,6 +146,12 @@ describe("learning what sells", function()
 		ns.db.groupTied = 10
 		assert.same({ "tied", 80000, 100000 }, { G.Stock.Held(bear) })
 		assert.is_nil(G.Held(owl))
+		-- a piece without a suffix counts alone
+		assert.is_nil(G.Held(Find("Ranger Cloak", 100000)))
+		local dear, alone = Find("Ranger Cloak", 100001), false
+		assert.same({ "tied", 0, 100000 }, { G.Stock.Held(dear) })
+		for _, line in ipairs(G.Tip(dear)) do alone = alone or type(line) == "string" and line:find("for one piece", 1, true) ~= nil end
+		assert.is_true(alone)
 		G.SetTied(11)
 		assert.is_nil(G.Held(bear)) -- 11g are allowed
 		G.SetTied(10)
