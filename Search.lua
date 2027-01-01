@@ -891,6 +891,20 @@ function S.Reset()
 	ns.RefreshWindow()
 end
 
+-- Is any criterion of the search set? (the reset button shows only then)
+function S.AnyCriteria()
+	return (S.box and S.box:GetText() or "") ~= "" or S.node ~= nil or (S.minLevel or "") ~= "" or (S.maxLevel or "") ~= ""
+		or S.usable and true or S.exact and true or (S.rarity or 1) > 1
+end
+
+-- The reset button (Ben, Jan 1): the x in the box and every filter too.
+function S.ResetAll()
+	if S.buying == "confirming" then return end
+	S.minLevel, S.maxLevel, S.usable, S.exact, S.rarity = "", "", false, false, 1
+	if S.PaintFilters then S.PaintFilters() end
+	S.Reset()
+end
+
 function S.Back()
 	if S.Goal() then Status("") end -- what the rest costs says nothing without the item
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
@@ -2049,6 +2063,7 @@ function S.BuildSearch(page)
 	box:SetScript("OnTextChanged", function(self)
 		hint:SetShown(self:GetText() == "")
 		clear:SetShown(self:GetText() ~= "" or not S.AtHome())
+		if S.PaintReset then S.PaintReset() end
 	end)
 	box:SetScript("OnEnterPressed", function(self)
 		self:ClearFocus()
@@ -2106,6 +2121,7 @@ function S.BuildSearch(page)
 	for _, b in ipairs({ minBox, maxBox }) do
 		b:SetScript("OnTextChanged", function()
 			S.minLevel, S.maxLevel = minBox:GetText(), maxBox:GetText()
+			if S.PaintReset then S.PaintReset() end
 		end)
 		b:SetScript("OnEnterPressed", function(self) self:ClearFocus() S.Search(box:GetText()) end)
 	end
@@ -2129,6 +2145,7 @@ function S.BuildSearch(page)
 		rarity:SetWidth(30)
 		local w = lvl:GetStringWidth() + 8 + 44 + 4 + dash:GetStringWidth() + 4 + 44 + 12 + usable:GetWidth() + 8 + exact:GetWidth() + 8 + rarity:GetWidth()
 		row2:SetWidth(ceil(w))
+		if S.PaintReset then S.PaintReset() end
 	end
 	usable:SetPoint("LEFT", maxBox, "RIGHT", 12, 0)
 	exact:SetPoint("LEFT", usable, "RIGHT", 8, 0)
@@ -2154,10 +2171,39 @@ function S.BuildSearch(page)
 	S.rarityButton = rarity
 	rarity:HookScript("OnLeave", function() GameTooltip:Hide() end)
 	ns.TipGone(rarity)
+	-- right of the row and not part of its width: nothing moves when it comes (sketch, Jan 1)
+	local reset = ns.FlatButton(row2, 30, 26)
+	reset:SetText("")
+	reset:SetOn(true)
+	reset:SetPoint("LEFT", rarity, "RIGHT", 8, 0)
+	reset.icon = reset:CreateTexture(nil, "OVERLAY")
+	reset.icon:SetTexture(ART .. "reset")
+	reset.icon:SetSize(16, 16)
+	reset.icon:SetPoint("CENTER")
+	reset.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+	reset:SetScript("OnClick", function()
+		box:ClearFocus()
+		minBox:ClearFocus()
+		maxBox:ClearFocus()
+		S.ResetAll()
+	end)
+	reset:HookScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine(L["Reset search"])
+		GameTooltip:AddLine(L["Clears text, category, level and filters."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	reset:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.TipGone(reset)
+	S.resetBtn = reset
+	S.PaintReset = function() reset:SetShown(S.AnyCriteria()) end
 	PaintFilters()
 	S.PaintFilters = function()
-		minBox:SetText(S.minLevel or "")
-		maxBox:SetText(S.maxLevel or "")
+		-- both read first: the first SetText writes both back from the boxes
+		local lo, hi = S.minLevel or "", S.maxLevel or ""
+		minBox:SetText(lo)
+		maxBox:SetText(hi)
+		S.minLevel, S.maxLevel = lo, hi
 		PaintFilters()
 	end
 
@@ -2714,6 +2760,7 @@ local function RenderListNow()
 		if home then S.home:Refresh() end
 	end
 	if S.clearBtn then S.clearBtn:SetShown(S.box:GetText() ~= "" or not S.AtHome()) end
+	if S.PaintReset then S.PaintReset() end
 	-- an item's price history above its auctions
 	local down = 0
 	if S.strip then
