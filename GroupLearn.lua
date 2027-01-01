@@ -125,15 +125,15 @@ end
 
 -- Reads the lines added since the last time.
 local function Deals()
-	local book = db and type(db.groupBook) == "table" and db.groupBook or nil
-	local log = book and type(book.log) == "table" and book.log or nil
+	local book = db and type(db.groupBook) == "table" and db.groupBook or nil ---@type any
+	local log = book and type(book.log) == "table" and book.log or nil ---@type any
 	if not log then return nil end
 	if not deals or deals.log ~= log or #log < deals.read then
 		deals = { log = log, read = 0, sums = { all = { 0, 0 } }, errors = {}, tested = 0, open = {} }
 	end
 	for i = deals.read + 1, #log do
 		local kind, group, id, units, value, last, name = tostring(log[i]):match("^(%a+);%d+;([^;]*);(%d+);(%d+);%d+;(%d+);([^;]*);(.*)$")
-		id, units, value = tonumber(id), tonumber(units), tonumber(value)
+		id, units, value = tonumber(id), tonumber(units) or 0, tonumber(value) or 0
 		-- Market Flips and the watchlist count with other prices; only gear
 		if kind and kind ~= "fee" and group ~= "rest" and group ~= "watch" and units > 0 and G.IsGear(id) then
 			local key = id .. ":" .. name
