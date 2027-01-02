@@ -94,6 +94,7 @@ local function BeginFull(phase)
 	full.items, full.player, full.keys = {}, UnitName("player"), {}
 	full.links = {}
 	full.pend, full.pendIds, full.pendN, full.ready = {}, {}, 0, {}
+	full.index, full.cursor, full.sweepAt, full.probes, full.expect = 0, 1, 0, {}, db.fullRead
 	full.prevLast = db.lastFull
 	db.lastFull = time()
 	if ns.API then ns.API.Begin() end
@@ -278,14 +279,15 @@ function ns.ReadForeignFull()
 end
 
 -- One auction of the list, collected by item. Returns false, itemID when its item data has not
--- loaded yet. Every auction with a buyout is kept: the vendor tab needs the cheap ones, the
--- disenchant and crafting tabs the usual price of all of them.
+-- loaded yet (third value true: nothing at this place of the list). Every auction with a buyout
+-- is kept: the vendor tab needs the cheap ones, the disenchant and crafting tabs the usual price
+-- of all of them.
 -- lenient: also read an auction without "all info". For part of a full scan the client never
 -- sets it, although buyout, count and item are there (only details such as the seller are
 -- missing); those auctions are read once waiting stops paying off.
 local function FullRecord(index, lenient)
 	local listed, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, itemID, hasAll = AH.GetReplicateItemInfo(index)
-	if not itemID then return true end
+	if not itemID then return true, nil, true end
 	if not hasAll and not lenient then return false, itemID end
 	if not buyout or buyout <= 0 or IsIgnored(itemID) then return true end
 	local link = AH.GetReplicateItemLink and AH.GetReplicateItemLink(index)
@@ -740,6 +742,116 @@ function ns.CancelFull()
 	ns.Refresh()
 end
 
+-- One auction in PROBE_EVERY read ahead is looked at again once the list is complete.
+local PROBE_EVERY = 500
+
+local function Sign(index)
+	local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = AH.GetReplicateItemInfo(index)
+	return ("%s:%s:%s"):format(tostring(itemID), tostring(count), tostring(buyout))
+end
+
+-- The next auctions of the list, until stop (debugprofilestop time; nil: FULL_PER_TICK of them).
+-- arriving: more are still to come; one that is not filled yet is left for the next frame.
+local function ReadSome(stop, arriving)
+	local limit = stop and full.count or min(full.index + FULL_PER_TICK, full.count)
+	local i = full.index
+	while i < limit do
+		local ok, itemID, empty = FullRecord(i)
+		if empty and arriving then break end
+		if arriving and ok and i % PROBE_EVERY == 0 then full.probes[i] = Sign(i) end -- (not one still without its data)
+		local pend = full.pend
+		if not ok and itemID and pend then
+			-- waiting auctions are kept by item: the client reports items, not auctions
+			local list = pend[itemID]
+			if not list then
+				list = {}
+				pend[itemID] = list
+				full.pendIds[#full.pendIds + 1] = itemID
+				if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+			end
+			list[#list + 1] = i
+			full.pendN = full.pendN + 1
+		end
+		i = i + 1
+		if stop and i % FULL_CHECK == 0 and debugprofilestop() >= stop then break end
+	end
+	full.index = i
+end
+
+-- The waiting auctions: those the client reported, then a sweep over the rest.
+local function LoadSome(stop, now)
+	-- 1. items the client just reported
+	for id in pairs(full.ready) do
+		if ns.FullRetry(id, stop) then full.ready[id] = nil end
+		if stop and debugprofilestop() >= stop then break end
+	end
+	-- 2. a sweep over the rest, item by item within the frame budget, then a short pause
+	if now - full.sweepAt >= 0.2 and not (stop and debugprofilestop() >= stop) then
+		local ids, pend = full.pendIds, full.pend
+		local c, checked = full.cursor, 0
+		local limit = stop and #ids + 1 or 200
+		while checked < limit do
+			if c > #ids then
+				local w = 0 -- one pass done: drop the items read meanwhile
+				for j = 1, #ids do
+					local id = ids[j]
+					if pend[id] then w = w + 1; ids[w] = id end
+				end
+				for j = w + 1, #ids do ids[j] = nil end
+				c, full.sweepAt = 1, now
+				break
+			end
+			if pend[ids[c]] and not ns.FullRetry(ids[c], stop) then break end -- goes on here
+			c, checked = c + 1, checked + 1
+			if stop and debugprofilestop() >= stop then break end
+		end
+		full.cursor = c
+	end
+end
+
+-- The list takes up to half a minute to arrive, and an auction keeps its place from the start (2,400 looked at
+-- in three scans of 410,000, none had moved). So they are read while the others arrive.
+local function ReadAhead(now)
+	if not debugprofilestop then return end -- no frame budget: read once the list is complete
+	if not full.quiet then
+		full.quiet = true
+		ns.ListEvents(false) -- the length is asked for every frame (FullTick)
+	end
+	local stop = debugprofilestop() + 10
+	ReadSome(stop, true)
+	if full.pendN > 0 and debugprofilestop() < stop then LoadSome(stop, now) end
+end
+
+-- Should the list change while it arrives after all, what was read ahead is thrown away.
+local function ReadAgain()
+	ns.FullLog("the list changed while it arrived, reading from the start (%d read ahead)", full.index)
+	full.items, full.keys, full.links = {}, {}, {}
+	full.pend, full.pendIds, full.pendN, full.ready = {}, {}, 0, {}
+	full.index, full.cursor, full.sweepAt, full.probes = 0, 1, 0, {}
+	if ns.API then ns.API.Begin() end
+	if ns.Groups and ns.Groups.Scan then ns.Groups.Scan.Begin() end
+end
+
+local function Moved()
+	for index, sign in pairs(full.probes) do
+		if Sign(index) ~= sign then return true end
+	end
+	return false
+end
+
+-- How many auctions there are. While the list arrives its length is not known: at least as many as the last
+-- full scan had.
+function ns.FullTotal()
+	return max(full.count or 0, full.phase == "arriving" and full.expect or 0)
+end
+
+-- The share of the list read so far (0 to 1); nil while it arrives and there was no full scan before.
+function ns.FullReadShare()
+	if full.phase ~= "reading" and not (full.phase == "arriving" and full.expect) then return nil end
+	local total = ns.FullTotal()
+	return total > 0 and min((full.index or 0) / total, 1) or 0
+end
+
 local function FullTick(now)
 	if full.phase == "sending" then
 		-- a search was still under way at the click, or the auction house dropped the request: it goes out as soon as
@@ -773,40 +885,27 @@ local function FullTick(now)
 			return
 		end
 	elseif full.phase == "arriving" then
-		-- the list can arrive in parts: read it once it has stopped growing for two seconds
+		-- the list arrives in parts: it is complete once it has stopped growing for two seconds
 		local n = AH.GetNumReplicateItems()
 		if n ~= full.count then
+			if n < full.index then ReadAgain() end
 			full.count, full.stableAt = n, now
 		elseif now - full.stableAt > 2 then
-			full.phase, full.index, full.uiAt = "reading", 0, 0
+			if Moved() then ReadAgain() end
+			full.ahead = full.index > 0
+			full.phase, full.uiAt = "reading", 0
 			ns.ListEvents(false)
 			ns.fullListRead, db.fullRead = full.count, full.count
 			Mark("list complete")
-			ns.FullLog("%d auctions there after %.1f s", full.count or 0, now - (full.began or now))
+			ns.FullLog("%d auctions there after %.1f s, %d of them read", full.count or 0, now - (full.began or now), full.index)
+			return
 		end
+		ReadAhead(now)
+		if now - (full.uiAt or 0) < 0.1 then return end
+		SetStatus(L["Full scan: reading %d of %d auctions …"]:format(full.index, full.count))
+		full.uiAt = now
 	elseif full.phase == "reading" then
-		local stop = debugprofilestop and (debugprofilestop() + 10)
-		local limit = stop and full.count or min(full.index + FULL_PER_TICK, full.count)
-		local i = full.index
-		while i < limit do
-			local ok, itemID = FullRecord(i)
-			local pend = full.pend
-			if not ok and itemID and pend then
-				-- waiting auctions are kept by item: the client reports items, not auctions
-				local list = pend[itemID]
-				if not list then
-					list = {}
-					pend[itemID] = list
-					full.pendIds[#full.pendIds + 1] = itemID
-					if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
-				end
-				list[#list + 1] = i
-				full.pendN = full.pendN + 1
-			end
-			i = i + 1
-			if stop and i % FULL_CHECK == 0 and debugprofilestop() >= stop then break end
-		end
-		full.index = i
+		ReadSome(debugprofilestop and (debugprofilestop() + 10))
 		if full.index >= full.count then
 			full.phase, full.loadT, full.progressT, full.cursor, full.sweepAt = "loading", now, now, 1, 0
 			Mark("read")
@@ -832,38 +931,13 @@ local function FullTick(now)
 		end
 		local before = full.pendN
 		local stop = debugprofilestop and (debugprofilestop() + 8)
-		-- 1. items the client just reported
-		for id in pairs(full.ready) do
-			if ns.FullRetry(id, stop) then full.ready[id] = nil end
-			if stop and debugprofilestop() >= stop then break end
-		end
-		-- 2. a sweep over the rest, item by item within the frame budget, then a short pause
-		if now - full.sweepAt >= 0.2 and not (stop and debugprofilestop() >= stop) then
-			local ids, pend = full.pendIds, full.pend
-			local c, checked = full.cursor, 0
-			local limit = stop and #ids + 1 or 200
-			while checked < limit do
-				if c > #ids then
-					local w = 0 -- one pass done: drop the items read meanwhile
-					for j = 1, #ids do
-						local id = ids[j]
-						if pend[id] then w = w + 1; ids[w] = id end
-					end
-					for j = w + 1, #ids do ids[j] = nil end
-					c, full.sweepAt = 1, now
-					break
-				end
-				if pend[ids[c]] and not ns.FullRetry(ids[c], stop) then break end -- goes on here
-				c, checked = c + 1, checked + 1
-				if stop and debugprofilestop() >= stop then break end
-			end
-			full.cursor = c
-		end
+		LoadSome(stop, now)
 		if full.pendN < before then full.progressT = now end
 		local left = full.pendN
 		local idle = now - full.progressT
-		if (idle >= 2 or now - full.loadT >= 6) and not full.lenient then
-			-- two seconds without progress (or six seconds of loading): the rest has its item data but not "all info", which
+		if (idle >= 2 or now - full.loadT >= (full.ahead and 2 or 6)) and not full.lenient then
+			-- two seconds without progress (or six seconds of loading; two when most were read while the list arrived and
+			-- had their time; the seller comes with "all info", without it an own auction looks like another's): the rest has its item data but not "all info", which
 			-- for these auctions never comes. Read them with what is there (next sweeps).
 			full.lenient, full.cursor, full.sweepAt, full.progressT = true, 1, 0, now
 			idle = 0

@@ -86,7 +86,7 @@ The value changes with the material prices: ask again on `"PricesUpdated"`.
 | event | arguments | when |
 | --- | --- | --- |
 | `"ScanDone"` | `info` (as `GetScanInfo()`) | one frame after a full scan's summary is complete |
-| `"ScanProgress"` | `done, total` (auctions) | while a full scan is read, at most 5 times a second |
+| `"ScanProgress"` | `done, total` (auctions) | while a full scan is read, at most 5 times a second. Reading starts while the list still arrives: until it is complete `total` is an estimate (the length of the last full scan, or more) |
 | `"PricesUpdated"` | none | after a full scan, after a batch of shared prices, after price checks; at most once per 5 seconds |
 
 Every callback runs inside `pcall`. An error in your callback never stops VendorFloor or the other

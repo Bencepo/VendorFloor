@@ -869,7 +869,7 @@ local function BuildUI()
 			elapsed = 0
 			ns.Timed("tick", ns.Tick)
 			if ns.Snipe then ns.Snipe.Mini.Update() end -- the small window on the other pages
-		elseif full.active and (full.phase == "reading" or full.phase == "loading" or full.phase == "finishing") then
+		elseif full.active and (full.phase == "arriving" or full.phase == "reading" or full.phase == "loading" or full.phase == "finishing") then
 			ns.Timed("full scan", FullTick, GetTime())
 		end
 	end)

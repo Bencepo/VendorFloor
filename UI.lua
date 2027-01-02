@@ -193,7 +193,7 @@ function ns.UpdateProgress()
 	-- progress: full scan (auctions read), check phase (candidates checked), browsing (no total known)
 	local fraction
 	if full.active then
-		fraction = full.phase == "reading" and full.count and full.count > 0 and full.index / full.count
+		fraction = ns.FullReadShare()
 			or (full.phase == "loading" or full.phase == "finishing") and 1 or 0
 	elseif craft.active then
 		fraction = craft.i / max(#craft.list, 1)
@@ -209,7 +209,7 @@ function ns.UpdateProgress()
 		ns.ui.bar:SetValue(fraction)
 		local label
 		if full.active then
-			label = full.phase == "reading" and L["Full scan %d%%"]:format(floor(fraction * 100))
+			label = ns.FullReadShare() and L["Full scan %d%%"]:format(floor(fraction * 100))
 				or full.phase == "loading" and L["Full scan: loading item data"]
 				or full.phase == "finishing" and L["Full scan: evaluating"]
 				or L["Full scan: waiting for the auction house"]
@@ -639,9 +639,9 @@ end
 -- Ben: it stood at 100 % for a long while).
 function ns.FullFraction()
 	if not full.active then return nil end
-	local phase, v = full.phase, nil
-	if phase == "reading" then
-		v = full.count and full.count > 0 and 0.8 * min((full.index or 0) / full.count, 1) or 0
+	local phase, v = full.phase, ns.FullReadShare()
+	if v then
+		v = 0.8 * v
 	elseif phase == "loading" then
 		full.pendStart = max(full.pendStart or 0, full.pendN or 0)
 		local start = full.pendStart
