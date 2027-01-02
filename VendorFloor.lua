@@ -82,6 +82,7 @@ function ns.Tick()
 	-- a search of the Buy side under way: the Profit scan and its checks wait (#119 4a, Search.lua)
 	if ns.shop and ns.shop.Tick(now) then return end
 	if ns.PauseTick(now) then return end
+	if scan.probe and ns.ProbeTick(now) then return end
 	if scan.active and not scan.paused and ns.sentAt and now - ns.sentAt > SEND_TIMEOUT then
 		if ns.tries < 3 and ns.lastSend then
 			ns.tries = ns.tries + 1
@@ -403,7 +404,7 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	if buy.state == "quote_ok" or buy.state == "quoting" then CancelQuote() end
 	wipe(buy)
 	ns.pendingSend, ns.sentAt = nil, nil
-	scan.active, scan.nextAt = false, nil
+	scan.active, scan.nextAt, scan.probe = false, nil, nil
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	if ns.Snipe then
 		ns.Snipe.Mini.Reset()
@@ -427,13 +428,15 @@ end
 
 function handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 	if not scan.active or ns.BrowseAnswer() then return end
+	if scan.probe then return ns.ProbeAnswer() end
 	scan.lastAt = GetTime()
 	Process(AH.GetBrowseResults())
 	ContinueScan()
 end
 
 function handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added)
-	if not scan.active or ns.BrowseAnswer() then return end
+	if not scan.active or ns.BrowseAnswer(added) then return end
+	if scan.probe then return ns.ProbeAnswer() end
 	scan.lastAt = GetTime()
 	Process(added)
 	ContinueScan()
@@ -486,6 +489,8 @@ handlers.AUCTION_HOUSE_THROTTLED_SYSTEM_READY = handlers.AUCTION_HOUSE_THROTTLED
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED()
 	if buy.state == "verifying" and buy.purpose == "check" and not ns.pendingSend and ns.sentAt then
 		buy.answeredAt = buy.answeredAt or GetTime()
+	elseif scan.probe and scan.probe.sent then
+		scan.probe.answeredAt = scan.probe.answeredAt or GetTime()
 	end
 end
 

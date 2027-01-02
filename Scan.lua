@@ -45,7 +45,7 @@ ns.StartScan = function()
 		return
 	end
 	if buy.state or full.active then return end
-	scan.active, scan.seen, scan.nextAt, scan.lastAt = true, 0, nil, GetTime()
+	scan.active, scan.seen, scan.nextAt, scan.lastAt, scan.probe = true, 0, nil, GetTime(), nil
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial, scan.checked = false, nil, nil, false, 0
 	scan.round = scan.round + 1
 	RoundStart()
@@ -67,15 +67,102 @@ ns.StartScan = function()
 end
 
 ns.StopScan = function(msg)
-	scan.active, scan.nextAt = false, nil
+	scan.active, scan.nextAt, scan.probe = false, nil, nil
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	ns.pendingSend, ns.sentAt = nil, nil
 	if msg then SetStatus(msg) end
 	ns.FindsChanged()
 end
 
--- Quick round: the items found below vendor price most often, one search each, instead of
--- reading the whole item list. Gear is left out (its auction key depends on level and suffix).
+-- The quick round asks for many items at once (Ben, Jan 2; his log: 30 checks one by one took 16.6 s, a query is
+-- answered every 0.55 s): C_AuctionHouse.SearchForItemKeys for EACH items a query, MOST in all. The cheapest price of
+-- each comes back like a page of the item list; only what lies below the merchant's price is checked.
+ns.PROBE = { MOST = 200, EACH = 50, WAIT = 4, EMPTY = 0.6 }
+
+local function ProbeNext()
+	local p = scan.probe
+	local keys = {}
+	while p.todo[1] and #keys < ns.PROBE.EACH do keys[#keys + 1] = table.remove(p.todo, 1) end
+	scan.lastAt = GetTime()
+	if not keys[1] then
+		-- a find of an asked item that did not come back below the price: looked at once more by itself
+		for _, d in ipairs(order) do
+			if d.stale and p.ids[d.id] and not queued[d.k] then
+				queued[d.k] = d
+				Enqueue(d)
+			end
+		end
+		scan.partial = true -- nothing is known about the other finds
+		return ns.FinishScan()
+	end
+	p.sent, p.answeredAt = false, nil
+	Send(function()
+		p.sent = true
+		AH.SearchForItemKeys(keys, ns.SORTS)
+	end)
+	ns.UpdateProgress()
+end
+
+function ns.ProbeAnswer()
+	local p = scan.probe
+	if not p.sent then return end
+	local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
+	-- a late page of another search is never the answer, ours still comes
+	for _, b in ipairs(list) do
+		if not (type(b.itemKey) == "table" and p.ids[b.itemKey.itemID]) then return end
+	end
+	if not list[1] then return end
+	if AH.HasFullBrowseResults and AH.HasFullBrowseResults() == false then
+		p.answeredAt = nil
+		return Send(AH.RequestMoreBrowseResults)
+	end
+	ns.sentAt, ns.tries = nil, 0
+	ns.Process(list)
+	ProbeNext()
+end
+
+-- None of the items on offer: no list comes. On with the next ones.
+function ns.ProbeTick(now)
+	local p = scan.probe
+	if not p.sent or not ns.sentAt then return false end
+	if now - ns.sentAt > ns.PROBE.WAIT or p.answeredAt and now - p.answeredAt > ns.PROBE.EMPTY then
+		ns.sentAt = nil
+		ProbeNext()
+		return true
+	end
+	return false
+end
+
+local function StartProbe(list)
+	local keys, ids, hot = {}, {}, 0
+	for _, c in ipairs(list) do
+		if #keys >= ns.PROBE.MOST then break end
+		local key = AH.MakeItemKey and (c.level and AH.MakeItemKey(c.id, c.level, c.suffix) or AH.MakeItemKey(c.id))
+		if key then
+			keys[#keys + 1], ids[c.id] = key, true
+			if c.hot then hot = hot + 1 end
+			VendorPrice(c.id) -- asks for its data now, so it is there when the answer comes
+		end
+	end
+	if not keys[1] then return false end
+	scan.active, scan.seen, scan.nextAt = true, 0, nil
+	scan.paused, scan.urgent, scan.resumeAt, scan.partial, scan.checked = false, nil, nil, false, 0
+	scan.quick = 1
+	scan.probe = { todo = keys, ids = ids }
+	if db.loop and ns.Snipe then ns.Snipe.on = true end
+	ns.tries = 0
+	wipe(pendingInfo)
+	for _, d in ipairs(order) do d.stale = ids[d.id] == true end
+	RoundStart()
+	SetStatus(L["Quick round: checking %d items, %d of them paid off before …"]:format(#keys, hot))
+	ProbeNext()
+	ns.FindsChanged()
+	return true
+end
+local function CanProbe() return type(AH.SearchForItemKeys) == "function" end
+
+-- Quick round: the items found below vendor price most often instead of the whole item list. Without
+-- SearchForItemKeys one search each.
 local function StartQuick()
 	if not ns.ahOpen or buy.state or full.active then return false end
 	-- candidates: { id, score, key (gear: the variant bought before) }
@@ -106,6 +193,7 @@ local function StartQuick()
 	scan.round = scan.round + 1
 	wipe(queue)
 	wipe(queued)
+	if CanProbe() then return StartProbe(list) end
 	local now, hot = GetTime(), 0
 	for i = 1, min(#list, 40) do -- a quick round checks 40 items, those that paid off first
 		local c = list[i]
@@ -147,6 +235,11 @@ ns.NextRound = function()
 		return
 	end
 	scan.rounds = (scan.rounds or 0) + 1
+	-- asking for 200 items at once takes some 3 s, the whole item list 40: the best items before every list
+	if CanProbe() then
+		if scan.rounds % 2 == 1 and StartQuick() then return end
+		return ns.StartScan()
+	end
 	if scan.rounds % 3 ~= 0 and ((ns.quickMiss or 0) < 2 or scan.rounds % 12 == 1) and StartQuick() then
 		-- quick rounds cost one query per item like any check; after two quick rounds without a
 		-- find they pause and only come back every 12th round, the whole item list is read instead
@@ -173,7 +266,7 @@ end
 
 local function FinishScan()
 	local partial, urgentChecked = scan.partial, scan.checked or 0
-	scan.active, ns.sentAt = false, nil
+	scan.active, ns.sentAt, scan.probe = false, nil, nil
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	if partial then
 		for _, d in ipairs(order) do d.stale = false end
@@ -235,7 +328,7 @@ ns.RESUME_WAIT = 2     -- seconds the resumed browse may take to answer before t
 -- true when the browse was paused for urgent checks (the next page is asked for later).
 function ns.UrgentPause()
 	local left = MAX_CHECKS - (scan.checked or 0)
-	if scan.paused or not db or left <= 0 then return false end
+	if scan.paused or scan.probe or not db or left <= 0 then return false end
 	local list = nil
 	for _, d in ipairs(queue) do
 		-- each candidate is looked at once per round
@@ -293,13 +386,15 @@ end
 -- A browse event during or after a pause. true: the event is not to be read as a page.
 -- The first answer after resuming shows whether the client kept the browse results across
 -- the item searches; without them the scan ends with what was read so far.
-function ns.BrowseAnswer()
+function ns.BrowseAnswer(added)
 	if scan.paused then
 		ns.Log("browse event during the item checks: ignored")
 		return true
 	end
 	if not scan.resumeAt then return false end
 	scan.resumeAt = nil
+	-- a further page: the list goes on (asking for the whole list makes 30,000 rows anew, 16 MB, Jan 2)
+	if type(added) == "table" and added[1] then return false end
 	local results = AH.GetBrowseResults()
 	if type(results) ~= "table" or not results[1] then
 		ns.Log("scan resume: browse results gone after the item checks, scan ends (%d auctions read)", scan.seen or 0)

@@ -192,6 +192,98 @@ describe("checks during the browse", function()
 		assert.equal(1, #T.Deals())
 	end)
 
+	-- Ben, Jan 2: 30 checks one by one took 16.6 s; one query answers for 50 items
+	describe("the quick round asks for many items at once", function()
+		local asked
+		before_each(function()
+			asked, db.watch, db.loop, db.interval = {}, {}, true, 0
+			AH.SearchForItemKeys = function(keys)
+				local ids = {}
+				for _, k in ipairs(keys) do ids[#ids + 1] = k.itemID end
+				asked[#asked + 1] = ids
+			end
+			for i = 1, 70 do
+				env.items[8000 + i] = { name = "Ware " .. i, quality = 1, classID = 7, sell = 500 }
+				db.watch[8000 + i] = { hits = 100 - i }
+			end
+			full = true
+		end)
+		local function Answer(rows)
+			page = rows
+			T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		end
+
+		it("in queries of 50, and checks only what lies below the merchant", function()
+			ns.NextRound()
+			assert.equal(50, #asked[1])
+			assert.equal(0, #sent.search)
+			Answer({ Result(9999, 1) }) -- a late page of another search: ignored
+			assert.equal(1, #asked)
+			Answer({ Result(8001, 50), Result(8002, 900) })
+			assert.equal(20, #asked[2])
+			assert.equal(0, #sent.search)
+			Answer({ Result(8060, 600) })
+			assert.is_false(T.Scan().active)
+			assert.is_nil(T.Scan().probe)
+			assert.same({ 8001 }, sent.search)
+			assert.equal(0, sent.browse)
+		end)
+
+		it("goes on when none of the items is on offer, then reads the whole list", function()
+			ns.NextRound()
+			env.now = env.now + 0.1
+			T.handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED()
+			env.now = env.now + 0.7
+			T.Tick()
+			assert.equal(2, #asked)
+			env.now = env.now + 4.1 -- without any answer
+			T.Tick()
+			assert.is_false(T.Scan().active)
+			env.now = env.now + 0.1
+			T.Tick()
+			assert.equal(1, sent.browse)
+			assert.is_nil(T.Scan().probe)
+		end)
+
+		it("looks again at a find of an asked item that did not come back, and leaves the others", function()
+			local function Deal(id)
+				T.AddDeal({ k = id .. ":0:0:0", id = id, name = "Ware", vendor = 500, price = 50, count = 1, profit = 450, listed = 1,
+					mode = "vendor", commodity = true, key = Key(id) })
+			end
+			Deal(8003)
+			Deal(7777)
+			ns.NextRound()
+			Answer({ Result(8002, 900) })
+			Answer({ Result(8060, 600) })
+			assert.same({ 8003 }, sent.search)
+			assert.equal(2, #T.Deals())
+			for _, d in ipairs(T.Deals()) do assert.is_false(d.stale) end
+		end)
+
+		it("gives way to a purchase", function()
+			ns.NextRound()
+			ns.Verify({ k = "x", id = 8005, name = "Ware", vendor = 500, key = Key(8005) }, "buy")
+			assert.is_nil(T.Scan().probe)
+			assert.is_false(T.Scan().active)
+			Answer({ Result(8001, 50) })
+			assert.same({ 8005 }, sent.search)
+		end)
+	end)
+
+	it("keeps merchant prices by item and does not ask for the whole list after a pause", function()
+		env.items[7300] = { name = "Kept Relic", quality = 1, classID = 15, sell = 500 }
+		page = { Result(7300, 50) }
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7300)) -- gone: resumed
+		local lists = 0
+		AH.GetBrowseResults = function() lists = lists + 1 return page end
+		env.items[7300] = nil -- the game has forgotten it
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED({ Result(7300, 40) })
+		assert.equal(0, lists)
+		assert.same({ 7300, 7300 }, sent.search)
+	end)
+
 	it("waits for the player's purchase before it checks and resumes", function()
 		env.items[7002] = { name = "Shiny Relic", quality = 1, classID = 15, sell = 900 }
 		page = { Result(7002, 50) }

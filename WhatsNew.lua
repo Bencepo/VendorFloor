@@ -17,7 +17,7 @@ ns.WhatsNew = {
 	{ 1, "Groups: dear gear needs more room. From 2g on a piece has to be at least 38% below its group price: with less it tied up much gold and earned little. Weapons and blue items valued by their own price are left out of that." },
 	{ 1, "Groups: the profit counts the deposits of every try, as many as your own pieces took until they were gone, no longer just one." },
 	{ 1, "Groups: \"of the Gorilla\" counts as sought after by shamans and paladins." },
-	{ 1, "Faster sniping: an item that is gone already no longer holds the round up for more than two seconds, and the pause between rounds can be set to 0 (Settings > Snipe)." },
+	{ 1, "Faster sniping: the quick round asks for up to 200 items that paid off before in a few seconds, no longer one by one, and runs before every round through the whole auction house. The pause between rounds can be set to 0 (Settings > Snipe)." },
 	{ 1, "Fewer frame drops: buying in Groups, posting, the full scan, collecting mail and the Snipe page do far less work per frame. The full scan does not take longer for it." },
 	{ "h", "Fixed" },
 	{ 1, "Sell: after three days and three tries a single dear day no longer keeps a piece held that is listed below its cost." },
@@ -66,4 +66,4 @@ ns.WhatsNew = {
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 }
-ns.WhatsNewSum = "2bf5ebec"
+ns.WhatsNewSum = "137a05cf"
