@@ -15,7 +15,7 @@ describe("auctions without a mail", function()
 			e.mails = {}
 			e.GetInboxNumItems = function() return #e.mails, rawget(e, "mailTotal") or #e.mails end
 			e.GetInboxHeaderInfo = function(i) local m = e.mails[i] return nil, nil, "x", m.subject, m.money or 0, 0, m.days end
-			e.GetInboxInvoiceInfo = function(i) return unpack(e.mails[i].invoice or {}, 1, 11) end
+			e.GetInboxInvoiceInfo = function(i) return (table.unpack or unpack)(e.mails[i].invoice or {}, 1, 11) end
 			e.GetInboxItemLink = function(i, a) return a == 1 and e.mails[i].link or nil end
 			e.C_Container = { GetContainerNumSlots = function(b) return b == 0 and #bags or 0 end,
 				GetContainerItemInfo = function(_, s) return bags[s] and { hyperlink = "|Hitem:" .. ID .. "|h[" .. bags[s] .. "]|h", itemID = ID, stackCount = 1 } end }

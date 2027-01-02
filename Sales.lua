@@ -822,7 +822,7 @@ end
 
 -- In the bank by its item ID (any suffix of it: better to wait than to take off too much)?
 local function Banked(id)
-	local count = C_Item and C_Item.GetItemCount or GetItemCount
+	local count = C_Item and C_Item.GetItemCount
 	if not count then return false end
 	local all, bags = CleanNum(count(id, true)), CleanNum(count(id))
 	return (all or 0) > (bags or 0)
