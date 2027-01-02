@@ -266,6 +266,7 @@ describe("work budget per action", function()
 		end
 		local below = { [8007] = true, [8090] = true, [8199] = true }
 		Reset()
+		ns.Sources.On = function() return false end -- the quick round whatever brings more finds
 		ns.NextRound()
 		for _ = 1, 4 do
 			Pass(0.1)

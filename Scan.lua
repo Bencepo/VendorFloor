@@ -42,7 +42,7 @@ end
 
 -- The next query of a part of the list (Sources.lua). false: none left.
 local function PartNext()
-	local p = scan.part
+	local p = scan.part ---@type any
 	local q = table.remove(p.todo, 1)
 	if not q then return false end
 	p.q, p.more, scan.rows, scan.lastRow, scan.lastAt = q, nil, 0, nil, GetTime()
@@ -53,7 +53,7 @@ end
 
 -- A class without auctions may not answer at all: on with the next one.
 function ns.PartTick(now)
-	local p = scan.part
+	local p = scan.part ---@type any
 	if scan.paused or not ns.sentAt or ns.pendingSend or (scan.rows or 0) > 0 or now - ns.sentAt <= ns.Sources.WAIT then return false end
 	ns.sentAt = nil
 	ns.Sources.Empty(p.q)
