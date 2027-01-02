@@ -4,7 +4,8 @@
 -- Ben, Jan 2: "above all the sniper has to get faster". The auction house answers a query every 0.55 to 0.7 s whatever
 -- we do, and the whole list has 60 pages: 40 s. Goods are only a sixth of its rows but brought 40 of his last 100
 -- purchases, gear is the rest. So continuous mode reads the list in parts (ns.Sources.PARTS) and takes the one next
--- that brings the most finds per second, times how long ago it was read. The quick round (Scan.lua) is one of them.
+-- where the most finds wait for the time it takes: new finds per second there x (seconds since it was read)^2 / seconds
+-- to read it, which keeps the wait until a find is seen short. The quick round (Scan.lua) is one of them.
 -- No part waits longer than CAP. The whole list is still read now and then: an item no part covers shows there, and its
 -- rows are compared with those of the parts. Too few: the parts are left alone for a day.
 
@@ -15,20 +16,20 @@ local db
 ns.ShareDB(function(value) db = value end)
 local scan = ns.scan
 
-local S = { CAP = 240, WHOLE = 1200, COVER = 0.93, KEEP = 0.97, EMPTY = 3600, WAIT = 3, LOG = 300 }
+local S = { CAP = 240, WHOLE = 1200, COVER = 0.93, KEEP = 0.97, EMPTY = 3600, WAIT = 3, LOG = 300, TRUST = 1800 }
 ns.Sources = S
 
--- { key, classes as queries of their own (never two classes in one: docs/notes/groups.md, Dec 29), guess = finds per
--- second to start with, from his purchases until today }
+-- { key, classes as queries of their own (never two classes in one: docs/notes/groups.md, Dec 29), guess = new finds per
+-- second to start with, from his purchases until today, secs = seconds it takes }
 S.PARTS = {
-	{ key = "goods", guess = 0.05, { 0 }, { 1 }, { 7 }, { 5 }, { 15 }, { 9 }, { 12 }, { 13 }, { 6 }, { 11 }, { 3 }, { 8 }, { 10 }, { 14 }, { 16 }, { 17 }, { 18 }, { 19 } },
-	{ key = "weapons", guess = 0.02, { 2 } },
-	{ key = "cloth", guess = 0.02, { 4, 1 } },
-	{ key = "leather", guess = 0.02, { 4, 2 } },
-	{ key = "mail", guess = 0.02, { 4, 3 } },
-	{ key = "armor", guess = 0.02, { 4, 4 }, { 4, 0 }, { 4, 6 }, { 4, 5 }, { 4, 7 }, { 4, 8 }, { 4, 9 }, { 4, 10 }, { 4, 11 } },
+	{ key = "goods", guess = 0.012, secs = 11, { 0 }, { 1 }, { 7 }, { 5 }, { 15 }, { 9 }, { 12 }, { 13 }, { 6 }, { 11 }, { 3 }, { 8 }, { 10 }, { 14 }, { 16 }, { 17 }, { 18 }, { 19 } },
+	{ key = "weapons", guess = 0.001, secs = 5, { 2 } },
+	{ key = "cloth", guess = 0.002, secs = 9, { 4, 1 } },
+	{ key = "leather", guess = 0.002, secs = 7, { 4, 2 } },
+	{ key = "mail", guess = 0.0015, secs = 6, { 4, 3 } },
+	{ key = "armor", guess = 0.0015, secs = 8, { 4, 4 }, { 4, 0 }, { 4, 6 }, { 4, 5 }, { 4, 7 }, { 4, 8 }, { 4, 9 }, { 4, 10 }, { 4, 11 } },
 }
-local QUICK = { key = "quick", guess = 0.04 }
+local QUICK = { key = "quick", guess = 0.01, secs = 3 }
 local at = {}      -- key -> GetTime() of its last start in this visit
 local rows = {}    -- key -> { rows, at } as read last
 local empty = {}   -- "class:sub" -> when it had no auctions
@@ -37,7 +38,7 @@ local function Book(part)
 	db.sources = type(db.sources) == "table" and db.sources or {}
 	local b = db.sources[part.key]
 	if type(b) ~= "table" then
-		b = { f = part.guess * 200, s = 200, n = 0 } -- the guess counts like 200 seconds
+		b = { f = part.guess * S.TRUST, g = S.TRUST, c = part.secs, n = 0 } -- finds, seconds they came in, seconds to read
 		db.sources[part.key] = b
 	end
 	return b
@@ -71,7 +72,7 @@ function S.Next(quick)
 	for i = quick and 0 or 1, #S.PARTS do
 		local part = i == 0 and QUICK or S.PARTS[i]
 		local b, age = Book(part), now - (at[part.key] or -S.CAP)
-		local score = b.f / max(b.s, 1) * age
+		local score = b.f / max(b.g, 1) * age * age / max(b.c, 1)
 		if age >= S.CAP then score = 1e6 + age end
 		if not most or score > most then best, most = part, score end
 	end
@@ -79,8 +80,11 @@ function S.Next(quick)
 end
 
 -- Scan.lua tells what starts: key "quick", a part's or "whole".
+local gap = 0 -- seconds since it was read before
 function S.Start(key)
-	at[key], scan.src = GetTime(), key
+	local now = GetTime()
+	gap = at[key] and min(now - at[key], 600) or 0
+	at[key], scan.src = now, key
 end
 
 -- The queries of a part still worth asking.
@@ -104,7 +108,8 @@ function S.Done(key, seconds, seen, partial)
 	for _, p in ipairs(S.PARTS) do if p.key == key then part = p end end
 	if part then
 		local b = Book(part)
-		b.f, b.s, b.n = b.f * S.KEEP, b.s * S.KEEP + min(seconds, 60), b.n + 1 -- (a find waiting for its click holds a round)
+		b.f, b.g, b.n = b.f * S.KEEP, b.g * S.KEEP + gap, b.n + 1
+		b.c = b.c * 0.8 + min(seconds, 3 * part.secs) * 0.2 -- (a find waiting for its click holds a round)
 	end
 	if partial or key == "quick" then return end
 	rows[key] = { seen, GetTime() }
@@ -162,8 +167,8 @@ function S.Lines()
 	list[#list + 1] = { key = "whole", guess = 0 }
 	for _, p in ipairs(list) do
 		local b, x = db.sources and db.sources[p.key], sum[p.key] or { n = 0, bought = 0, gone = 0, profit = 0 }
-		out[#out + 1] = ("source %s: %d rounds, rate %.3f, finds %d (bought %d, gone %d), profit %d c"):format(p.key, b and b.n or 0,
-			b and b.f / max(b.s, 1) or 0, x.n, x.bought, x.gone, x.profit)
+		out[#out + 1] = ("source %s: %d rounds, %.4f new finds/s, %.1f s to read, finds %d (bought %d, gone %d), profit %d c"):format(p.key, b and b.n or 0,
+			b and b.f / max(b.g, 1) or 0, b and b.c or 0, x.n, x.bought, x.gone, x.profit)
 	end
 	out[#out + 1] = "sources: " .. tostring(db.sourceCover) .. (db.sourcesOff and " off since " .. date("%d.%m. %H:%M", db.sourcesOff) or "")
 	return out

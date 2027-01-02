@@ -138,6 +138,6 @@ describe("parts of the item list", function()
 		S.Ended(d, "gone")
 		local e = db.findLog[1]
 		assert.same({ 5, "goods", "bought", 4 }, { e.id, e.src, e.out, e.s })
-		assert.truthy(table.concat(S.Lines(), "\n"):find("source goods: 0 rounds, rate [%d.]+, finds 1 %(bought 1, gone 0%), profit 300 c"))
+		assert.truthy(table.concat(S.Lines(), "\n"):find("source goods: 0 rounds, [%d.]+ new finds/s, [%d.]+ s to read, finds 1 %(bought 1, gone 0%), profit 300 c"))
 	end)
 end)
