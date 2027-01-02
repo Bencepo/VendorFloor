@@ -51,6 +51,57 @@ describe("cheapest bag items", function()
 		db.prices[ns.PlainKey(id)] = { [1] = value, [2] = value, [3] = value }
 	end
 
+	-- Ben, Jan 2: ADDON_ACTION_BLOCKED DeleteCursorItem from the question's button
+	describe("delete", function()
+		local asked, deleted, stack
+		before_each(function()
+			asked, deleted = {}, 0
+			put(0, 1, { id = 100, count = 20 })
+			put(0, 2, { id = 100, count = 5 })
+			stack = { id = 100, bag = 0, slot = 1, count = 20, value = 200, source = "vendor" }
+			env.C_Container.PickupContainerItem = function() end
+			env.CursorHasItem = function() return true end
+			env.ClearCursor = function() end
+			env.DeleteCursorItem = function() deleted = deleted + 1 end
+			env.LibStub = function() return { Confirm = function(_, _, o) asked[#asked + 1] = o end } end
+		end)
+
+		it("asks, never deletes from the question, deletes with the next click, once", function()
+			Cheap.Delete(stack)
+			assert.equal(1, #asked)
+			asked[1].onAccept()
+			assert.equal(0, deleted)
+			Cheap.Delete(stack)
+			assert.equal(1, deleted)
+			Cheap.Delete(stack)
+			assert.equal(1, deleted)
+			assert.equal(2, #asked)
+		end)
+
+		it("a yes counts for that stack only and runs out", function()
+			Cheap.Delete(stack)
+			asked[1].onAccept()
+			Cheap.Delete({ id = 100, bag = 0, slot = 2, count = 5 })
+			assert.equal(0, deleted)
+			assert.equal(2, #asked)
+			Cheap.Delete(stack) -- the click on the other stack took the yes back
+			assert.equal(3, #asked)
+			asked[3].onAccept()
+			local now = env.GetTime()
+			env.GetTime = function() return now + 61 end
+			Cheap.Delete(stack)
+			assert.equal(0, deleted)
+		end)
+
+		it("a stack that moved is not deleted", function()
+			Cheap.Delete(stack)
+			asked[1].onAccept()
+			put(0, 1, { id = 700 })
+			Cheap.Delete(stack)
+			assert.equal(0, deleted)
+		end)
+	end)
+
 	describe("valuation", function()
 		it("takes the vendor price when nothing better is known", function()
 			local it = Cheap.Value({ id = 100, count = 20, classID = 7 })
