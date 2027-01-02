@@ -876,6 +876,14 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		Print("disenchant debug: " .. (db.deDebug and "on" or "off"))
 	elseif cmd == "de" then
 		for _, line in ipairs(ns.DeLines(15)) do Print(line) end
+	elseif cmd == "pricetest" then -- (Sell.lua M.Arm)
+		if arg == "on" or arg == "off" then db.priceTest = arg == "on" and (db.priceTest or time()) or nil end
+		if not db.priceTest then return Print("price test: off (/vf pricetest on)") end
+		Print("price test since " .. date("%d.%m. %H:%M", db.priceTest) .. " (/vf pricetest off)")
+		for arm, t in pairs(ns.SellMarket.TestResult()) do
+			Print(("%s: %d ended, %d sold (%.0f%%), %.0fs per post"):format(arm == "hold" and "price kept" or "10% cheaper",
+				t[1], t[2], t[1] > 0 and t[2] / t[1] * 100 or 0, t[1] > 0 and t[3] / t[1] / 100 or 0))
+		end
 	elseif cmd == "quick" then
 		if not StartQuick() then Print(L["A quick round needs at least 5 items that were worth buying before."]) end
 	elseif cmd == "debug" and arg == "log" then

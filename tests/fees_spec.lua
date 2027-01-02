@@ -67,19 +67,19 @@ describe("lost deposits", function()
 		it("compares the deposits until a sale with what a sale brings on top", function()
 			assert.is_falsy(Give({ fails = 5 }).vendor) -- 90 in deposits against 850
 			hours = 200 -- 100 posts: 990
-			assert.is_falsy(Give({ fails = 1 }).vendor)
-			local p = Give({ fails = 2 })
+			assert.is_falsy(Give({ fails = 4 }).vendor) -- five tries at least (Ben, Jan 2)
+			local p = Give({ fails = 5 })
 			assert.same({ "odds", 100, 990 }, { p.vendor, p.price, p.odds })
 			assert.matches("Vendor it", ns.SellHoldText(p))
 			hours = 120 -- 60 posts: 590 for one, 890 for the average of two
-			assert.is_falsy(Give({ fails = 3 }).vendor)
-			assert.equal("odds", Give({ fails = 3, count = 2 }).vendor)
-			assert.equal(900, Give({ fails = 3, count = 2, own = 900 }).price)
+			assert.is_falsy(Give({ fails = 5 }).vendor)
+			assert.equal("odds", Give({ fails = 5, count = 2 }).vendor)
+			assert.equal(900, Give({ fails = 5, count = 2, own = 900 }).price)
 		end)
 
 		it("disenchants instead when that brings more, only with Enchanting", function()
 			hours, knows = 200, true
-			local p = Give({ fails = 3 })
+			local p = Give({ fails = 5 })
 			assert.same({ "odds", 300, 300 }, { p.vendor, p.price, p.deOut })
 			assert.matches("Disenchant it", ns.SellHoldText(p))
 			ns.DisenchantValue = function() return 960 end
@@ -91,11 +91,11 @@ describe("lost deposits", function()
 
 		it("a held purchase too: what was paid does not count", function()
 			ns.Paid.Add(7, "Gloves", 1, 5000)
-			local p = Give({ fails = 3 })
+			local p = Give({ fails = 5 })
 			assert.is_true(p.hold)
 			assert.is_falsy(p.vendor)
 			hours = 200
-			assert.equal("odds", Give({ fails = 3 }).vendor)
+			assert.equal("odds", Give({ fails = 5 }).vendor)
 		end)
 
 		it("no 80 % floor near your own last sale", function()

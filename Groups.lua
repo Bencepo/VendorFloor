@@ -1090,7 +1090,9 @@ end
 -- listings without it: that auction is gone, and a sold bargain must not cap today's prices.
 local function OnOffer(id, at, now)
 	local seen = G.scanSeen and G.scanSeen[id]
-	return now - at < LOW_FRESH and not (seen and at < seen)
+	local scan = G.Scan and G.Scan.current -- a full scan read everything
+	local read = scan and scan.house == (db and db.house or "faction") and scan.time and scan.time - 600
+	return now - at < LOW_FRESH and not (seen and at < seen) and not (read and at < read)
 end
 
 -- A stored price key taken apart, once per key (no garbage on a rebuild of the index); false: not
