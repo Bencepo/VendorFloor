@@ -114,6 +114,24 @@ describe("speed of the Sell list and the day bar (Jan 2)", function()
 		assert.equal(1, draws)
 	end)
 
+	it("waits with the first Sell list until the similar items are read", function()
+		ns.db.tab = "vendor"
+		ns.frameCounter:GetScript("OnUpdate")(ns.frameCounter, 0.01)
+		ns.Refresh()
+		timers = {}
+		local draws, ready = 0, false
+		ns.DrawSell = function() draws = draws + 1 end
+		ns.Groups.stale.Ready = function() return ready end
+		ns.db.tab = "sell"
+		ns.Refresh() ns.Refresh()
+		assert.equal(0, draws)
+		assert.equal(1, #timers)
+		ready = true
+		timers[1]()
+		assert.equal(1, draws)
+		assert.is_nil(ns.Groups.stale.rush)
+	end)
+
 	it("the day bar rests while a round runs, not without one", function()
 		ns.db.tab, ns.db.loop = "vendor", true
 		local B, n = ns.DayBar, 0

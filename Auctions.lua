@@ -264,10 +264,11 @@ end
 
 -- For the item search results of one key: how many auctions of each row are yours (by index), those
 -- of your other characters included. name: the variant searched for, where the key does not tell it.
-function ns.OwnInResults(key, name)
+-- read: the results when the caller has read them already (false: an empty row).
+function ns.OwnInResults(key, name, read)
 	local left, mine, rows = OwnByPrice(key, name), {}, {}
-	for i = 1, (AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(key) or 0) do
-		rows[i] = AH.GetItemSearchResultInfo(key, i)
+	for i = 1, (read and #read or AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(key) or 0) do
+		rows[i] = read and (read[i] or nil) or not read and AH.GetItemSearchResultInfo(key, i) or nil
 	end
 	-- first the rows the game (or the auction ID) marks as holding yours
 	for i, info in pairs(rows) do

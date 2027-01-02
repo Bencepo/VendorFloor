@@ -413,6 +413,25 @@ function ns.RefreshSellTab()
 		end
 		return
 	end
+	-- the similar items behind the prices are not read yet (a long time since the last visit): the list comes once
+	-- they are, half a second later, not with one frame of 400 ms
+	local G = ns.Groups
+	if frameNo > 0 and G and G.stale and not G.stale.Ready() then
+		G.stale.rush = true
+		ns.cachedView, ns.cachedCraft, ns.cachedSell = {}, false, true
+		ns.ui.empty:SetShown(true)
+		ns.ui.empty:SetText(L["Reading your bags …"])
+		ns.RenderRows()
+		if not sellAgain then
+			sellAgain = true
+			C_Timer.After(0.05, function()
+				sellAgain = false
+				if db.tab == "sell" and ns.SellPage() == "sell" then ns.RefreshWindow() end
+			end)
+		end
+		return
+	end
+	if G and G.stale then G.stale.rush = nil end
 	sellOn = true
 	ns.DrawSell()
 end

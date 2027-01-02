@@ -785,6 +785,7 @@ local de = {
 	["Reading more results …"] = "Lese weitere Ergebnisse …",
 	["Reading the crates and writs found …"] = "Lese die gefundenen Kisten und Aufträge …",
 	["Reading your auctions …"] = "Lese deine Auktionen …",
+	["Reading your bags …"] = "Lese deine Taschen …",
 	["reagent cost, deposit and cut"] = "Reagenzkosten, Anzahlung und Gebühr",
 	["Reagent"] = "Reagenz",
 	["Reagents %d of %d: %s ×%d. Click Buy on the Search tab; the next one opens after the purchase."] = "Reagenzien %d von %d: %s ×%d. Klick auf dem Such-Reiter auf Kaufen; das nächste öffnet sich nach dem Kauf.",
