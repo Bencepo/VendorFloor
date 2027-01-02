@@ -9,7 +9,7 @@ describe("Market Flips history", function()
 	local ns, M, db
 
 	before_each(function()
-		ns = wow.Load("VendorFloor", { "MarketHistory.lua" })
+		ns = wow.Load("VendorFloor", { "MarketHistory.lua", "Core.lua", "DayPack.lua" })
 		M = ns.Market
 		db = {}
 		M:EnsureDB(db)
@@ -251,7 +251,7 @@ describe("Market Flips rules (#95)", function()
 	local ns, M, db
 
 	before_each(function()
-		ns = wow.Load("VendorFloor", { "MarketHistory.lua" })
+		ns = wow.Load("VendorFloor", { "MarketHistory.lua", "Core.lua", "DayPack.lua" })
 		M = ns.Market
 		db = {}
 		M:EnsureDB(db)

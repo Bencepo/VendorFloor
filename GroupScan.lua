@@ -393,9 +393,9 @@ end
 O.LOW_DAYS, O.STEADY = 3, 0.7
 function O.Usual(key)
 	local days = type(db.lowDays) == "table" and db.lowDays[ns.DealKey(key)]
-	if type(days) ~= "table" then return nil end
+	if not days then return nil end
 	local today, list = floor(time() / 86400), {}
-	for day, unit in pairs(days) do
+	for day, unit in ns.Days.Each(days) do
 		if type(day) == "number" and day < today and day > today - 14 and type(unit) == "number" and unit > 0 then list[#list + 1] = unit end
 	end
 	local n = #list

@@ -26,6 +26,7 @@ Locales.ruRU.lua
 WhatsNew.lua
 MarketHistory.lua
 Core.lua
+DayPack.lua
 Variants.lua
 Finds.lua
 Sources.lua

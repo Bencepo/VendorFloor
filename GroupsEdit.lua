@@ -972,8 +972,7 @@ G.FILL = { WAIT = 0.2, LOOKS = 25, LOADS = 200, BUDGET = 3 }
 local function StoredKeys()
 	local at, cut = {}, time() - G.KEEP_DAYS * 86400
 	for pk, days in pairs(db.lowDays or {}) do
-		local last
-		for d in pairs(days) do if type(d) == "number" and (not last or d > last) then last = d end end
+		local last = ns.Days.Newest(days)
 		if last and last * 86400 >= cut then at[pk] = last * 86400 end
 	end
 	for pk, l in pairs(db.lows or {}) do if (l[2] or 0) >= cut then at[pk] = l[2] end end

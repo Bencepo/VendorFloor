@@ -7,6 +7,7 @@
 -- An item needs at least 3 days and 3 price readings before it can be a flip.
 -- db.marketHistory[price key] = { days = { [day number] = unit price }, scans = n, lastDay = day,
 --   units = { [day number] = units other players listed (the largest reading of the day) } }
+-- days and units may be packed strings: only through ns.Days (DayPack.lua, loaded later: looked up when called).
 
 local _, ns = ...
 
@@ -39,7 +40,7 @@ local scratchPrices = {}
 -- for the same items again and again, the window for every listed flip on each refresh.
 local statsCache = setmetatable({}, { __mode = "k" })
 local NOT_READY = { ready = false, days = 0, scans = 0, neededDays = 3, neededScans = 3 }
-local scratchDays = {}
+local NO_DAYS = {} -- never written to
 local scratchRecent = {}
 
 local function ClearArray(t)
@@ -143,8 +144,9 @@ function Market:Prune(db, nowTs)
 	local cutoffDay = nowDay - retention
 	local maxDay = nowDay + 1
 
+	local Days = ns.Days
 	for itemKey, entry in pairs(okDB.marketHistory) do
-		if type(entry) ~= "table" or type(entry.days) ~= "table" then
+		if type(entry) ~= "table" or not Days.Is(entry.days) then
 			okDB.marketHistory[itemKey] = nil
 		else
 			local lastDay = IsFiniteNumber(entry.lastDay) and entry.lastDay or 0
@@ -152,7 +154,18 @@ function Market:Prune(db, nowTs)
 				okDB.marketHistory[itemKey] = nil
 			else
 				local remaining, newest = 0, 0
-				for dayIdx, val in pairs(entry.days) do
+				if type(entry.days) == "string" then -- whole days and prices only: just the ends can be out of date
+					entry.days = Days.Since(entry.days, cutoffDay, maxDay)
+					newest = Days.Newest(entry.days) or 0
+					if newest > 0 then
+						remaining = 1
+						if not IsFiniteNumber(entry.scans) or entry.scans < 0 then
+							remaining = 0
+							for _ in Days.Each(entry.days) do remaining = remaining + 1 end
+						end
+					end
+				end
+				for dayIdx, val in pairs(type(entry.days) == "table" and entry.days or NO_DAYS) do
 					if not IsFiniteNumber(dayIdx) or dayIdx < cutoffDay or dayIdx > maxDay or not IsValidPrice(val) then
 						entry.days[dayIdx] = nil
 					else
@@ -160,9 +173,11 @@ function Market:Prune(db, nowTs)
 						if dayIdx > newest then newest = dayIdx end
 					end
 				end
-				if type(entry.units) == "table" then
+				if type(entry.units) == "string" then
+					entry.units = Days.Since(entry.units, cutoffDay, maxDay)
+				elseif type(entry.units) == "table" then
 					for dayIdx, n in pairs(entry.units) do
-						if entry.days[dayIdx] == nil or not IsFiniteNumber(n) or n < 0 then entry.units[dayIdx] = nil end
+						if Days.Get(entry.days, dayIdx) == nil or not IsFiniteNumber(n) or n < 0 then entry.units[dayIdx] = nil end
 					end
 				elseif entry.units ~= nil then
 					entry.units = nil
@@ -201,35 +216,33 @@ function Market:RecordObservation(db, itemKey, unitPrice, nowTs, units)
 		okDB.marketHistory[key] = entry
 	end
 
-	if type(entry.days) ~= "table" then entry.days = {} end
+	local Days = ns.Days
+	if not Days.Is(entry.days) then entry.days = nil end
 	entry.scans = (IsFiniteNumber(entry.scans) and entry.scans or 0) + 1
 	if not IsFiniteNumber(entry.lastDay) or dayIdx > entry.lastDay then entry.lastDay = dayIdx end
 
-	local prev = entry.days[dayIdx]
+	local prev = Days.Get(entry.days, dayIdx)
 	local isNewDay = prev == nil
 	if isNewDay or not IsFiniteNumber(prev) or rounded < prev then
-		entry.days[dayIdx] = rounded
+		entry.days = Days.Set(entry.days, dayIdx, rounded)
 	end
 	okDB.marketDays[dayIdx] = true
 	if IsFiniteNumber(units) and units > 0 then
-		if type(entry.units) ~= "table" then entry.units = {} end
-		local had = entry.units[dayIdx]
-		if not IsFiniteNumber(had) or units > had then entry.units[dayIdx] = floor(units) end
+		if not Days.Is(entry.units) then entry.units = nil end
+		local had = Days.Get(entry.units, dayIdx)
+		if not IsFiniteNumber(had) or units > had then entry.units = Days.Set(entry.units, dayIdx, floor(units)) end
 	end
 
 	-- at most MAX_DAYS + 7 days per entry until the next Prune (only check when a new day is added)
 	if isNewDay then
-		ClearArray(scratchDays)
-		for d in pairs(entry.days) do
-			if IsFiniteNumber(d) then scratchDays[#scratchDays + 1] = d else entry.days[d] = nil end
-		end
-		local limit = Market.MAX_DAYS + 7
-		if #scratchDays > limit then
-			table.sort(scratchDays)
-			for i = 1, #scratchDays - limit do
-				entry.days[scratchDays[i]] = nil
-				if type(entry.units) == "table" then entry.units[scratchDays[i]] = nil end
-			end
+		local days = type(entry.days) == "table" and entry.days or NO_DAYS
+		for d in pairs(days) do if not IsFiniteNumber(d) then days[d] = nil end end
+		local less
+		entry.days, less = Days.Keep(entry.days, Market.MAX_DAYS + 7)
+		if less and entry.units then -- and the units of the days that went
+			local oldest
+			for d in Days.Each(entry.days) do if not oldest or d < oldest then oldest = d end end
+			entry.units = Days.Since(entry.units, oldest)
 		end
 	end
 end
@@ -269,7 +282,7 @@ function Market:GetStats(db, itemKey, nowTs)
 	local okDB = self:EnsureDB(db)
 	if not okDB or not itemKey or IsSecret(itemKey) then return nil end
 	local entry = okDB.marketHistory[tostring(itemKey)]
-	if type(entry) ~= "table" or type(entry.days) ~= "table" then return NOT_READY end
+	if type(entry) ~= "table" or not ns.Days.Is(entry.days) then return NOT_READY end
 
 	local nowDay = self:GetDayIndex(nowTs)
 	local window = ClampWindow(okDB.marketSettings.windowDays)
@@ -284,7 +297,7 @@ function Market:ComputeStats(entry, nowDay, window)
 	local minDay = nowDay - ClampWindow(window)
 	ClearArray(scratchPrices)
 	ClearArray(scratchRecent)
-	for dayIdx, val in pairs(entry.days) do
+	for dayIdx, val in ns.Days.Each(entry.days) do
 		if IsFiniteNumber(dayIdx) and dayIdx > minDay and dayIdx <= nowDay and IsValidPrice(val) then
 			scratchPrices[#scratchPrices + 1] = val
 			if dayIdx > nowDay - Market.TREND_DAYS then scratchRecent[#scratchRecent + 1] = val end
@@ -547,11 +560,11 @@ function Market:ListedPerDay(db, itemKey, nowTs)
 	local okDB = self:EnsureDB(db)
 	if not okDB or not itemKey or IsSecret(itemKey) then return nil end
 	local entry = okDB.marketHistory[tostring(itemKey)]
-	if type(entry) ~= "table" or type(entry.units) ~= "table" then return nil end
+	if type(entry) ~= "table" or not ns.Days.Is(entry.units) then return nil end
 	local nowDay = self:GetDayIndex(nowTs)
 	local minDay = nowDay - ClampWindow(okDB.marketSettings.windowDays)
 	ClearArray(scratchRecent)
-	for dayIdx, n in pairs(entry.units) do
+	for dayIdx, n in ns.Days.Each(entry.units) do
 		if IsFiniteNumber(dayIdx) and dayIdx > minDay and dayIdx <= nowDay and IsFiniteNumber(n) and n > 0 then
 			scratchRecent[#scratchRecent + 1] = n
 		end
@@ -583,9 +596,9 @@ function Market:SeedFromPrices(db)
 	okDB.marketSeeded = true
 	for pk, h in pairs(okDB.prices or {}) do
 		local key = type(pk) == "string" and not pk:find("^table:") and pk or nil
-		if key and type(h) == "table" and okDB.marketHistory[key] == nil then
+		if key and ns.Days.Is(h) and okDB.marketHistory[key] == nil then
 			local entry = { days = {}, scans = 0, lastDay = 0 }
-			for dayIdx, val in pairs(h) do
+			for dayIdx, val in ns.Days.Each(h) do
 				if IsFiniteNumber(dayIdx) and IsValidPrice(val) then
 					local rounded = floor(val + 0.5)
 					if rounded > 0 then
@@ -596,6 +609,7 @@ function Market:SeedFromPrices(db)
 					end
 				end
 			end
+			entry.days = ns.Days.Close(entry.days)
 			if entry.scans > 0 then okDB.marketHistory[key] = entry end
 		end
 	end

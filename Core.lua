@@ -118,7 +118,6 @@ ns.viewList = {}
 ns.craftView = {}
 ns.tabCounts = { vendor = 0, de = 0 }
 ns.qScratch = {}
-ns.pScratch = {}
 ns.CmpDealProfit = function(a, b)
 	local pa, pb = a.profit or 0, b.profit or 0
 	if pa ~= pb then return pa > pb end
