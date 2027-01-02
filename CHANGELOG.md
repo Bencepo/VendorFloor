@@ -21,6 +21,7 @@
 - **Groups: "of the Gorilla" counts as sought after** by shamans and paladins.
 - **Faster sniping**: the quick round asks for 200 items in a few seconds, no longer one by one: the 100 that paid off best every time, the others on your lists in turn. Continuous sniping reads the auction house in parts and comes back most often to those that bring you finds. The pause between rounds can be set to 0 (Settings > Snipe).
 - **Fewer frame drops**: buying in Groups, opening the auction house, posting, the full scan, collecting mail and the Snipe page do far less work per frame. The full scan does not take longer for it.
+- **Price history takes half the memory**: it is packed once, in the background after login. The saved file gets smaller, too. `/vf history unpack` turns it back, needed before going back to an older version.
 
 ### Fixed
 
