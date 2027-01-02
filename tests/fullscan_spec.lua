@@ -13,8 +13,10 @@ describe("full scan", function()
 				MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end,
 				ReplicateItems = function() requests = requests + 1 end,
 				GetNumReplicateItems = function() return replicated end,
+				GetReplicateItemInfo = function() end, -- no auction is filled yet
 				IsThrottledMessageSystemReady = function() return ready end,
 			}
+			e.debugprofilestop = function() return 0 end
 		end)
 		T = ns.test
 		T.Init()

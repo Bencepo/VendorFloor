@@ -102,7 +102,7 @@ function Core.Record(pk, key, itemID, link, unit, count, own)
 		if now - Core.progressAt >= PROGRESS_GAP then
 			Core.progressAt = now
 			local full = ns.full
-			Core.Fire("ScanProgress", full and full.index or b.read, full and full.count or b.read)
+			Core.Fire("ScanProgress", full and full.index or b.read, full and ns.FullTotal() or b.read)
 		end
 	end
 	if own or type(pk) ~= "string" or type(unit) ~= "number" then return end
