@@ -28,6 +28,7 @@
 
 - Cheapest bag items: Delete works again, and one click is enough. Only rare and quest items, stacks without a known value and those worth more than 20 silver (Settings > Bags) ask first; after Yes you click the trash button once more.
 - Snipe: the text next to the ring at the top stands in the middle.
+- Snipe: the next finds no longer lie over "Bought today". They keep room for two rows, the open purchases scroll. Thanks to rpearson-catdevnull.
 - Crafting: "Craft profits" in the profession window opens the recipes again when Snipe was on screen. Thanks to rpearson-catdevnull.
 - Sell: gear no mail ever came for, such as after the realm went down, no longer stays on the books as held. A day later it is booked as sold when the game had told of the sale, else it is only taken off. A mail that still comes is not counted twice.
 - Sell: after three days and three tries a single dear day no longer keeps a piece held that is listed below its cost.

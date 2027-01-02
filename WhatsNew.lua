@@ -25,6 +25,7 @@ ns.WhatsNew = {
 	{ "h", "Fixed" },
 	{ 1, "Cheapest bag items: Delete works again, and one click is enough. Only rare and quest items, stacks without a known value and those worth more than 20 silver (Settings > Bags) ask first; after Yes you click the trash button once more." },
 	{ 1, "Snipe: the text next to the ring at the top stands in the middle." },
+	{ 1, "Snipe: the next finds no longer lie over \"Bought today\". They keep room for two rows, the open purchases scroll. Thanks to rpearson-catdevnull." },
 	{ 1, "Crafting: \"Craft profits\" in the profession window opens the recipes again when Snipe was on screen. Thanks to rpearson-catdevnull." },
 	{ 1, "Sell: gear no mail ever came for, such as after the realm went down, no longer stays on the books as held. A day later it is booked as sold when the game had told of the sale, else it is only taken off. A mail that still comes is not counted twice." },
 	{ 1, "Sell: after three days and three tries a single dear day no longer keeps a piece held that is listed below its cost." },
@@ -73,4 +74,4 @@ ns.WhatsNew = {
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 }
-ns.WhatsNewSum = "b0ad1256"
+ns.WhatsNewSum = "0a3b4665"
