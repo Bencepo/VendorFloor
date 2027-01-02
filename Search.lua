@@ -1452,6 +1452,8 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	if own and ns.GroupBought then ns.GroupBought(p.row, p.qty) end
 	if S.sel and S.sel.id == p.id and not S.inflight and (own or S.pick and S.pick.waitAt) and not OnItsWay(p.id) then S.Reread() end
 	if g then ns.RefreshWindow() end
+	-- the same redraw as for Groups' own list (its event handler finds nothing left to do)
+	if ns.Groups and ns.Groups.Bought then ns.Groups.Bought(auctionID) end
 end
 -- Item data comes in bursts (hundreds of events a second while the auction house loads names,
 -- Auctionator and the bags ask for theirs; Ben's SpikeSpotter log, Dec 25: 40-86 ms per frame for a
@@ -1527,7 +1529,7 @@ function ev.AUCTION_HOUSE_CLOSED()
 end
 local events = CreateFrame("Frame")
 for e in pairs(ev) do pcall(events.RegisterEvent, events, e) end
-events:SetScript("OnEvent", function(_, e, ...) ev[e](...) end)
+events:SetScript("OnEvent", function(_, e, ...) ns.Timed("search " .. e, ns.OneRefresh, ev[e], ...) end)
 S.events = ev
 
 ---------------------------------------------------------------------------

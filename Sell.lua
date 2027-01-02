@@ -869,6 +869,7 @@ function M.Fell(row, p)
 end
 
 function ns.SellPlan(row)
+	row.pass = sell.pass
 	local p = Plan(row)
 	local why = M.Fell(row, p)
 	if why == "open" then
@@ -897,6 +898,31 @@ function ns.SellPlan(row)
 	p.breakEven, p.cost, p.paid, p.basis = breakEven, cost, paid, basis
 	local loss = floor((cost or 0) - (p.vendor and p.price or p.price * AH_CUT) + 0.5)
 	p.fell, p.loss = why, loss > 0 and loss or nil
+	return p
+end
+
+-- The plan of a row nothing happened to is kept for a few seconds (only in the game: sell.keep, UI.lua): a post, a search
+-- or a bag change concerns one row, not the prices of all 60. Anew at once: the selected row, another low, number, auction
+-- of yours up, deposit or setting. The age differs by row, so that they do not all run out in one redraw.
+M.PLAN_AGE = 5
+local function PlanMark(row)
+	local low, n
+	if ns.OwnUp then low, n = ns.OwnUp(row) end
+	return table.concat({ row.count or 1, row.name or "", row.deposit or -1, low or -1, n or 0, row.flip or 0,
+		tostring(db.sellUnder), tostring(db.sellDuration), tostring(db.gearDuration), tostring(db.sellFlipCap), tostring(db.sellOne) }, "|")
+end
+function ns.SellPlanNow(row)
+	local p = row.plan
+	if sell.drawing and row.pass == sell.pass and p then return p end
+	if not sell.keep then return ns.SellPlan(row) end
+	local now, mark = GetTime(), PlanMark(row)
+	if p and p.post and row ~= sell.sel and row.planLow == sell.lows[row.key] and row.planMark == mark
+		and now - (row.planAt or -99) < M.PLAN_AGE + (row.id % 16) * 0.5 then
+		row.pass = sell.pass
+		return p
+	end
+	p = ns.SellPlan(row)
+	row.planAt, row.planLow, row.planMark = now, sell.lows[row.key], mark
 	return p
 end
 
@@ -1138,7 +1164,7 @@ local function SortRows(rows, kept)
 	if not get then return tsort(rows, ByFlipThenName) end
 	local value, kind = {}, {}
 	for _, r in ipairs(rows) do
-		local p = kept and r.plan or ns.SellPlan(r)
+		local p = kept and r.plan or ns.SellPlanNow(r)
 		value[r] = get(r, p)
 		if BY_KIND[s.key] then
 			kind[r] = Kind(p)
@@ -2419,7 +2445,7 @@ end
 -- The columns of a row: price (or why there is none), current low, break-even, after cut, units.
 function ns.SellColumns(row)
 	if row.auctionID then return ns.OwnColumns(row) end
-	local p = ns.SellPlan(row)
+	local p = ns.SellPlanNow(row) -- while the list is drawn: the one SellScan has just sorted it by
 	local price = not p.price and "–" or NoPrice(p) or Money(p.price)
 	-- a listing left out (far too high or too low): the note under it says that it sets no price
 	local left = not p.low and (p.tooHigh or p.ignored)
@@ -2435,6 +2461,7 @@ end
 
 -- The tab: rows from the bags, the summary and the button.
 function ns.SellRefresh()
+	sell.pass = (sell.pass or 0) + 1
 	local function Place()
 		for i, r in ipairs(sell.rows) do if r == sell.sel then return i end end
 	end
@@ -2505,7 +2532,7 @@ if CreateFrame then
 		"AUCTION_HOUSE_BROWSE_RESULTS_ADDED" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
-	frame:SetScript("OnEvent", OnEvent)
+	frame:SetScript("OnEvent", function(_, e, ...) ns.Timed("sell " .. e, OnEvent, _, e, ...) end)
 end
 
 -- For the automated tests; unused in the game.

@@ -1819,12 +1819,13 @@ end
 -- A purchase makes the kept results of that item old.
 local function Forget(key)
 	if not key then return end
-	local id = KeyID(key)
+	local id, item = KeyID(key), key.itemID
 	G.items[id] = nil
 	for _, c in ipairs(G.cache) do
 		for i = #c.rows, 1, -1 do
 			local b = c.rows[i]
-			if KeyID(b.itemKey) == id then
+			-- (the item first: a text for each of 100,000 kept rows took 200 ms a purchase)
+			if b.itemKey.itemID == item and KeyID(b.itemKey) == id then
 				local left = (b.totalQuantity or 1) - 1
 				if left < 1 then
 					tremove(c.rows, i)
@@ -3048,6 +3049,11 @@ function G.OnEvent(_, event, arg)
 	-- only a whole answer stands in for a later query
 	if not AH.HasFullBrowseResults or AH.HasFullBrowseResults() then
 		local q = run.queries[run.qi]
+		-- the same query again (continuous mode) or too old: its rows are let go, each round's are some 20 MB
+		for i = #G.cache, 1, -1 do
+			local c = G.cache[i]
+			if GetTime() - c.at >= CACHE_KEEP or c.lo == q.minLevel and c.hi == q.maxLevel and Covers(q.itemClassFilters, c.classes) then tremove(G.cache, i) end
+		end
 		G.cache[#G.cache + 1] = { at = GetTime(), lo = q.minLevel, hi = q.maxLevel, classes = q.itemClassFilters, rows = rows }
 	end
 	AddRows(run, rows)
@@ -3071,7 +3077,7 @@ if CreateFrame then
 		"COMMODITY_SEARCH_RESULTS_ADDED", "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_CLOSED" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
-	frame:SetScript("OnEvent", G.OnEvent)
+	frame:SetScript("OnEvent", function(_, e, ...) ns.Timed("groups " .. e, G.OnEvent, _, e, ...) end)
 end
 
 ---------------------------------------------------------------------------
@@ -3390,7 +3396,8 @@ function G.Enough(c)
 	local list, at = (G.View(G.sel)), nil
 	for i, x in ipairs(list) do if x == c then at = i end end
 	G.pick = nil
-	G.AfterPick((G.View(G.sel)), at)
+	-- the list without it: the one below moves up
+	G.AfterPick(at and { [at] = list[at + 1], [at - 1] = list[at - 1] } or list, at)
 	return true
 end
 
@@ -3573,7 +3580,7 @@ G.AfterPick = Advance
 -- A row that is gone or used up: out of every list; the next one is selected (never bought).
 function G.Drop(c, why)
 	G.Recount()
-	local at = PlaceIn((G.View(G.sel)), c)
+	local at = G.pick == c and PlaceIn((G.View(G.sel)), c) or nil
 	local lists = {}
 	if G.result then lists[1] = G.result.list end
 	for _, list in pairs(G.found) do lists[#lists + 1] = list end
@@ -3633,7 +3640,7 @@ function G.Check(c)
 	if not first or first.unit >= price then
 		return G.Drop(c, first and twin and L["%s: %d more of the same from %s on, yours would not sell for more."]:format(c.name, twins, ns.Money(twin)))
 	end
-	local at = PlaceIn((G.View(G.sel)), c)
+	local old = { c.unit, c.price, c.profit }
 	c.unit, c.price, c.lowered, c.comps, c.grouped = first.unit, price, lowered, comps, grouped
 	c.below, c.more = G.Cheaper(comps, c.vendor, c.full, c.id)
 	c.twin, c.twins = twin, twins
@@ -3643,6 +3650,11 @@ function G.Check(c)
 		return
 	end
 	-- still below the group price, but no longer by enough: hidden, the next one is selected
+	-- (its place by what the table showed; the view is only worked out when the row goes)
+	local unit, now, profit = c.unit, c.price, c.profit
+	c.unit, c.price, c.profit = old[1], old[2], old[3]
+	local at = PlaceIn((G.View(G.sel)), c)
+	c.unit, c.price, c.profit = unit, now, profit
 	G.pick = nil
 	Advance((G.View(G.sel)), at)
 	Status(twin and L["%s: %d more of the same from %s on, yours would not sell for more."]:format(c.name, twins, ns.Money(twin))

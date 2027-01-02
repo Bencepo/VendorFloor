@@ -35,6 +35,7 @@ local KEEP = 20 -- seconds the counts are kept
 local SLOT = { INVTYPE_ROBE = "INVTYPE_CHEST" }
 
 local index, indexAt, factors = {}, -KEEP, {} -- key -> { sold, hours }; "id:name" -> price factor
+local slotKept = {} -- item ID -> N.SlotFactor, as long as the index
 
 local function Pool(id) return G.IsGear(id) and "gear" or "mat" end
 
@@ -63,7 +64,7 @@ end
 
 local function Index()
 	if GetTime() - indexAt < KEEP then return index end
-	index, indexAt, factors = {}, GetTime(), {}
+	index, indexAt, factors, slotKept = {}, GetTime(), {}, {}
 	for key, h in pairs(db and type(db.sellHist) == "table" and db.sellHist or {}) do
 		local hours, sold = (h.air or 0) / 3600, h.airSold or 0
 		if h.id and (hours > 0 or sold > 0) then
@@ -248,12 +249,15 @@ end
 N.SLOT_WEIGHT, N.SLOT_FROM, N.SLOT_MOST = 4, 1.5, 3
 function N.SlotFactor(id)
 	local idx = Index()
+	local known = slotKept[id]
+	if known then return known end
+	local function Keep(f) slotKept[id] = f return f end
 	local pool, _, _, slot = Keys(id)
 	local all, own = idx[pool], slot and idx[slot] ---@type any, any
-	if pool ~= "gear" or not (all and own) or all.sold < 10 then return 1 end
+	if pool ~= "gear" or not (all and own) or all.sold < 10 then return Keep(1) end
 	local average = all.hours / all.sold
 	local f = (own.hours + N.SLOT_WEIGHT * average) / (own.sold + N.SLOT_WEIGHT) / average
-	return f >= N.SLOT_FROM and min(floor(f * 10 + 0.5) / 10, N.SLOT_MOST) or 1
+	return Keep(f >= N.SLOT_FROM and min(floor(f * 10 + 0.5) / 10, N.SLOT_MOST) or 1)
 end
 
 -- What your sales make of a price: 0.92 = 8 % lower, because it takes longer than your average. 1 while

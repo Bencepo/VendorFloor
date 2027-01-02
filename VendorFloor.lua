@@ -82,6 +82,7 @@ function ns.Tick()
 	-- a search of the Buy side under way: the Profit scan and its checks wait (#119 4a, Search.lua)
 	if ns.shop and ns.shop.Tick(now) then return end
 	if ns.PauseTick(now) then return end
+	if scan.probe and ns.ProbeTick(now) then return end
 	if scan.active and not scan.paused and ns.sentAt and now - ns.sentAt > SEND_TIMEOUT then
 		if ns.tries < 3 and ns.lastSend then
 			ns.tries = ns.tries + 1
@@ -128,7 +129,9 @@ function ns.Tick()
 		ns.ReadResults()
 		return
 	end
-	if state == "verifying" and buy.purpose == "check" and not ns.pendingSend and ns.sentAt and now - ns.sentAt > CHECK_TIMEOUT then
+	if state == "verifying" and buy.purpose == "check" and ns.EmptyAnswer(now) then
+		if ns.ResultsReady(buy.deal) then return ns.ReadResults() end -- held results come without an event
+		ns.RoundNote("silent", now - ns.sentAt)
 		FinishCheck(buy.deal, false)
 	elseif state == "verifying" and not ns.pendingSend and now - buy.t > BUY_SILENT then
 		-- No answer to a purchase check: the auction house sends none for a search without
@@ -264,6 +267,7 @@ ns.AH_EVENTS = {
 	REPLICATE_ITEM_LIST_UPDATE = true,
 	AUCTION_HOUSE_BROWSE_FAILURE = true,
 	AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED = true,
+	AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED = true,
 	AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY = true,
 	AUCTION_HOUSE_THROTTLED_SYSTEM_READY = true, -- the event's real name (Forever 1.60.1, SpikeSpotter log)
 	GET_ITEM_INFO_RECEIVED = true,
@@ -396,11 +400,11 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	if full.active and (full.phase == "sending" or full.phase == "waiting") then db.lastFull = full.prevLast end
 	-- the full scan's auction list can be large: let it go
 	full.active, full.items, full.pend, full.pendIds, full.ready = false, nil, nil, nil, nil
-	full.keys, full.fin, full.phase = nil, nil, nil
+	full.keys, full.links, full.fin, full.phase = nil, nil, nil, nil
 	if buy.state == "quote_ok" or buy.state == "quoting" then CancelQuote() end
 	wipe(buy)
 	ns.pendingSend, ns.sentAt = nil, nil
-	scan.active, scan.nextAt = false, nil
+	scan.active, scan.nextAt, scan.probe = false, nil, nil
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	if ns.Snipe then
 		ns.Snipe.Mini.Reset()
@@ -424,13 +428,15 @@ end
 
 function handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 	if not scan.active or ns.BrowseAnswer() then return end
+	if scan.probe then return ns.ProbeAnswer() end
 	scan.lastAt = GetTime()
 	Process(AH.GetBrowseResults())
 	ContinueScan()
 end
 
 function handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added)
-	if not scan.active or ns.BrowseAnswer() then return end
+	if not scan.active or ns.BrowseAnswer(added) then return end
+	if scan.probe then return ns.ProbeAnswer() end
 	scan.lastAt = GetTime()
 	Process(added)
 	ContinueScan()
@@ -477,6 +483,25 @@ function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY()
 	end
 end
 handlers.AUCTION_HOUSE_THROTTLED_SYSTEM_READY = handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY
+
+-- The auction house answered a message. With results their event follows at once (SpikeSpotter log, Jan 1); for an item
+-- with no auctions left nothing follows, and each such check waited 1.2 s, twice (ns.EmptyAnswer).
+function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED()
+	if buy.state == "verifying" and buy.purpose == "check" and not ns.pendingSend and ns.sentAt then
+		buy.answeredAt = buy.answeredAt or GetTime()
+	elseif scan.probe and scan.probe.sent then
+		scan.probe.answeredAt = scan.probe.answeredAt or GetTime()
+	end
+end
+
+-- Is the check under way over without results? An answer may belong to another message, so the second try waits
+-- longer; without any answer CHECK_TIMEOUT counts as before.
+function ns.EmptyAnswer(now)
+	if ns.pendingSend or not ns.sentAt then return false end
+	if now - ns.sentAt > CHECK_TIMEOUT then return true end
+	local wait = ns.EMPTY_WAIT[(buy.deal and buy.deal.retries or 0) > 0 and 2 or 1]
+	return buy.answeredAt ~= nil and now - buy.answeredAt > wait
+end
 
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 	-- the full scan request was dropped: it goes out again (three tries)
@@ -749,7 +774,7 @@ function ns.WatchDeError()
 end
 events:SetScript("OnEvent", function(_, event, ...)
 	local handler = handlers[event]
-	if handler then handler(...) end
+	if handler then ns.Timed(event, handler, ...) end
 end)
 
 ---------------------------------------------------------------------------
@@ -827,6 +852,10 @@ local function DebugState()
 	-- the last tries, also those before a /reload
 	local log = type(db.fullLog) == "table" and db.fullLog or {}
 	for i = max(#log - 14, 1), #log do ns.Print("full log: " .. log[i]) end
+	-- where the time of the rounds goes, and VendorFloor's own slow moments
+	for name, lines in pairs({ round = db.roundLog, slow = db.slowLog }) do
+		for i = max(#lines - 19, 1), #lines do ns.Print(name .. ": " .. lines[i]) end
+	end
 end
 
 SLASH_VENDORFLOOR1 = "/vf"
@@ -845,7 +874,7 @@ SlashCmdList.VENDORFLOOR = function(msg)
 			Print(L["Minimum profit per unit: %s"]:format(Money(ns.GetMin(mode, "unit"))))
 		end
 	elseif cmd == "interval" and num then
-		db.interval = max(floor(num), 1)
+		db.interval = max(floor(num), 0)
 		Print(L["Pause between rounds: %d seconds"]:format(db.interval))
 	elseif cmd == "sound" then
 		db.sound = not db.sound

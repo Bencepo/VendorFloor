@@ -266,10 +266,18 @@ end
 
 -- price (optional, a browse price): an item at or above its sell price cannot be a vendor find,
 -- so its tooltip is not read (the browse reads thousands of items).
+-- By item ID it is kept for the session: the game forgets item data within seconds, so every round through the
+-- auction house asked for thousands of items again, with an event each for every addon (Jan 2).
+local vendorKept = {}
 local function VendorPrice(item, price)
-	local name, link, _, _, _, _, _, _, _, icon, sell = GetItemInfo(item)
-	if not name then return nil end
-	sell = sell or 0
+	local k = vendorKept[item]
+	if not k then
+		local name, link, _, _, _, _, _, _, _, icon, sell = GetItemInfo(item)
+		if not name then return nil end
+		k = { sell or 0, name, link, icon }
+		if type(item) == "number" then vendorKept[item] = k end
+	end
+	local sell, name, link, icon = k[1], k[2], k[3], k[4]
 	if sell > 0 and not (price and price >= sell) and NoVendor(item) then sell = 0 end
 	return sell, name, link, icon
 end

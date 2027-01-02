@@ -41,7 +41,7 @@ local KEEP = { [0] = true, [3] = true, [5] = true, [7] = true } -- consumables, 
 function X.Begin()
 	X.building = nil
 	if not ns.FeatureOn("buy") then return end
-	X.building = { gear = {}, mats = {}, ids = {}, rest = {}, names = {}, told = 0 }
+	X.building = { gear = {}, mats = {}, ids = {}, rest = {}, names = {}, rows = {}, told = 0 }
 	for id in pairs(db and db.wishlist or {}) do X.building.ids[id] = true end
 	for _, group in ipairs(db and db.groups or {}) do
 		for _, id in ipairs(group.ids or {}) do X.building.ids[id] = true end
@@ -67,6 +67,18 @@ end
 function X.Record(itemID, key, link, name, unit, count, own, short, complete)
 	local b = X.building
 	if not b or own then return end
+	-- the same link (and name) again, as most auctions of a scan: its row is known
+	local known = link and b.rows[link]
+	if known and known[1] == name and known[2].level == (key and key.itemLevel or 0) then
+		local e = known[2]
+		unit = floor(unit)
+		e.qty = e.qty + count
+		if short then e.short = (e.short or 0) + count end
+		if unit < e.low then e.low, e.link = unit, link end
+		Put(e.ladder, unit, count, OFFERS)
+		return
+	end
+	local given = name
 	local shown = ns.LinkName(link)
 	if shown and shown ~= "" and not (name and #name > #shown and name:sub(1, #shown) == shown) then name = shown end
 	if not name then return end
@@ -95,9 +107,12 @@ function X.Record(itemID, key, link, name, unit, count, own, short, complete)
 	local uid = level .. ":" .. name
 	local e = item[uid]
 	if not e then
-		item[uid] = { level = level, name = name, link = link, low = unit, qty = count, ladder = { unit, count }, short = short and count or nil }
+		e = { level = level, name = name, link = link, low = unit, qty = count, ladder = { unit, count }, short = short and count or nil }
+		item[uid] = e
+		if link then b.rows[link] = { given, e } end
 		return
 	end
+	if link then b.rows[link] = { given, e } end
 	e.qty = e.qty + count
 	if short then e.short = (e.short or 0) + count end
 	if unit < e.low then e.low, e.link = unit, link end
@@ -200,6 +215,7 @@ end
 ---------------------------------------------------------------------------
 
 X.FLOW_MIN, X.FLOW_MAX = 600, 7200
+X.COMPARE_MS = 4 -- a frame
 
 -- Offers of a that b has no more, and of b that a did not have; prices past the end of a full ladder
 -- are not known. Also the units looked at.
@@ -248,6 +264,8 @@ function X.Compare(a, b)
 	local mat, ladder = next(a.mats)
 	local function Some()
 		if db.house and db.house ~= a.house then return end
+		local t0 = debugprofilestop and debugprofilestop()
+		local stop = type(t0) == "number" and t0 + X.COMPARE_MS
 		for _ = 1, 150 do
 			if id then
 				local now = b.gear[id]
@@ -262,6 +280,7 @@ function X.Compare(a, b)
 			else
 				return
 			end
+			if stop and debugprofilestop() >= stop then break end
 		end
 		C_Timer.After(0, Some)
 	end
@@ -273,7 +292,7 @@ function X.Done()
 	X.building = nil
 	if not (b and ns.FeatureOn("buy")) then return end
 	X.TellLog(b)
-	b.time, b.house, b.ids, b.names = time(), db.house or "faction", nil, nil
+	b.time, b.house, b.ids, b.names, b.rows = time(), db.house or "faction", nil, nil, nil
 	local before = X.current
 	X.current = b
 	X.Compare(before, b)

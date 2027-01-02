@@ -139,7 +139,32 @@ end
 local POST_KNOWN = 30
 local function StillPosted(p) return not (p.at and own.readAt and own.readAt - p.at > POST_KNOWN) end
 
-local function OwnByPrice(key, name)
+-- The list read once for everyone who asks in the same moment, by item ID: with 88 auctions up and 45 pieces of gear
+-- in the bags every redraw and every look of the day bar read each auction 45 times (4,500 reads a second, Jan 2).
+-- age: how old it may be (0: only within this frame). Dropped by every event that changes the list (ns.OwnStale).
+local snap
+function ns.OwnStale() snap = nil end
+local function Listed(age)
+	local n, now = AH.GetNumOwnedAuctions and Num(AH.GetNumOwnedAuctions()) or 0, GetTime()
+	if snap and snap.n == n and now - snap.at <= age then return snap end
+	local s = { n = n, at = now, by = {} }
+	snap = s
+	for i = 1, n do
+		local info = AH.GetOwnedAuctionInfo(i) or {}
+		local aid, buyout = Num(info.auctionID), Num(info.buyoutAmount)
+		if aid then own.ids[aid] = true end
+		local key = info.itemKey ---@type any
+		local id = type(key) == "table" and Num(key.itemID)
+		if id and buyout and Num(info.status) ~= SOLD then
+			local list = s.by[id] or {}
+			s.by[id] = list
+			list[#list + 1] = { key = key, buyout = buyout, aid = aid, qty = Num(info.quantity) or 1, name = ns.LinkName(Str(info.itemLink)) }
+		end
+	end
+	return s
+end
+
+local function OwnByPrice(key, name, age)
 	local listed, posted = {}, {}
 	local function Same(other, called)
 		if name and called and called ~= "" then
@@ -149,15 +174,8 @@ local function OwnByPrice(key, name)
 		end
 		return SameVariant(other, key)
 	end
-	for i = 1, AH.GetNumOwnedAuctions and Num(AH.GetNumOwnedAuctions()) or 0 do
-		local info = AH.GetOwnedAuctionInfo(i)
-		local buyout = info and Num(info.buyoutAmount)
-		local aid = info and Num(info.auctionID)
-		if aid then own.ids[aid] = true end
-		if info and buyout and Num(info.status) ~= SOLD and Same(info.itemKey, ns.LinkName(Str(info.itemLink)))
-			and not (aid and Gone(aid, Num(info.quantity) or 1)) then
-			listed[buyout] = (listed[buyout] or 0) + (Num(info.quantity) or 1)
-		end
+	for _, x in ipairs(Listed(age or 0).by[key.itemID] or {}) do
+		if Same(x.key, x.name) and not (x.aid and Gone(x.aid, x.qty)) then listed[x.buyout] = (listed[x.buyout] or 0) + x.qty end
 	end
 	for _, p in ipairs(own.posted) do
 		if StillPosted(p) and Same(p.key, p.name) then posted[p.buyout] = (posted[p.buyout] or 0) + 1 end
@@ -168,15 +186,17 @@ end
 
 -- Your active auctions of a Sell row's item: the lowest buyout and how many (nil, 0: none or a commodity).
 -- Asked for every row at each redraw: the list is walked again after a second or a post.
-local ups = {}
+local ups, UP_AGE = {}, 10
 function ns.OwnUp(row)
 	if row.commodity or type(row.itemKey) ~= "table" or not AH then return nil, 0 end
-	local at = floor(GetTime()) .. "|" .. #own.posted .. "|" .. tostring(AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0)
-	if ups.at ~= at then ups = { at = at } end
+	local s, posts = Listed(UP_AGE), #own.posted
+	-- (a post of this visit stops counting by itself after a while: looked at each second)
+	local sec = posts > 0 and floor(GetTime()) or 0
+	if ups.at ~= s or ups.posts ~= posts or ups.sec ~= sec then ups = { at = s, posts = posts, sec = sec } end
 	local e = ups[row.key]
 	if not e then
 		local low, n = nil, 0
-		for buyout, count in pairs(OwnByPrice(row.itemKey, row.variant and row.name or nil)) do
+		for buyout, count in pairs(OwnByPrice(row.itemKey, row.variant and row.name or nil, UP_AGE)) do
 			low, n = min(low or buyout, buyout), n + count
 		end
 		e = { low, n }
@@ -463,7 +483,10 @@ local function OwnItem(info, id)
 		Named(ns.LinkName(link))
 		Named((GetItemInfo(link)))
 		local tips = rawget(_G, "C_TooltipInfo")
-		if tips and tips.GetHyperlink then
+		-- the first name other than the base item's wins: with one the tooltip (the dearest question) has nothing to add
+		local told = false
+		for _, n in ipairs(names) do told = told or base ~= nil and n ~= base end
+		if not told and tips and tips.GetHyperlink then
 			local ok, data = pcall(tips.GetHyperlink, link)
 			local line = ok and type(data) == "table" and data.lines and data.lines[1]
 			if line then Named(line.leftText) end
@@ -626,6 +649,7 @@ local function ReadOwned()
 	wipe(own.sold)
 	local soldIDs = {}
 	local taken = {}
+	local posts = ns.OpenPosts and ns.OpenPosts() or nil
 	local n = AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0
 	for i = 1, n do
 		local info = AH.GetOwnedAuctionInfo(i) or {}
@@ -700,7 +724,7 @@ local function ReadOwned()
 			r.skey = SearchKey(r)
 			r.flip = ns.FlipHolding and ns.FlipHolding(id) or nil
 			-- the deposit, from the record of the post (Sales.lua), when VendorFloor saw it
-			local o = ns.OpenPostFor and ns.OpenPostFor(id, r.unit, taken, PerAuction(r), r.name)
+			local o = ns.OpenPostFor and ns.OpenPostFor(id, r.unit, taken, PerAuction(r), r.name, posts)
 			if o then taken[o] = true end
 			r.deposit = o and o.deposit or nil
 			rows[#rows + 1] = r
@@ -1623,6 +1647,7 @@ local function ReadNow()
 end
 
 local function OnEvent(_, event, arg, second, third)
+	if event == "OWNED_AUCTIONS_UPDATED" or event == "AUCTION_CANCELED" or event == "AUCTION_HOUSE_AUCTION_CREATED" or event == "AUCTION_HOUSE_CLOSED" then ns.OwnStale() end
 	if event == "OWNED_AUCTIONS_UPDATED" then
 		-- coalesced: one read READ_DELAY after the first of a burst
 		if not (C_Timer and C_Timer.After) then return ReadNow() end

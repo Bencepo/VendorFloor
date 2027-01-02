@@ -866,10 +866,10 @@ local function BuildUI()
 		end
 		if elapsed >= 0.1 then
 			elapsed = 0
-			ns.Tick()
+			ns.Timed("tick", ns.Tick)
 			if ns.Snipe then ns.Snipe.Mini.Update() end -- the small window on the other pages
 		elseif full.active and (full.phase == "reading" or full.phase == "loading" or full.phase == "finishing") then
-			FullTick(GetTime())
+			ns.Timed("full scan", FullTick, GetTime())
 		end
 	end)
 
@@ -1066,8 +1066,22 @@ function ns.ShowMins()
 	end
 end
 
+local holding -- inside ns.OneRefresh: 1, 2 once a redraw was asked for
 function ns.RefreshWindow()
+	if holding then holding = 2 return end
 	if ns.ui and ns.ui:IsShown() then ns.Refresh() end
+end
+
+-- Runs fn and redraws once after it, however often it asks for a redraw (a purchase drew the Groups page 2 to 4 times
+-- in one frame).
+function ns.OneRefresh(fn, ...)
+	if holding then return fn(...) end
+	holding = 1
+	local ok, err = pcall(fn, ...)
+	local due = holding == 2
+	holding = nil
+	if due then ns.RefreshWindow() end
+	if not ok then error(err, 0) end
 end
 
 -- Open the window on a tab (the crafting button in the profession window uses it).

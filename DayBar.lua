@@ -120,7 +120,7 @@ function B.Build(f)
 		wait = wait + passed
 		if wait < B.EVERY then return end
 		wait = 0
-		B.Update()
+		ns.Timed("day bar", B.Update)
 	end)
 end
 
@@ -159,9 +159,18 @@ function B.Paint()
 end
 
 -- Reads the steps and shows, paints or hides the bar. The window's body makes room for it.
+-- While a snipe round runs the bar keeps what it says for a few seconds: reading the bags and your auctions for it is
+-- work the round should have to itself (Ben, Jan 2).
+B.REST = 10
+local function Resting()
+	return db.loop and B.on ~= nil and (ns.scan.active or ns.queue[1] ~= nil or ns.buy.purpose == "check")
+		and GetTime() - (B.readAt or -B.REST) < B.REST and B.state ~= nil and B.state.finds == ns.SnipeCount()
+end
+
 function B.Update()
 	local bar, f = B.bar, B.window
-	if not (bar and db and f:IsShown()) then return end
+	if not (bar and db and f:IsShown()) or Resting() and B.side == db.tab then return end
+	B.readAt, B.side = GetTime(), db.tab
 	local on = false
 	if ns.ahOpen and f.embedded ~= false then
 		B.state = B.State()
