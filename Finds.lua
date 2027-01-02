@@ -284,7 +284,8 @@ local function VendorPrice(item, price)
 		k = { sell or 0, name, link, icon }
 		if type(item) == "number" then
 			vendorKept[item] = k
-			ns.VendorTable()[item] = k[1]
+			local known = ns.VendorTable() ---@type table<any, any>
+			known[item] = k[1]
 		end
 	end
 	local sell, name, link, icon = k[1], k[2], k[3], k[4]

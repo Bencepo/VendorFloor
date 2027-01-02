@@ -23,6 +23,7 @@
 
 ### Fixed
 
+- Snipe: the text next to the ring at the top stands in the middle.
 - Sell: gear no mail ever came for, such as after the realm went down, no longer stays on the books as held. A day later it is booked as sold when the game had told of the sale, else it is only taken off. A mail that still comes is not counted twice.
 - Sell: after three days and three tries a single dear day no longer keeps a piece held that is listed below its cost.
 - Sell: blue items and weapons nobody else lists are priced by their own steady price, not by similar items.
