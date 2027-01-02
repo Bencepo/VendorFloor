@@ -81,7 +81,7 @@ Wowhead data (wowhead.com/forever or similar) is allowed only for the Waylaid ta
 - Item data events (ITEM_KEY_ITEM_INFO_RECEIVED, GET_ITEM_INFO_RECEIVED, ITEM_DATA_LOAD_RESULT) come in bursts: never loop over a list or redraw per event.
 - Item data is forgotten within seconds when thousands were read: never rely on `C_Item.GetItemInfo` or `IsItemDataCachedByID` for an item read a while ago; `ns.GetItemInfo(id)` / `ns.KeepItemInfo(id)` (Locales.lua) keep it for the session.
 - Never wait for `GetItemKeyInfo` of every browse row (24,000 rows, a few hundred names a second).
-- Random suffixes: the link has no suffix field (it is a bonus ID); a variant is told by its name differing from the item's own. Browse rows of armour carry `itemSuffix`, rows of weapons usually none (on Dec 28 a whole-class query brought 128 weapons with suffix numbers). Never put weapons and armour into one group query (Dec 29: 19,370 rows and no weapon; cause inferred).
+- Random suffixes: the link has no suffix field (it is a bonus ID); a variant is told by its name differing from the item's own. Browse rows carry it as `itemSuffix`, those of weapons too (checked Jan 2: suffix numbers in Snipe purchases since Dec 6, in every group search since Jan 1; the notes of Dec 27 said never). Never put weapons and armour into one group query (Dec 29: 19,370 rows and no weapon; cause inferred).
 - A plain item's game item key carries its level only once the item is loaded.
 - The game's item key is needed to open a find; browse results of other items during a `SearchForItemKeys` quick look are a late page of another round, never an answer: ignore them and let the wait run out.
 - Prices are whole copper; Forever takes copper unit prices (19c sold), no 1 silver minimum.

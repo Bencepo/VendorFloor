@@ -266,6 +266,7 @@ end
 
 local function FinishScan()
 	local partial, urgentChecked = scan.partial, scan.checked or 0
+	if not partial and ns.SnipeGroups then ns.SnipeGroups.Told() end -- a whole list was read
 	scan.active, ns.sentAt, scan.probe = false, nil, nil
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	if partial then

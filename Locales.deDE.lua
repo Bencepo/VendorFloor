@@ -1513,7 +1513,6 @@ local de = {
 	["A find of your group %s"] = "Ein Fund deiner Gruppe %s",
 	["Not certain: you post it again on the auction house. After the cut and the deposits; your books count it for Buy > Groups."] = "Nicht sicher: Du stellst es wieder ins Auktionshaus. Nach Gebühr und Einlagen; in deinen Büchern zählt es zu Kaufen > Gruppen.",
 	["Gear your groups look for also shows here when a round finds it cheap enough, by the prices of your last full scan (up to 2 hours). Vendor finds go first."] = "Auch Ausrüstung, die deine Gruppen suchen, erscheint hier, wenn eine Runde sie günstig genug findet, nach den Preisen deines letzten Vollscans (bis zu 2 Stunden). Händlerfunde gehen vor.",
-	["Weapons with a suffix are mostly left out: the auction house's list does not name it."] = "Waffen mit Suffix fehlen meist: Die Liste des Auktionshauses nennt es nicht.",
 	["Today: %d found, %d bought"] = "Heute: %d gefunden, %d gekauft",
 	["group prices from %s"] = "Gruppenpreise von %s",
 	["pricing your groups …"] = "Gruppen werden bewertet …",

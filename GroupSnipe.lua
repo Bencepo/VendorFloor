@@ -13,7 +13,7 @@
 --
 -- A find: d.mode = "group", d.c = its row as Buy > Groups knows it, d.vendor = what a sale leaves after the cut and the
 -- deposits (so d.profit = d.vendor - price, as everywhere); d.c.price = what it should sell for.
--- Weapons with a suffix are mostly left out: the item list does not tell their suffix.
+-- Weapons: the scan's key has no suffix number, the rows of the list do (SG.Collect looks it up).
 
 local _, ns = ...
 local floor, min = math.floor, math.min
@@ -64,11 +64,23 @@ end
 
 local KEPT = { "id", "name", "suffix", "price", "vendor", "brings", "deposit", "tries", "leads", "group", "quality", "link", "icon", "level", "own" }
 
+-- The suffix numbers of a text; Stamina, Spirit and Intellect have two. The scan's rows of weapons carry none (GroupScan.lua
+-- Keys), the auction house's list does: purchases on Snipe show it since Dec 6, and 4,300 weapon rows of a group search.
+local function Numbers(suffix)
+	local known, out = type(db.suffixText) == "table" and db.suffixText or {}, {}
+	if type(known.text) ~= "table" or known.locale ~= (GetLocale and GetLocale() or "enUS") then return out end
+	local want = suffix:match("^%s*(.-)%s*$")
+	for num, text in pairs(known.text) do
+		if type(text) == "string" and text:match("^%s*(.-)%s*$") == want and (tonumber(num) or 0) ~= 0 then out[#out + 1] = tonumber(num) end
+	end
+	return out
+end
+
 -- From Groups.lua Finish, in its slices: list = the items of the group on sale; ratio, samples, comps as for its finds.
 function SG.Collect(run, group, list, ratio, samples, comps)
 	if not (run.scan and SG.On()) then return end
 	if not nextBuild or nextBuild.at ~= run.scan then nextBuild = { at = run.scan, house = db.house or "faction", by = {} } end
-	local new = { of = group }
+	local new, numbers = { of = group }, {}
 	for _, e in ipairs(list) do
 		G.Step()
 		new[#new + 1] = { key = e.key, name = e.name, low = 1, qty = 1, quality = e.quality, link = e.link, icon = e.icon, commodity = false }
@@ -76,19 +88,28 @@ function SG.Collect(run, group, list, ratio, samples, comps)
 	for _, c in ipairs(G.Candidates(group, new, ratio, samples, comps)) do
 		G.Step()
 		local limit = SG.Limit(c)
-		local key = c.key
-		-- a suffix without its number in the list: its row cannot be told from the others
-		if limit and not (c.suffix and (key.itemSuffix or 0) == 0) then
-			local of = nextBuild.by[c.id] or {}
+		if limit then
+			-- a suffix whose number is not known yet: its row could not be told from the others
+			if c.suffix then
+				numbers[c.suffix] = numbers[c.suffix] or Numbers(c.suffix)
+				if (c.key.itemSuffix or 0) ~= 0 and not numbers[c.suffix][1] then numbers[c.suffix][1] = c.key.itemSuffix end
+			end
+			local of, w = nextBuild.by[c.id] or {}, { limit = limit, ilvl = c.key.itemLevel or 0, commodity = false }
 			nextBuild.by[c.id] = of
-			local old = of[key.itemSuffix or 0]
-			if not old or old.limit < limit then
-				local w = { limit = limit, ilvl = key.itemLevel or 0, commodity = false }
-				for _, field in ipairs(KEPT) do w[field] = c[field] end
-				of[key.itemSuffix or 0] = w
+			for _, field in ipairs(KEPT) do w[field] = c[field] end
+			for _, num in ipairs(c.suffix and numbers[c.suffix] or { 0 }) do
+				if not of[num] or of[num].limit < limit then of[num] = w end
 			end
 		end
 	end
+end
+
+-- After the first whole list, for /vf debug: do its weapon rows carry their suffix?
+function SG.Told()
+	local p = now
+	if not p or p.told or not p.weapons then return end
+	p.told = true
+	if ns.FullLog then ns.FullLog("group finds on Snipe: %d weapon rows of the list looked up, %d with suffix", p.weapons, p.suffixes or 0) end
 end
 
 -- From GroupScan.lua X.Finished: all groups of that run are priced.
@@ -156,6 +177,10 @@ function SG.Look(results)
 		local key = r.itemKey
 		local of = key and by[key.itemID]
 		if of then
+			if not p.told and G.IsGear(key.itemID) == 2 then
+				p.weapons = (p.weapons or 0) + 1
+				if (key.itemSuffix or 0) ~= 0 then p.suffixes = (p.suffixes or 0) + 1 end
+			end
 			local w = of[key.itemSuffix or 0]
 			if w and r.minPrice and r.minPrice > 0 and r.minPrice <= w.limit then Candidate(r, w) end
 		end
@@ -257,7 +282,6 @@ function SG.ChipTip(owner)
 	GameTooltip:SetOwner(owner, "ANCHOR_TOP")
 	GameTooltip:AddLine(L["Group finds"])
 	GameTooltip:AddLine(L["Gear your groups look for also shows here when a round finds it cheap enough, by the prices of your last full scan (up to 2 hours). Vendor finds go first."], 1, 1, 1, true)
-	GameTooltip:AddLine(L["Weapons with a suffix are mostly left out: the auction house's list does not name it."], 0.7, 0.7, 0.7, true)
 	local t = type(db.snipeGroupDays) == "table" and db.snipeGroupDays[floor(time() / 86400)]
 	if t then GameTooltip:AddLine(L["Today: %d found, %d bought"]:format(t.found, t.bought), 1, 0.82, 0) end
 	GameTooltip:AddLine(L["Click: on or off."], 0.7, 0.7, 0.7, true)
