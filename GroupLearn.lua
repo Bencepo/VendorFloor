@@ -221,6 +221,7 @@ function N.Tries()
 	return tries.value
 end
 
+local STEPS = { "all", "slot", "item" }
 -- Hours until a sale of this item, and what it rests on: { item, kind, suffix, all = { sold, hours } or nil,
 -- known = your own auctions of it tell something }. Third: the hours of the average.
 function N.Of(id, name)
@@ -232,7 +233,7 @@ function N.Of(id, name)
 		item = idx["i:" .. tostring(key)] }
 	local rate = 1 / N.START[pool] -- sales an hour
 	local average = rate
-	for _, step in ipairs({ "all", "slot", "item" }) do
+	for _, step in ipairs(STEPS) do
 		local e = why[step] ---@type any
 		local w = N.WEIGHT[step]
 		if step == "item" then why.before = 1 / rate end -- the hours without the item itself

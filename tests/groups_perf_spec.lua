@@ -24,13 +24,13 @@ describe("group search, 25 groups over 2000 results", function()
 			local id, s = 1 + i % 400, 1 + i % 5
 			local key = { itemID = id, itemLevel = 1 + id % 30, itemSuffix = i, battlePetSpeciesID = 0 }
 			browse[i] = { itemKey = key, totalQuantity = 1, minPrice = 100 + (i * 37) % 5000 }
-			names[key] = "Blade " .. id .. " " .. suffixes[s]
+			names[i] = "Blade " .. id .. " " .. suffixes[s]
 		end
 		local AH = env.C_AuctionHouse
 		AH.SendBrowseQuery = function() H.queries = H.queries + 1 end
 		AH.HasFullBrowseResults = function() return true end
 		AH.GetBrowseResults = function() return browse end
-		AH.GetItemKeyInfo = function(k) return { itemName = names[k], quality = 2 } end
+		AH.GetItemKeyInfo = function(k) return { itemName = names[k.itemSuffix], quality = 2 } end
 		local groups = {}
 		for i = 1, 25 do
 			groups[i] = G.Save(nil, { name = "G" .. i, text = suffixes[1 + i % 5], type = "1h", min = 1 + i % 5, max = 30,

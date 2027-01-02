@@ -128,7 +128,13 @@ local function StoreLow(pk, value, med, a)
 	if not value then return end
 	db.lows = db.lows or {}
 	local depth = a and ns.deMatKeys and ns.deMatKeys[pk] and ListingDepth(a, value, (ns.MarketValue(pk)))
-	db.lows[pk] = { floor(value + 0.5), time(), depth or nil }
+	-- (written over: a round stores some 30,000 prices, a new table for each was garbage)
+	local low = db.lows[pk]
+	if low then
+		low[1], low[2], low[3] = floor(value + 0.5), time(), depth or nil
+	else
+		db.lows[pk] = { floor(value + 0.5), time(), depth or nil }
+	end
 	-- the lowest price of each day, for the Price history tab (History.lua)
 	db.lowDays = db.lowDays or {}
 	local days = db.lowDays[pk]
