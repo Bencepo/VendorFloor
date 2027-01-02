@@ -590,9 +590,10 @@ end
 
 -- Is the suffix competitive for a class that wears or wields this item (or the class named)? Armour only
 -- of the type the class really wears at the item's level: a warrior could put on leather, but does not.
-local function Competitive(entry, class, classID, sub, equipLoc, id)
-	if G.fit.Senseless(entry, classID, sub, equipLoc) then return false end
-	local function For(c)
+local Competitive
+do
+	-- (no function made per call: an item is asked about for every suffix and class)
+	local function For(c, entry, classID, sub, equipLoc, id)
 		if not entry.who:find(c, 1, true) or Barred(entry, c, classID, equipLoc) then return false end
 		if classID == WEAPON then
 			local users = WEAPON_USERS[sub]
@@ -608,11 +609,15 @@ local function Competitive(entry, class, classID, sub, equipLoc, id)
 		if not req then return sub == rule.low or sub == rule.high end
 		return sub == (req >= 40 and rule.high or rule.low)
 	end
-	if class then return For(class:lower()) end
-	for _, c in ipairs(G.CLASSES) do
-		if For(c:lower()) then return true end
+
+	Competitive = function(entry, class, classID, sub, equipLoc, id)
+		if G.fit.Senseless(entry, classID, sub, equipLoc) then return false end
+		if class then return For(class:lower(), entry, classID, sub, equipLoc, id) end
+		for _, c in ipairs(G.CLASSES) do
+			if For(c:lower(), entry, classID, sub, equipLoc, id) then return true end
+		end
+		return false
 	end
-	return false
 end
 
 ---------------------------------------------------------------------------
@@ -1101,7 +1106,8 @@ function G.facts.Entry(pk)
 	local e = G.facts.parsed[pk]
 	if e == nil then
 		local id, level, suffix = pk:match("^(%d+):(%d+):(%-?%d+):0$")
-		e = id and { id = tonumber(id), level = tonumber(level), pk = pk, num = suffix ~= "0" and tonumber(suffix) or nil } or false
+		e = id and { id = tonumber(id), level = tonumber(level), pk = pk, num = suffix ~= "0" and tonumber(suffix) or nil,
+			low = nil, old = nil } or false -- (the two are written by the index: room for them from the start)
 		G.facts.parsed[pk] = e
 	end
 	return e
@@ -1237,6 +1243,13 @@ function G.stale.BuildStep()
 	end
 end
 
+-- A row seen on sale this session (G.session), written over when it is seen again.
+function G.Seen(id, name, low, level)
+	local uid = id .. ":" .. name
+	local e = G.session[uid]
+	if e then e.low, e.level = low, level else G.session[uid] = { id = id, name = name, low = low, level = level } end
+end
+
 function G.stale.Build()
 	local index = { num = {}, text = {}, all = {} }
 	local function Put(t, key, e)
@@ -1265,11 +1278,12 @@ function G.stale.Build()
 			Put(index.all, kind, e)
 		end
 	end
-	local function Named(id, level, name, low)
+	-- e: a row with id, level and low is its own entry (a new one for each of some 30,000 rows every 2 min was garbage)
+	local function Named(id, level, name, low, e)
 		local kind = KindOf(id)
 		if not (kind and name) then return end
 		local suffix = name:match(".*( of .+)$")
-		local e = { id = id, level = level, low = low }
+		e = e or { id = id, level = level, low = low }
 		if suffix then Put(Under(index.text, suffix), kind, e) end
 		Put(index.all, kind, e)
 	end
@@ -1277,7 +1291,7 @@ function G.stale.Build()
 	for _, e in pairs(G.session) do session[#session + 1] = e end
 	for _, e in ipairs(session) do
 		Step()
-		Named(e.id, e.level, e.name, e.low)
+		Named(e.id, e.level, e.name, e.low, e)
 	end
 	-- (GroupScan.lua keeps every variant of the scan by its name; the scan's own entries only the
 	-- cheapest of an item and level)
@@ -1812,8 +1826,81 @@ function G.Cached(q, keep)
 			tremove(G.cache, i)
 		elseif GetTime() - c.at < (keep or CACHE_KEEP) and c.lo <= q.minLevel and (c.hi == 0 or (q.maxLevel > 0 and c.hi >= q.maxLevel))
 			and Covers(c.classes, q.itemClassFilters) then
-			return c.rows
+			return c
 		end
+	end
+end
+
+-- The browse rows of a run, one list per field: a round reads some 34,000 rows, and kept as the game's tables (two a
+-- row) they were 20 MB for the collector to go through. rows.skip[i]: "twice" (an earlier query of the run brought it)
+-- or "gone" (bought). Kept results (G.cache) are a stretch of such a list, from first to last.
+do
+	local R = {}
+	G.rows = R
+
+	function R.New()
+		return { n = 0, id = {}, level = {}, suffix = {}, pet = {}, price = {}, qty = {}, own = {}, skip = {} }
+	end
+
+	-- What tells two rows apart: a number (a text per row was the garbage), a text only for what does not fit in.
+	local function Num(id, level, suffix, pet)
+		if pet or level < 0 or level >= 1024 or suffix < 0 or suffix >= 1048576 then
+			return id .. ":" .. level .. ":" .. suffix .. ":" .. (pet or 0)
+		end
+		return (id * 1024 + level) * 1048576 + suffix
+	end
+
+	local function Put(run, id, level, suffix, pet, price, qty, own)
+		local rows, num = run.rows, Num(id, level, suffix, pet)
+		local i = rows.n + 1
+		rows.n = i
+		rows.id[i], rows.level[i], rows.suffix[i], rows.price[i], rows.qty[i] = id, level, suffix, price or false, qty or false
+		if pet then rows.pet[i] = pet end
+		if own then rows.own[i] = true end
+		if run.taken[num] then rows.skip[i] = "twice" else run.taken[num] = true end
+	end
+
+	-- Rows as the game gives them.
+	function R.Add(run, list)
+		for _, b in ipairs(list) do
+			local key = b.itemKey
+			if type(key) == "table" and key.itemID then
+				local pet = key.battlePetSpeciesID or 0
+				Put(run, key.itemID, key.itemLevel or 0, key.itemSuffix or 0, pet ~= 0 and pet or nil, b.minPrice, b.totalQuantity,
+					b.containsOwnerItem or b.containsAccountItem)
+			end
+		end
+	end
+
+	-- The rows of a kept result; in the run's slices.
+	function R.Copy(run, c)
+		local from = c.rows
+		if from == run.rows then return end -- a query of this very run
+		for i = c.first, c.last do
+			Step()
+			if from.skip[i] ~= "gone" then
+				Put(run, from.id[i], from.level[i], from.suffix[i], from.pet[i], from.price[i], from.qty[i], from.own[i])
+			end
+		end
+	end
+
+	-- Lets go of the rows from first on (the list of a query begins anew).
+	function R.Cut(run, first)
+		local rows = run.rows
+		for i = rows.n, first, -1 do
+			if not rows.skip[i] then run.taken[Num(rows.id[i], rows.level[i], rows.suffix[i], rows.pet[i])] = nil end
+			for _, field in pairs(rows) do
+				if type(field) == "table" then field[i] = nil end
+			end
+		end
+		rows.n = min(rows.n, first - 1)
+	end
+
+	-- The game's item key of a row; into: a table to fill instead of a new one.
+	function R.Key(rows, i, into)
+		into = into or {}
+		into.itemID, into.itemLevel, into.itemSuffix, into.battlePetSpeciesID = rows.id[i], rows.level[i], rows.suffix[i], rows.pet[i] or 0
+		return into
 	end
 end
 
@@ -1824,19 +1911,15 @@ end
 -- A purchase makes the kept results of that item old.
 local function Forget(key)
 	if not key then return end
-	local id, item = KeyID(key), key.itemID
-	G.items[id] = nil
+	local item, level, suffix, pet = key.itemID, key.itemLevel or 0, key.itemSuffix or 0, key.battlePetSpeciesID or 0
+	G.items[KeyID(key)] = nil
 	for _, c in ipairs(G.cache) do
-		for i = #c.rows, 1, -1 do
-			local b = c.rows[i]
-			-- (the item first: a text for each of 100,000 kept rows took 200 ms a purchase)
-			if b.itemKey.itemID == item and KeyID(b.itemKey) == id then
-				local left = (b.totalQuantity or 1) - 1
-				if left < 1 then
-					tremove(c.rows, i)
-				else
-					c.rows[i] = { itemKey = b.itemKey, minPrice = b.minPrice, totalQuantity = left }
-				end
+		local rows = c.rows
+		local ids = rows.id
+		for i = c.first, c.last do
+			if ids[i] == item and rows.level[i] == level and rows.suffix[i] == suffix and (rows.pet[i] or 0) == pet and rows.skip[i] ~= "gone" then
+				local left = (rows.qty[i] or 1) - 1
+				if left < 1 then rows.skip[i] = "gone" else rows.qty[i] = left end
 			end
 		end
 	end
@@ -1983,7 +2066,7 @@ function P.Log(run)
 	end
 	ns.Log("groups: %d queries in %.0f s (%s), %d skipped, longest wait %.1f s (%s), %d rows read %dx, %d without a name", prog.done, GetTime() - prog.began,
 		table.concat(parts, ", "), run.skipped or 0, prog.longest, prog.longestAt or "-",
-		#(run.rows or {}), prog.reads or 0, #(run.unnamed or {}))
+		run.rows and run.rows.n or 0, prog.reads or 0, #(run.unnamed or {}))
 end
 
 -- The queries still to come, the one under way included.
@@ -2069,9 +2152,13 @@ function P.Text(run)
 end
 
 -- The progress as the status line, from a step of the run.
+-- The window is redrawn once a run (the finds of the round before stay until the new ones are priced): with the finds
+-- listed a redraw for every page and item was most of its work (15 ms and 300 KB each, Jan 2). Then only the line.
 function P.Show(run, write)
-	run.prog.wrote = P.Text(run)
-	write(run.prog.wrote)
+	local prog = run.prog
+	prog.wrote = P.Text(run)
+	if prog.drawn then return G.ScanStatus(prog.wrote) end
+	prog.drawn = write(prog.wrote)
 end
 
 -- The line between two answers, once a second.
@@ -2318,12 +2405,13 @@ end
 
 local drawnAt = 0
 
--- A status line while a run goes on: the window is redrawn at most 5 times a second.
+-- A status line while a run goes on: the window is redrawn at most 5 times a second. Returns true with a redraw.
 local function Running(msg)
 	ns.ShopStatus(msg)
-	if GetTime() - drawnAt < 0.2 and GetTime() >= drawnAt then return end
+	if GetTime() - drawnAt < 0.2 and GetTime() >= drawnAt then return false end
 	drawnAt = GetTime()
 	Outside(ns.RefreshWindow)
+	return true
 end
 
 -- The same while a full scan is evaluated: nothing else changes on screen until the end, so only the line is
@@ -2367,7 +2455,7 @@ local function Finish(run)
 			kindAt[kind], kinds[#kinds + 1] = b, b
 		end
 		b.list[#b.list + 1] = e
-		G.session[e.key.itemID .. ":" .. e.name] = { id = e.key.itemID, name = e.name, low = e.low, level = e.key.itemLevel }
+		G.Seen(e.key.itemID, e.name, e.low, e.key.itemLevel)
 	end
 	G.Forget()
 	for i, group in ipairs(run.groups) do
@@ -2767,19 +2855,20 @@ do
 		end
 	end
 
-	local function Entry(b, name, info)
-		ns.KeepItemInfo(b.itemKey.itemID) -- priced later, when the client may have forgotten it
-		local _, _, quality, _, _, _, _, _, _, icon = GetItemInfo(b.itemKey.itemID)
-		return { key = b.itemKey, name = name, low = b.minPrice, qty = b.totalQuantity, quality = info and info.quality or quality,
+	local function Entry(rows, i, name, info)
+		local id = rows.id[i]
+		ns.KeepItemInfo(id) -- priced later, when the client may have forgotten it
+		local _, _, quality, _, _, _, _, _, _, icon = GetItemInfo(id)
+		return { key = G.rows.Key(rows, i), name = name, low = rows.price[i] or nil, qty = rows.qty[i] or nil, quality = info and info.quality or quality,
 			icon = info and info.iconFileID or icon, commodity = info and info.isCommodity and true or false }
 	end
 
 	function G.fit.Cached(id) return ns.itemKept[id] ~= nil or C_Item.IsItemDataCachedByID(id) end
 
-	-- The row's entry; nil: not known yet; false: no group wants it.
+	-- The entry of a row (its number in run.rows); nil: not known yet; false: no group wants it.
 	function G.Name(run, b)
-		local key = b.itemKey
-		local id, num = key.itemID, key.itemSuffix or 0
+		local rows = run.rows
+		local id, num = rows.id[b], rows.suffix[b]
 		run.wanted, run.askedFor, run.odd, run.check = run.wanted or {}, run.askedFor or {}, run.odd or {}, run.check or {}
 		run.rare, run.loading = run.rare or {}, run.loading or {}
 		local texts = Learned()
@@ -2795,7 +2884,7 @@ do
 				if not rare and (run.loading[id] or not cached(id)) then return false end
 			end
 			local base = GetItemInfo(id)
-			return base and Entry(b, base) or nil
+			return base and Entry(rows, b, base) or nil
 		end
 		local text = num ~= 0 and not run.odd[num] and texts[num] or nil
 		local n = run.askedFor[num] or 0
@@ -2810,15 +2899,15 @@ do
 				if want then return nil end
 				return false
 			end
-			if want then return Entry(b, base .. text) end
-			G.session[id .. ":" .. base .. text] = { id = id, name = base .. text, low = b.minPrice, level = key.itemLevel }
+			if want then return Entry(rows, b, base .. text) end
+			G.Seen(id, base .. text, rows.price[b] or nil, rows.level[b])
 			return false
 		end
 		-- an unknown number: rows whose item is loaded answer sooner
 		if num ~= 0 and not run.odd[num] and n >= (cached and not cached(id) and ASK / 2 or ASK) then return nil end
 		run.askedFor[num] = n + 1
 		if text then run.check[num] = b end
-		local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+		local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(G.rows.Key(rows, b))
 		local base = GetItemInfo(id)
 		if not (info and info.itemName and base) then return nil end
 		if num ~= 0 then
@@ -2835,7 +2924,7 @@ do
 				texts[num] = rest
 			end
 		end
-		return Entry(b, info.itemName, info)
+		return Entry(rows, b, info.itemName, info)
 	end
 
 	-- What a run saw on sale is kept (Ben, Dec 26): the lowest price of every piece of gear of its types, by
@@ -2845,14 +2934,17 @@ do
 		if not (ns.StoreLow and ns.DealKey) then return end
 		local n, at = 0, time()
 		G.scanSeen = G.scanSeen or {}
-		for _, b in ipairs(run.rows) do
+		local rows, key = run.rows, {}
+		for i = 1, rows.n do
 			Step()
-			local price = b.minPrice
-			if run.fits[b.itemKey.itemID] then G.scanSeen[b.itemKey.itemID] = at end
-			-- (the lowest price may be your own auction's)
-			if run.fits[b.itemKey.itemID] and type(price) == "number" and price > 0 and not (b.containsOwnerItem or b.containsAccountItem) then
-				ns.StoreLow(ns.DealKey(b.itemKey), price)
-				n = n + 1
+			local id, price = rows.id[i], rows.price[i]
+			if run.fits[id] and not rows.skip[i] then
+				G.scanSeen[id] = at
+				-- (the lowest price may be your own auction's)
+				if type(price) == "number" and price > 0 and not rows.own[i] then
+					ns.StoreLow(ns.DealKey(G.rows.Key(rows, i, key)), price)
+					n = n + 1
+				end
 			end
 		end
 		run.stored = n
@@ -2876,12 +2968,15 @@ Read = function(run, tries)
 		local instant = C_Item and C_Item.GetItemInfoInstant
 		run.prog.reads = (run.prog.reads or 0) + 1
 		run.tells = run.tells or {}
+		local rows = run.rows
 		if run.prog.reads == 1 then
-			for _, b in ipairs(run.rows) do
+			for _, c in ipairs(run.kept or {}) do G.rows.Copy(run, c) end
+			run.taken, run.kept = nil, nil
+			for i = 1, rows.n do
 				Step()
-				if (b.itemKey.itemSuffix or 0) ~= 0 then
+				if rows.suffix[i] ~= 0 then
 					variants = true
-					local _, classID = G.facts.Instant(b.itemKey.itemID)
+					local _, classID = G.facts.Instant(rows.id[i])
 					if classID then run.tells[classID] = true end
 				end
 			end
@@ -2889,24 +2984,29 @@ Read = function(run, tries)
 		end
 		G.NewLook(run)
 		run.fits = run.fits or {} -- item ID -> some group takes its type (thousands of rows, few items)
-		for _, b in ipairs(run.unnamed or run.rows) do
+		local todo = run.unnamed -- numbers of rows; the first look takes them all
+		for n = 1, todo and #todo or rows.n do
 			Step()
-			local key = b.itemKey
-			local fits = run.fits[key.itemID]
+			local b = todo and todo[n] or n
+			local id = rows.id[b]
+			local fits = not rows.skip[b] and run.fits[id]
 			if fits == nil then
 				fits = not instant
 				for _, group in ipairs(run.groups) do
 					if fits then break end
-					fits = not G.IsMat(group) and TypeFits(group.type, key.itemID, group.qmin)
+					fits = not G.IsMat(group) and TypeFits(group.type, id, group.qmin)
 				end
-				run.fits[key.itemID] = fits
+				run.fits[id] = fits
 			end
 			if fits then
 				local e = G.Name(run, b)
 				if e then list[#list + 1] = e elseif e == nil then missing[#missing + 1] = b end
 			end
 		end
-		if run.anew then list, missing, run.unnamed, run.anew = {}, run.rows, nil, nil end
+		if run.anew then
+			list, missing, run.unnamed, run.anew = {}, {}, nil, nil
+			for i = 1, rows.n do missing[i] = i end
+		end
 		-- names still come: another look; none came in the last NAME_STILL looks: they never will
 		run.still = run.unnamed and #missing >= #run.unnamed and (run.still or 0) + 1 or 0
 		run.named, run.unnamed, run.variants = list, missing, variants
@@ -2918,8 +3018,8 @@ Read = function(run, tries)
 		run.prog.browse = false
 		if ns.FullLog then
 			local n = { 0, 0 }
-			for _, b in ipairs(run.rows) do
-				local _, classID = G.facts.Instant(b.itemKey.itemID)
+			for i = 1, rows.n do
+				local _, classID = G.facts.Instant(rows.id[i])
 				if classID == WEAPON then n[1] = n[1] + 1 elseif classID == ARMOR then n[2] = n[2] + 1 end
 			end
 			ns.FullLog("groups, live: %d weapon rows%s, %d armour rows", n[1], run.tells[WEAPON] and " with suffix" or "", n[2])
@@ -2941,24 +3041,21 @@ local function Progress(run)
 	G.Progress.Show(run, Running)
 end
 
-local function AddRows(run, rows)
-	for _, b in ipairs(rows) do
-		local uid = KeyID(b.itemKey)
-		if not run.taken[uid] then
-			run.taken[uid] = true
-			run.rows[#run.rows + 1] = b
-		end
-	end
+-- Sends the search of the query under way: its list begins anew, with an event for the whole list.
+local function Browse(run)
+	run.open, run.gen = false, ns.browseGen
+	AH.SendBrowseQuery(run.queries[run.qi])
 end
 
--- The next query that no kept result answers; with none left the rows are read.
+-- The next query that no kept result answers; with none left the rows are read (the kept ones there, in slices).
 local function Query(run)
 	local q = run.queries[run.qi]
 	while q do
-		local rows = G.Cached(q, run.keep)
-		if not rows then break end
+		local c = G.Cached(q, run.keep)
+		if not c then break end
 		run.reused = run.reused + 1
-		AddRows(run, rows)
+		run.kept = run.kept or {}
+		run.kept[#run.kept + 1] = c
 		run.qi = run.qi + 1
 		q = run.queries[run.qi]
 	end
@@ -2966,9 +3063,62 @@ local function Query(run)
 		run.sent = false
 		return Read(run, 0)
 	end
-	run.pages, run.asked = 0, run.asked + 1
+	run.pages, run.asked, run.first = 0, run.asked + 1, run.rows.n + 1
 	Progress(run)
-	Ask(run, function() AH.SendBrowseQuery(q) end)
+	Ask(run, function() Browse(run) end)
+end
+
+-- The rows of a browse event into the run, so that its rows from run.first on are always the game's list. Each page
+-- brings its own rows; the whole list (GetBrowseResults builds thousands of tables) is read only when the game says
+-- that it is a new one, and at the end when a page came without its rows.
+local function TakePage(run, event, added)
+	if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+		G.rows.Cut(run, run.first)
+		run.gap = nil
+		G.rows.Add(run, AH.GetBrowseResults and AH.GetBrowseResults() or {})
+	elseif type(added) == "table" then
+		G.rows.Add(run, added)
+	else
+		run.gap = true
+	end
+end
+
+-- An answer to the run's browse query. The next page is asked for before this one is worked on.
+local function Browsed(run, event, added)
+	-- a further page before our list has begun: a late one of another query
+	if event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" and not run.open then return end
+	G.Progress.Answered(run)
+	run.sent, run.open = false, true
+	run.pages = run.pages + 1
+	run.at = run.at + 1 -- the timeout of this query is off
+	ns.BuyAnswered()
+	local full = not AH.HasFullBrowseResults or AH.HasFullBrowseResults()
+	if not full and run.pages < MAX_PAGES then
+		Progress(run)
+		Ask(run, function()
+			-- a search of the player's came in between: the next page would be that one's
+			if ns.browseGen == run.gen then AH.RequestMoreBrowseResults() else Browse(run) end
+		end)
+		if G.run == run and run.open then TakePage(run, event, added) end
+		return
+	end
+	TakePage(run, event, added)
+	if run.gap then TakePage(run, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end
+	run.open = false
+	-- only a whole answer stands in for a later query
+	if full then
+		local q = run.queries[run.qi]
+		-- the same query again (continuous mode) or too old: its rows are let go
+		for i = #G.cache, 1, -1 do
+			local c = G.cache[i]
+			if GetTime() - c.at >= CACHE_KEEP or c.lo == q.minLevel and c.hi == q.maxLevel and Covers(q.itemClassFilters, c.classes) then tremove(G.cache, i) end
+		end
+		G.cache[#G.cache + 1] = { at = GetTime(), lo = q.minLevel, hi = q.maxLevel, classes = q.itemClassFilters,
+			rows = run.rows, first = run.first, last = run.rows.n }
+	end
+	G.Progress.Pages(run)
+	run.qi = run.qi + 1
+	Query(run)
 end
 
 -- One group or a list of them.
@@ -2982,7 +3132,7 @@ function G.Search(what, loop)
 		Status(L["Nothing to search live: this list is filled by the full scan."])
 		return false
 	end
-	local run = { groups = groups, queries = G.Queries(groups), qi = 1, pages = 0, rows = {}, taken = {}, asked = 0, reused = 0 }
+	local run = { groups = groups, queries = G.Queries(groups), qi = 1, pages = 0, rows = G.rows.New(), taken = {}, asked = 0, reused = 0 }
 	G.Progress.Start(run)
 	local old = G.run
 	G.run, G.job = run, nil
@@ -3016,6 +3166,11 @@ function G.OnEvent(_, event, arg)
 		wipe(G.items)
 		return
 	end
+	if run and run.open and not run.sent and (event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED") then
+		-- a page asked for twice came twice: no answer to wait for, but rows of our list
+		if run.gen == ns.browseGen then TakePage(run, event, arg) end
+		return
+	end
 	if not (run and run.sent) then return end
 	local mats = run.matIn and next(run.matIn) ~= nil
 	if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
@@ -3036,37 +3191,7 @@ function G.OnEvent(_, event, arg)
 		return G.TakeDrill(run)
 	end
 	if run.drilling or run.list then return end
-	G.Progress.Answered(run)
-	run.sent = false
-	run.pages = run.pages + 1
-	run.at = run.at + 1 -- the timeout of this query is off
-	ns.BuyAnswered()
-	if AH.HasFullBrowseResults and not AH.HasFullBrowseResults() and run.pages < MAX_PAGES then
-		Progress(run)
-		-- a search of the player's came in between: the next page would be that one's
-		local gen, q = ns.browseGen, run.queries[run.qi]
-		return Ask(run, function()
-			if ns.browseGen == gen then AH.RequestMoreBrowseResults() else AH.SendBrowseQuery(q) end
-		end)
-	end
-	local rows = {}
-	for _, b in ipairs(AH.GetBrowseResults and AH.GetBrowseResults() or {}) do
-		if type(b.itemKey) == "table" and b.itemKey.itemID then rows[#rows + 1] = b end
-	end
-	-- only a whole answer stands in for a later query
-	if not AH.HasFullBrowseResults or AH.HasFullBrowseResults() then
-		local q = run.queries[run.qi]
-		-- the same query again (continuous mode) or too old: its rows are let go, each round's are some 20 MB
-		for i = #G.cache, 1, -1 do
-			local c = G.cache[i]
-			if GetTime() - c.at >= CACHE_KEEP or c.lo == q.minLevel and c.hi == q.maxLevel and Covers(q.itemClassFilters, c.classes) then tremove(G.cache, i) end
-		end
-		G.cache[#G.cache + 1] = { at = GetTime(), lo = q.minLevel, hi = q.maxLevel, classes = q.itemClassFilters, rows = rows }
-	end
-	AddRows(run, rows)
-	G.Progress.Pages(run)
-	run.qi = run.qi + 1
-	Query(run)
+	return Browsed(run, event, arg)
 end
 
 if CreateFrame then
