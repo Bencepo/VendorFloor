@@ -1272,6 +1272,7 @@ local tr = {
 	["Reading more results …"] = "Reading more results …",
 	["Reading the crates and writs found …"] = "Reading the crates and writs found …",
 	["Reading your auctions …"] = "Reading your auctions …",
+	["Reading your bags …"] = "Reading your bags …",
 	["Ready check"] = "Ready check",
 	["Ready sound"] = "Ready sound",
 	["ready"] = "ready",

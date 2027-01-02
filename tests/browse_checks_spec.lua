@@ -284,6 +284,37 @@ describe("checks during the browse", function()
 		assert.same({ 7300, 7300 }, sent.search)
 	end)
 
+	it("judges only the new rows when the whole list comes again after a pause", function()
+		env.items[7400] = { name = "Dear Relic", quality = 1, classID = 15, sell = 500 }
+		env.items[7401] = { name = "Cheap Relic", quality = 1, classID = 15, sell = 500 }
+		page = { Result(7400, 900), Result(7401, 50) }
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		T.handlers.ITEM_SEARCH_RESULTS_UPDATED(Key(7401)) -- gone: resumed
+		assert.equal(2, T.Scan().seen)
+		page = { page[1], page[2], Result(7400, 950) }
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.equal(3, T.Scan().seen)
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED({ Result(7400, 960) })
+		assert.equal(4, T.Scan().seen)
+	end)
+
+	it("tells rows at or above a merchant price saved before without the item's data", function()
+		env.items[7500] = { name = "Known Relic", quality = 1, classID = 15, sell = 500 }
+		page = { Result(7500, 900) }
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.equal(500, db.vendorOf[7500])
+		env.items[7500] = nil
+		ns.VendorPrice(7501) -- another item: nothing known
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED({ Result(7500, 800), Result(7501, 10) })
+		assert.is_nil(ns.pendingInfo[7500])
+		assert.truthy(ns.pendingInfo[7501])
+		-- another build of the game: asked anew
+		db.vendorOf.build = "other"
+		assert.is_nil(ns.VendorTable()[7500])
+	end)
+
 	it("waits for the player's purchase before it checks and resumes", function()
 		env.items[7002] = { name = "Shiny Relic", quality = 1, classID = 15, sell = 900 }
 		page = { Result(7002, 50) }

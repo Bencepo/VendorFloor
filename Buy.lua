@@ -200,12 +200,19 @@ end
 
 -- Single items: all auctions with a buyout below the vendor price.
 -- Bid-only auctions (buyoutAmount 0) are left out. best: the cheapest of them per unit.
-local function ItemOffer(d)
-	if d.mode == "group" then return ns.SnipeGroups.Offer(d) end
+-- rows: the results, read once for everyone (500 auctions read three times were 25 ms at each purchase, Jan 2).
+local function ResultRows(key)
+	local rows = {}
+	for i = 1, AH.GetNumItemSearchResults(key) do rows[i] = AH.GetItemSearchResultInfo(key, i) or false end
+	return rows
+end
+
+local function ItemOffer(d, rows)
+	if d.mode == "group" then return ns.SnipeGroups.Offer(d, rows) end
 	local best, count, profit = nil, 0, 0
 	local cap = ns.PriceCap()
-	for i = 1, AH.GetNumItemSearchResults(d.key) do
-		local info = AH.GetItemSearchResultInfo(d.key, i)
+	local worth = {} -- merchant price by link: equal auctions share it
+	for _, info in ipairs(rows) do
 		if info and info.auctionID and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem
 			and not triedBids[info.auctionID] then
 			-- Forever groups equal auctions of an item into one row (round 18): listed = the units of
@@ -214,7 +221,9 @@ local function ItemOffer(d)
 			-- bought one of several at the same price and moved on).
 			local unit, listed, quantity = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)
 			-- each auction against its own vendor price
-			local vendor = info.itemLink and VendorPrice(info.itemLink) or d.vendor
+			local link = info.itemLink
+			if link and worth[link] == nil then worth[link] = VendorPrice(link) or false end
+			local vendor = link and worth[link] or d.vendor
 			if vendor and listed > 0 and ns.Fits(d, vendor, unit) then
 				count, profit = count + listed, profit + (vendor - unit) * listed
 				-- with a max price per purchase, an auction within it beats a cheaper one above it
@@ -252,12 +261,11 @@ local function RecordCommodityPrices(d)
 	ns.RecordListing(d.pk or (d.key and DealKey(d.key)) or d.id, a)
 end
 
-local function RecordItemPrices(d)
+local function RecordItemPrices(d, rows)
 	if not ns.RecordListing then return end
 	local a = {}
-	local mine = ns.OwnInResults and ns.OwnInResults(d.key) or {}
-	for i = 1, AH.GetNumItemSearchResults(d.key) do
-		local info = AH.GetItemSearchResultInfo(d.key, i)
+	local mine = ns.OwnInResults and ns.OwnInResults(d.key, nil, rows) or {}
+	for i, info in ipairs(rows) do
 		if i == 1 and info and info.itemLink and ns.Variants then ns.Variants.Learn(d.key, info.itemLink) end
 		if info and info.buyoutAmount and info.buyoutAmount > 0 then
 			local unit, q = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)
@@ -306,8 +314,9 @@ end
 
 local function ReadItem()
 	local d = buy.deal
-	pcall(RecordItemPrices, d)
-	local offer = ItemOffer(d)
+	local rows = ResultRows(d.key)
+	pcall(RecordItemPrices, d, rows)
+	local offer = ItemOffer(d, rows)
 	-- the cheapest auction of a check is kept: a click within a few seconds buys it at once
 	if offer then d.best, d.bestAt = offer.best, GetTime() else d.best = nil end
 	if buy.purpose == "check" then

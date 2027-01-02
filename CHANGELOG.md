@@ -20,7 +20,7 @@
 - **Groups: the profit counts the deposits of every try**, as many as your own pieces took until they were gone, no longer just one.
 - **Groups: "of the Gorilla" counts as sought after** by shamans and paladins.
 - **Faster sniping**: the quick round asks for up to 200 items that paid off before in a few seconds, no longer one by one, and runs before every round through the whole auction house. The pause between rounds can be set to 0 (Settings > Snipe).
-- **Fewer frame drops**: buying in Groups, posting, the full scan, collecting mail and the Snipe page do far less work per frame. The full scan does not take longer for it.
+- **Fewer frame drops**: buying in Groups, opening the auction house, posting, the full scan, collecting mail and the Snipe page do far less work per frame. The full scan does not take longer for it.
 
 ### Fixed
 

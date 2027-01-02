@@ -428,10 +428,24 @@ function handlers.AUCTION_HOUSE_CLOSED()
 end
 
 function handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
-	if not scan.active or ns.BrowseAnswer() then return end
+	if not scan.active or scan.paused and ns.BrowseAnswer() then return end
 	if scan.probe then return ns.ProbeAnswer() end
+	-- the whole list so far: after a pause for checks the next page comes this way. The rows read already are left out
+	-- (they were all judged again at every pause, 150 ms, Jan 2).
+	local list = AH.GetBrowseResults()
+	if ns.BrowseAnswer(list) then return end
 	scan.lastAt = GetTime()
-	Process(AH.GetBrowseResults())
+	local read, new = scan.rows or 0, list
+	if type(list) == "table" then
+		local last = list[read] and list[read].itemKey -- still the same list?
+		if last and last.itemID == scan.lastRow then
+			new = {}
+			for i = read + 1, #list do new[#new + 1] = list[i] end
+		end
+		scan.rows = #list
+		scan.lastRow = list[1] and list[#list].itemKey.itemID
+	end
+	Process(new)
 	ContinueScan()
 end
 
@@ -439,6 +453,9 @@ function handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added)
 	if not scan.active or ns.BrowseAnswer(added) then return end
 	if scan.probe then return ns.ProbeAnswer() end
 	scan.lastAt = GetTime()
+	if type(added) == "table" and added[1] then
+		scan.rows, scan.lastRow = (scan.rows or 0) + #added, added[#added].itemKey.itemID
+	end
 	Process(added)
 	ContinueScan()
 end

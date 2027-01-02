@@ -19,7 +19,6 @@ local _, ns = ...
 local floor, min = math.floor, math.min
 local ipairs, pairs, type = ipairs, pairs, type
 local L, Money = ns.L, ns.Money
-local AH = C_AuctionHouse
 local G = ns.Groups
 local db
 ns.ShareDB(function(value) db = value end)
@@ -174,10 +173,9 @@ end
 
 -- Its auctions were read (Buy.lua ItemOffer): the cheapest one, when it still is a find. One at a time: you sell one at
 -- a time, and the next identical auction caps what yours brings.
-function SG.Offer(d)
+function SG.Offer(d, rows)
 	local c, list = d.c, {}
-	for i = 1, AH.GetNumItemSearchResults(d.key) do
-		local info = AH.GetItemSearchResultInfo(d.key, i)
+	for _, info in ipairs(rows) do
 		if info and info.auctionID and (info.buyoutAmount or 0) > 0 and not info.containsOwnerItem and not ns.triedBids[info.auctionID]
 			and Same(c, d.key, info.itemLink) then
 			local unit, listed, quantity = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)

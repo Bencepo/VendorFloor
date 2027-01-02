@@ -129,10 +129,10 @@ describe("group finds on Snipe", function()
 		local own = Auction(73, 1500)
 		own.containsOwnerItem = true
 		auctions = { own }
-		assert.is_nil(SG.Offer(d))
+		assert.is_nil(SG.Offer(d, auctions))
 		d.key = { itemID = 501, itemLevel = 15, itemSuffix = 0 }
 		auctions = { Auction(74, 2000, "Cloak1 of the Owl") }
-		assert.is_nil(SG.Offer(d))
+		assert.is_nil(SG.Offer(d, auctions))
 	end)
 
 	it("off, or with prices too old, the round finds vendor finds only", function()

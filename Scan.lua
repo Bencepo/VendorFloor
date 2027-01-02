@@ -60,7 +60,7 @@ ns.StartScan = function()
 			d.stale = true
 		end
 	end
-	scan.quick = 0
+	scan.quick, scan.rows = 0, 0
 	Send(function() AH.SendBrowseQuery(BrowseQuery()) end)
 	SetStatus(L["Scanning …"])
 	ns.FindsChanged()
@@ -394,8 +394,7 @@ function ns.BrowseAnswer(added)
 	if not scan.resumeAt then return false end
 	scan.resumeAt = nil
 	-- a further page: the list goes on (asking for the whole list makes 30,000 rows anew, 16 MB, Jan 2)
-	if type(added) == "table" and added[1] then return false end
-	local results = AH.GetBrowseResults()
+	local results = type(added) == "table" and added[1] and added or AH.GetBrowseResults()
 	if type(results) ~= "table" or not results[1] then
 		ns.Log("scan resume: browse results gone after the item checks, scan ends (%d auctions read)", scan.seen or 0)
 		scan.partial = true

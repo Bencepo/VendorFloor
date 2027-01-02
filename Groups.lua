@@ -1125,7 +1125,8 @@ function G.facts.Warm()
 			at = at + G.WARM_BATCH
 			if Clock() - from >= BUDGET / 2 then break end
 		end
-		if keys[at] then C_Timer.After(0.02, Go) end
+		if keys[at] then return C_Timer.After(0.02, Go) end
+		G.stale.Ready() -- and the index of them, in slices too: the first Sell list built it in one frame (400 ms, Jan 2)
 	end
 	Go()
 end
@@ -1218,9 +1219,13 @@ end
 function G.stale.BuildStep()
 	local co = G.stale.building
 	if not co then return end
-	local outer = sliceAt
-	sliceAt = Clock()
-	local ok, err = coroutine.resume(co)
+	local outer, from = sliceAt, Clock()
+	local ok, err
+	repeat
+		sliceAt = Clock()
+		ok, err = coroutine.resume(co)
+		-- the Sell list waits for it: three slices a frame
+	until not (ok and G.stale.rush and coroutine.status(co) ~= "dead" and Clock() - from < BUDGET * 2)
 	sliceAt = outer
 	if not ok then
 		G.stale.building = nil

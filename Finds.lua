@@ -268,14 +268,25 @@ end
 -- so its tooltip is not read (the browse reads thousands of items).
 -- By item ID it is kept for the session: the game forgets item data within seconds, so every round through the
 -- auction house asked for thousands of items again, with an event each for every addon (Jan 2).
-local vendorKept = {}
+-- db.vendorOf (item ID -> copper, one game build): most rows of a round are told apart by it without any item data.
+local vendorKept = {} ---@type table<any, any>
+local build
+function ns.VendorTable()
+	build = build or tostring(GetBuildInfo and select(2, GetBuildInfo()) or "?")
+	if type(db.vendorOf) ~= "table" or db.vendorOf.build ~= build then db.vendorOf = { build = build } end
+	return db.vendorOf
+end
 local function VendorPrice(item, price)
-	local k = vendorKept[item]
+	local k = vendorKept[item] ---@type any
 	if not k then
 		local name, link, _, _, _, _, _, _, _, icon, sell = GetItemInfo(item)
 		if not name then return nil end
 		k = { sell or 0, name, link, icon }
-		if type(item) == "number" then vendorKept[item] = k end
+		if type(item) == "number" then
+			vendorKept[item] = k
+			local known = ns.VendorTable() ---@type table<any, any>
+			known[item] = k[1]
+		end
 	end
 	local sell, name, link, icon = k[1], k[2], k[3], k[4]
 	if sell > 0 and not (price and price >= sell) and NoVendor(item) then sell = 0 end
@@ -728,7 +739,8 @@ end
 local function Evaluate(result)
 	local key = result.itemKey
 	local id, price = key.itemID, result.minPrice
-	if IsIgnored(id) then return end
+	local known = ns.VendorTable()[id]
+	if known and price >= known or IsIgnored(id) then return end
 	local vendor, name, link, icon = VendorPrice(id, price)
 	if vendor == nil then
 		pendingInfo[id] = pendingInfo[id] or {}
