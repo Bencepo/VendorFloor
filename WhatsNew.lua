@@ -18,6 +18,7 @@ ns.WhatsNew = {
 	{ 1, "Groups: the profit counts the deposits of every try, as many as your own pieces took until they were gone, no longer just one." },
 	{ 1, "Groups: \"of the Gorilla\" counts as sought after by shamans and paladins." },
 	{ "h", "Fixed" },
+	{ 1, "Sell: gear no mail ever came for, such as after the realm went down, no longer stays on the books as held. A day later it is booked as sold when the game had told of the sale, else it is only taken off. A mail that still comes is not counted twice." },
 	{ 1, "Sell: after three days and three tries a single dear day no longer keeps a piece held that is listed below its cost." },
 	{ 1, "Sell: blue items and weapons nobody else lists are priced by their own steady price, not by similar items." },
 	{ 1, "Groups: an auction the latest full scan no longer found does not cap the price of similar items any more." },
@@ -64,4 +65,4 @@ ns.WhatsNew = {
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 }
-ns.WhatsNewSum = "511d7483"
+ns.WhatsNewSum = "5240cb79"

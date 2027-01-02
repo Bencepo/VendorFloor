@@ -26,7 +26,7 @@ local function Now() return time and time() or 0 end
 -- of the auction house as new sales.
 ---------------------------------------------------------------------------
 
-local KEEP = 2 * 86400 -- records of sales are kept this long (db.ownSold)
+local KEEP = 4 * 86400 -- records of sales are kept this long (db.ownSold): Sales.lua books one without a mail after a day
 
 local function Records()
 	local db = ns.db

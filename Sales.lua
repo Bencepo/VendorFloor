@@ -395,7 +395,7 @@ local function OnPost(loc, qty, unit, duration, commodity)
 	e.units = e.units + (qty or 1)
 	e.from = e.from or Day(time())
 	db.open = db.open or {}
-	local o = { id = id, name = name, unit = unitVal, at = time(), deposit = PostDeposit(loc, qty, duration, commodity, id), qty = commodity and qty or nil }
+	local o = { id = id, name = name, unit = unitVal, at = time(), char = ns.CharKey and ns.CharKey() or nil, deposit = PostDeposit(loc, qty, duration, commodity, id), qty = commodity and qty or nil }
 	o.key = ns.HistoryKey(id, name)
 	-- bought on Snipe for a merchant and posted instead (Better.lua): its sale counts for Snipe (Trade.lua)
 	local paid = db.paid and db.paid[o.key]
@@ -500,7 +500,7 @@ local function Purge()
 		local w, n = 0, 0
 		for i, o in ipairs(open) do
 			n = i
-			if now - o.at < KEEP then
+			if now - o.at < KEEP or ns.Lost.Waiting(o, now) then
 				w = w + 1
 				open[w] = o
 			end
@@ -754,9 +754,179 @@ function ns.FixDoubleSales()
 	if ns.Log then ns.Log("sales counted twice taken out: %d of %d mails", twins, mails) end
 end
 
+---------------------------------------------------------------------------
+-- Auctions without a mail (Ben, Jan 2: the realm was down on Dec 31 from about 16:05 to 19:00; of 28 pieces up then no
+-- mail ever came, neither sold nor expired, and they stayed on the books as held). Only gear bought to sell again, only
+-- when its latest post ended W.WAIT ago and it is nowhere: not in the bags, the bank, the mail or up. Then
+--   the game had told of its sale (db.ownSold): booked as sold at your price. Its mail, should it still come, is not
+--     counted again (db.soldAhead);
+--   else: off the books without a sale (db.vanished), and back on them when a mail tells of it or it turns up.
+-- The notice alone proves nothing: after that restart a piece "sold" at 16:00 came back unsold at 19:41.
+-- Checked after the whole inbox was read.
+---------------------------------------------------------------------------
+local W = { WAIT = 86400, KEEP = 32 * 86400, SAME = 6 * 3600, HOLD = 14 * 86400 }
+ns.Lost = W
+
+local function EndOf(o) return (o.at or 0) + (ns.SellHours and ns.SellHours(o.dur or 1) or 2) * 3600 end
+
+-- The latest post of its item, without any result since?
+local function Silent(o)
+	if o.hit or not o.key or not (ns.IsGearInstant and ns.IsGearInstant(o.id)) then return false end
+	for _, x in ipairs(db.open) do if x ~= o and x.key == o.key and (x.at or 0) > o.at then return false end end
+	local h = type(db.sellHist) == "table" and db.sellHist[o.key]
+	for _, x in ipairs(h and h.log or {}) do
+		if x[1] ~= "posted" and (x[3] or 0) > o.at then return false end
+	end
+	return true
+end
+
+-- Kept beyond KEEP until it is settled.
+function W.Waiting(o, now)
+	return now - (o.at or 0) < W.HOLD and type(db.paid) == "table" and db.paid[o.key or 0] ~= nil and Silent(o)
+end
+
+-- Where your pieces are, by full name: bags (any item) and the attachments of this mailbox.
+local function Around()
+	local have = {}
+	local function Saw(link)
+		local name = link and ns.LinkName(link)
+		if name and name ~= "" then have[name] = true end
+	end
+	local CC = C_Container
+	for _, bag in ipairs(CC and CC.GetContainerNumSlots and ns.BAGS or {}) do
+		for slot = 1, CC.GetContainerNumSlots(bag) or 0 do
+			local info = CC.GetContainerItemInfo(bag, slot)
+			if info then Saw(info.hyperlink) end
+		end
+	end
+	for i = 1, GetInboxItemLink and GetInboxNumItems() or 0 do
+		for a = 1, type(ATTACHMENTS_MAX_RECEIVE) == "number" and ATTACHMENTS_MAX_RECEIVE or 16 do Saw(GetInboxItemLink(i, a)) end
+	end
+	for _, u in pairs(type(db.ownUp) == "table" and db.ownUp or {}) do
+		for _, x in pairs(u.rows or {}) do if x.name then have[x.name] = true end end
+	end
+	return have
+end
+
+-- In the bank by its item ID (any suffix of it: better to wait than to take off too much)?
+local function Banked(id)
+	local count = C_Item and C_Item.GetItemCount or GetItemCount
+	if not count then return false end
+	local all, bags = CleanNum(count(id, true)), CleanNum(count(id))
+	return (all or 0) > (bags or 0)
+end
+
+-- This character posted it, and its auctions were read after that post ended.
+local function Mine(o)
+	local me = ns.CharKey and ns.CharKey()
+	local up = me and type(db.ownUp) == "table" and db.ownUp[me]
+	if not up or (up.at or 0) < EndOf(o) then return false end
+	if o.char then return o.char == me end
+	return next(up.rows or {}) ~= nil -- posts of before Jan 2 do not say who
+end
+
+-- The notice of the game that it sold, not followed by a mail.
+local function Notice(o)
+	for _, r in pairs(type(db.ownSold) == "table" and db.ownSold or {}) do
+		if type(r) == "table" and r.id == o.id and r.name == o.name and not r.mail and not r.booked and (r.amount or 0) > 0
+			and (r.qty or 1) == 1 and (not r.char or not ns.CharKey or r.char == ns.CharKey())
+			and r.at >= o.at - EARLY and r.at <= EndOf(o) + EARLY and abs(r.amount - (o.unit or 0)) <= 1 then return r end
+	end
+end
+
+local function Drop(list, keep)
+	for i = #list, 1, -1 do if not keep(list[i]) then tremove(list, i) end end
+end
+
+-- A mail of a piece taken off the books: as if nothing had happened, the mail then does its work.
+local function BackFor(name)
+	for i, x in ipairs(type(db.vanished) == "table" and db.vanished or {}) do
+		if x.name == name then
+			tremove(db.vanished, i)
+			ns.Paid.Back(x.key, x.gone, 1)
+			if x.o then db.open[#db.open + 1] = x.o end
+			return
+		end
+	end
+end
+
+-- The mail of a sale booked without it: returns its entry, which is used up.
+local function Ahead(name, unit, at)
+	for i, x in ipairs(type(db.soldAhead) == "table" and db.soldAhead or {}) do
+		if x.name == name and abs(x.at - at) <= W.SAME and (not unit or abs(x.unit - unit) <= 1) then return tremove(db.soldAhead, i) end
+	end
+end
+
+function W.Check(now)
+	now = now or time()
+	if not (db and type(db.open) == "table" and ns.Paid and type(db.paid) == "table" and GetInboxNumItems) then return end
+	local shown, total = GetInboxNumItems()
+	if total and total > (shown or 0) then return end -- more mails are waiting
+	db.soldAhead = type(db.soldAhead) == "table" and db.soldAhead or {}
+	db.vanished = type(db.vanished) == "table" and db.vanished or {}
+	Drop(db.soldAhead, function(x) return now - x.t < W.KEEP end)
+	Drop(db.vanished, function(x) return now - x.t < W.KEEP end)
+	local have, todo = Around(), {}
+	for i = #db.vanished, 1, -1 do
+		local x = db.vanished[i]
+		if have[x.name] and not db.paid[x.key] then -- not one bought since
+			tremove(db.vanished, i)
+			ns.Paid.Back(x.key, x.gone, 1)
+			ns.Print(L["Turned up again, back on your books: %s"]:format(x.name))
+		end
+	end
+	for _, o in ipairs(db.open) do
+		if db.paid[o.key or 0] and now - EndOf(o) >= W.WAIT and not have[o.name] and Silent(o) and Mine(o) and not Banked(o.id) then todo[#todo + 1] = o end
+	end
+	local sold, gone = {}, {}
+	for _, o in ipairs(todo) do
+		local r = Notice(o)
+		if r then
+			r.booked = now
+			local cost = ns.salesTest.Sold(o.name, r.amount, r.at, 1)
+			db.soldAhead[#db.soldAhead + 1] = { name = o.name, unit = r.amount, at = r.at, t = now, cost = cost }
+			sold[#sold + 1] = o.name
+		else
+			local key = o.key
+			local out = ns.Paid.Out(key, 1)
+			for i, x in ipairs(db.open) do if x == o then tremove(db.open, i) break end end
+			if out then
+				db.vanished[#db.vanished + 1] = { name = o.name, key = key, gone = out, o = o, t = now }
+				gone[#gone + 1] = o.name
+			end
+		end
+	end
+	if sold[1] then ns.Print(L["Sold, but no mail came. Booked at your price: %s"]:format(tconcat(sold, ", "))) end
+	if gone[1] then ns.Print(L["Neither sold nor back, no mail came. Taken off your books: %s"]:format(tconcat(gone, ", "))) end
+	if (sold[1] or gone[1]) and ns.Log then ns.Log("auctions without a mail: %d booked as sold, %d taken off", #sold, #gone) end
+	return #sold, #gone
+end
+
+-- Some seconds after the last reading of the inbox, never while it is being emptied.
+local due
+local function CheckSoon()
+	if due or not (C_Timer and C_Timer.After) then return end
+	due = true
+	C_Timer.After(5, function()
+		due = nil
+		if ns.Mailbox and ns.Mailbox.Running and ns.Mailbox.Running() then return CheckSoon() end
+		if not (MailFrame and MailFrame.IsShown and MailFrame:IsShown()) then return end -- closed: the inbox reads as empty
+		local ok, err = pcall(W.Check)
+		if not ok and ns.Log then ns.Log("auctions without a mail: %s", tostring(err)) end
+	end)
+end
+
+-- One mail that cannot be booked must not stop those after it.
+local function Book(fn, ...)
+	local ok, cost = pcall(fn, ...)
+	if ok then return cost end
+	if ns.Log then ns.Log("mail not booked: %s", tostring(cost)) end
+end
+
 local seenThisPass = {}
 
 local function ScanMail()
+	CheckSoon()
 	if not (db and db.open and db.open[1] and GetInboxNumItems and GetInboxHeaderInfo) then return end
 	local seenMail = db.seenMail
 	if not seenMail then
@@ -791,14 +961,17 @@ local function ScanMail()
 					local price = PositiveNum(bid) or PositiveNum(buyout)
 					local qty = PositiveNum(count)
 					local unit = price and qty and floor(price / qty + 0.5) or nil
-					local cost = Sold(itemName, unit, expires - SALE_MAIL_OFFSET, qty)
+					local early = Ahead(itemName, unit, expires - SALE_MAIL_OFFSET)
+					if not early then BackFor(itemName) end
+					local cost = early and early.cost or not early and Book(Sold, itemName, unit, expires - SALE_MAIL_OFFSET, qty) or nil
 					local before = type(prev) == "table" and prev.cost
 					if cost and (occ == 1 or before) then seenMail[key].cost = (before or 0) + cost end
 				else
 					local expiredName = EXPIRED_SUBJECT and subject:match(EXPIRED_SUBJECT)
 					if expiredName then
 						seenMail[key] = { n = occ, at = now }
-						Expired(expiredName, expires - MAIL_DAYS * 86400)
+						BackFor(expiredName)
+						Book(Expired, expiredName, expires - MAIL_DAYS * 86400)
 					end
 				end
 			end
