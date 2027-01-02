@@ -21,7 +21,7 @@ In these files and here, a newer decision wins over an older one. Also: `docs/AP
 ### Purchases and clicks
 - No automated purchases. Every purchase, bid, post and cancel is the player's click, one click per purchase. Scans, big finds and timers never buy.
 - Selecting never buys (Dec 30, a player bought a flip by clicking its row): `Select(d, button)` (Buy.lua) only gets a find ready (`MakeReady`) unless `button` is set, which only the gold button, its key and the small window's button do. Rows, the round and `ns.Gone` never pass it; a row click never buys. The button's text (`ns.BuyButtonState`) must always say what the click does.
-- Never start a purchase, bid or cancel from a `UI:Confirm` button: the game blocked `StartCommoditiesPurchase` there (ADDON_ACTION_BLOCKED, Dec 28; cause not proven, the question had been opened by /vf click). Search.lua `Guarded` keeps the yes in `S.overOk`; the next click on the big button buys.
+- Never start a purchase, bid or cancel from a `UI:Confirm` button: the game blocked `StartCommoditiesPurchase` there (ADDON_ACTION_BLOCKED, Dec 28; cause not proven, the question had been opened by /vf click). Search.lua `Guarded` keeps the yes in `S.overOk`; the next click on the big button buys. The same happened to `DeleteCursorItem` (Jan 2): Cheapest.lua keeps the yes for the stack, the next click on its trash button deletes.
 - Never register Send (mail) with `ns.GoldButton`, never resend mail by itself. The key and the macro never press Send or the small Snipe window's button.
 
 ### Items and prices

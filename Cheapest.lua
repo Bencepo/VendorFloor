@@ -285,7 +285,26 @@ local function DeleteNow(it)
 	DeleteCursorItem()
 end
 
+-- The game refuses DeleteCursorItem from the question's button (ADDON_ACTION_BLOCKED, Ben, Jan 2; the
+-- same as StartCommoditiesPurchase on Dec 28, Search.lua Guarded). So the yes is kept for this very
+-- stack for a short while, and the next click on its trash button deletes.
+local OK_TIME = 60 -- seconds a yes counts
+local deleteOk -- { id, bag, slot, count, link, at }
+
+local function Confirmed(it)
+	local ok = deleteOk
+	return ok and GetTime() - ok.at <= OK_TIME and ok.id == it.id and ok.bag == it.bag and ok.slot == it.slot
+		and ok.count == it.count and ok.link == it.link or false
+end
+
 function Cheap.Delete(it, onDone)
+	local yes = Confirmed(it)
+	deleteOk = nil -- a yes counts once, and never after a click on another stack
+	if yes then
+		DeleteNow(it)
+		if onDone then onDone() end
+		return
+	end
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if not (UI and UI.Confirm) then return end
 	local text = L["Delete %s ×%d? This cannot be undone."]:format(it.link or it.name or ("item:" .. it.id), it.count or 1)
@@ -294,12 +313,13 @@ function Cheap.Delete(it, onDone)
 		text = text .. "\n\n|cffff4040" .. ((it.quality or 0) >= RARE and L["Warning: this item is rare or better."]
 			or L["Warning: this stack is worth more than %s."]:format(Money(Cheap.WarnAbove()))) .. "|r"
 	end
+	text = text .. "\n\n" .. L["After Yes, click the trash button of this stack once more."]
 	UI:Confirm(ns.ui and ns.ui.T, {
 		title = "VendorFloor", key = "vfCheapDelete", text = text, width = 380,
-		accept = L["Delete"],
+		accept = YES, cancel = NO,
 		onAccept = function()
-			DeleteNow(it)
-			if onDone then onDone() end
+			deleteOk = { id = it.id, bag = it.bag, slot = it.slot, count = it.count, link = it.link, at = GetTime() }
+			Print(L["Confirmed: click the trash button once more to delete %s."]:format(it.link or it.name or ("item:" .. it.id)))
 		end,
 	})
 end

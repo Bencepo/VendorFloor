@@ -22,6 +22,7 @@ ns.WhatsNew = {
 	{ 1, "Fewer frame drops: buying in Groups, opening the auction house, posting, the full scan, collecting mail and the Snipe page do far less work per frame. The full scan does not take longer for it." },
 	{ 1, "Price history takes half the memory: it is packed once, in the background after login. The saved file gets smaller, too. /vf history unpack turns it back, needed before going back to an older version." },
 	{ "h", "Fixed" },
+	{ 1, "Cheapest bag items: Delete works again. The game blocked it from the question's button, so after Yes you click the trash button once more." },
 	{ 1, "Snipe: the text next to the ring at the top stands in the middle." },
 	{ 1, "Sell: gear no mail ever came for, such as after the realm went down, no longer stays on the books as held. A day later it is booked as sold when the game had told of the sale, else it is only taken off. A mail that still comes is not counted twice." },
 	{ 1, "Sell: after three days and three tries a single dear day no longer keeps a piece held that is listed below its cost." },
@@ -70,4 +71,4 @@ ns.WhatsNew = {
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 }
-ns.WhatsNewSum = "9ab852c6"
+ns.WhatsNewSum = "cb3384af"
