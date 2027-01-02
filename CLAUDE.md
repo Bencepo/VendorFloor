@@ -65,7 +65,7 @@ Wowhead data (wowhead.com/forever or similar) is allowed only for the Waylaid ta
 
 ## Ben's standing decisions (details in the area notes)
 
-- Profit sniping is about speed; a big find holds the round (Dec 25). Snipe finds are vendor finds only; gear to disenchant is its own group (Dec 29).
+- Profit sniping is about speed; a big find holds the round (Dec 25). Snipe finds are vendor finds, and with "Group finds" on (Jan 2, off by default) gear of your groups after them (`GroupSnipe.lua`); gear to disenchant is its own group (Dec 29).
 - No gold tied up for long: after 3 days a bought item may be offered at today's price or go to merchant/disenchant, loss shown (Dec 31).
 - One identical piece of gear up at a time (`ns.SellWaits`, `db.sellOne`; Dec 29). Never held only for lack of a buyer (Dec 29).
 - A tick in Groups is no precondition (none ticked = all); no watchlist items are ever "held back" (Dec 28).
@@ -134,7 +134,7 @@ Load order is the `.toc`; each file only needs the ones it works on. `Libs/` hol
 | `Export.lua` / `Community.lua` / `Comm.lua` | realm name, own prices for sharing, minimap button (right-click: Statistics) / community prices / price sharing in game (opt-in) |
 | `Lists.lua` / `Tooltip.lua` / `Cheapest.lua` / `Intro.lua` | extra and list windows / item tooltip lines / cheapest bag items / first steps |
 | `BuyKit.lua` / `SearchHistory.lua` / `Shopping.lua` / `History.lua` | Buy tab widgets (`Kit.Register`, `Kit.Table`) / search history / shopping lists, Search home / price history |
-| `GroupList.lua` / `Groups.lua` / `GroupsEdit.lua` / `GroupsMat.lua` / `GroupScan.lua` / `GroupLearn.lua` | group list / Groups tab / texts, folders, edit window / material groups / groups from the full scan, own groups / learning, held back |
+| `GroupList.lua` / `Groups.lua` / `GroupsEdit.lua` / `GroupsMat.lua` / `GroupScan.lua` / `GroupLearn.lua` / `GroupSnipe.lua` | group list / Groups tab / texts, folders, edit window / material groups / groups from the full scan, own groups / learning, held back / group finds on Snipe |
 | `Snipe.lua` / `DayBar.lua` | Snipe page, small window / bar for the day, merchant panel |
 | `Mailbox.lua` / `MailSend.lua` / `MailLetter.lua` | mailbox page / send / read letters |
 | `ItemCard.lua` / `Better.lua` / `Today.lua` | item card / worth more than the merchant pays / Today |

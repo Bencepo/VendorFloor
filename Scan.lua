@@ -255,7 +255,7 @@ local function RoundDone()
 		ns.quickMiss = (scan.quickHits or 0) > 0 and 0 or (ns.quickMiss or 0) + 1
 		scan.quickHits, scan.quick = 0, 0
 	end
-	local n = newFinds.vendor or 0
+	local n = (newFinds.vendor or 0) + (newFinds.group or 0)
 	wipe(newFinds)
 	SetStatus(L["Round done: %d items read, %d new finds."]:format(scan.seen, n))
 	if n > 0 then
@@ -332,7 +332,7 @@ function ns.UrgentPause()
 	local list = nil
 	for _, d in ipairs(queue) do
 		-- each candidate is looked at once per round
-		if d.urgentRound ~= scan.round and not d.dropped and d.vendor
+		if d.urgentRound ~= scan.round and not d.dropped and d.vendor and d.mode ~= "group" -- (those wait for the end)
 			and ns.Reaches(d.mode, d.vendor - (d.browsePrice or d.price or d.vendor), d.listed) then
 			d.urgentRound = scan.round
 			list = list or {}

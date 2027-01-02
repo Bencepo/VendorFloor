@@ -69,6 +69,7 @@ GroupsEdit.lua
 GroupsMat.lua
 GroupScan.lua
 GroupLearn.lua
+GroupSnipe.lua
 Snipe.lua
 DayBar.lua
 Mailbox.lua

@@ -201,6 +201,7 @@ end
 -- Single items: all auctions with a buyout below the vendor price.
 -- Bid-only auctions (buyoutAmount 0) are left out. best: the cheapest of them per unit.
 local function ItemOffer(d)
+	if d.mode == "group" then return ns.SnipeGroups.Offer(d) end
 	local best, count, profit = nil, 0, 0
 	local cap = ns.PriceCap()
 	for i = 1, AH.GetNumItemSearchResults(d.key) do
@@ -228,6 +229,14 @@ local function ItemOffer(d)
 	end
 	if not best then return nil end
 	return { unit = best.unit, count = count, profit = profit, best = best }
+end
+
+-- What stands in the status line when an item is ready for the click.
+local function ReadyText(d, b)
+	if d.mode == "group" then
+		return L["%s for %s, sells at about %s."]:format(b.link or d.link or d.name, Money(b.buyout), Money(d.c.price))
+	end
+	return L["%s ×%d for %s, vendor pays %s."]:format(b.link or d.link or d.name, b.quantity, Money(b.buyout), Money(b.vendor * b.quantity))
 end
 
 -- The complete list of a checked item is a fresh price for it, like in a full scan.
@@ -336,8 +345,7 @@ local function ReadItem()
 	buy.state = "item_ready"
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = best.auctionID, best.buyout, best.quantity, best.vendor, best.link
 	buy.grouped = best.grouped
-	SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(best.link or d.link or d.name, best.quantity,
-		Money(best.buyout), Money(best.vendor * best.quantity)))
+	SetStatus(ReadyText(d, best))
 	ns.FindsChanged()
 end
 
@@ -385,10 +393,14 @@ local function Action()
 			if GetTime() - p.at > 120 then pendingBuys[id] = nil end
 		end
 		pendingBuys[buy.auctionID] = { id = d.id, link = buy.link or d.link or d.name, qty = buy.qty, cost = buy.buyout, value = buy.vendor * buy.qty,
-			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key, gold = gold, deal = d }
+			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key, gold = gold, deal = d, c = d.c }
 		C_Timer.After(ns.SETTLE, function() ns.SettleBid(bid) end)
-		Print(L["Purchase sent: %s ×%d for %s (vendor pays %s)."]:format(buy.link or d.link or d.name, buy.qty,
-			Money(buy.buyout), Money(buy.vendor * buy.qty)))
+		if d.mode == "group" then
+			Print(L["Purchase sent: %s for %s (sells at about %s)."]:format(buy.link or d.link or d.name, Money(buy.buyout), Money(d.c.price)))
+		else
+			Print(L["Purchase sent: %s ×%d for %s (vendor pays %s)."]:format(buy.link or d.link or d.name, buy.qty,
+				Money(buy.buyout), Money(buy.vendor * buy.qty)))
+		end
 		buy.state, buy.t, buy.chain, buy.confirmed, buy.dbErrorAt = "bought", GetTime(), true, nil, nil
 		d.mine = true -- gone after this: bought by you, not missed (Snipe.lua ns.FindGone)
 	elseif state == "commodity_ready" then
@@ -479,8 +491,7 @@ local function MakeReady(d, age)
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = b.auctionID, b.buyout, b.quantity, b.vendor, b.link
 	buy.grouped = b.grouped
 	ns.Log("ready at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
-	SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(b.link or d.link or d.name, b.quantity,
-		Money(b.buyout), Money(b.vendor * b.quantity)))
+	SetStatus(ReadyText(d, b))
 	ns.FindsChanged()
 	return true
 end

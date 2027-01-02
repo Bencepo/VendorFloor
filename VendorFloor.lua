@@ -57,6 +57,7 @@ function ns.Tick()
 	ns.WarmTick(now)
 	ns.FullWantTick(now)
 	if ns.Snipe then ns.Snipe.KeepOn(now) end
+	if ns.SnipeGroups then ns.SnipeGroups.Tick(now) end
 	-- Watchdog: checks waiting and nothing happened for 30 s. The state goes to the purchase
 	-- log, then whatever holds the queue is let go.
 	local groups = ns.GroupsHold and ns.GroupsHold() or false
@@ -571,6 +572,7 @@ function ns.RecordPending(auctionID)
 	local p = pendingBuys[auctionID]
 	if not p then return end
 	pendingBuys[auctionID] = nil
+	if p.mode == "group" then return ns.SnipeGroups.Bought(p) end
 	-- the cheapest listing is yours now: below the merchant's price it says nothing about what the item sells for
 	local pk = p.mode == "vendor" and type(p.key) == "table" and ns.DealKey(p.key)
 	if pk and db.lows and db.lows[pk] and db.lows[pk][1] * (p.qty or 1) <= (p.value or 0) then db.lows[pk] = nil end

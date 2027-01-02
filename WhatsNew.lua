@@ -4,6 +4,7 @@ local _, ns = ...
 ns.WhatsNew = {
 	{ "h", "New" },
 	{ 1, "Groups: weapons and blue items by their own price. A weapon, a blue or an epic is valued by what this very item usually costs (from 3 days of prices on), no longer by the low end of its whole group. That low end is about the vendor price for weapons, so good weapons and blue items hardly ever showed up. Wild asking prices do not count: the price has to be steady, and the value is at most what most items of its kind cost. The tooltip says where the value comes from." },
+	{ 1, "Snipe: group finds. Switch on \"Group finds\" at the bottom of the Snipe page, and gear your groups look for shows there, too, when a round finds it cheap enough. It goes by the prices of your last full scan (up to 2 hours). Vendor finds go first, and purchases count for Buy > Groups. Off by default." },
 	{ 1, "Groups: the full scan keeps prices per suffix, so \"of the Monkey\" and \"of the Owl\" of one item have their own price history without a live search." },
 	{ 1, "Groups learn from what your sales bring: when your sales brought less than the finds were counted with, new finds are counted lower. It starts after 30 finished purchases, and details like slot, suffix or item only count once they foretold your sales better. The tooltip shows it." },
 	{ 1, "Groups: \"Max. per suffix\" counts for gear without a suffix, too: a single piece that costs more waits under Held back." },
@@ -68,4 +69,4 @@ ns.WhatsNew = {
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 }
-ns.WhatsNewSum = "88fa7439"
+ns.WhatsNewSum = "95a5ddfa"

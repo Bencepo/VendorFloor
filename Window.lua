@@ -353,6 +353,7 @@ end
 
 -- A find's tooltip: the item, how its worth comes about, units and profit.
 function ns.DealTip(owner, d)
+	if d.mode == "group" then return ns.SnipeGroups.Tip(owner, d) end
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:SetHyperlink(d.link or ("item:" .. d.id))
 	GameTooltip:AddLine(" ")
@@ -570,11 +571,11 @@ local function BuildUI()
 		tab:SetScript("OnClick", function()
 			db.tab, ns.offset = mode, 0
 			ns.cueClick = GetTime()
-			if ns.selected and (ns.selected.mode or "vendor") ~= mode then ns.selected = nil end
+			if ns.selected and ns.TabOf(ns.selected) ~= mode then ns.selected = nil end
 			-- a find of another tab still waiting for its buy click is let go: it would keep
 			-- the Scan button grey and continuous mode waiting on a tab that does not show it
 			local st = buy.state
-			if buy.deal and (buy.deal.mode or "vendor") ~= mode
+			if buy.deal and ns.TabOf(buy.deal) ~= mode
 				and (st == "item_ready" or st == "commodity_ready" or st == "quote_ok") then
 				if st == "quote_ok" then CancelQuote() end
 				ns.ResetBuy(L["Tab changed: the purchase waiting on the other tab was let go."])

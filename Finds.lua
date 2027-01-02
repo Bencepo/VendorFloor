@@ -526,7 +526,7 @@ end
 -- gone again within two minutes (someone else bought it), is where the big profits are.
 -- kind "found": a new find; "gone": a find vanished without your purchase.
 function ns.LearnFind(d, kind)
-	if not (d and d.id) then return end
+	if not (d and d.id) or d.mode == "group" then return end -- quick rounds look for vendor finds
 	local h = HotEntry(d.id, d.key, d.mode or "vendor")
 	if kind == "found" then
 		if ns.ShareFind then ns.ShareFind(d.id) end
@@ -664,6 +664,7 @@ local function Confirm(d, quiet)
 	local mode = d.mode or "vendor"
 	if mode == "vendor" then Watch(d.id) end
 	newFinds[mode] = (newFinds[mode] or 0) + 1
+	if mode == "group" then ns.SnipeGroups.Found() end
 	d.foundAt = GetTime()
 	ns.Alert("snipe")
 	if ns.LearnFind then ns.LearnFind(d, "found") end
@@ -747,6 +748,7 @@ local function Process(results)
 			Evaluate(result)
 		end
 	end
+	if ns.SnipeGroups then ns.SnipeGroups.Look(results) end
 end
 
 -- Set the least profit of a Snipe find, all its units together (copper). The list follows at once

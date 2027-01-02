@@ -238,7 +238,8 @@ function P.ToggleBig()
 end
 
 -- The switch with a tick for big finds.
-local function Chip(parent)
+-- o: text, on() and click(), box (the field behind it, or nil), tip(owner).
+local function Chip(parent, o)
 	local C = ns.C
 	local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
 	b:SetHeight(24)
@@ -250,31 +251,43 @@ local function Chip(parent)
 	b.icon:SetSize(20, 20)
 	b.icon:SetPoint("CENTER")
 	b.text = Kit.Text(b)
-	b.text:SetText(L["Big finds from"])
+	b.text:SetText(o.text)
 	b.text:SetPoint("LEFT", 26, 0)
 	b:SetWidth(ceil(b.text:GetStringWidth() + 34))
 	function b:Paint()
-		local on = ns.BigOn()
+		local on = o.on()
 		ns.Flat(self, on and C.panel or C.well, on and C.gold or C.line)
 		ns.Flat(self.box, C.well, on and C.gold or C.line)
 		self.icon:SetShown(on)
 		Kit.Color(self.text, on and C.text or C.muted)
-		local box = P.mins and P.mins.big
+		local box = o.box and P.mins and P.mins[o.box]
 		if box then
 			ns.Flat(box, C.well, on and C.gold or C.line)
 			box:SetAlpha(on and 1 or 0.5)
 		end
 	end
-	b:SetScript("OnClick", P.ToggleBig)
-	b:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Big finds"])
-		GameTooltip:AddLine(L["A vendor find with at least this profit, all its units together, is checked first and shown at once, with sound, ready for your click. The round waits up to 20 seconds and goes on afterwards."], 1, 1, 1, true)
-		GameTooltip:AddLine(L["Click: on or off."], 0.7, 0.7, 0.7, true)
-		GameTooltip:Show()
-	end)
+	b:SetScript("OnClick", o.click)
+	b:SetScript("OnEnter", o.tip)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	return b
+end
+
+local function BigTip(self)
+	GameTooltip:SetOwner(self, "ANCHOR_TOP")
+	GameTooltip:AddLine(L["Big finds"])
+	GameTooltip:AddLine(L["A vendor find with at least this profit, all its units together, is checked first and shown at once, with sound, ready for your click. The round waits up to 20 seconds and goes on afterwards."], 1, 1, 1, true)
+	GameTooltip:AddLine(L["Click: on or off."], 0.7, 0.7, 0.7, true)
+	GameTooltip:Show()
+end
+
+-- Finds of Buy > Groups on this page (GroupSnipe.lua).
+function P.ToggleGroups()
+	local SG = ns.SnipeGroups
+	if not SG.On() and not (type(db.groups) == "table" and db.groups[1]) then
+		ns.BuyStatus(L["You have no search groups yet: Buy > Groups."])
+		return ns.FindsChanged()
+	end
+	SG.Set(not SG.On())
 end
 
 -- Builds the page over the window's body (called from Window.lua once).
@@ -347,6 +360,15 @@ function P.Build(f)
 	best.profit:SetPoint("BOTTOMRIGHT", P.action, "BOTTOMLEFT", -18, 5)
 	best.name = Kit.Text(best, { template = "GameFontHighlightLarge" })
 	best.name:SetPoint("TOPLEFT", best.icon, "TOPRIGHT", 16, -10)
+	-- "Groups" behind the name of a group find
+	local tag = CreateFrame("Frame", nil, best, "BackdropTemplate")
+	tag.text = Kit.Text(tag, { color = C.gold, size = 10 })
+	tag.text:SetText(L["Groups"])
+	tag.text:SetPoint("CENTER")
+	tag:SetSize(ceil(tag.text:GetStringWidth() + 14), 17)
+	ns.Flat(tag, C.well, C.gold)
+	tag:Hide()
+	best.tag = tag
 	best.deal = Kit.Text(best, { template = "GameFontHighlight" })
 	best.deal:SetPoint("BOTTOMLEFT", best.icon, "BOTTOMRIGHT", 16, 10)
 	-- another way brings more than the merchant (Better.lua)
@@ -395,7 +417,7 @@ function P.Build(f)
 	line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
 	line:SetSize(1, 20)
 	line:SetPoint("LEFT", at, "RIGHT", 12, 0)
-	P.chip = Chip(foot)
+	P.chip = Chip(foot, { text = L["Big finds from"], on = ns.BigOn, click = P.ToggleBig, box = "big", tip = BigTip })
 	P.chip:SetPoint("LEFT", at, "RIGHT", 24, 0)
 	at = Box("big", P.chip, -1)
 	at:SetScript("OnEnter", function(self)
@@ -404,6 +426,9 @@ function P.Build(f)
 		GameTooltip:AddLine(L["The profit of a find, all its units together, from which it is shown at once. 0: none."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
+	P.groups = Chip(foot, { text = L["Group finds"], on = ns.SnipeGroups.On, click = P.ToggleGroups, tip = ns.SnipeGroups.ChipTip })
+	P.groups:SetPoint("LEFT", at, "RIGHT", 12, 0)
+	at = P.groups
 	P.gold = Kit.Text(foot, { justify = "RIGHT", color = C.muted })
 	P.gold:SetPoint("RIGHT", -12, 0)
 	P.gold:SetPoint("LEFT", at, "RIGHT", 12, 0)
@@ -507,12 +532,15 @@ function P.PaintBand()
 	P.track:SetShown(done ~= nil) -- no empty bar while nobody knows how long it takes
 	P.fill:SetShown(done ~= nil and done > 0)
 	if done then P.fill:SetWidth(max(done * min(room, 240), 1)) end
-	Kit.Fit(P.status, P.Line(left))
+	local groups = on and not full.active and ns.SnipeGroups.Line()
+	Kit.Fit(P.status, P.Line(left) .. (groups and " · " .. groups or ""))
 	P.PlaceBand()
 	P.go:SetText(on and L["Stop"] or L["Start sniping"])
 	if ns.FitButton then ns.FitButton(P.go, 120) end
 	P.go:SetEnabled(not full.active and ns.ahOpen and true or false)
 	P.chip:Paint()
+	P.groups:SetShown(ns.FeatureOn("buy"))
+	P.groups:Paint()
 	Kit.Fit(P.gold, L["Your gold: %s"]:format(ns.Money(GetMoney and GetMoney() or 0)))
 end
 
@@ -634,7 +662,8 @@ function P.Refresh(view, text, enabled)
 	P.list:SetPoint("BOTTOMRIGHT", low, "TOPRIGHT", 0, 8)
 	P.list:SetShown(listed)
 	for _, w in ipairs({ best.icon, best.what, best.profit, best.name, best.deal, P.action }) do w:SetShown(d ~= nil) end
-	local way = d and ns.Better and ns.Better.Of({ id = d.id, link = d.link or d.name, key = type(d.key) == "table" and d.key or nil, pk = d.pk,
+	local group = d and d.mode == "group" and d.c or nil
+	local way = d and not group and ns.Better and ns.Better.Of({ id = d.id, link = d.link or d.name, key = type(d.key) == "table" and d.key or nil, pk = d.pk,
 		commodity = d.commodity }, true) or nil
 	best.more:SetShown(way ~= nil)
 	best.name:ClearAllPoints()
@@ -642,17 +671,18 @@ function P.Refresh(view, text, enabled)
 	best.deal:ClearAllPoints()
 	best.deal:SetPoint("BOTTOMLEFT", best.icon, "BOTTOMRIGHT", 16, way and 22 or 10)
 	best.idle:SetShown(d == nil)
+	best.tag:SetShown(group ~= nil)
 	ns.Flat(best, ns.C.panel, d and ns.C.gold or ns.C.line)
 	if d then
 		best.icon:SetTexture(d.icon or 134400)
-		best.what:SetText(L["Certain profit"] .. (Each(d) and ", " .. Each(d) or ""))
+		best.what:SetText((group and L["Expected profit"] or L["Certain profit"]) .. (Each(d) and ", " .. Each(d) or ""))
 		best.profit:SetText(ns.Money(d.profit or 0))
 		P.action:SetText(text)
 		if ns.FitButton then ns.FitButton(P.action, 190) end
 		P.action:SetEnabled(enabled)
 		local side = P.action:GetWidth() + max(best.what:GetStringWidth() or 0, best.profit:GetStringWidth() or 0) + 16 + 64 + 16 + 16 + 18 + 16
 		local room = max((best:GetWidth() or 0) - side, 80)
-		best.name:SetWidth(room)
+		best.name:SetWidth(group and max(room - best.tag:GetWidth() - 10, 60) or room)
 		best.deal:SetWidth(room)
 		if way then
 			best.more:SetWidth(room)
@@ -660,7 +690,11 @@ function P.Refresh(view, text, enabled)
 		end
 		local n = d.count or 1
 		Kit.Fit(best.name, ns.ColouredName(d.link, d.name, d.id) .. (n > 1 and " |cff9d9180×" .. n .. "|r" or ""))
-		Kit.Fit(best.deal, "|cff9d9180" .. L["Buy"] .. "|r " .. ns.Money(d.price or 0) .. "   |cff9d9180" .. L["Vendor pays"] .. "|r " .. ns.Money(d.vendor or 0))
+		Kit.Fit(best.deal, "|cff9d9180" .. L["Buy"] .. "|r " .. ns.Money(d.price or 0) .. "   |cff9d9180" .. (group and L["Sells at about"] or L["Vendor pays"]) .. "|r " .. ns.Money(group and group.price or d.vendor or 0))
+		if group then
+			best.tag:ClearAllPoints()
+			best.tag:SetPoint("LEFT", best.name, "LEFT", min(best.name:GetStringWidth() or 0, best.name:GetWidth() or 0) + 10, 0)
+		end
 	else
 		local idle = best.idle
 		idle.title:SetText(P.Running() and L["Watching the auction house"] or L["No find right now"])
@@ -671,8 +705,8 @@ function P.Refresh(view, text, enabled)
 	for _, x in ipairs(view) do
 		if x ~= d then
 			rows[#rows + 1] = { icon = x.icon or 134400, link = x.link, itemID = x.id,
-				cells = { ns.ColouredName(x.link, x.name, x.id) or "?",
-					ns.CountText(x), ns.Money(x.price or 0), ns.Money(x.vendor or 0), ns.Money(x.profit or 0) },
+				cells = { (ns.ColouredName(x.link, x.name, x.id) or "?") .. (x.mode == "group" and "  " .. Kit.Hex(ns.C.gold) .. L["Groups"] .. "|r" or ""),
+					ns.CountText(x), ns.Money(x.price or 0), ns.Money(x.mode == "group" and x.c.price or x.vendor or 0), ns.Money(x.profit or 0) },
 				subs = Each(x) and { "", "", "", "", Each(x) } or nil,
 				onClick = function(_, button) P.Click(P.list, x, button) end,
 				dim = x.stale or nil,
@@ -809,7 +843,10 @@ local function Paint()
 	Kit.Fit(f.name, (ns.ColouredName(d.link, d.name, d.id) or "?") .. (n > 1 and " |cff9d9180×" .. n .. "|r" or ""), 11)
 	f.name:SetWordWrap((f.name.GetUnboundedStringWidth and f.name:GetUnboundedStringWidth() or f.name:GetStringWidth() or 0) > M.ROOM)
 	f.cost:SetText(ns.Money(d.price or 0))
-	f.pays:SetText(ns.Money(d.vendor or 0))
+	local group = d.mode == "group" and d.c or nil -- (GroupSnipe.lua)
+	f.pays:SetText(ns.Money(group and group.price or d.vendor or 0))
+	Kit.Fit(f.paysLabel, group and L["Sells at about"] or L["Vendor pays"])
+	Kit.Fit(f.what, group and L["Expected profit"] or L["Certain profit"])
 	Kit.Fit(f.line, Kit.Hex(Kit.GREEN) .. (finds == 1 and L["1 find"] or L["%d finds"]:format(finds)) .. "|r · " .. (color == Kit.GREEN and line or title))
 end
 
@@ -941,6 +978,7 @@ function M.Create()
 	local costLabel, paysLabel
 	f.cost, costLabel = Price(-101, L["Buy"])
 	f.pays, paysLabel = Price(-117, L["Vendor pays"])
+	f.paysLabel = paysLabel
 	f.line = Kit.Text(panel, { color = C.muted, width = M.ROOM })
 	f.line:SetPoint("TOPLEFT", 10, -135)
 	f.buy = ns.FlatButton(panel, M.ROOM, 34, "primary")

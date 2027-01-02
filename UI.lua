@@ -442,7 +442,7 @@ local function CountFinds(tab, view)
 	counts.vendor = 0
 	for _, d in ipairs(order) do
 		if Shown(d) then
-			local m = d.mode or "vendor"
+			local m = ns.TabOf(d)
 			if counts[m] ~= nil then counts[m] = counts[m] + 1 end
 			if view and m == tab then view[#view + 1] = d end
 		end

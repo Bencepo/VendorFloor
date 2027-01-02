@@ -2400,13 +2400,15 @@ local function Finish(run)
 			if most then ratio, total = by[most][1], by[most][2] else ratio, total = all, count end
 			G.comps[group] = G.Comparables(group, list)
 			local own = {} -- quality -> the ratios by suffix
-			found = G.Candidates(group, list, function(q, suffix)
+			local function Ratio(q, suffix)
 				if not (q and by[q]) then return all, count end
 				own[q] = own[q] or G.fit.Ratios(group, q)
 				local r = own[q][suffix]
 				if r then return r[1], r[2] end
 				return by[q][1], by[q][2]
-			end, total, G.comps[group])
+			end
+			found = G.Candidates(group, list, Ratio, total, G.comps[group])
+			if ns.SnipeGroups then ns.SnipeGroups.Collect(run, group, list, Ratio, total, G.comps[group]) end
 		end
 		G.found[group] = found
 		counts[group] = { ratio = ratio, total = total }

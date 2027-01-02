@@ -795,6 +795,7 @@ end
 -- Groups.lua Finish: these groups are evaluated.
 function X.Finished(run)
 	for _, group in ipairs(run.groups) do X.done[group] = true end
+	if ns.SnipeGroups then ns.SnipeGroups.Done(run.scan) end
 	if ns.FullLog and run.began then
 		ns.FullLog("groups, from the scan: %d groups in %.1f s, %.1f s of it waiting for items, %d slices, the slowest %.0f ms", #run.groups,
 			GetTime() - run.began, (run.loadedAt or run.began) - run.began, G.slices or 0, G.slowest or 0)
@@ -840,7 +841,9 @@ end
 function X.Check()
 	local root = G.page and G.page.root
 	if not ns.FeatureOn("buy") then return end
-	if not (ns.ahOpen and root and (root.IsVisible or root.IsShown)(root)) or G.run or G.loop.on then return end
+	-- (also hidden while Snipe shows group finds: GroupSnipe.lua)
+	local seen = root and (root.IsVisible or root.IsShown)(root) or ns.SnipeGroups and ns.SnipeGroups.On()
+	if not (ns.ahOpen and seen) or G.run or G.loop.on then return end
 	if ns.full and ns.full.active then return end
 	local scan = X.Here()
 	local r = G.result

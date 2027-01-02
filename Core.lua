@@ -127,6 +127,7 @@ end
 ns.CmpScore = function(x, y) return x.score > y.score end
 -- Big finds (BigFind.lua, round 23) go before everything else, the biggest first.
 ns.CmpQueue = function(a, b)
+	if (a.mode == "group") ~= (b.mode == "group") then return b.mode == "group" end -- vendor finds first
 	local ba, bb = ns.BigScore and ns.BigScore(a) or 0, ns.BigScore and ns.BigScore(b) or 0
 	if ba ~= bb then return ba > bb end
 	-- nil and false both mean "not a commodity": compared raw, nil ~= false made both orders
@@ -145,6 +146,7 @@ ns.CmpDeCount = function(a, b) return a.e.n > b.e.n end
 -- the list, so a change shows at once in both directions: raised, finds hide; lowered, they come back.
 local function Shown(d)
 	if ns.OverCap(d) then return false end -- above the max price per purchase (settings)
+	if d.mode == "group" then return ns.SnipeGroups.Shown(d) end
 	local net = db and ns.GetMin and ns.GetMin(d.mode, "net") or 0
 	local gain = d.profit or d.vendor and d.price and d.vendor - d.price
 	if net > 0 and gain and gain < net then return false end
@@ -152,12 +154,15 @@ local function Shown(d)
 	return ns.Worth(d.vendor, d.price, d.mode)
 end
 
+-- The tab a find stands on: Snipe shows those of your groups as well (GroupSnipe.lua).
+function ns.TabOf(d) return d.mode ~= "group" and d.mode or "vendor" end
+
 -- tab: that tab's finds instead ("vendor": Snipe's, whichever side shows).
 local function View(tab)
 	local list = {}
 	tab = tab or db and db.tab or "vendor"
 	for _, d in ipairs(order) do
-		if (d.mode or "vendor") == tab and Shown(d) then list[#list + 1] = d end
+		if ns.TabOf(d) == tab and Shown(d) then list[#list + 1] = d end
 	end
 	if ns.SortList then ns.SortList(list) end
 	return list
