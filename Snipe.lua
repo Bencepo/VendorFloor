@@ -316,13 +316,13 @@ function P.Build(f)
 	P.go:SetPoint("RIGHT", -12, 0)
 	P.go:SetScript("OnClick", function() if P.Running() then P.Stop() else P.Start() end end)
 	P.head = Kit.Text(band, { template = "GameFontHighlightLarge" })
-	P.head:SetPoint("TOPLEFT", P.ring, "TOPRIGHT", 13, 0)
+	P.head:SetPoint("TOPLEFT", P.ring, "RIGHT", 13, 18) -- (P.PlaceBand)
 	P.status = Kit.Text(band, { color = C.muted })
 	P.status:SetPoint("TOPLEFT", P.head, "BOTTOMLEFT", 0, -3)
 	local track = band:CreateTexture(nil, "ARTWORK")
 	track:SetColorTexture(C.well[1], C.well[2], C.well[3], 1)
 	track:SetSize(240, 3)
-	track:SetPoint("BOTTOMLEFT", P.ring, "BOTTOMRIGHT", 13, -2)
+	track:SetPoint("TOPLEFT", P.status, "BOTTOMLEFT", 0, -5)
 	local fill = band:CreateTexture(nil, "OVERLAY")
 	fill:SetColorTexture(Kit.GREEN[1], Kit.GREEN[2], Kit.GREEN[3], 1)
 	fill:SetHeight(3)
@@ -480,6 +480,16 @@ local function Each(d)
 	return (d.count or 0) > 1 and L["%s each"]:format(ns.Money(ns.UnitProfit(d))) or nil
 end
 
+-- The two lines stand in the middle of the band, with the bar below them when it shows (Ben, Jan 2: without the bar
+-- they stood too high).
+function P.PlaceBand()
+	local height = (P.head:GetStringHeight() or 0) + 3 + (P.status:GetStringHeight() or 0) + (P.track:IsShown() and 8 or 0)
+	local y = floor(height / 2 + 0.5)
+	if y == P.bandY then return end
+	P.bandY = y
+	P.head:SetPoint("TOPLEFT", P.ring, "RIGHT", 13, y)
+end
+
 function P.PaintBand()
 	local C = ns.C
 	local on, green = P.Running(), Kit.GREEN
@@ -498,6 +508,7 @@ function P.PaintBand()
 	P.fill:SetShown(done ~= nil and done > 0)
 	if done then P.fill:SetWidth(max(done * min(room, 240), 1)) end
 	Kit.Fit(P.status, P.Line(left))
+	P.PlaceBand()
 	P.go:SetText(on and L["Stop"] or L["Start sniping"])
 	if ns.FitButton then ns.FitButton(P.go, 120) end
 	P.go:SetEnabled(not full.active and ns.ahOpen and true or false)
