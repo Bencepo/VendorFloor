@@ -65,4 +65,29 @@ describe("full scan evaluation", function()
 		assert.is_false(full.active)
 		assert.is_nil(full.fin)
 	end)
+
+	it("reads the waiting auctions of one item over several frames and misses none", function()
+		T.StartFull()
+		local full, asked = T.Full(), {}
+		local list = {}
+		for i = 0, N - 1 do list[#list + 1] = i end
+		-- one item with a hundred auctions; every third has no complete data yet
+		local complete = false
+		env.C_AuctionHouse.GetReplicateItemInfo = function(i)
+			asked[i] = (asked[i] or 0) + 1
+			return nil, nil, 1, 1, true, 1, 0, 0, 0, 500, 0, false, nil, "Seller", nil, 0, 7000, complete or i % 3 ~= 0
+		end
+		full.pend, full.pendN = { [7000] = list }, N
+		local tries = 1
+		while not ns.FullRetry(7000, clock + 20) and tries < 100 do tries = tries + 1 end
+		assert.is_true(tries > 1 and tries < 100)
+		for i = 0, N - 1 do assert.equal(1, asked[i]) end
+		assert.equal(34, full.pendN)
+		assert.equal(34, #full.pend[7000])
+		complete = true
+		while not ns.FullRetry(7000, clock + 20) do end
+		assert.equal(0, full.pendN)
+		assert.is_nil(full.pend[7000])
+		assert.equal(N, #full.items["7000:0:0:0"].a)
+	end)
 end)

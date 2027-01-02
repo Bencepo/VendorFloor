@@ -53,6 +53,7 @@ end
 
 -- Sets a text and shrinks the font until it fits its width (texts are never cut, Ben's rule).
 function Kit.Fit(fs, text, minSize)
+	if ns.Fitted(fs, text or "", minSize or 8) then return end
 	fs:SetText(text or "")
 	local font, size, flags = fs:GetFont()
 	fs.vfSize = fs.vfSize or size
@@ -64,6 +65,7 @@ function Kit.Fit(fs, text, minSize)
 		size = size - 1
 		fs:SetFont(font, size, flags)
 	end
+	ns.Fitted(fs, text or "", minSize or 8, font, size, w)
 end
 
 local function Fade(tex, toRight, c)

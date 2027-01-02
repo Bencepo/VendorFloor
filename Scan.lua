@@ -18,6 +18,27 @@ local RemoveDeal, SaveFinds, VendorPrice, newFinds = ns.RemoveDeal, ns.SaveFinds
 -- Scan: the whole auction house item list, page by page
 ---------------------------------------------------------------------------
 
+-- Where a round's time goes, for /vf debug (Ben, Jan 2: sniping has to get faster): db.roundLog, the last 60 rounds.
+-- checks without an answer and their seconds ("silent"), the pages read, the whole round.
+local round = {}
+function ns.RoundNote(what, secs)
+	round[what] = (round[what] or 0) + 1
+	round[what .. "S"] = (round[what .. "S"] or 0) + (secs or 0)
+end
+local function RoundStart()
+	wipe(round)
+	round.at = GetTime()
+end
+local function RoundLog()
+	if not (round.at and db) then return end
+	local log = type(db.roundLog) == "table" and db.roundLog or {}
+	db.roundLog = log
+	log[#log + 1] = ("%s %s %.1f s: %d checks, %d without answer (%.1f s), %d auctions, pause %s s"):format(date("%d.%m. %H:%M:%S"),
+		scan.quick == 1 and "quick" or "list", GetTime() - round.at, round.check or 0, round.silent or 0, round.silentS or 0, scan.seen or 0, tostring(db.interval))
+	while #log > 60 do table.remove(log, 1) end
+	round.at = nil
+end
+
 ns.StartScan = function()
 	if not ns.ahOpen then
 		Print(L["The auction house must be open."])
@@ -27,6 +48,7 @@ ns.StartScan = function()
 	scan.active, scan.seen, scan.nextAt, scan.lastAt = true, 0, nil, GetTime()
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial, scan.checked = false, nil, nil, false, 0
 	scan.round = scan.round + 1
+	RoundStart()
 	if db.loop and ns.Snipe then ns.Snipe.on = true end
 	ns.tries = 0
 	wipe(queue)
@@ -108,6 +130,7 @@ local function StartQuick()
 	if not queue[1] then return false end
 	scan.checkTotal, scan.seen, scan.checked = #queue, 0, 0
 	scan.quick = 1
+	RoundStart()
 	SetStatus(L["Quick round: checking %d items, %d of them paid off before …"]:format(#queue, hot))
 	ns.FindsChanged()
 	ns.PumpCheck()
@@ -134,6 +157,7 @@ ns.NextRound = function()
 end
 
 local function RoundDone()
+	RoundLog()
 	if scan.quick == 1 then
 		ns.quickMiss = (scan.quickHits or 0) > 0 and 0 or (ns.quickMiss or 0) + 1
 		scan.quickHits, scan.quick = 0, 0

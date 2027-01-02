@@ -17,6 +17,8 @@
 - **Groups: dear gear needs more room**. From 2g on a piece has to be at least 38% below its group price: with less it tied up much gold and earned little. Weapons and blue items valued by their own price are left out of that.
 - **Groups: the profit counts the deposits of every try**, as many as your own pieces took until they were gone, no longer just one.
 - **Groups: "of the Gorilla" counts as sought after** by shamans and paladins.
+- **Faster sniping**: an item that is gone already no longer holds the round up for more than two seconds, and the pause between rounds can be set to 0 (Settings > Snipe).
+- **Fewer frame drops**: buying in Groups, posting, the full scan, collecting mail and the Snipe page do far less work per frame. The full scan does not take longer for it.
 
 ### Fixed
 

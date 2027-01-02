@@ -29,7 +29,7 @@ ns.ResetBuy = function(msg)
 	wipe(buy)
 	if msg then SetStatus(msg) end
 	-- after buying, scanning goes on almost at once
-	if db.loop and ns.ahOpen and ns.ui and ns.ui:IsShown() and not queue[1] then scan.nextAt = GetTime() + 1 end
+	if db.loop and ns.ahOpen and ns.ui and ns.ui:IsShown() and not queue[1] then scan.nextAt = GetTime() + min(db.interval or 1, 1) end
 	ns.FindsChanged()
 end
 
@@ -58,6 +58,7 @@ ns.Verify = function(d, purpose)
 	ns.Log("search %s (%s, key %s:%s:%s)", tostring(d.name), purpose, tostring(d.key and d.key.itemID), tostring(d.key and d.key.itemLevel), tostring(d.key and d.key.itemSuffix))
 	Send(function() AH.SendSearchQuery(d.key, SORTS, true) end)
 	if purpose == "check" then
+		ns.RoundNote("check")
 		SetStatus(L["Checking: %s (%d left)"]:format(d.link or d.name or "?", #queue))
 		ns.UpdateProgress()
 	else

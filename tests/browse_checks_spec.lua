@@ -143,6 +143,55 @@ describe("checks during the browse", function()
 		assert.equal("Reading auctions: 6; 6 finds waiting", label) -- 5 retries + the sixth
 	end)
 
+	-- Ben, Jan 2: an item with no auctions left brings no results, each such check waited 1.2 s, twice
+	local function Silent(answer)
+		env.items[7200] = { name = "Gone Relic", quality = 1, classID = 15, sell = 900 }
+		page = { Result(7200, 50) }
+		T.StartScan()
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		full = true
+		if answer then
+			env.now = env.now + 0.1
+			T.handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED()
+		end
+	end
+
+	it("lets a check go soon after an answer without results", function()
+		Silent(true)
+		env.now = env.now + 0.2
+		T.Tick()
+		assert.equal("verifying", T.Buy().state)
+		env.now = env.now + 0.1
+		T.Tick()
+		assert.is_nil(T.Buy().state)
+		-- the second try waits longer: the first answer may have belonged to another message
+		T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+		assert.same({ 7200, 7200 }, sent.search)
+		T.handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED()
+		env.now = env.now + 0.4
+		T.Tick()
+		assert.equal("verifying", T.Buy().state)
+		env.now = env.now + 0.3
+		T.Tick()
+		assert.is_nil(T.Buy().state)
+		assert.equal(2, #sent.search)
+		assert.truthy(db.roundLog[1]:find("2 checks, 2 without answer", 1, true))
+	end)
+
+	it("waits the whole time without any answer, and reads results that came without their event", function()
+		Silent(false)
+		env.now = env.now + 1
+		T.Tick()
+		assert.equal("verifying", T.Buy().state)
+		T.handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED()
+		AH.HasSearchResults, AH.HasFullItemSearchResults = function() return true end, function() return true end
+		AH.GetNumItemSearchResults = function() return 1 end
+		AH.GetItemSearchResultInfo = function() return { auctionID = 9, buyoutAmount = 50, quantity = 1 } end
+		env.now = env.now + 0.3
+		T.Tick()
+		assert.equal(1, #T.Deals())
+	end)
+
 	it("waits for the player's purchase before it checks and resumes", function()
 		env.items[7002] = { name = "Shiny Relic", quality = 1, classID = 15, sell = 900 }
 		page = { Result(7002, 50) }

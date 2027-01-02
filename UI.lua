@@ -386,34 +386,46 @@ local function RefreshOwnAuctions()
 end
 
 -- The frames counted, to know a second redraw in the same one (stays 0 in the automated tests).
-local frameNo, sellDrawn, sellAgain = 0, nil, false
+local frameNo, sellOn, sellAgain = 0, false, false
 if CreateFrame then
-	CreateFrame("Frame"):SetScript("OnUpdate", function() frameNo = frameNo + 1 end)
+	ns.frameCounter = CreateFrame("Frame")
+	ns.frameCounter:SetScript("OnUpdate", function() frameNo = frameNo + 1 end)
 end
 
 function ns.RefreshSellTab()
 	local page = ns.SellPage()
 	if page == "stats" then return ns.RefreshStats() end
 	if page == "auctions" then return RefreshOwnAuctions() end
-	if frameNo > 0 and sellDrawn == frameNo then
-		-- a post draws the list two or three times in one frame, each time with every price worked out anew
-		-- (up to 144 ms, Ben, Dec 29): the first one shows, the last state follows in the next frame
+	if frameNo > 0 and sellOn then
+		-- the list is on screen: what happens in this frame (a post asks two or three times, each with every price
+		-- worked out anew, up to 144 ms, Ben, Dec 29) is drawn once, in the next one. The button says it at once.
 		ns.cachedView, ns.cachedCraft, ns.cachedSell = ns.sell.rows, false, true
+		local text, enabled = ns.SellActionState()
+		ns.ui.action:SetText(text)
+		ns.ui.action:SetEnabled(enabled)
 		if not sellAgain then
 			sellAgain = true
 			C_Timer.After(0, function()
 				sellAgain = false
-				if db.tab == "sell" and ns.SellPage() == "sell" then ns.RefreshWindow() end
+				if not (sellOn and ns.ui:IsShown() and db.tab == "sell" and ns.SellPage() == "sell") then return end
+				ns.Timed("sell list", ns.DrawSell)
 			end)
 		end
 		return
 	end
-	sellDrawn = frameNo
+	sellOn = true
+	ns.DrawSell()
+end
+
+function ns.DrawSell()
+	ns.sell.keep = frameNo > 0
 	local rows, flips = ns.SellRefresh()
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(L["Nothing in your bags to post on the auction house. Items you can post appear here, your Market Flips purchases first."])
+	ns.sell.drawing = true
 	ns.RenderRows()
+	ns.sell.drawing = nil
 	-- again: reading the bags can move the selection to another row
 	if ns.UpdateRestock then ns.UpdateRestock(true) end
 	if ns.PlaceSummary then ns.PlaceSummary(true) end
@@ -469,6 +481,7 @@ ns.Refresh = function()
 	if ns.ui.side then ns.ui.side:Update() end -- the number of finds next to Snipe
 	-- the Sell side's pages (#113): its tab is "sell" whichever page shows
 	local page = ns.SellPage()
+	if curTab ~= "sell" or page ~= "sell" then sellOn = false end
 	for _, key in ipairs(ns.SIDE_TABS.sell) do
 		local tab = ns.ui.tabs[key]
 		if tab then

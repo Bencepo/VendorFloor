@@ -602,9 +602,10 @@ end
 -- posts in taken are skipped (already matched to another auction). Of several commodity posts at
 -- that price the one of qty units goes first: each stack has its own deposit. name: only posts of
 -- this variant (its full name), when there is one.
-function ns.OpenPostFor(id, unit, taken, qty, name)
+function ns.OpenPostFor(id, unit, taken, qty, name, index)
 	local open = db and db.open
 	if not open then return nil end
+	open = index and (index[id] or {}) or open
 	if name then
 		local named = false
 		for _, o in ipairs(open) do if o.id == id and o.name == name and not (taken and taken[o]) then named = true end end
@@ -621,6 +622,17 @@ function ns.OpenPostFor(id, unit, taken, qty, name)
 		end
 	end
 	return same or any
+end
+
+-- The open posts by item ID, for a caller that asks for many (Auctions.lua: 88 auctions against 454 posts).
+function ns.OpenPosts()
+	local by = {}
+	for _, o in ipairs(db and db.open or {}) do
+		local list = by[o.id] or {}
+		by[o.id] = list
+		list[#list + 1] = o
+	end
+	return by
 end
 
 -- A post that ran out or was cancelled lost its deposit (#96): the share of the Snipe units in it comes off the
@@ -863,6 +875,28 @@ function ns.SoldSince(since)
 	return sold
 end
 
+-- The inbox tells of every take two or three times: read once a frame. While the mailbox collects only the books are
+-- kept that closely (a new mail must be counted before its gold is taken), the sums and the count once a second.
+ns.inboxReaders = ns.inboxReaders or {} -- (Trade.lua is loaded before this file)
+local readers, reading, readAt = ns.inboxReaders, false, nil
+function ns.InboxRead()
+	reading = false
+	pcall(ScanMail)
+	local now = GetTime()
+	if ns.Mailbox and ns.Mailbox.Running() and readAt and now - readAt < 1 then return end
+	readAt = now
+	for _, fn in ipairs(readers) do pcall(fn) end
+end
+-- Before a take: a mail must be in the books before its gold is out (an emptied one shows 0).
+function ns.InboxNow() if reading then ns.InboxRead() end end
+local function InboxSoon()
+	if reading then return end
+	if not (C_Timer and C_Timer.After) then return ns.InboxRead() end
+	reading = true
+	C_Timer.After(0, function() if reading then ns.InboxRead() end end)
+end
+ns.InboxSoon = InboxSoon
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("MAIL_INBOX_UPDATE")
 events:RegisterEvent("PLAYER_LOGIN")
@@ -878,7 +912,7 @@ events:SetScript("OnEvent", function(_, event)
 			Purge()
 		end
 	else
-		pcall(ScanMail)
+		InboxSoon()
 	end
 end)
 

@@ -92,6 +92,7 @@ local function BeginFull(phase)
 	full.active, full.phase, full.t0 = true, phase, GetTime()
 	full.began = full.t0
 	full.items, full.player, full.keys = {}, UnitName("player"), {}
+	full.links = {}
 	full.pend, full.pendIds, full.pendN, full.ready = {}, {}, 0, {}
 	full.prevLast = db.lastFull
 	db.lastFull = time()
@@ -299,7 +300,10 @@ local function FullRecord(index, lenient)
 	if unit < 1 then return true end
 	-- the item key of plain items depends on the item only: made once per scan, not per auction
 	local gear = link and equipLoc and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
-	local cached = not gear and full.keys and full.keys[itemID]
+	-- (that of a piece of gear on its link: most gear auctions repeat a link of this scan)
+	local cache, by = full.keys, itemID ---@type any, any
+	if gear then cache, by = full.links, link end
+	local cached = cache and cache[by]
 	local key, plain, pk
 	if cached then
 		key, plain, pk = cached[1], cached[2], cached[3]
@@ -308,7 +312,7 @@ local function FullRecord(index, lenient)
 		pk = DealKey(key)
 		-- a random-suffix variant's link teaches its bonus IDs (Variants.lua: DPS in the Buy side)
 		if gear and ns.Variants then ns.Variants.Harvest(itemID, link, key and key.itemLevel) end
-		if not gear and full.keys then full.keys[itemID] = { key, plain, pk } end
+		if cache then cache[by] = { key, plain, pk } end
 	end
 	local it = full.items[pk]
 	if not it then
@@ -336,22 +340,33 @@ local function FullRecord(index, lenient)
 	return true
 end
 
+local FULL_CHECK = 10 -- auctions between two looks at the clock
+
 -- Read the waiting auctions of one item again. Every auction is tried: gear variants of one
 -- item load one by one, so one auction still waiting says nothing about the others.
-function ns.FullRetry(itemID)
+-- stop: debugprofilestop time (nil: no limit). A commodity can have thousands of auctions: the rest of
+-- them waits for the next frame (list.at: the next one to read, list.kept: how many still wait). true: all tried.
+function ns.FullRetry(itemID, stop)
 	local list = full.pend and full.pend[itemID]
-	if not list then return end
-	local write, n, lenient = 0, #list, full.lenient
-	for j = 1, n do
+	if not list then return true end
+	local write, n, lenient = list.kept or 0, #list, full.lenient
+	for j = list.at or 1, n do
 		local idx = list[j]
-		if not FullRecord(idx, lenient) then
+		if FullRecord(idx, lenient) then
+			full.pendN = full.pendN - 1
+		else
 			write = write + 1
 			list[write] = idx
 		end
+		if stop and j < n and j % FULL_CHECK == 0 and debugprofilestop() >= stop then
+			list.at, list.kept = j + 1, write
+			return false
+		end
 	end
 	for j = write + 1, n do list[j] = nil end
-	full.pendN = full.pendN - (n - write)
+	list.at, list.kept = nil, nil
 	if write == 0 then full.pend[itemID] = nil end
+	return true
 end
 
 
@@ -362,7 +377,7 @@ local function BeginFinish()
 	local total = 0
 	for _ in pairs(full.items or {}) do total = total + 1 end
 	full.phase, full.fin = "finishing", { stage = 1, found = {}, wish = {}, total = total, done = 0 }
-	full.keys = nil
+	full.keys, full.links = nil, nil
 	wipe(matCache)
 	SetStatus(L["Full scan: evaluating %d auctions …"]:format(full.count or 0))
 	ns.UpdateProgress()
@@ -437,17 +452,21 @@ local function FinishSteps(stop)
 	if not (fin and items) then return false end
 	local step = fin.stage == 1 and PriceItem or nil
 	while fin.stage <= 2 do
-		local pk, n = fin.cursor, 0
+		local pk, work = fin.cursor, 0
 		while true do
 			local it
 			pk, it = next(items, pk)
 			if pk == nil then break end
 			if step then step(pk, it) else JudgeItem(fin, pk, it) end
-			n = n + 1
+			work = work + 10 + #it.a
 			fin.done = (fin.done or 0) + 1 -- the button's share (ns.FullFraction)
-			if stop and n % 20 == 0 and debugprofilestop() >= stop then
-				fin.cursor = pk
-				return false
+			-- 20 items or fewer: one alone can have thousands of auctions to sort
+			if stop and work >= 200 then
+				work = 0
+				if debugprofilestop() >= stop then
+					fin.cursor = pk
+					return false
+				end
 			end
 		end
 		fin.stage, fin.cursor, step = fin.stage + 1, nil, nil
@@ -455,8 +474,16 @@ local function FinishSteps(stop)
 	return true
 end
 
+-- Reading an auction makes the game tell of the list again, up to 2,000 times a frame: nobody here needs that while
+-- the scan reads. On again once it is done; opening the auction house switches all its events on anyway.
+function ns.ListEvents(on)
+	local ev = ns.events
+	if ev then pcall(on and ev.RegisterEvent or ev.UnregisterEvent, ev, "REPLICATE_ITEM_LIST_UPDATE") end
+end
+
 -- 3. into the lists
 local function FinishLists()
+	ns.ListEvents(true)
 	Mark("done")
 	ns.FullLog("done after %.0f s (%d auctions)", GetTime() - (full.began or GetTime()), full.count or 0)
 	full.active, full.phase = false, nil
@@ -752,6 +779,7 @@ local function FullTick(now)
 			full.count, full.stableAt = n, now
 		elseif now - full.stableAt > 2 then
 			full.phase, full.index, full.uiAt = "reading", 0, 0
+			ns.ListEvents(false)
 			ns.fullListRead, db.fullRead = full.count, full.count
 			Mark("list complete")
 			ns.FullLog("%d auctions there after %.1f s", full.count or 0, now - (full.began or now))
@@ -776,7 +804,7 @@ local function FullTick(now)
 				full.pendN = full.pendN + 1
 			end
 			i = i + 1
-			if stop and i % 50 == 0 and debugprofilestop() >= stop then break end
+			if stop and i % FULL_CHECK == 0 and debugprofilestop() >= stop then break end
 		end
 		full.index = i
 		if full.index >= full.count then
@@ -806,8 +834,7 @@ local function FullTick(now)
 		local stop = debugprofilestop and (debugprofilestop() + 8)
 		-- 1. items the client just reported
 		for id in pairs(full.ready) do
-			full.ready[id] = nil
-			ns.FullRetry(id)
+			if ns.FullRetry(id, stop) then full.ready[id] = nil end
 			if stop and debugprofilestop() >= stop then break end
 		end
 		-- 2. a sweep over the rest, item by item within the frame budget, then a short pause
@@ -826,7 +853,7 @@ local function FullTick(now)
 					c, full.sweepAt = 1, now
 					break
 				end
-				if pend[ids[c]] then ns.FullRetry(ids[c]) end
+				if pend[ids[c]] and not ns.FullRetry(ids[c], stop) then break end -- goes on here
 				c, checked = c + 1, checked + 1
 				if stop and debugprofilestop() >= stop then break end
 			end
