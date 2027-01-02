@@ -62,6 +62,7 @@ describe("full scan progress on the Full scan pill", function()
 			paints[#paints + 1] = { at = env.now, state = self.state, share = self.share }
 		end
 
+		ns.db.fullRead = N -- the last scan: the share is counted from the start, while the list still arrives
 		T.StartFull()
 		T.handlers.REPLICATE_ITEM_LIST_UPDATE()
 		local full = T.Full()
@@ -90,7 +91,7 @@ describe("full scan progress on the Full scan pill", function()
 			end
 		end
 		assert.is_false(full.active)
-		assert.is_true(seen.reading and seen.loading and seen.finishing)
+		assert.is_true(seen.arriving and seen.loading and seen.finishing)
 
 		-- monotonic, from 0 up to nearly 1, with many values in between
 		assert.is_true(shares[1] < 0.3)
