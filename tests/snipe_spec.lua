@@ -304,6 +304,31 @@ describe("the Snipe page", function()
 		assert.equal("shop", ns.Side())
 	end)
 
+	it("Craft profits in the profession window opens Crafting, from every page", function()
+		ns.ui.IsVisible = function() return true end
+		local function Opens(from)
+			ns.OpenTab("craft")
+			P.Mini.Update()
+			assert.equal("craft", ns.db.tab, from)
+			assert.equal("shop", ns.ShownSide(), from)
+			assert.is_false(P.panel:IsShown(), from) -- lay over the recipes
+			assert.is_false(ns.shop.panel:IsShown(), from)
+			assert.is_true(ns.shop.craftBar:IsShown(), from)
+		end
+		ns.db.loop, ns.scan.active = true, true
+		Opens("Snipe")
+		Opens("Crafting itself")
+		ns.SetSide("buy")
+		assert.is_true(P.panel:IsShown())
+		assert.is_false(ns.shop.craftBar:IsShown())
+		P.Mini.Update()
+		assert.is_false(P.Mini.Shown())
+		ns.SetSide("sell")
+		Opens("Sell")
+		ns.SetSide("shop")
+		Opens("Buy")
+	end)
+
 	it("today's purchases are one line; a click opens at most five, the latest first", function()
 		local now = os.time()
 		env.time = function() return now end

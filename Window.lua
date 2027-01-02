@@ -1089,6 +1089,11 @@ end
 function ns.OpenTab(mode)
 	local side = mode == "craft" and "shop" or ns.SideOf(mode)
 	if not ns.SideOn(side) then return ns.FeatureOffLine(side == "shop" and "buy" or side) end
+	-- Crafting the way its tab opens it: with only the tab noted, the page shown before stayed over the recipes
+	if mode == "craft" then
+		ns.ShowCraft()
+		return ShowWindow()
+	end
 	if ns.SideOf(mode) ~= ns.Side() then ns.SetSide(ns.SideOf(mode)) end
 	db.tab, ns.offset = mode, 0
 	ShowWindow()
