@@ -175,7 +175,7 @@ describe("checks during the browse", function()
 		T.Tick()
 		assert.is_nil(T.Buy().state)
 		assert.equal(2, #sent.search)
-		assert.truthy(db.roundLog[1]:find("2 checks, 2 without answer", 1, true))
+		assert.truthy(db.roundLog[1]:find("2 checks, 0 finds, 0 gone before the check, 2 without answer", 1, true))
 	end)
 
 	it("waits the whole time without any answer, and reads results that came without their event", function()
@@ -193,10 +193,36 @@ describe("checks during the browse", function()
 	end)
 
 	-- Ben, Jan 2: 30 checks one by one took 16.6 s; one query answers for 50 items
+	it("the quick round takes the best 100 every time and the others in turn", function()
+		ns.Sources.On = function() return false end
+		local asked, seen = {}, {}
+		AH.SearchForItemKeys = function(keys) for _, k in ipairs(keys) do asked[#asked + 1] = k.itemID end end
+		db.watch = {}
+		for i = 1, 400 do
+			env.items[20000 + i] = { name = "Ware " .. i, quality = 1, classID = 7, sell = 500 }
+			db.watch[20000 + i] = { hits = 1000 - i }
+		end
+		full = true
+		for _ = 1, 3 do
+			asked = {}
+			assert.is_true(T.StartQuick())
+			for _ = 1, 4 do
+				page = { Result(20001, 900) }
+				T.handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+			end
+			assert.equal(200, #asked)
+			for i = 1, 100 do assert.equal(20000 + i, asked[i]) end
+			for _, id in ipairs(asked) do seen[id] = true end
+			assert.is_false(T.Scan().active)
+		end
+		for i = 1, 400 do assert.is_true(seen[20000 + i]) end
+	end)
+
 	describe("the quick round asks for many items at once", function()
 		local asked
 		before_each(function()
 			asked, db.watch, db.loop, db.interval = {}, {}, true, 0
+			ns.Sources.On = function() return false end -- the parts of the list: sources_spec.lua
 			AH.SearchForItemKeys = function(keys)
 				local ids = {}
 				for _, k in ipairs(keys) do ids[#ids + 1] = k.itemID end

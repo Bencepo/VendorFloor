@@ -83,7 +83,7 @@ function ns.Tick()
 	-- a search of the Buy side under way: the Profit scan and its checks wait (#119 4a, Search.lua)
 	if ns.shop and ns.shop.Tick(now) then return end
 	if ns.PauseTick(now) then return end
-	if scan.probe and ns.ProbeTick(now) then return end
+	if scan.probe and ns.ProbeTick(now) or scan.part and ns.PartTick(now) then return end
 	if scan.active and not scan.paused and ns.sentAt and now - ns.sentAt > SEND_TIMEOUT then
 		if ns.tries < 3 and ns.lastSend then
 			ns.tries = ns.tries + 1
@@ -405,7 +405,8 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	if buy.state == "quote_ok" or buy.state == "quoting" then CancelQuote() end
 	wipe(buy)
 	ns.pendingSend, ns.sentAt = nil, nil
-	scan.active, scan.nextAt, scan.probe = false, nil, nil
+	scan.active, scan.nextAt, scan.probe, scan.part = false, nil, nil, nil
+	ns.Sources.Forget()
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	if ns.Snipe then
 		ns.Snipe.Mini.Reset()
@@ -589,6 +590,7 @@ function ns.RecordPending(auctionID)
 	local p = pendingBuys[auctionID]
 	if not p then return end
 	pendingBuys[auctionID] = nil
+	ns.Sources.Ended(p.deal, "bought")
 	if p.mode == "group" then return ns.SnipeGroups.Bought(p) end
 	-- the cheapest listing is yours now: below the merchant's price it says nothing about what the item sells for
 	local pk = p.mode == "vendor" and type(p.key) == "table" and ns.DealKey(p.key)
@@ -697,6 +699,7 @@ function handlers.COMMODITY_PURCHASE_SUCCEEDED()
 	ns.RecordBuy(d.id, buy.qty, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor", d.link or d.name)
 	ns.WishBought(d.id, buy.qty, d.mode)
 	ns.LearnBuy(d.id, d.key, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor")
+	ns.Sources.Ended(d, "bought")
 	if buy.left then
 		-- only part of it bought: the rest stays in the list, the next click checks it again
 		d.count, d.profit = buy.left.count, buy.left.profit
@@ -871,6 +874,7 @@ local function DebugState()
 	-- the last tries, also those before a /reload
 	local log = type(db.fullLog) == "table" and db.fullLog or {}
 	for i = max(#log - 14, 1), #log do ns.Print("full log: " .. log[i]) end
+	for _, line in ipairs(ns.Sources.Lines()) do ns.Print(line) end
 	-- where the time of the rounds goes, and VendorFloor's own slow moments
 	for name, lines in pairs({ round = db.roundLog, slow = db.slowLog }) do
 		for i = max(#lines - 19, 1), #lines do ns.Print(name .. ": " .. lines[i]) end

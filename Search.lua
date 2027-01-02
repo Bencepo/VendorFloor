@@ -449,7 +449,7 @@ function S.Tick(now)
 			if ns.queue[1] then
 				ns.BuyStatus(L["Sniping goes on."])
 			elseif ns.StartScan then
-				ns.StartScan()
+				if ns.Sources.On() then ns.NextRound() else ns.StartScan() end
 			end
 		end
 	end

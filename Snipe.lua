@@ -169,6 +169,7 @@ function ns.FindGone(d)
 	for i = #gone, 1, -1 do
 		if gone[i].k == d.k and gone[i].price == d.price then table.remove(gone, i) end
 	end
+	ns.Sources.Ended(d, "gone")
 	table.insert(gone, 1, { k = d.k, id = d.id, name = d.name, link = d.link, icon = d.icon, price = d.price,
 		vendor = d.vendor, count = d.count, at = GetTime() })
 end

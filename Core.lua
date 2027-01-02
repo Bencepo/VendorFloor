@@ -531,11 +531,11 @@ end
 
 local SORTS = { { sortOrder = PRICE_SORT, reverseSort = false } }
 
--- The item list to read: all of it.
-local function BrowseQuery()
+-- The item list to read: all of it, or one class ({ classID, subClassID }, Sources.lua).
+local function BrowseQuery(class)
 	local qualities = { "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality",
 		"EpicQuality", "LegendaryQuality", "ArtifactQuality" }
-	local classes = {}
+	local classes = class and { { classID = class.classID, subClassID = class.subClassID } } or {}
 	local filters = {}
 	for _, name in ipairs(qualities) do
 		local value = Enum.AuctionHouseFilter and Enum.AuctionHouseFilter[name]

@@ -153,6 +153,7 @@ local function FinishCheck(d, offer)
 		end
 	else
 		if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
+		if not deals[d.k] then ns.RoundNote("lost") end
 		if deals[d.k] then
 			ns.LearnFind(d, "gone")
 			ns.FindGone(d)

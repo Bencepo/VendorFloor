@@ -31,21 +31,48 @@ local function RoundStart()
 end
 local function RoundLog()
 	if not (round.at and db) then return end
+	ns.Sources.Done(scan.src, GetTime() - round.at, scan.seen or 0, round.partial)
 	local log = type(db.roundLog) == "table" and db.roundLog or {}
 	db.roundLog = log
-	log[#log + 1] = ("%s %s %.1f s: %d checks, %d without answer (%.1f s), %d auctions, pause %s s"):format(date("%d.%m. %H:%M:%S"),
-		scan.quick == 1 and "quick" or "list", GetTime() - round.at, round.check or 0, round.silent or 0, round.silentS or 0, scan.seen or 0, tostring(db.interval))
-	while #log > 60 do table.remove(log, 1) end
+	log[#log + 1] = ("%s %s %.1f s: %d checks, %d finds, %d gone before the check, %d without answer (%.1f s), %d auctions"):format(date("%d.%m. %H:%M:%S"),
+		scan.src or (scan.quick == 1 and "quick" or "whole"), GetTime() - round.at, round.check or 0, round.find or 0, round.lost or 0, round.silent or 0, round.silentS or 0, scan.seen or 0)
+	while #log > 200 do table.remove(log, 1) end
 	round.at = nil
 end
 
-ns.StartScan = function()
+-- The next query of a part of the list (Sources.lua). false: none left.
+local function PartNext()
+	local p = scan.part
+	local q = table.remove(p.todo, 1)
+	if not q then return false end
+	p.q, p.more, scan.rows, scan.lastRow, scan.lastAt = q, nil, 0, nil, GetTime()
+	Send(function() AH.SendBrowseQuery(BrowseQuery(q)) end)
+	ns.UpdateProgress()
+	return true
+end
+
+-- A class without auctions may not answer at all: on with the next one.
+function ns.PartTick(now)
+	local p = scan.part
+	if scan.paused or not ns.sentAt or ns.pendingSend or (scan.rows or 0) > 0 or now - ns.sentAt <= ns.Sources.WAIT then return false end
+	ns.sentAt = nil
+	ns.Sources.Empty(p.q)
+	if not PartNext() then ns.FinishScan() end
+	return true
+end
+
+-- part: only that part of the list (Sources.lua); nil: all of it.
+ns.StartScan = function(part)
 	if not ns.ahOpen then
 		Print(L["The auction house must be open."])
 		return
 	end
 	if buy.state or full.active then return end
+	local todo = part and ns.Sources.Queries(part)
+	if not (todo and todo[1]) then part = nil end
 	scan.active, scan.seen, scan.nextAt, scan.lastAt, scan.probe = true, 0, nil, GetTime(), nil
+	scan.part = part and { part = part, todo = todo } or nil
+	ns.Sources.Start(part and part.key or "whole")
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial, scan.checked = false, nil, nil, false, 0
 	scan.round = scan.round + 1
 	RoundStart()
@@ -57,17 +84,17 @@ ns.StartScan = function()
 	local now = GetTime()
 	for _, d in ipairs(order) do
 		if not (d.fullAt and now - d.fullAt < FULL_COOLDOWN) then
-			d.stale = true
+			d.stale = not part or ns.Sources.Holds(part, d.id)
 		end
 	end
 	scan.quick, scan.rows = 0, 0
-	Send(function() AH.SendBrowseQuery(BrowseQuery()) end)
+	if not (part and PartNext()) then Send(function() AH.SendBrowseQuery(BrowseQuery()) end) end
 	SetStatus(L["Scanning …"])
 	ns.FindsChanged()
 end
 
 ns.StopScan = function(msg)
-	scan.active, scan.nextAt, scan.probe = false, nil, nil
+	scan.active, scan.nextAt, scan.probe, scan.part = false, nil, nil, nil
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	ns.pendingSend, ns.sentAt = nil, nil
 	if msg then SetStatus(msg) end
@@ -133,7 +160,23 @@ function ns.ProbeTick(now)
 	return false
 end
 
+-- The best TOP items every time, the other 700 or so in turn: all of them come up within a few rounds.
+ns.PROBE.TOP = 100
+local turn = 0
+local function InTurn(list)
+	local top, most = ns.PROBE.TOP, ns.PROBE.MOST
+	if #list <= most then return list end
+	local out, rest = {}, #list - top
+	for i = 1, top do out[i] = list[i] end
+	for _ = top + 1, most do
+		out[#out + 1] = list[top + 1 + turn % rest]
+		turn = turn + 1
+	end
+	return out
+end
+
 local function StartProbe(list)
+	list = InTurn(list)
 	local keys, ids, hot = {}, {}, 0
 	for _, c in ipairs(list) do
 		if #keys >= ns.PROBE.MOST then break end
@@ -148,7 +191,8 @@ local function StartProbe(list)
 	scan.active, scan.seen, scan.nextAt = true, 0, nil
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial, scan.checked = false, nil, nil, false, 0
 	scan.quick = 1
-	scan.probe = { todo = keys, ids = ids }
+	scan.probe, scan.part = { todo = keys, ids = ids }, nil
+	ns.Sources.Start("quick")
 	if db.loop and ns.Snipe then ns.Snipe.on = true end
 	ns.tries = 0
 	wipe(pendingInfo)
@@ -237,6 +281,15 @@ ns.NextRound = function()
 	scan.rounds = (scan.rounds or 0) + 1
 	-- asking for 200 items at once takes some 3 s, the whole item list 40: the best items before every list
 	if CanProbe() then
+		-- what brings the most finds per second comes up the most (Sources.lua)
+		if ns.Sources.On() then
+			local part = ns.Sources.Next(true)
+			if part and part.key == "quick" then
+				if StartQuick() then return end
+				part = ns.Sources.Next(false)
+			end
+			return ns.StartScan(part)
+		end
 		if scan.rounds % 2 == 1 and StartQuick() then return end
 		return ns.StartScan()
 	end
@@ -266,7 +319,8 @@ end
 
 local function FinishScan()
 	local partial, urgentChecked = scan.partial, scan.checked or 0
-	scan.active, ns.sentAt, scan.probe = false, nil, nil
+	scan.active, ns.sentAt, scan.probe, scan.part = false, nil, nil, nil
+	round.partial = partial
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	if partial then
 		for _, d in ipairs(order) do d.stale = false end
@@ -310,6 +364,14 @@ end
 local function ContinueScan()
 	ns.sentAt, ns.tries = nil, 0
 	if AH.HasFullBrowseResults() then
+		local p = scan.part
+		if p and (scan.rows or 0) == 0 then ns.Sources.Empty(p.q) end
+		if p and p.todo[1] then
+			-- strong finds of this class first, then the next class
+			p.more = true
+			if not ns.UrgentPause() then PartNext() end
+			return
+		end
 		FinishScan()
 	elseif not ns.UrgentPause() then
 		AskMore()
@@ -380,6 +442,11 @@ end
 function ns.ResumeScan()
 	local now = GetTime()
 	scan.paused, scan.urgent, scan.resumeAt, scan.lastAt = false, nil, now, now
+	if scan.part and scan.part.more then
+		scan.resumeAt = nil -- a query of its own, nothing to go on with
+		PartNext()
+		return
+	end
 	AskMore()
 end
 

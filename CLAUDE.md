@@ -119,6 +119,7 @@ Load order is the `.toc`; each file only needs the ones it works on. `Libs/` hol
 | `Core.lua` | constants, defaults, shared state, money formatting, log, query sending (`Send`), `ns.FitLine` |
 | `Variants.lua` | links of random-suffix variants (suffix by bonus ID) |
 | `Finds.lua` | candidates, find list, watch list, hot items, `ns.MINS`, `DealKey` |
+| `Sources.lua` | parts of the item list, which round is next, what became of each find |
 | `Scan.lua` / `Buy.lua` / `BigFind.lua` | browse, quick and watchlist rounds / checking and buying / big finds |
 | `Prices.lua` / `Targets.lua` | price history, usual and believable prices (`ns.Robust`) / what you paid (`ns.Paid`), group books |
 | `MarketHistory.lua` | daily lows for Market Flips |

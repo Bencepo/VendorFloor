@@ -28,6 +28,7 @@ MarketHistory.lua
 Core.lua
 Variants.lua
 Finds.lua
+Sources.lua
 Scan.lua
 Buy.lua
 BigFind.lua

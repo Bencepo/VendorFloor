@@ -301,9 +301,16 @@ end
 local SINGLE_CLASS = { [1] = true, [2] = true, [4] = true, [9] = true, [17] = true }
 
 -- The stack size of an item (1 for a class that never stacks), nil when unknown.
+-- (kept by item ID: asked for every auction of a listing)
+local stackKept = {} ---@type table<any, any>
 local function StackOf(item)
+	local id = type(item) == "string" and tonumber(item:match("item:(%d+)")) or item
+	if stackKept[id] then return stackKept[id] end
 	local stack = select(8, GetItemInfo(item))
-	if type(stack) == "number" and stack > 0 then return stack end
+	if type(stack) == "number" and stack > 0 then
+		if type(id) == "number" then stackKept[id] = stack end
+		return stack
+	end
 	local classID = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(item))
 	if classID and SINGLE_CLASS[classID] then return 1 end
 	return nil
@@ -679,6 +686,7 @@ local function Confirm(d, quiet)
 	d.foundAt = GetTime()
 	ns.Alert("snipe")
 	if ns.LearnFind then ns.LearnFind(d, "found") end
+	if ns.Sources then ns.Sources.Found(d) end
 end
 
 -- Every candidate is checked against its real auctions before it is listed: an item
