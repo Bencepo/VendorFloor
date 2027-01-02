@@ -65,9 +65,24 @@ describe("group finds on Snipe", function()
 		assert.equal("group 502", Queue())
 	end)
 
-	it("weapons whose suffix the list does not tell are left out", function()
+	it("weapons are told by the suffix number of the list, which the scan's own key lacks", function()
 		FullScan()
-		assert.is_nil((SG.Prices().by[601] or {})[0])
+		local of = SG.Prices().by[601]
+		assert.is_nil(of[0])
+		assert.equal("Gladius of the Bear", of[12].name)
+		ns.Process({ Row(601, 0, 3000), Row(601, 12, 3000) })
+		assert.equal("group 601", Queue())
+		assert.equal(12, ns.queue[1].key.itemSuffix)
+		SG.Told()
+		assert.matches("2 weapon rows of the list looked up, 1 with suffix", ns.db.fullLog[#ns.db.fullLog])
+	end)
+
+	it("a suffix with two numbers is known by both, one without a number is left out", function()
+		ns.db.suffixText.text = { [12] = " of the Bear", [22] = "of the Bear" }
+		FullScan()
+		local of = SG.Prices().by[601]
+		assert.equal(of[12], of[22])
+		for num, w in pairs(of) do assert.equal("Gladius of the Bear", w.name, num) end
 	end)
 
 	it("below the merchant's price it is a vendor find, and those go first", function()

@@ -1721,7 +1721,6 @@ local tr = {
 	["Waylaid Crates"] = "Waylaid Crates",
 	["Waylaid"] = "Waylaid",
 	["Waylaid: best options"] = "Waylaid: best options",
-	["Weapons with a suffix are mostly left out: the auction house's list does not name it."] = "Weapons with a suffix are mostly left out: the auction house's list does not name it.",
 	["Weapons"] = "Weapons",
 	["Weapons, armour and jewelry less than this far below the group price are left out. From %s on it is at least %d %%: dear pieces earned little with less. Weapons and blue items valued by their own price are left out of that."] = "Weapons, armour and jewelry less than this far below the group price are left out. From %s on it is at least %d %%: dear pieces earned little with less. Weapons and blue items valued by their own price are left out of that.",
 	["Week from %s"] = "Week from %s",

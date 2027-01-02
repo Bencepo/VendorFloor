@@ -319,6 +319,8 @@ end
 
 local function FinishScan()
 	local partial, urgentChecked = scan.partial, scan.checked or 0
+	local key = scan.part and scan.part.part.key or "weapons"
+	if not partial and key == "weapons" and ns.SnipeGroups then ns.SnipeGroups.Told() end -- all weapons of the list were read
 	scan.active, ns.sentAt, scan.probe, scan.part = false, nil, nil, nil
 	round.partial = partial
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
