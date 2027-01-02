@@ -133,6 +133,15 @@ describe("full scan, read while the list arrives", function()
 		SameFinds()
 	end)
 
+	it("does not wait for \"all info\" once the list is complete", function()
+		loads = false -- never comes for a third of them
+		Start(1000)
+		local ended
+		Frames(300, function() if not T.Full().active then ended = ended or env.now end end)
+		assert.is_true(ended < 3) -- the list counts as complete after 2 s
+		SameFinds()
+	end)
+
 	it("counts the share against the last full scan, without one the button waits", function()
 		Start(1000)
 		Frames(25)

@@ -862,6 +862,7 @@ local function FullTick(now)
 			full.count, full.stableAt = n, now
 		elseif now - full.stableAt > 2 then
 			if Moved() then ReadAgain() end
+			full.ahead = full.index > 0
 			full.phase, full.uiAt = "reading", 0
 			ns.fullListRead, db.fullRead = full.count, full.count
 			Mark("list complete")
@@ -877,6 +878,9 @@ local function FullTick(now)
 		if full.index >= full.count then
 			full.phase, full.loadT, full.progressT, full.cursor, full.sweepAt = "loading", now, now, 1, 0
 			Mark("read")
+			-- read while the list arrived, most auctions have had their time for "all info": no wait for it. Those
+			-- whose item is not loaded are still waited for.
+			full.lenient = full.ahead or nil
 			full.pendStart = full.pendN -- the share of item data loaded counts from here
 			SetStatus(L["Full scan: reading %d of %d auctions …"]:format(full.index, full.count))
 			full.uiAt = now
