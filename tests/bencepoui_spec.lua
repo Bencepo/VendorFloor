@@ -28,9 +28,9 @@ local function Plain(text)
 end
 
 describe("BencepoUI", function()
-	it("is minor 38", function()
+	it("is minor 39", function()
 		local _, minor = Load()
-		assert.are.equal(38, minor)
+		assert.are.equal(39, minor)
 	end)
 
 	it("SettingsApply fills an existing table in place, so controls bound to it keep working (minor 36)", function()
@@ -432,7 +432,7 @@ describe("BencepoUI", function()
 			assert.are.equal(0, crest.headBar.ct[4]) -- no colour: nothing changes
 			assert.are.equal(37, compact.headBar.h)
 			assert.are.equal(24, compact.headFade.h) -- then it fades into the background colour
-			assert.are.equal(36, crest.headFade.h)
+			assert.are.equal(24, crest.headFade.h) -- no tabs, no compact: the compact header (minor 39)
 			look.bg = { 1, 1, 1 }
 			UI:SetLook(look) -- live, no reload
 			for _, w in ipairs({ crest, compact }) do

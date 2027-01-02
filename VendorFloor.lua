@@ -57,6 +57,7 @@ function ns.Tick()
 	ns.WarmTick(now)
 	ns.FullWantTick(now)
 	if ns.Snipe then ns.Snipe.KeepOn(now) end
+	if ns.SnipeGroups then ns.SnipeGroups.Tick(now) end
 	-- Watchdog: checks waiting and nothing happened for 30 s. The state goes to the purchase
 	-- log, then whatever holds the queue is let go.
 	local groups = ns.GroupsHold and ns.GroupsHold() or false
@@ -82,6 +83,7 @@ function ns.Tick()
 	-- a search of the Buy side under way: the Profit scan and its checks wait (#119 4a, Search.lua)
 	if ns.shop and ns.shop.Tick(now) then return end
 	if ns.PauseTick(now) then return end
+	if scan.probe and ns.ProbeTick(now) or scan.part and ns.PartTick(now) then return end
 	if scan.active and not scan.paused and ns.sentAt and now - ns.sentAt > SEND_TIMEOUT then
 		if ns.tries < 3 and ns.lastSend then
 			ns.tries = ns.tries + 1
@@ -128,7 +130,9 @@ function ns.Tick()
 		ns.ReadResults()
 		return
 	end
-	if state == "verifying" and buy.purpose == "check" and not ns.pendingSend and ns.sentAt and now - ns.sentAt > CHECK_TIMEOUT then
+	if state == "verifying" and buy.purpose == "check" and ns.EmptyAnswer(now) then
+		if ns.ResultsReady(buy.deal) then return ns.ReadResults() end -- held results come without an event
+		ns.RoundNote("silent", now - ns.sentAt)
 		FinishCheck(buy.deal, false)
 	elseif state == "verifying" and not ns.pendingSend and now - buy.t > BUY_SILENT then
 		-- No answer to a purchase check: the auction house sends none for a search without
@@ -196,8 +200,10 @@ function ns.PruneDB()
 	local priceCutoff = Today() - MARKET_DAYS
 	if type(db.prices) == "table" then
 		for pk, h in pairs(db.prices) do
-			if type(pk) ~= "string" or pk:find("^table:") or type(h) ~= "table" then
+			if type(pk) ~= "string" or pk:find("^table:") or not ns.Days.Is(h) then
 				db.prices[pk] = nil
+			elseif type(h) == "string" then
+				db.prices[pk] = ns.Days.Since(h, priceCutoff + 1)
 			else
 				local kept = false
 				for d, v in pairs(h) do
@@ -222,11 +228,7 @@ function ns.PruneDB()
 	-- the daily lows of items not seen for as long as they count (group searches keep thousands)
 	if type(db.lowDays) == "table" then
 		for pk, days in pairs(db.lowDays) do
-			local kept = false
-			for d in pairs(type(days) == "table" and days or {}) do
-				if type(d) == "number" and d > priceCutoff then kept = true else days[d] = nil end
-			end
-			if not kept then db.lowDays[pk] = nil end
+			db.lowDays[pk] = ns.Days.Since(days, priceCutoff + 1)
 		end
 	end
 	if type(db.buyNow) == "table" then
@@ -264,6 +266,7 @@ ns.AH_EVENTS = {
 	REPLICATE_ITEM_LIST_UPDATE = true,
 	AUCTION_HOUSE_BROWSE_FAILURE = true,
 	AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED = true,
+	AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED = true,
 	AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY = true,
 	AUCTION_HOUSE_THROTTLED_SYSTEM_READY = true, -- the event's real name (Forever 1.60.1, SpikeSpotter log)
 	GET_ITEM_INFO_RECEIVED = true,
@@ -287,6 +290,7 @@ function handlers.ADDON_LOADED(name)
 	ns.freshInstall = type(VendorFloorDB) ~= "table" -- a fresh install opens on the Buy side (#119 2)
 	if ns.freshInstall then VendorFloorDB = {} end
 	ns.SetDB(VendorFloorDB)
+	ns.Days.Load()
 	for key, value in pairs(defaults) do
 		if db[key] == nil then db[key] = value end
 	end
@@ -396,11 +400,12 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	if full.active and (full.phase == "sending" or full.phase == "waiting") then db.lastFull = full.prevLast end
 	-- the full scan's auction list can be large: let it go
 	full.active, full.items, full.pend, full.pendIds, full.ready = false, nil, nil, nil, nil
-	full.keys, full.fin, full.phase = nil, nil, nil
+	full.keys, full.links, full.fin, full.phase = nil, nil, nil, nil
 	if buy.state == "quote_ok" or buy.state == "quoting" then CancelQuote() end
 	wipe(buy)
 	ns.pendingSend, ns.sentAt = nil, nil
-	scan.active, scan.nextAt = false, nil
+	scan.active, scan.nextAt, scan.probe, scan.part = false, nil, nil, nil
+	ns.Sources.Forget()
 	scan.paused, scan.urgent, scan.resumeAt, scan.partial = false, nil, nil, false
 	if ns.Snipe then
 		ns.Snipe.Mini.Reset()
@@ -423,15 +428,34 @@ function handlers.AUCTION_HOUSE_CLOSED()
 end
 
 function handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
-	if not scan.active or ns.BrowseAnswer() then return end
+	if not scan.active or scan.paused and ns.BrowseAnswer() then return end
+	if scan.probe then return ns.ProbeAnswer() end
+	-- the whole list so far: after a pause for checks the next page comes this way. The rows read already are left out
+	-- (they were all judged again at every pause, 150 ms, Jan 2).
+	local list = AH.GetBrowseResults()
+	if ns.BrowseAnswer(list) then return end
 	scan.lastAt = GetTime()
-	Process(AH.GetBrowseResults())
+	local read, new = scan.rows or 0, list
+	if type(list) == "table" then
+		local last = list[read] and list[read].itemKey -- still the same list?
+		if last and last.itemID == scan.lastRow then
+			new = {}
+			for i = read + 1, #list do new[#new + 1] = list[i] end
+		end
+		scan.rows = #list
+		scan.lastRow = list[1] and list[#list].itemKey.itemID
+	end
+	Process(new)
 	ContinueScan()
 end
 
 function handlers.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added)
-	if not scan.active or ns.BrowseAnswer() then return end
+	if not scan.active or ns.BrowseAnswer(added) then return end
+	if scan.probe then return ns.ProbeAnswer() end
 	scan.lastAt = GetTime()
+	if type(added) == "table" and added[1] then
+		scan.rows, scan.lastRow = (scan.rows or 0) + #added, added[#added].itemKey.itemID
+	end
 	Process(added)
 	ContinueScan()
 end
@@ -478,6 +502,25 @@ function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY()
 end
 handlers.AUCTION_HOUSE_THROTTLED_SYSTEM_READY = handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_SYSTEM_READY
 
+-- The auction house answered a message. With results their event follows at once (SpikeSpotter log, Jan 1); for an item
+-- with no auctions left nothing follows, and each such check waited 1.2 s, twice (ns.EmptyAnswer).
+function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED()
+	if buy.state == "verifying" and buy.purpose == "check" and not ns.pendingSend and ns.sentAt then
+		buy.answeredAt = buy.answeredAt or GetTime()
+	elseif scan.probe and scan.probe.sent then
+		scan.probe.answeredAt = scan.probe.answeredAt or GetTime()
+	end
+end
+
+-- Is the check under way over without results? An answer may belong to another message, so the second try waits
+-- longer; without any answer CHECK_TIMEOUT counts as before.
+function ns.EmptyAnswer(now)
+	if ns.pendingSend or not ns.sentAt then return false end
+	if now - ns.sentAt > CHECK_TIMEOUT then return true end
+	local wait = ns.EMPTY_WAIT[(buy.deal and buy.deal.retries or 0) > 0 and 2 or 1]
+	return buy.answeredAt ~= nil and now - buy.answeredAt > wait
+end
+
 function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 	-- the full scan request was dropped: it goes out again (three tries)
 	if full.active and full.phase == "waiting" and (full.sends or 0) < 3 and GetTime() - full.t0 < 10 then
@@ -489,7 +532,10 @@ function handlers.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
 	local tries = (ns.dropResends or 0) + 1
 	-- Waylaid's Fast scan too (round 12): its browse look-up must not wait for the timeout
 	local waylaid = ns.Waylaid and ns.Waylaid.fast
-	if ns.lastSend and tries <= 3 and (scan.active or buy.state == "verifying" or craft.active or waylaid) then
+	-- and a search of the Buy side (groups ask again themselves)
+	local shop = ns.shop
+	local search = shop and shop.inflight and shop.inflight ~= "ext" and shop.sentFn == ns.lastSend
+	if ns.lastSend and tries <= 3 and (scan.active or buy.state == "verifying" or craft.active or waylaid or search) then
 		Send(ns.lastSend, true)
 		ns.dropResends = tries
 	end
@@ -543,6 +589,8 @@ function ns.RecordPending(auctionID)
 	local p = pendingBuys[auctionID]
 	if not p then return end
 	pendingBuys[auctionID] = nil
+	ns.Sources.Ended(p.deal, "bought")
+	if p.mode == "group" then return ns.SnipeGroups.Bought(p) end
 	-- the cheapest listing is yours now: below the merchant's price it says nothing about what the item sells for
 	local pk = p.mode == "vendor" and type(p.key) == "table" and ns.DealKey(p.key)
 	if pk and db.lows and db.lows[pk] and db.lows[pk][1] * (p.qty or 1) <= (p.value or 0) then db.lows[pk] = nil end
@@ -650,6 +698,7 @@ function handlers.COMMODITY_PURCHASE_SUCCEEDED()
 	ns.RecordBuy(d.id, buy.qty, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor", d.link or d.name)
 	ns.WishBought(d.id, buy.qty, d.mode)
 	ns.LearnBuy(d.id, d.key, buy.total or 0, buy.qty * d.vendor, d.mode or "vendor")
+	ns.Sources.Ended(d, "bought")
 	if buy.left then
 		-- only part of it bought: the rest stays in the list, the next click checks it again
 		d.count, d.profit = buy.left.count, buy.left.profit
@@ -746,7 +795,7 @@ function ns.WatchDeError()
 end
 events:SetScript("OnEvent", function(_, event, ...)
 	local handler = handlers[event]
-	if handler then handler(...) end
+	if handler then ns.Timed(event, handler, ...) end
 end)
 
 ---------------------------------------------------------------------------
@@ -819,9 +868,16 @@ local function DebugState()
 	if t and t[1] then
 		ns.Print("full, seconds after the click: " .. table.concat(t, ", ") .. (full.active and (", now %.1f"):format(GetTime() - (full.began or GetTime())) or ""))
 	end
+	-- the last searches of the Buy side: seconds after the click
+	for _, s in ipairs(ns.shop and ns.shop.times or {}) do ns.Print("search: " .. table.concat(s, ", ")) end
 	-- the last tries, also those before a /reload
 	local log = type(db.fullLog) == "table" and db.fullLog or {}
 	for i = max(#log - 14, 1), #log do ns.Print("full log: " .. log[i]) end
+	for _, line in ipairs(ns.Sources.Lines()) do ns.Print(line) end
+	-- where the time of the rounds goes, and VendorFloor's own slow moments
+	for name, lines in pairs({ round = db.roundLog, slow = db.slowLog }) do
+		for i = max(#lines - 19, 1), #lines do ns.Print(name .. ": " .. lines[i]) end
+	end
 end
 
 SLASH_VENDORFLOOR1 = "/vf"
@@ -840,7 +896,7 @@ SlashCmdList.VENDORFLOOR = function(msg)
 			Print(L["Minimum profit per unit: %s"]:format(Money(ns.GetMin(mode, "unit"))))
 		end
 	elseif cmd == "interval" and num then
-		db.interval = max(floor(num), 1)
+		db.interval = max(floor(num), 0)
 		Print(L["Pause between rounds: %d seconds"]:format(db.interval))
 	elseif cmd == "sound" then
 		db.sound = not db.sound
@@ -857,8 +913,6 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		Print(#names > 0 and L["Ignore list: %s"]:format(table.concat(names, ", ")) or L["The ignore list is empty."])
 	elseif cmd == "stats" then
 		Print(ns.TotalLine())
-	elseif cmd == "export" then
-		ns.ShowExport()
 	elseif cmd == "flash" then
 		db.flash = not db.flash
 		Print(L["Taskbar flash: %s"]:format(db.flash and L["on"] or L["off"]))
@@ -873,6 +927,14 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		Print("disenchant debug: " .. (db.deDebug and "on" or "off"))
 	elseif cmd == "de" then
 		for _, line in ipairs(ns.DeLines(15)) do Print(line) end
+	elseif cmd == "pricetest" then -- (Sell.lua M.Arm)
+		if arg == "on" or arg == "off" then db.priceTest = arg == "on" and (db.priceTest or time()) or nil end
+		if not db.priceTest then return Print("price test: off (/vf pricetest on)") end
+		Print("price test since " .. date("%d.%m. %H:%M", db.priceTest) .. " (/vf pricetest off)")
+		for arm, t in pairs(ns.SellMarket.TestResult()) do
+			Print(("%s: %d ended, %d sold (%.0f%%), %.0fs per post"):format(arm == "hold" and "price kept" or "10% cheaper",
+				t[1], t[2], t[1] > 0 and t[2] / t[1] * 100 or 0, t[1] > 0 and t[3] / t[1] / 100 or 0))
+		end
 	elseif cmd == "quick" then
 		if not StartQuick() then Print(L["A quick round needs at least 5 items that were worth buying before."]) end
 	elseif cmd == "debug" and arg == "log" then
@@ -883,6 +945,8 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		ns.DebugCapture("debug waylaid", function() if ns.Waylaid and ns.Waylaid.Debug then ns.Waylaid.Debug() end end)
 	elseif cmd == "debug" then
 		ns.DebugCapture("debug", DebugState)
+	elseif cmd == "history" then
+		ns.Days.Command(arg)
 	elseif cmd == "minimap" then
 		Print(ns.ToggleMinimap() and L["Minimap button shown."] or L["Minimap button hidden."])
 	elseif cmd == "full" then

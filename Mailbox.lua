@@ -22,6 +22,7 @@ M.W, M.HEIGHT = 640, 552
 M.ANSWER = 1.5      -- seconds to wait for an answer before the inbox is read again
 M.BACKOFF = 0.15    -- pause added by a refusal; every success takes a third of it off
 M.MAX_PAUSE = 0.6
+M.PAINT = 0.5       -- seconds between two drawings of the list while it collects
 M.TRIES = 5         -- refusals or lost answers in a row that end it
 M.KINDS = {
 	{ key = "sold", label = L["Sold"], icon = "coin" },
@@ -163,9 +164,12 @@ local function Held(p)
 		if p.money then
 			sum = sum + (tonumber(Clean(money)) or 0)
 		elseif (tonumber(Clean(items)) or 0) > 0 then
+			local left = tonumber(Clean(items)) -- most mails hold one: the empty slots behind it are not asked for
 			for a = 1, ATTACHMENTS do
 				local _, id, _, count = GetInboxItem(i, a)
+				if id then left = left - 1 end
 				if id == p.id then sum = sum + (Clean(count) or 1) end
+				if left <= 0 then break end
 			end
 		end
 	end
@@ -198,6 +202,7 @@ function M.Stop(msg)
 	driver:Hide()
 	M.said = msg
 	-- the inbox holds a part of a large mailbox: ask for the rest
+	if M.open and ns.InboxRead then ns.InboxRead() end
 	local shown, total = GetInboxNumItems()
 	if M.open and (total or 0) > (shown or 0) and CheckInbox and not (C_Mail and C_Mail.CanCheckInbox and not C_Mail.CanCheckInbox()) then CheckInbox() end
 	if ns.UpdateTradeButtons then ns.UpdateTradeButtons() end
@@ -258,9 +263,10 @@ function M.Step()
 	if not nextOne then return M.Stop(run.full and L["Bags full. The rest stays in the mail."] or nil) end
 	nextOne.before, nextOne.sent, nextOne.look = Held(nextOne), now, now + 0.1
 	run.pending, run.dirty = nextOne, nil
+	if ns.InboxNow then ns.InboxNow() end
 	if nextOne.money then TakeInboxMoney(nextOne.i) else TakeInboxItem(nextOne.i, nextOne.a) end
 	if now >= (run.paint or 0) then
-		run.paint = now + 0.25
+		run.paint = now + M.PAINT
 		M.Refresh()
 	end
 end

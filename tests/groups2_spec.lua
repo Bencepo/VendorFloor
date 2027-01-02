@@ -978,7 +978,7 @@ describe("groups, round 2", function()
 		db.itemNames.names = { [981] = "Willow Belt" }
 		env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
 		local function Mail(daysAgo)
-			local bucket = math.floor((env.time() - daysAgo * 86400 + 30 * 86400 + 3600) / 600)
+			local bucket = math.floor((env.time() - daysAgo * 86400 + 30 * 86400) / 600)
 			db.seenMail = { ["Auction successful: Willow Belt of the Eagle|0|" .. bucket] = { n = 2, at = env.time() } }
 			env.now = env.now + 61
 		end

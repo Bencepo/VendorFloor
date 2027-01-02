@@ -17,6 +17,9 @@ local buy, craft, full, scan = ns.buy, ns.craft, ns.full, ns.scan
 local MAX_RESULTS = 500   -- browse results read at most (more pages are asked for up to this)
 local SEND_WAIT = 0.6     -- seconds after a stopped Profit scan before our query goes out
 local ANSWER_WAIT = 10    -- seconds a query may take
+local ASK_WAIT = 4        -- seconds without an answer before a search goes out again, at most ASK_TRIES times
+local ASK_TRIES = 2
+local OLD_WAIT = 2        -- seconds a new search waits for the page of the old one still on its way
 local LISTING_WAIT = 4    -- an item's auctions: no answer means none (the game sends none for an empty list), asked twice
 local HELD_WAIT = 0.8     -- listings the client already holds come without an event: read after this
 local QUOTE_KEEP = 10     -- seconds a price quote of stackable goods stays valid
@@ -309,9 +312,36 @@ end
 -- Queues a query: kind "browse", "more" or "listing". A newer one takes the place of one waiting.
 local function Ask(kind, fn)
 	if not ns.ahOpen then Status(L["The auction house must be open."]) return end
+	-- another tab's query waiting steps back, it goes out afterwards
+	if S.pending and S.pending.kind == "ext" then S.parked = S.pending end
 	S.pending = { kind = kind, fn = fn }
 	S.pendingAt, S.heldText, S.asked = GetTime(), nil, nil
 	S.Tick(GetTime()) -- out at once when the auction house is free
+end
+
+-- Is something the player asked for waiting? (not the next page of a list, not another tab's query)
+local function Wanted()
+	local p = S.pending
+	return p and (p.kind == "browse" or p.kind == "listing") and p.kind or nil
+end
+
+-- The last searches with their times, for /vf debug.
+S.times = {}
+local function Timed(what)
+	local t = S.times[#S.times]
+	if t then t[#t + 1] = ("%s %.1f"):format(what, GetTime() - t.at) end
+end
+
+-- The player asked for something else while a query is under way (Ben, Jan 1: the search waited forever):
+-- an item's auctions and, for an item clicked, the next page are not waited for. A new search waits a
+-- moment for the old one's page: its answer looks the same.
+local function StepAside(now)
+	local want = Wanted()
+	if not want or S.inflight == "ext" then return end
+	local unsent = ns.pendingSend ~= nil and ns.pendingSend == S.sentFn
+	if not (unsent or want == "listing" or S.inflight == "listing" or now - (S.sentAt or now) > OLD_WAIT) then return end
+	if unsent then ns.pendingSend = nil end
+	S.inflight = nil
 end
 
 -- Every tick of the window's clock (VendorFloor.lua Tick). true: our query is under way and
@@ -335,8 +365,16 @@ function S.Tick(now)
 		g.wait = nil
 		S.Reread()
 	end
+	if S.inflight then StepAside(now) end
 	if S.inflight then
 		local age = now - (S.sentAt or now)
+		if (S.inflight == "browse" or S.inflight == "more") and age > ASK_WAIT and not ns.pendingSend and S.sentFn
+			and (S.tries or 0) < ASK_TRIES then
+			S.tries, S.sentAt = (S.tries or 0) + 1, now
+			Timed("again")
+			ns.Send(S.sentFn)
+			return true
+		end
 		if (S.inflight == "listing") and age > HELD_WAIT and S.ReadListings(true) then return true end
 		if S.inflight == "listing" and age > LISTING_WAIT and age <= ANSWER_WAIT and not ns.pendingSend and S.sentFn then
 			-- once more (another query may have taken its place), a further key of a find at once
@@ -351,12 +389,14 @@ function S.Tick(now)
 		if age > ANSWER_WAIT then
 			local kind = S.inflight
 			S.inflight, S.doneAt = nil, now
+			Timed("given up")
 			if kind == "listing" then
 				S.loading = false
 				S.ReadListings(false)
 			elseif kind == "ext" then
 				return false -- another tab's query (Waylaid): that tab handles its own timeout
 			else
+				S.searching = false
 				Status(L["No answer from the auction house. Search again."])
 			end
 			ns.RefreshWindow()
@@ -364,8 +404,9 @@ function S.Tick(now)
 		end
 		return true
 	end
+	if not S.pending and S.parked then S.pending, S.parked = S.parked, nil end
 	if S.pending then
-		if not ns.ahOpen then S.pending = nil return false end
+		if not ns.ahOpen then S.pending, S.parked = nil, nil return false end
 		-- what it waits for stands in the status line, not a search that never ends
 		local held = Held()
 		if held then
@@ -390,7 +431,11 @@ function S.Tick(now)
 		local p = S.pending
 		S.pending, S.holdUntil = nil, nil
 		S.inflight, S.sentAt = p.kind, now
-		S.sentFn = p.fn
+		S.sentFn, S.tries = p.fn, 0
+		if #S.times >= 8 then table.remove(S.times, 1) end
+		S.times[#S.times + 1] = { at = S.pendingAt or now, p.kind }
+		Timed("ready")
+		if p.kind == "browse" then ns.browseGen = (ns.browseGen or 0) + 1 end
 		if S.heldText and p.kind == "listing" and S.sel then Status(L["Searching the auctions of %s …"]:format(S.FullName(S.sel))) end
 		S.heldText = nil
 		ns.Send(p.fn)
@@ -404,7 +449,7 @@ function S.Tick(now)
 			if ns.queue[1] then
 				ns.BuyStatus(L["Sniping goes on."])
 			elseif ns.StartScan then
-				ns.StartScan()
+				if ns.Sources.On() then ns.NextRound() else ns.StartScan() end
 			end
 		end
 	end
@@ -418,6 +463,12 @@ end
 -- ns.BuyAnswered() once its answer is read (or given up). false: the auction house is closed.
 function ns.BuyAsk(fn)
 	if not ns.ahOpen then return false end
+	if Wanted() then
+		-- never in place of what the player asked for: it goes out after that
+		S.parked = { kind = "ext", fn = fn }
+		S.Tick(GetTime())
+		return true
+	end
 	S.pending = { kind = "ext", fn = fn }
 	S.pendingAt = GetTime()
 	S.Tick(GetTime())
@@ -426,7 +477,7 @@ end
 
 -- Is a query handed to ns.BuyAsk still waiting or under way (not replaced by another one)?
 function ns.BuyWaiting(fn)
-	return (S.pending and S.pending.fn == fn) or (S.inflight == "ext" and S.sentFn == fn) or false
+	return (S.pending and S.pending.fn == fn) or (S.parked and S.parked.fn == fn) or (S.inflight == "ext" and S.sentFn == fn) or false
 end
 
 -- Nothing waits or is under way: a query that is gone was thrown out, no other search took its place.
@@ -611,8 +662,20 @@ function S.BuiltDps(key, name)
 	return S.KeepVariantDps(key, link)
 end
 
+-- Does the game have the item's data now? ns.GetItemInfo also answers from what it kept of a full scan, while the
+-- game has long forgotten it: then neither the stats nor the tooltip know the damage.
+local function Loaded(id)
+	local f = C_Item and C_Item.IsItemDataCachedByID
+	if not f then return true end
+	local ok, yes = pcall(f, id)
+	return not ok or yes and true or false
+end
+local DPS_TRIES = 3
+S.dpsTries = {} -- item ID -> how often its data was asked for
+
 -- id, link: the item; variant: S.VariantLink(key) (non-nil for a random-suffix variant); name: the
--- variant's full name (the full scan's name map).
+-- variant's full name (the full scan's name map). Second result true: the item's data is on its way, read it again
+-- when it came (Ben, Jan 1: blue weapons showed no DPS, "none" was kept from a read without their data).
 function S.ReadDps(id, link, variant, key, name)
 	if variant then return S.VariantDps(key) or S.BuiltDps(key, name) end
 	local known = dpsCache[id]
@@ -629,9 +692,15 @@ function S.ReadDps(id, link, variant, key, name)
 		local ok, data = pcall(tips.GetItemByID, id)
 		if ok then dps = DpsFromLines(data) end
 	end
+	dps = dps or LinkDps(link)
 	if dps and dps > 0 then
 		dpsCache[id] = dps
 		return dps
+	end
+	if not Loaded(id) and (S.dpsTries[id] or 0) < DPS_TRIES then
+		S.dpsTries[id] = (S.dpsTries[id] or 0) + 1
+		if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+		return nil, true
 	end
 	if link then dpsCache[id] = false end -- loaded and shows no DPS
 	return nil
@@ -645,7 +714,8 @@ local function Facts(r)
 	r.level = type(minLevel) == "number" and minLevel or 0
 	r.classID = classID
 	local variant = S.VariantLink(r.key)
-	r.dps = classID == 2 and S.ReadDps(r.id, link, variant, r.key, r.name) or nil
+	r.dps, r.dpsWait = nil, nil
+	if classID == 2 then r.dps, r.dpsWait = S.ReadDps(r.id, link, variant, r.key, r.name) end
 	r.dpsUnknown = (classID == 2 and variant and not r.dps) and true or nil
 	r.facts = true
 	return true
@@ -661,7 +731,7 @@ function S.ReadBrowse()
 		if type(key) == "table" and key.itemID then
 			local r = { key = key, id = key.itemID, qty = b.totalQuantity or 0, unit = b.minPrice or 0 }
 			if not KeyInfo(r) then r.name, S.missing, S.waiting[r.id] = "item:" .. r.id, true, true end
-			if not Facts(r) then S.missing, S.waiting[r.id] = true, true end
+			if not Facts(r) or r.dpsWait then S.missing, S.waiting[r.id] = true, true end
 			if ns.WaylaidSeen and r.name then ns.WaylaidSeen(r.id, r.name) end
 			r.usual = Usual(key, r.id)
 			-- the cheapest listing now, for crafting costs (round 16): plain items only
@@ -704,7 +774,7 @@ function S.ReadBrowse()
 		end
 		return
 	end
-	if not S.full and #out < MAX_RESULTS and AH.RequestMoreBrowseResults then
+	if not S.full and #out < MAX_RESULTS and AH.RequestMoreBrowseResults and not Wanted() then
 		Ask("more", AH.RequestMoreBrowseResults)
 	end
 	if S.variant and S.VariantDone() then return end
@@ -872,10 +942,33 @@ function S.Reset()
 	ns.RefreshWindow()
 end
 
+-- Is any criterion of the search set? (the reset button shows only then)
+function S.AnyCriteria()
+	return (S.box and S.box:GetText() or "") ~= "" or S.node ~= nil or (S.minLevel or "") ~= "" or (S.maxLevel or "") ~= ""
+		or S.usable and true or S.exact and true or (S.rarity or 1) > 1
+end
+
+-- The reset button (Ben, Jan 1): the x in the box and every filter too.
+function S.ResetAll()
+	if S.buying == "confirming" then return end
+	S.minLevel, S.maxLevel, S.usable, S.exact, S.rarity = "", "", false, false, 1
+	if S.PaintFilters then S.PaintFilters() end
+	S.Reset()
+end
+
 function S.Back()
 	if S.Goal() then Status("") end -- what the rest costs says nothing without the item
 	if S.buying == "quote" or S.buying == "quoting" then S.CancelQuote() end
 	S.sel, S.listings, S.pick, S.listOffset = nil, {}, nil, 0
+	-- the list was left before it was complete: an answer never read is searched again, missing pages are
+	-- read on as long as nobody else searched meanwhile
+	if S.queryAt and not S.batch and not S.variant and not S.pending and not (S.inflight and S.inflight ~= "listing") then
+		if S.searching then
+			S.Search()
+		elseif not S.full and S.results[1] and #S.results < MAX_RESULTS and ns.lastSend == S.sentFn then
+			S.ReadBrowse()
+		end
+	end
 	ns.RefreshWindow()
 end
 
@@ -956,6 +1049,21 @@ function S.ReadListings(held, answered)
 			end
 		end
 	end
+	-- a weapon without suffix whose data would not come: the auction's link shows it
+	if r.classID == 2 and not r.dps and not S.VariantLink(r.key) then
+		for _, a in ipairs(out) do
+			local d = LinkDps(a.link)
+			if d and d > 0 then
+				dpsCache[r.id] = d
+				for _, e in ipairs(S.results or {}) do
+					if e.id == r.id and not S.VariantLink(e.key) then e.dps, e.dpsWait = d, nil end
+				end
+				r.dps = d
+				break
+			end
+		end
+	end
+	if answered then Timed("answer") end
 	S.inflight, S.doneAt, S.reread = nil, GetTime(), nil
 	-- the cheapest auction of someone else is picked for the button
 	S.pick = not r.commodity and NextPick() or nil
@@ -1218,6 +1326,21 @@ end
 -- Events of our own (the main handlers only act on the Profit side's state)
 ---------------------------------------------------------------------------
 
+-- The auction bought was the cheapest listed, and is gone: until the next search it is not the price of others on
+-- Sell (Ben, Jan 1: 20 pieces just bought stood there as "below cost", next to their own purchase).
+function S.ForgetLow(row, name, qty, cost)
+	local key = row and row.key
+	if type(key) ~= "table" or not key.itemID or row.mat or row.commodity or type(db and db.lows) ~= "table" or (qty or 0) < 1 then return end
+	local unit, G = cost / qty, ns.Groups
+	local base = ns.GetItemInfo(key.itemID)
+	local suffix = (key.itemSuffix or 0) == 0 and base and name and name ~= base and name:sub(1, #base) == base and name:sub(#base + 1)
+	for _, k in ipairs({ key, suffix and G and G.SuffixKey and G.SuffixKey(key.itemID, key.itemLevel, suffix) or nil }) do
+		local pk = ns.DealKey(k)
+		local low = db.lows[pk]
+		if low and low[1] >= unit - 1 and low[1] <= unit + 1 then db.lows[pk] = nil end
+	end
+end
+
 -- A purchase, for the books: the finds of the addon's own groups (GroupScan.lua), else what you paid, for
 -- the break-even on Sell.
 function S.Record(row, id, name, qty, cost)
@@ -1231,6 +1354,7 @@ function S.Record(row, id, name, qty, cost)
 	local group = not (row and row.de) and ns.GroupBook and ns.GroupBook.Bought(row, id, name, qty, cost) or nil
 	if not (G and G.Own and G.Own.Record(row, qty, cost)) and ns.Paid then ns.Paid.Add(id, name, qty, cost, nil, group) end
 	if G and G.Stock then G.Stock.Bought(id, name, qty) end
+	S.ForgetLow(row, name, qty, cost)
 	-- a reagent of the crafting tab's run, for the balance (CraftPlan.lua)
 	if not (row and row.group) and ns.CraftPlan and ns.CraftPlan.Record then ns.CraftPlan.Record(id, qty, cost) end
 end
@@ -1238,8 +1362,9 @@ end
 local ev = {}
 function ev.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 	if S.inflight ~= "browse" and S.inflight ~= "more" then return end
-	if not S.queryAt then
-		-- the answer of a search cleared meanwhile (S.Reset)
+	Timed("answer")
+	if not S.queryAt or Wanted() == "browse" then
+		-- the answer of a search cleared meanwhile (S.Reset), or of the one before the search waiting
 		S.inflight, S.doneAt = nil, GetTime()
 		return
 	end
@@ -1327,6 +1452,8 @@ function ev.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
 	if own and ns.GroupBought then ns.GroupBought(p.row, p.qty) end
 	if S.sel and S.sel.id == p.id and not S.inflight and (own or S.pick and S.pick.waitAt) and not OnItsWay(p.id) then S.Reread() end
 	if g then ns.RefreshWindow() end
+	-- the same redraw as for Groups' own list (its event handler finds nothing left to do)
+	if ns.Groups and ns.Groups.Bought then ns.Groups.Bought(auctionID) end
 end
 -- Item data comes in bursts (hundreds of events a second while the auction house loads names,
 -- Auctionator and the bags ask for theirs; Ben's SpikeSpotter log, Dec 25: 40-86 ms per frame for a
@@ -1351,8 +1478,9 @@ function S.FlushArrived()
 			if r.name and r.name:find("^item:") then
 				if KeyInfo(r) then changed = true else S.waiting[r.id] = true end
 			end
-			if not r.header and not r.facts then
-				if Facts(r) then changed, resort = true, true else S.waiting[r.id] = true end
+			if not r.header and (not r.facts or r.dpsWait) then
+				if Facts(r) then changed, resort = true, true end
+				if not r.facts or r.dpsWait then S.waiting[r.id] = true end
 			end
 		end
 		if i < #results and Clock() - t0 > FLUSH_BUDGET then
@@ -1394,13 +1522,14 @@ function ev.ITEM_KEY_ITEM_INFO_RECEIVED(id)
 	if C_Timer and C_Timer.After then C_Timer.After(FLUSH_DELAY, S.FlushArrived) else S.FlushArrived() end
 end
 ev.GET_ITEM_INFO_RECEIVED = ev.ITEM_KEY_ITEM_INFO_RECEIVED
+ev.ITEM_DATA_LOAD_RESULT = ev.ITEM_KEY_ITEM_INFO_RECEIVED
 function ev.AUCTION_HOUSE_CLOSED()
-	S.pending, S.inflight, S.buying, S.quote, S.resume, S.holdUntil = nil, nil, nil, nil, nil, nil
+	S.pending, S.inflight, S.buying, S.quote, S.resume, S.holdUntil, S.parked = nil, nil, nil, nil, nil, nil, nil
 	S.loading, S.searching = false, false
 end
 local events = CreateFrame("Frame")
 for e in pairs(ev) do pcall(events.RegisterEvent, events, e) end
-events:SetScript("OnEvent", function(_, e, ...) ev[e](...) end)
+events:SetScript("OnEvent", function(_, e, ...) ns.Timed("search " .. e, ns.OneRefresh, ev[e], ...) end)
 S.events = ev
 
 ---------------------------------------------------------------------------
@@ -1998,6 +2127,7 @@ function S.BuildSearch(page)
 	box:SetScript("OnTextChanged", function(self)
 		hint:SetShown(self:GetText() == "")
 		clear:SetShown(self:GetText() ~= "" or not S.AtHome())
+		if S.PaintReset then S.PaintReset() end
 	end)
 	box:SetScript("OnEnterPressed", function(self)
 		self:ClearFocus()
@@ -2055,6 +2185,7 @@ function S.BuildSearch(page)
 	for _, b in ipairs({ minBox, maxBox }) do
 		b:SetScript("OnTextChanged", function()
 			S.minLevel, S.maxLevel = minBox:GetText(), maxBox:GetText()
+			if S.PaintReset then S.PaintReset() end
 		end)
 		b:SetScript("OnEnterPressed", function(self) self:ClearFocus() S.Search(box:GetText()) end)
 	end
@@ -2078,6 +2209,7 @@ function S.BuildSearch(page)
 		rarity:SetWidth(30)
 		local w = lvl:GetStringWidth() + 8 + 44 + 4 + dash:GetStringWidth() + 4 + 44 + 12 + usable:GetWidth() + 8 + exact:GetWidth() + 8 + rarity:GetWidth()
 		row2:SetWidth(ceil(w))
+		if S.PaintReset then S.PaintReset() end
 	end
 	usable:SetPoint("LEFT", maxBox, "RIGHT", 12, 0)
 	exact:SetPoint("LEFT", usable, "RIGHT", 8, 0)
@@ -2103,10 +2235,39 @@ function S.BuildSearch(page)
 	S.rarityButton = rarity
 	rarity:HookScript("OnLeave", function() GameTooltip:Hide() end)
 	ns.TipGone(rarity)
+	-- right of the row and not part of its width: nothing moves when it comes (sketch, Jan 1)
+	local reset = ns.FlatButton(row2, 30, 26)
+	reset:SetText("")
+	reset:SetOn(true)
+	reset:SetPoint("LEFT", rarity, "RIGHT", 8, 0)
+	reset.icon = reset:CreateTexture(nil, "OVERLAY")
+	reset.icon:SetTexture(ART .. "reset")
+	reset.icon:SetSize(16, 16)
+	reset.icon:SetPoint("CENTER")
+	reset.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+	reset:SetScript("OnClick", function()
+		box:ClearFocus()
+		minBox:ClearFocus()
+		maxBox:ClearFocus()
+		S.ResetAll()
+	end)
+	reset:HookScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine(L["Reset search"])
+		GameTooltip:AddLine(L["Clears text, category, level and filters."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	reset:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.TipGone(reset)
+	S.resetBtn = reset
+	S.PaintReset = function() reset:SetShown(S.AnyCriteria()) end
 	PaintFilters()
 	S.PaintFilters = function()
-		minBox:SetText(S.minLevel or "")
-		maxBox:SetText(S.maxLevel or "")
+		-- both read first: the first SetText writes both back from the boxes
+		local lo, hi = S.minLevel or "", S.maxLevel or ""
+		minBox:SetText(lo)
+		maxBox:SetText(hi)
+		S.minLevel, S.maxLevel = lo, hi
 		PaintFilters()
 	end
 
@@ -2663,6 +2824,7 @@ local function RenderListNow()
 		if home then S.home:Refresh() end
 	end
 	if S.clearBtn then S.clearBtn:SetShown(S.box:GetText() ~= "" or not S.AtHome()) end
+	if S.PaintReset then S.PaintReset() end
 	-- an item's price history above its auctions
 	local down = 0
 	if S.strip then

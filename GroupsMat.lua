@@ -117,9 +117,9 @@ end
 function M.Volume(id)
 	local h = db and db.marketHistory and db.marketHistory[ns.PlainKey(id)]
 	local units = h and h.units
-	if type(units) ~= "table" then return nil end
+	if not units then return nil end
 	local list, today = {}, floor(time() / 86400)
-	for day, n in pairs(units) do
+	for day, n in ns.Days.Each(units) do
 		if type(day) == "number" and day > today - VOLUME_DAYS and type(n) == "number" then list[#list + 1] = n end
 	end
 	if not list[1] then return nil end
@@ -292,15 +292,16 @@ function M.Prepare(run)
 		end
 	end
 	local open = {}
-	for _, b in ipairs(run.rows) do
-		local id = b.itemKey.itemID
+	local rows = run.rows
+	for i = 1, rows.n do
+		local id, price = rows.id[i], rows.price[i] or 0
 		for _, group in ipairs(mats) do
 			G.Step()
 			if not taken[id] and IsInTrade(group, id) then
 				local limit = M.Limit(group, id, (M.Value(id)))
-				local volume = M.Volume(id) or b.totalQuantity or 0
-				if limit and (b.minPrice or 0) > 0 and b.minPrice <= limit and volume >= (group.minVolume or 0) then
-					open[#open + 1] = { id = id, rank = b.minPrice / limit }
+				local volume = M.Volume(id) or rows.qty[i] or 0
+				if limit and price > 0 and price <= limit and volume >= (group.minVolume or 0) then
+					open[#open + 1] = { id = id, rank = price / limit }
 					break
 				end
 			end

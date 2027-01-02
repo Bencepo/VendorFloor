@@ -450,21 +450,6 @@ function ns.ShareText()
 	return table.concat(lines, " ")
 end
 
--- Read-only view of the ledger for other addons (LevelTrail reads it if installed).
--- Amounts in copper; days maps "YYYY-MM-DD" to { buys, spent, sold, soldCost }.
-function VendorFloor_Ledger()
-	if not db or not db.total then return nil end
-	local t = db.total
-	local units, unsold = ns.Unsold()
-	local days = {}
-	for k, d in pairs(db.days or {}) do
-		days[k] = { buys = d.buys or 0, spent = d.spent or 0, sold = d.sold or 0, soldCost = floor(d.soldCost or 0) }
-	end
-	return { version = 1, buys = t.buys or 0, spent = t.spent or 0, sold = t.sold or 0,
-		soldCost = floor(t.soldCost or 0), profit = floor((t.sold or 0) - (t.soldCost or 0)),
-		unsoldUnits = units, unsoldValue = unsold, days = days }
-end
-
 function ns.ForgetPurchases()
 	if db and db.bought then wipe(db.bought) end
 	Changed()
@@ -711,8 +696,9 @@ local function Kept(bag, slot, itemID)
 end
 
 -- The better way of a purchase in this slot (Better.lua), or nil.
-local function BetterWay(bag, slot)
-	return ns.Better and ns.Better.Slot(C_Container.GetContainerItemInfo(bag, slot), nil, bag, slot) or nil
+-- wait: nil while the similar items are not read yet, they are read over the next frames then.
+local function BetterWay(bag, slot, wait)
+	return ns.Better and ns.Better.Slot(C_Container.GetContainerItemInfo(bag, slot), wait, bag, slot) or nil
 end
 
 local function NumSlots(bag)
@@ -736,7 +722,7 @@ local function SellableUnits(kept)
 			if itemID and left[itemID] and not locked and count <= left[itemID] and (SellPrice(itemID) or 0) > 0
 				and not Kept(bag, slot, itemID) then
 				left[itemID] = left[itemID] - count
-				local way = BetterWay(bag, slot)
+				local way = BetterWay(bag, slot, not kept or nil)
 				if not way then n = n + count elseif kept then
 					local info = C_Container.GetContainerItemInfo(bag, slot)
 					local key = itemID .. (info.hyperlink or "")
@@ -1011,11 +997,11 @@ events:SetScript("OnEvent", function(_, event, _, msg)
 		-- the mailbox window has its own (Mailbox.lua)
 		if mailButton then mailButton:SetShown(not (ns.MailboxOn and ns.MailboxOn())) end
 	elseif event == "MAIL_INBOX_UPDATE" then
-		ns.mailWaiting = MailCount()
 		if collecting then
+			ns.mailWaiting = MailCount()
 			if pendingTake then ConfirmPendingTake() end
-			return
 		end
+		return -- else counted with the other readers of the inbox (below)
 	elseif event == "MAIL_CLOSED" then
 		if collecting then StopCollecting() end
 		if mailButton then mailButton:Hide() end
@@ -1036,6 +1022,13 @@ events:SetScript("OnEvent", function(_, event, _, msg)
 		merchantOpen = false
 		if sellButton then sellButton:Hide() end
 	end
+	ns.UpdateTradeButtons()
+end)
+
+ns.inboxReaders = ns.inboxReaders or {}
+table.insert(ns.inboxReaders, function()
+	if collecting then return end
+	ns.mailWaiting = MailCount()
 	ns.UpdateTradeButtons()
 end)
 

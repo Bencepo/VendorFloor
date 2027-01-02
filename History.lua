@@ -49,13 +49,13 @@ function H.Series(id)
 		if field == "median" and d.median then return end -- VendorFloor's own daily median first
 		d[field] = v
 	end
-	for day, v in pairs(db.prices and db.prices[pk] or {}) do put(day, "median", v) end
+	for day, v in ns.Days.Each(db.prices and db.prices[pk]) do put(day, "median", v) end
 	local mh = db.marketHistory and db.marketHistory[pk]
 	if type(mh) == "table" then
-		for day, v in pairs(mh.days or {}) do put(day, "median", v) end
-		for day, v in pairs(mh.units or {}) do put(day, "units", v) end
+		for day, v in ns.Days.Each(mh.days) do put(day, "median", v) end
+		for day, v in ns.Days.Each(mh.units) do put(day, "units", v) end
 	end
-	for day, v in pairs(db.lowDays and db.lowDays[pk] or {}) do put(day, "low", v) end
+	for day, v in ns.Days.Each(db.lowDays and db.lowDays[pk]) do put(day, "low", v) end
 	table.sort(days)
 	return out, days
 end

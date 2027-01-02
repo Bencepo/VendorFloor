@@ -29,7 +29,7 @@ ns.ResetBuy = function(msg)
 	wipe(buy)
 	if msg then SetStatus(msg) end
 	-- after buying, scanning goes on almost at once
-	if db.loop and ns.ahOpen and ns.ui and ns.ui:IsShown() and not queue[1] then scan.nextAt = GetTime() + 1 end
+	if db.loop and ns.ahOpen and ns.ui and ns.ui:IsShown() and not queue[1] then scan.nextAt = GetTime() + min(db.interval or 1, 1) end
 	ns.FindsChanged()
 end
 
@@ -58,6 +58,7 @@ ns.Verify = function(d, purpose)
 	ns.Log("search %s (%s, key %s:%s:%s)", tostring(d.name), purpose, tostring(d.key and d.key.itemID), tostring(d.key and d.key.itemLevel), tostring(d.key and d.key.itemSuffix))
 	Send(function() AH.SendSearchQuery(d.key, SORTS, true) end)
 	if purpose == "check" then
+		ns.RoundNote("check")
 		SetStatus(L["Checking: %s (%d left)"]:format(d.link or d.name or "?", #queue))
 		ns.UpdateProgress()
 	else
@@ -152,6 +153,7 @@ local function FinishCheck(d, offer)
 		end
 	else
 		if d.browsePrice then noOffer[d.k] = { price = d.browsePrice, at = GetTime() } end
+		if not deals[d.k] then ns.RoundNote("lost") end
 		if deals[d.k] then
 			ns.LearnFind(d, "gone")
 			ns.FindGone(d)
@@ -199,11 +201,19 @@ end
 
 -- Single items: all auctions with a buyout below the vendor price.
 -- Bid-only auctions (buyoutAmount 0) are left out. best: the cheapest of them per unit.
-local function ItemOffer(d)
+-- rows: the results, read once for everyone (500 auctions read three times were 25 ms at each purchase, Jan 2).
+local function ResultRows(key)
+	local rows = {}
+	for i = 1, AH.GetNumItemSearchResults(key) do rows[i] = AH.GetItemSearchResultInfo(key, i) or false end
+	return rows
+end
+
+local function ItemOffer(d, rows)
+	if d.mode == "group" then return ns.SnipeGroups.Offer(d, rows) end
 	local best, count, profit = nil, 0, 0
 	local cap = ns.PriceCap()
-	for i = 1, AH.GetNumItemSearchResults(d.key) do
-		local info = AH.GetItemSearchResultInfo(d.key, i)
+	local worth = {} -- merchant price by link: equal auctions share it
+	for _, info in ipairs(rows) do
 		if info and info.auctionID and info.buyoutAmount and info.buyoutAmount > 0 and not info.containsOwnerItem
 			and not triedBids[info.auctionID] then
 			-- Forever groups equal auctions of an item into one row (round 18): listed = the units of
@@ -212,7 +222,9 @@ local function ItemOffer(d)
 			-- bought one of several at the same price and moved on).
 			local unit, listed, quantity = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)
 			-- each auction against its own vendor price
-			local vendor = info.itemLink and VendorPrice(info.itemLink) or d.vendor
+			local link = info.itemLink
+			if link and worth[link] == nil then worth[link] = VendorPrice(link) or false end
+			local vendor = link and worth[link] or d.vendor
 			if vendor and listed > 0 and ns.Fits(d, vendor, unit) then
 				count, profit = count + listed, profit + (vendor - unit) * listed
 				-- with a max price per purchase, an auction within it beats a cheaper one above it
@@ -229,6 +241,14 @@ local function ItemOffer(d)
 	return { unit = best.unit, count = count, profit = profit, best = best }
 end
 
+-- What stands in the status line when an item is ready for the click.
+local function ReadyText(d, b)
+	if d.mode == "group" then
+		return L["%s for %s, sells at about %s."]:format(b.link or d.link or d.name, Money(b.buyout), Money(d.c.price))
+	end
+	return L["%s ×%d for %s, vendor pays %s."]:format(b.link or d.link or d.name, b.quantity, Money(b.buyout), Money(b.vendor * b.quantity))
+end
+
 -- The complete list of a checked item is a fresh price for it, like in a full scan.
 local function RecordCommodityPrices(d)
 	if not ns.RecordListing then return end
@@ -242,12 +262,11 @@ local function RecordCommodityPrices(d)
 	ns.RecordListing(d.pk or (d.key and DealKey(d.key)) or d.id, a)
 end
 
-local function RecordItemPrices(d)
+local function RecordItemPrices(d, rows)
 	if not ns.RecordListing then return end
 	local a = {}
-	local mine = ns.OwnInResults and ns.OwnInResults(d.key) or {}
-	for i = 1, AH.GetNumItemSearchResults(d.key) do
-		local info = AH.GetItemSearchResultInfo(d.key, i)
+	local mine = ns.OwnInResults and ns.OwnInResults(d.key, nil, rows) or {}
+	for i, info in ipairs(rows) do
 		if i == 1 and info and info.itemLink and ns.Variants then ns.Variants.Learn(d.key, info.itemLink) end
 		if info and info.buyoutAmount and info.buyoutAmount > 0 then
 			local unit, q = ns.ItemResultUnit(info.itemLink or d.id, info.buyoutAmount, info.quantity)
@@ -296,8 +315,9 @@ end
 
 local function ReadItem()
 	local d = buy.deal
-	pcall(RecordItemPrices, d)
-	local offer = ItemOffer(d)
+	local rows = ResultRows(d.key)
+	pcall(RecordItemPrices, d, rows)
+	local offer = ItemOffer(d, rows)
 	-- the cheapest auction of a check is kept: a click within a few seconds buys it at once
 	if offer then d.best, d.bestAt = offer.best, GetTime() else d.best = nil end
 	if buy.purpose == "check" then
@@ -335,8 +355,7 @@ local function ReadItem()
 	buy.state = "item_ready"
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = best.auctionID, best.buyout, best.quantity, best.vendor, best.link
 	buy.grouped = best.grouped
-	SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(best.link or d.link or d.name, best.quantity,
-		Money(best.buyout), Money(best.vendor * best.quantity)))
+	SetStatus(ReadyText(d, best))
 	ns.FindsChanged()
 end
 
@@ -384,10 +403,14 @@ local function Action()
 			if GetTime() - p.at > 120 then pendingBuys[id] = nil end
 		end
 		pendingBuys[buy.auctionID] = { id = d.id, link = buy.link or d.link or d.name, qty = buy.qty, cost = buy.buyout, value = buy.vendor * buy.qty,
-			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key, gold = gold, deal = d }
+			name = d.name, at = GetTime(), mode = d.mode or "vendor", key = d.key, gold = gold, deal = d, c = d.c }
 		C_Timer.After(ns.SETTLE, function() ns.SettleBid(bid) end)
-		Print(L["Purchase sent: %s ×%d for %s (vendor pays %s)."]:format(buy.link or d.link or d.name, buy.qty,
-			Money(buy.buyout), Money(buy.vendor * buy.qty)))
+		if d.mode == "group" then
+			Print(L["Purchase sent: %s for %s (sells at about %s)."]:format(buy.link or d.link or d.name, Money(buy.buyout), Money(d.c.price)))
+		else
+			Print(L["Purchase sent: %s ×%d for %s (vendor pays %s)."]:format(buy.link or d.link or d.name, buy.qty,
+				Money(buy.buyout), Money(buy.vendor * buy.qty)))
+		end
 		buy.state, buy.t, buy.chain, buy.confirmed, buy.dbErrorAt = "bought", GetTime(), true, nil, nil
 		d.mine = true -- gone after this: bought by you, not missed (Snipe.lua ns.FindGone)
 	elseif state == "commodity_ready" then
@@ -478,8 +501,7 @@ local function MakeReady(d, age)
 	buy.auctionID, buy.buyout, buy.qty, buy.vendor, buy.link = b.auctionID, b.buyout, b.quantity, b.vendor, b.link
 	buy.grouped = b.grouped
 	ns.Log("ready at once %s (checked %.1fs ago)", tostring(d.name), GetTime() - d.bestAt)
-	SetStatus(L["%s ×%d for %s, vendor pays %s."]:format(b.link or d.link or d.name, b.quantity,
-		Money(b.buyout), Money(b.vendor * b.quantity)))
+	SetStatus(ReadyText(d, b))
 	ns.FindsChanged()
 	return true
 end

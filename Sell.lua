@@ -103,7 +103,7 @@ local function Num(v) if type(v) == "number" and not Secret(v) then return v end
 -- Default 2 h (Ben, Dec 25): the lowest deposit, and VendorFloor posts to sell quickly.
 -- Gear has a duration of its own (Ben, Dec 28). 2 h by default as well (Ben, the same day): 23 of 28 sales with a
 -- known time came within the first hour, and the newest of the lowest sells first. What does not sell is
--- ended by its lost deposits (ns.FeesLost), not by a longer post.
+-- ended by M.GiveUp, not by a longer post.
 -- id: the item to post; without one the duration of everything that is no gear.
 function ns.SellDuration(id)
 	if id and ns.IsGearInstant and ns.IsGearInstant(id) then
@@ -172,7 +172,7 @@ end
 local R = ns.Robust
 local M = { DAYS = R.DAYS, OUTLIER = R.OUTLIER, VENDOR_SHARE = R.VENDOR_SHARE, PROOF_SALES = 5, PROOF_RATE = 2 / 3, SLOW_RATE = 0.2 }
 ns.SellMarket = M
-M.TRIES = 2 -- so many of yours ran out since the last sale before M.GiveUp weighs the deposits still to come
+M.TRIES = 5 -- (2 before Jan 2: tries 5 to 10 still sold 16 %, 381 posts) so many of yours ran out since the last sale before M.GiveUp weighs the deposits still to come
 M.SOLD_NEAR, M.SOLD_DAYS = 0.9, 14 -- a price this near your own last sale is not held for the market value
 M.FLOOR_DAYS = 3 -- the market value holds an item back only when it rests on daily lows of this many days
 M.NEW_RATIO = 3 -- gear nobody offers and nothing compares with: at least this many times the vendor price
@@ -319,19 +319,66 @@ function M.Alone(row, ratio, refs)
 	return both, asked, sold
 end
 
--- Nobody else lists it and yours ran out: M.STEP less than the lowest price that did, after every try, until it sells
--- (then it starts anew). Never without a margin: M.MARGIN of what you paid is left after the cut and the deposit; one
+-- Nobody else lists it and yours ran out: never above the lowest price that did, and M.STEP less after every
+-- M.STEP_TRIES tries at it, until it sells (then it starts anew). Never without a margin: M.MARGIN of what you paid is left after the cut and the deposit; one
 -- that ran out below that already stays there. least: the break-even, the vendor level, your own floor.
 -- Ben, Dec 29; his gear without a competitor, tried again: at the same price 12 of 115 sold, 5 to 20 % lower 7 of 50,
 -- over 20 % lower 10 of 24.
-M.STEP, M.MARGIN = 0.25, 0.1
+-- 15 % after every try since Jan 1 (25 % before), 10 % after every third since Jan 2: without a competitor a cut did not
+-- clearly help (odds x 1.09, 0.65 to 1.81, 451 posts); simulated on his posts about 12s more a piece.
+-- M.SUNK_STEP: after three days, still after each try (M.Fell).
+M.STEP, M.STEP_TRIES, M.SUNK_STEP, M.MARGIN = 0.10, 3, 0.15, 0.1
+
+-- The price test (Ben, Jan 2; /vf pricetest, off for everybody else): of what was bought to sell again and ran out
+-- M.STEP_TRIES times with nobody else listing it, odd item IDs keep their price, even ones go down by M.STEP. The
+-- journal (Sales.lua) keeps it behind the rule: "similar+hold", "similar+step".
+function M.Arm(row, p)
+	if not (db and db.priceTest) or p.basis ~= "flip" then return nil end
+	return row.id % 2 == 1 and "hold" or "step"
+end
+
+-- Both halves since the test began: { ended, sold, net } (after the cut, less the deposits of those that ran out).
+function M.TestResult()
+	local by = { hold = { 0, 0, 0 }, step = { 0, 0, 0 } }
+	for _, text in ipairs(db and db.priceTest and type(db.sellLog) == "table" and db.sellLog or {}) do
+		local kind, price, posted, arm, dur, vendor = tostring(text):match("^(%a+);%d+;(%d+);%d+;(%d+);[^;]*;%a*%+(%a+);(%d+);(%d+);")
+		local t = arm and kind ~= "cancelled" and tonumber(posted) >= db.priceTest and by[arm]
+		if t then
+			t[1] = t[1] + 1
+			if kind == "sold" then
+				t[2], t[3] = t[2] + 1, t[3] + floor(tonumber(price) * AH_CUT)
+			else
+				t[3] = t[3] - floor(tonumber(vendor) * 0.05 * ns.SellHours(tonumber(dur)) / 2 + 0.5)
+			end
+		end
+	end
+	return by
+end
+
+-- A piece bought for a group, and the only ones listed ask far more than it was counted with (Ben, Jan 1). Of 164 posts
+-- above 1.5 times that price 6 sold, of those up to 1.2 times about one in five: a lone high price is no market. Then
+-- M.TOP_ASK times the counted price, never below the break-even. Not near a price yours sold at.
+M.TOP, M.TOP_ASK = 1.5, 1.2
+function M.Topped(row, p)
+	if row.commodity or not row.name or not p.price or p.vendor or not ns.GroupBook then return end
+	if not (ns.Paid and ns.Paid.Find(row.id, row.name)) then return end
+	local target = ns.GroupBook.Target(row.id, row.name)
+	if not target or p.price <= target * M.TOP then return end
+	local sold = p.history and p.history.price
+	if sold and p.price <= sold * M.TOP_ASK then return end
+	local ask = max(Coin(floor(target * M.TOP_ASK)), p.breakEven)
+	if ask < p.price then p.topped, p.counted, p.price = p.price, target, ask end
+end
 function M.Descend(row, p, h, least)
 	-- an auction left out as unrealistic asks more, it does not make yours the only one (Ben, Dec 30, "Tracker's Gloves
 	-- of the Beast": 66s next to one at 2g 48s): the small steps of ns.ResalePrice then
 	if row.commodity or p.ignored or p.tooHigh or not (h and h.lowest) then return nil end
 	local paid = p.basis ~= "vendor" and p.cost or 0
 	local margin = min(Coin(ceil(p.breakEven + paid * M.MARGIN / AH_CUT), true), h.lowest)
-	return max(Coin(floor(h.lowest * (1 - M.STEP))), margin, least)
+	local cut = (h.atLowest or 0) >= M.STEP_TRIES
+	if (h.fails or 0) >= M.STEP_TRIES then p.arm = M.Arm(row, p) end
+	if p.arm == "hold" then cut = false end
+	return max(cut and Coin(floor(h.lowest * (1 - M.STEP))) or h.lowest, margin, least), cut
 end
 
 -- The least a purchase is offered at while nobody competes: the break-even, the deposits until it sells (from
@@ -390,11 +437,28 @@ function M.GiveUp(row, p, vendor, held)
 	p.lowered, p.lead, p.raised, p.worked, p.other, p.learnt, p.below = nil, nil, nil, nil, nil, nil, nil
 end
 
+-- Bought for a group and not tried once since: posted at what it was counted with before a merchant or disenchanting
+-- gets it (Ben, Jan 2, "Wanderer's Leggings of Agility": counted at 3g 79s, bought at the merchant's price, and the
+-- merchant was the answer because one cheap listing stood there). One try costs a deposit.
+function M.First(row, p, vendor)
+	if not p.vendor or row.commodity or p.basis ~= "flip" or not (row.name and ns.GroupBook and ns.Paid and ns.Paid.Find(row.id, row.name)) then return end
+	local counted = ns.GroupBook.Target(row.id, row.name)
+	local _, last = M.Bought(row, 1)
+	if not (counted and last) then return end
+	for _, x in ipairs(p.history and p.history.log or {}) do
+		if (x[1] == "expired" or x[5]) and (x[4] or 0) >= last then return end
+	end
+	local ask = max(Coin(counted), p.breakEven)
+	if floor(ask * AH_CUT) - (p.deposit or 0) <= max(vendor, p.deOut or 0) then return end
+	p.price, p.rule, p.first = ask, "counted", true
+	p.vendor, p.deOut, p.ahPrice, p.odds, p.oddsFails, p.was = nil, nil, nil, nil, nil, nil
+	p.floor, p.floorBy = p.breakEven, "breakeven"
+end
+
 -- The last word on giving up something you paid for (Ben, Dec 29: "that must never happen", the turban above).
 -- Whatever said merchant or disenchant: when that loses more than M.LOSS of the price paid, it stands only
---   "fees": the deposits lost are already as much as the loss,
---   else:   yours ran out M.PROOFS times, and what giving it up brings still wins against the BEST value known for
---           it (its usual price, not one cheap listing of the moment), the deposits until a sale included.
+-- when yours ran out M.PROOFS times, and what giving it up brings still wins against the BEST value known for it (its
+-- usual price, not one cheap listing of the moment), the deposits until a sale included.
 -- Otherwise it goes on: posted where that pays, else held.
 M.LOSS, M.PROOFS = 0.1, 3
 function M.Keep(p, vendor)
@@ -403,52 +467,25 @@ function M.Keep(p, vendor)
 	local paid = p.cost
 	local net = floor(max(p.ahPrice or 0, p.robust or 0) * AH_CUT)
 	if paid - out <= paid * M.LOSS then return end
-	if p.vendor == "fees" and (p.fees or 0) >= paid - out then return end
 	local fails = p.history and p.history.fails or 0
 	if fails >= M.PROOFS and out + (p.odds or 0) >= net then return end
 	p.kept = paid - out
 	local ask = p.ahPrice or p.low or p.robust or 0
 	-- nobody else lists it: tried at the break-even at least
 	if not p.low and not p.ignored then ask = max(ask, p.breakEven) end
-	p.rule = p.was or p.low and "low" or ask == p.breakEven and "new" or p.vendor ~= "slow" and p.vendor ~= "de" and p.vendor ~= "odds" and p.vendor ~= "fees" and p.vendor or "market"
+	p.rule = p.was or p.low and "low" or ask == p.breakEven and "new" or p.vendor ~= "slow" and p.vendor ~= "de" and p.vendor ~= "odds" and p.vendor or "market"
 	p.newRatio = p.rule == "new" and vendor > 0 and ask / vendor or p.newRatio
 	p.price, p.vendor, p.deOut, p.ahPrice, p.odds, p.oddsFails = max(ask, COPPER), nil, nil, nil, nil, nil
 	if (p.floor or 0) < p.breakEven then p.floor, p.floorBy = p.breakEven, "breakeven" end
 end
 
--- The deposits lost so far end the posting (Ben, Dec 28): once they reach what a sale would earn, or leave less
--- of it than the minimum profit you set in Buy > Groups (its field, a group's own when it is higher), the item
--- is better disenchanted or sold to a merchant. An item whose profit is small to begin with may lose the minimum
--- profit once. (Dec 29: the minimum profit alone as the limit threw out legplates that still earned 3g 60s,
--- after one night's 8 h deposit of 20s.) Not with a price of your own, nor below the break-even (that is held anyway).
-function M.Fees(row, p, vendor, key, held)
+-- The deposits lost so far, for the tooltip. They ended the posting from Dec 28 on once they reached the profit; not any
+-- more (Ben, Jan 1): they are gone either way. Whether another try pays is M.GiveUp's question (gear) and that of the
+-- slow sellers (ns.SellRate).
+function M.Fees(p, key, held)
 	local lost, posts = 0, 0
 	if ns.FeesLost then lost, posts = ns.FeesLost(key, held) end
 	p.fees, p.feePosts = lost > 0 and lost or nil, posts
-	if lost <= 0 or not p.price or p.vendor or p.rule == "yours" or p.price < p.breakEven then return end
-	local profit = max(floor(p.price * AH_CUT) - floor((p.cost or 0) + 0.5), 0)
-	local de = M.Disenchant(row)
-	local limit, by, G = profit, "profit", ns.Groups
-	if not row.commodity and G and G.MinProfit then
-		local least = G.MinProfit((G.For(row.id, row.name, row.link)))
-		-- giving up costs too: an expensive item may lose as much in deposits as the way out would (Ben, Dec 28:
-		-- 20s of deposits are no reason to lose 1g 85s at the merchant)
-		local loss = max(floor((p.cost or 0) + 0.5) - floor(max(de, vendor)), 0)
-		local most = max(profit - least, least)
-		if least > 0 and most < profit then
-			limit, by, p.feeLeast = most, most > least and "left" or "margin", least
-		end
-		-- also when next to no profit is left (Ben, Dec 29, "Duskwoven Turban of Shadow Wrath": paid 11g 78s, up at
-		-- its break-even, to be disenchanted for 91s because of 7s 66c of deposits)
-		if loss > limit then limit, by = loss, "loss" end
-	end
-	p.feeLimit, p.feeBy = limit, by
-	if lost < limit then return end
-	if max(de, vendor) <= 0 then return end
-	p.deOut = de > vendor and floor(de) or nil
-	p.vendor, p.ahPrice, p.vendorPrice, p.was = "fees", p.price, vendor, p.rule
-	p.price, p.rule = p.deOut or vendor, "fees"
-	p.lowered, p.lead, p.raised, p.worked, p.other, p.learnt, p.below = nil, nil, nil, nil, nil, nil, nil
 end
 
 -- The price a row is posted at and the rule that set it (#96):
@@ -572,7 +609,8 @@ local function Plan(row, sunk, unfloored)
 	-- vendor level, or your own sales say it does not sell
 	-- rarely sold gear stays with the vendor only when similar items would have priced it
 	local slowGear = p.slow and p.rule == "vendor" and ns.Groups and ns.Groups.IsGear(row.id)
-	if vendor > 0 and ns.Groups and not p.low and p.rule ~= "sold" and (slowGear or not (p.slow and p.rule == "vendor")) then
+	local ownLeads = not p.low and row.itemKey and ns.Groups and ns.Groups.OwnValue and select(3, ns.Groups.OwnValue(row.id, row.itemKey, row.name))
+	if vendor > 0 and ns.Groups and not p.low and not (ownLeads and p.rule == "market") and p.rule ~= "sold" and (slowGear or not (p.slow and p.rule == "vendor")) then
 		local ratio, refs, step
 		if not flipMV and not target then ratio, refs, step = ns.Groups.Similar(row) end
 		-- a widened search (other suffixes, step 3 and 4) is no proof for the vendor: its low quarter at
@@ -674,16 +712,23 @@ local function Plan(row, sunk, unfloored)
 			least = max(least, Coin(M.VendorLimit(vendor, p.basis == "vendor" and p.breakEven or nil), true))
 		end
 		local lead = p.low and p.low > 0 and min(ns.LeastUnder(p.low), p.price) or 0
+		-- a lone high price is none to stay close to: yours ran out far below it (M.Topped)
+		if p.topped then lead = 0 end
 		local h = p.history ---@type any
 		p.lead = lead > least and h.limit and h.limit < lead and lead or nil
-		local price, unsold = ns.ResalePrice(p.price, histKey, max(least, lead))
-		if unsold then p.lowered, p.unlowered, p.staleHours, p.price = unsold.failed, p.price, unsold.stale, price end
-		-- nobody else lists it: a big step down after each try, down to a margin (M.Descend)
-		local ask = not p.low and M.Descend(row, p, h, least)
+		-- nobody else lists it: its own steps, down to a margin (M.Descend); the small steps of ns.ResalePrice only
+		-- for a day in the auction house without a sale
+		local ask, cut
+		if not p.low then ask, cut = M.Descend(row, p, h, least) end
+		if not ask or h.stale then
+			local price, unsold = ns.ResalePrice(p.price, histKey, max(least, lead))
+			if unsold then p.lowered, p.unlowered, p.staleHours, p.price = unsold.failed, p.price, unsold.stale, price end
+		end
 		if ask and ask < p.price then
-			p.unlowered, p.lowered, p.staleHours, p.price, p.stepped = p.unlowered or p.price, h.lowest, nil, ask, true
+			p.unlowered, p.lowered, p.staleHours, p.price, p.stepped = p.unlowered or p.price, h.lowest, nil, ask, cut or nil
 		end
 	end
+	if not own and not ownFloor and not flipMV and not target then M.Topped(row, p) end
 	Lower()
 	if own then p.suggested, p.price, p.rule, p.vendor, p.lowered = p.price, own, "yours", nil, nil p.lead = nil end
 	-- 80 % of the robust value (round 14: the usual price is the median of all listings, Scorpid
@@ -691,10 +736,13 @@ local function Plan(row, sunk, unfloored)
 	-- (a flip: the market value at purchase)
 	local base
 	if flipMV then base = flipMV elseif trusted then base = p.robust end
-	local share = base and Coin(ceil(base * FLOOR_SHARE * min(p.learnt or 1, 1)), true)
+	-- bought for a group: what it was counted with is enough (Ben, Jan 1: "Revenant Boots of the Physician", paid 1g,
+	-- counted at 2g 89s, was held below 3g 19s)
+	local counted = base and not flipMV and p.cost and p.basis ~= "vendor" and ns.GroupBook and row.name and ns.GroupBook.Target(row.id, row.name)
+	local share = base and Coin(ceil(min(base, counted or base) * FLOOR_SHARE * min(p.learnt or 1, 1)), true)
 	if ownFloor then
 		p.floor, p.floorBy = ownFloor, "yours"
-	elseif p.lowered or p.rule == "new" then
+	elseif p.lowered or p.topped or p.rule == "new" then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
 	elseif overruled then
 		p.floor, p.floorBy = p.breakEven, "breakeven"
@@ -720,7 +768,7 @@ local function Plan(row, sunk, unfloored)
 	end
 	-- a purchase nobody else lists, worth less than you paid by the prices of others: tried at the break-even
 	-- instead of held (Ben, Dec 28, "Master's Vest of the Channeler"). Also after it ran out there (Ben, Dec 29, "Duskwoven Turban of
-	-- Shadow Wrath": "below cost" with no other auction): held it never sells. The deposits lost end it (M.Fees).
+	-- Shadow Wrath": "below cost" with no other auction): held it never sells. M.GiveUp ends it, or the steps down after three days (M.Fell).
 	p.raised = nil
 	local open = not p.low and (p.basis == "flip" or p.tooHigh) and not p.lowered
 	local worth = open and M.Worthwhile(row, p) or p.breakEven
@@ -750,13 +798,14 @@ local function Plan(row, sunk, unfloored)
 			p.other = up
 		end
 	end
-	M.Fees(row, p, vendor, histKey, (row.count or 1) + (upCount or 0))
+	M.Fees(p, histKey, (row.count or 1) + (upCount or 0))
 	M.GiveUp(row, p, vendor, (row.count or 1) + (upCount or 0))
 	-- every vendor verdict: disenchanted when that brings more (Ben, Dec 29)
 	if p.vendor and not p.deOut then
 		local de = M.Disenchant(row)
 		if de > vendor then p.deOut, p.price = de, de end
 	end
+	M.First(row, p, vendor)
 	M.Keep(p, vendor)
 	if p.price then
 		p.price = max(p.price, COPPER)
@@ -780,12 +829,11 @@ M.TIED, M.MARKS, M.LOOK = 3, 2, 7
 -- Was the lowest price of each of the last days below limit? since: a time, only later days count.
 function M.LowsUnder(pk, limit, since, need, now)
 	local days = pk and db and type(db.lowDays) == "table" and db.lowDays[pk]
-	if type(days) ~= "table" then return false end
+	if not days then return false end
 	local today, n = floor(now / 86400), 0
 	local first = max(today - M.LOOK + 1, since and floor(since / 86400) + 1 or 0)
-	for d = first, today do
-		local v = days[d]
-		if type(v) == "number" and v > 0 then
+	for d, v in ns.Days.Each(days) do
+		if d >= first and d <= today and type(v) == "number" and v > 0 then
 			if v >= limit then return false end
 			n = n + 1
 		end
@@ -813,12 +861,14 @@ function M.Fell(row, p)
 	end
 	if not (first and p.basis == "flip") or now - first < M.TIED * 86400 then return nil end
 	if p.low and p.low < p.breakEven then
-		return M.LowsUnder(PriceKey(row), p.breakEven, last, M.MARKS, now) and "low" or nil
+		local tried = p.history and (p.history.fails or 0) >= M.PROOFS
+		return (tried or M.LowsUnder(PriceKey(row), p.breakEven, last, M.MARKS, now)) and "low" or nil
 	end
 	return p.history and (p.history.fails or 0) >= M.PROOFS and "tries" or nil
 end
 
 function ns.SellPlan(row)
+	row.pass = sell.pass
 	local p = Plan(row)
 	local why = M.Fell(row, p)
 	if why == "open" then
@@ -835,7 +885,7 @@ function ns.SellPlan(row)
 	-- step by step: what similar items or a merchant bring is no answer to three tries at the break-even alone
 	local vendor, h = VendorPrice(row.id), p.history
 	if why == "tries" and p.price and not p.low and h and h.lowest then
-		local ask = Coin(floor(h.lowest * (1 - M.STEP)))
+		local ask = Coin(floor(h.lowest * (1 - M.SUNK_STEP)))
 		if (p.vendor or p.price < ask) and ask > M.VendorLimit(vendor, p.breakEven) and floor(ask * AH_CUT) > max(vendor, M.Disenchant(row)) then
 			p.unlowered, p.lowered, p.stepped, p.price, p.rule = was, h.lowest, true, ask, "market"
 			p.vendor, p.deOut, p.ahPrice, p.odds, p.oddsFails, p.hold = nil, nil, nil, nil, nil, false
@@ -847,6 +897,31 @@ function ns.SellPlan(row)
 	p.breakEven, p.cost, p.paid, p.basis = breakEven, cost, paid, basis
 	local loss = floor((cost or 0) - (p.vendor and p.price or p.price * AH_CUT) + 0.5)
 	p.fell, p.loss = why, loss > 0 and loss or nil
+	return p
+end
+
+-- The plan of a row nothing happened to is kept for a few seconds (only in the game: sell.keep, UI.lua): a post, a search
+-- or a bag change concerns one row, not the prices of all 60. Anew at once: the selected row, another low, number, auction
+-- of yours up, deposit or setting. The age differs by row, so that they do not all run out in one redraw.
+M.PLAN_AGE = 5
+local function PlanMark(row)
+	local low, n
+	if ns.OwnUp then low, n = ns.OwnUp(row) end
+	return table.concat({ row.count or 1, row.name or "", row.deposit or -1, low or -1, n or 0, row.flip or 0,
+		tostring(db.sellUnder), tostring(db.sellDuration), tostring(db.gearDuration), tostring(db.sellFlipCap), tostring(db.sellOne) }, "|")
+end
+function ns.SellPlanNow(row)
+	local p = row.plan
+	if sell.drawing and row.pass == sell.pass and p then return p end
+	if not sell.keep then return ns.SellPlan(row) end
+	local now, mark = GetTime(), PlanMark(row)
+	if p and p.post and row ~= sell.sel and row.planLow == sell.lows[row.key] and row.planMark == mark
+		and now - (row.planAt or -99) < M.PLAN_AGE + (row.id % 16) * 0.5 then
+		row.pass = sell.pass
+		return p
+	end
+	p = ns.SellPlan(row)
+	row.planAt, row.planLow, row.planMark = now, sell.lows[row.key], mark
 	return p
 end
 
@@ -868,6 +943,7 @@ local RULE_TEXT = {
 	fees = L["the deposits lost so far"],
 	odds = L["the deposits until a sale"],
 	de = L["the disenchant value"],
+	counted = L["what you counted on when you bought it"],
 }
 
 function ns.SellRuleText(p)
@@ -887,7 +963,7 @@ local STEP_TEXT = { L["same suffix, level ±3"], L["same suffix, level ±5"], L[
 -- itself. The second value: it was changed by what your auctions did.
 local SOURCE_NOTE = { substitute = L["like similar items"], similar = L["like similar items"], group = L["from your group"],
 	market = L["usual price"], cap = L["capped by the low"], target = L["your target"], sold = L["your last sales"],
-	new = L["no offers yet"], same = L["same as yours"] }
+	new = L["no offers yet"], same = L["same as yours"], counted = L["as planned"] }
 function ns.SellPriceNote(p)
 	if not (p and p.price) or p.vendor or p.hold or p.waits or p.rule == "yours" then return nil end
 	if p.loss then return L["at a loss of %s"]:format(Money(p.loss)), true end
@@ -898,6 +974,7 @@ function ns.SellPriceNote(p)
 		return n > 1 and L["%d tries unsold"]:format(n) or n == 1 and L["1 try unsold"] or L["ran out unsold"], true
 	end
 	if p.raised then return L["raised to cover your cost"], true end
+	if p.topped then return L["below a lone high price"], true end
 	return SOURCE_NOTE[p.rule]
 end
 
@@ -935,14 +1012,8 @@ function ns.SellHoldText(p)
 	if p.vendor == "odds" then
 		return L["Yours ran out %d times without a sale. At that rate the deposits until one sells (about %s) cost more than a sale brings on top."]
 			:format(p.oddsFails, Money(p.odds)) .. " " .. Out()
-	elseif p.vendor == "de" or p.deOut and p.vendor ~= "fees" then
+	elseif p.vendor == "de" or p.deOut then
 		return L["Disenchanting brings more than a sale after the cut or a vendor."] .. " " .. Out()
-	elseif p.vendor == "fees" then
-		local why = (p.feeBy == "margin" and L["%s in deposits lost over %d posts: as much as your minimum profit of %s."]
-			or p.feeBy == "left" and L["%s in deposits lost over %d posts: a sale would leave less than your minimum profit of %s."]
-			or p.feeBy == "loss" and L["%s in deposits lost over %d posts: as much as giving it up costs (%s)."]
-			or L["%s in deposits lost over %d posts: as much as a sale would still earn (%s)."]):format(Money(p.fees), p.feePosts, Money(p.feeBy == "left" and p.feeLeast or p.feeLimit))
-		return why .. " " .. Out()
 	elseif p.vendor == "group" then
 		return L["Vendor it: the price of the group %s (%s) is below the floor %s. A vendor pays %s."]:format(p.group or "?",
 			Money(p.ahPrice), Money(p.floor), Money(p.vendorPrice))
@@ -1092,7 +1163,7 @@ local function SortRows(rows, kept)
 	if not get then return tsort(rows, ByFlipThenName) end
 	local value, kind = {}, {}
 	for _, r in ipairs(rows) do
-		local p = kept and r.plan or ns.SellPlan(r)
+		local p = kept and r.plan or ns.SellPlanNow(r)
 		value[r] = get(r, p)
 		if BY_KIND[s.key] then
 			kind[r] = Kind(p)
@@ -1897,10 +1968,10 @@ function ns.SellPost(row, all)
 	local post = { row = row, loc = loc, dur = dur, units = units, price = p.price, at = GetTime() }
 	sell.posting = post
 	if row.commodity then
-		ns.postInfo = { low = p.low, rule = p.rule, dur = dur } -- for the journal (Sales.lua)
+		ns.postInfo = { low = p.low, rule = p.arm and (p.rule or "") .. "+" .. p.arm or p.rule, dur = dur } -- for the journal (Sales.lua)
 		AH.PostCommodity(loc, dur, units, p.price)
 	else
-		ns.postInfo = { low = p.low, rule = p.rule, dur = dur }
+		ns.postInfo = { low = p.low, rule = p.arm and (p.rule or "") .. "+" .. p.arm or p.rule, dur = dur }
 		AH.PostItem(loc, dur, 1, nil, p.price)
 	end
 	ns.SellStatus(L["Posting %s ×%d at %s …"]:format(row.link or row.name, units, Money(p.price)))
@@ -2242,7 +2313,6 @@ function ns.SellTip(tt, row)
 	Line(L["Deposit (%d h)"]:format(ns.SellHours(ns.SellDuration(row.id))), p.postDeposit > 0 and p.postDeposit or nil)
 	if p.fees then
 		Line(L["Deposits lost so far (%d posts)"]:format(p.feePosts), p.fees, 1, 0.82, 0)
-		if p.feeLimit and p.vendor ~= "fees" then Line(L["Give up from"], p.feeLimit) end
 	end
 	if p.target then
 		Line(p.targetKind == "craft" and L["Your target (crafting tab)"] or L["Your target (purchase)"], p.target)
@@ -2270,8 +2340,16 @@ function ns.SellTip(tt, row)
 		elseif p.lowered then
 			tt:AddLine(L["Lowered from %s: yours ran out unsold at %s."]:format(Money(p.unlowered), Money(p.lowered)), 1, 0.82, 0, true)
 			if p.stepped then
-				tt:AddLine(L["Nobody else lists it: %d%% less after each try, never without a margin."]:format(floor(M.STEP * 100 + 0.5)), 0.8, 0.8, 0.8, true)
+				tt:AddLine((p.fell and L["Nobody else lists it: %d%% less after each try."] or L["Nobody else lists it: %d%% less after every %d tries, never without a margin."])
+					:format(floor((p.fell and M.SUNK_STEP or M.STEP) * 100 + 0.5), M.STEP_TRIES), 0.8, 0.8, 0.8, true)
 			end
+		end
+		if p.first then tt:AddLine(L["Not tried yet since you bought it: once at this price, then a merchant or disenchanting."], 1, 0.82, 0, true) end
+		if p.arm then
+			tt:AddLine(p.arm == "hold" and L["Price test: this one keeps its price."] or L["Price test: this one gets cheaper."], 0.8, 0.8, 0.8, true)
+		end
+		if p.topped then
+			tt:AddLine(L["Lowered from %s: you counted on %s when you bought it, and far above that hardly anything sells."]:format(Money(p.topped), Money(p.counted)), 1, 0.82, 0, true)
 		end
 		if p.lead then
 			tt:AddLine(L["Not lower: others ask more, and a much cheaper one of yours would pull the market price down."], 1, 0.82, 0, true)
@@ -2366,7 +2444,7 @@ end
 -- The columns of a row: price (or why there is none), current low, break-even, after cut, units.
 function ns.SellColumns(row)
 	if row.auctionID then return ns.OwnColumns(row) end
-	local p = ns.SellPlan(row)
+	local p = ns.SellPlanNow(row) -- while the list is drawn: the one SellScan has just sorted it by
 	local price = not p.price and "–" or NoPrice(p) or Money(p.price)
 	-- a listing left out (far too high or too low): the note under it says that it sets no price
 	local left = not p.low and (p.tooHigh or p.ignored)
@@ -2382,6 +2460,7 @@ end
 
 -- The tab: rows from the bags, the summary and the button.
 function ns.SellRefresh()
+	sell.pass = (sell.pass or 0) + 1
 	local function Place()
 		for i, r in ipairs(sell.rows) do if r == sell.sel then return i end end
 	end
@@ -2452,7 +2531,7 @@ if CreateFrame then
 		"AUCTION_HOUSE_BROWSE_RESULTS_ADDED" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
-	frame:SetScript("OnEvent", OnEvent)
+	frame:SetScript("OnEvent", function(_, e, ...) ns.Timed("sell " .. e, OnEvent, _, e, ...) end)
 end
 
 -- For the automated tests; unused in the game.

@@ -369,6 +369,8 @@ Suffix("strength", "str", "warrior paladin shaman druid")
 Suffix("agility", "agi", "rogue hunter shaman druid")
 Suffix("power", "ap", "warrior paladin rogue hunter shaman druid")
 Suffix("knight", "str spell", "paladin shaman")
+-- worn by 21 % of the shamans and 10 % of the paladins (rankedboost.com, Jan 1); his sold 24 of 100 tries, 17 on average
+Suffix("gorilla", "int str", "paladin shaman")
 -- tank
 Suffix("champion", "str", "warrior paladin druid")
 Suffix("defender", "spell", "paladin")
@@ -390,7 +392,7 @@ Suffix("prophet", "int spi spell", "paladin shaman druid priest", "heal")
 Suffix("physician", "int spell", "paladin shaman druid priest", "heal")
 Suffix("hierophant", "spi spell", "paladin shaman druid priest", "heal")
 -- situational: the classic two-stat suffixes
-for name, stats in pairs({ owl = "int spi", eagle = "int", whale = "spi", gorilla = "int str", boar = "spi str",
+for name, stats in pairs({ owl = "int spi", eagle = "int", whale = "spi", boar = "spi str",
 	falcon = "agi int", wolf = "agi spi" }) do
 	Suffix(name, stats, "")
 	SUFFIXES[name].situational = true
@@ -534,7 +536,7 @@ local function Physical(entry)
 end
 
 -- Never a find, whatever the group names or you sold before (Ben, Dec 26): a physical suffix on a
--- held-in-off-hand item, pure strength on an off-hand-only weapon, and for druids any physical
+-- held-in-off-hand item, pure strength on an off-hand-only weapon, weapons of Stamina (G.Never), and for druids any physical
 -- suffix on a weapon that is not two-handed (feral druids wield two-handers only).
 local function Barred(entry, class, classID, equipLoc)
 	if not (entry and Physical(entry)) then return false end
@@ -549,6 +551,8 @@ function G.Never(id, name, class, link)
 	if not get then return false end
 	local equipLoc, classID = G.facts.Instant(id)
 	local entry = SuffixEntry(name)
+	-- nobody buys a weapon "of Stamina" (Ben, Jan 1), blue ones came through groups without "Only useful"
+	if classID == WEAPON and entry and entry.name == "stamina" then return true end
 	-- a blue or epic by its own stats; any item without a suffix by its link's
 	local stats = FixedStats(id, link) or not entry and link and G.Stats(link)
 	if stats then entry = AsEntry(stats) end
@@ -586,9 +590,10 @@ end
 
 -- Is the suffix competitive for a class that wears or wields this item (or the class named)? Armour only
 -- of the type the class really wears at the item's level: a warrior could put on leather, but does not.
-local function Competitive(entry, class, classID, sub, equipLoc, id)
-	if G.fit.Senseless(entry, classID, sub, equipLoc) then return false end
-	local function For(c)
+local Competitive
+do
+	-- (no function made per call: an item is asked about for every suffix and class)
+	local function For(c, entry, classID, sub, equipLoc, id)
 		if not entry.who:find(c, 1, true) or Barred(entry, c, classID, equipLoc) then return false end
 		if classID == WEAPON then
 			local users = WEAPON_USERS[sub]
@@ -604,11 +609,15 @@ local function Competitive(entry, class, classID, sub, equipLoc, id)
 		if not req then return sub == rule.low or sub == rule.high end
 		return sub == (req >= 40 and rule.high or rule.low)
 	end
-	if class then return For(class:lower()) end
-	for _, c in ipairs(G.CLASSES) do
-		if For(c:lower()) then return true end
+
+	Competitive = function(entry, class, classID, sub, equipLoc, id)
+		if G.fit.Senseless(entry, classID, sub, equipLoc) then return false end
+		if class then return For(class:lower(), entry, classID, sub, equipLoc, id) end
+		for _, c in ipairs(G.CLASSES) do
+			if For(c:lower(), entry, classID, sub, equipLoc, id) then return true end
+		end
+		return false
 	end
-	return false
 end
 
 ---------------------------------------------------------------------------
@@ -968,6 +977,13 @@ function G.Rivals(comps, id, name, level)
 	return out
 end
 
+-- Of these the listings of the item itself.
+function G.fit.Same(comps, own)
+	local out = {}
+	for _, x in ipairs(comps) do if x.of == own then out[#out + 1] = x end end
+	return out
+end
+
 local function Scaled(vendor, r) return floor(vendor * r + 1e-6) end
 
 -- A listing of another quality is no comparison.
@@ -1016,6 +1032,13 @@ function G.Floor(id, vendor)
 	return ceil((vendor + deposit) / CUT)
 end
 
+-- The deposits a find will cost until it sells (Ben, Jan 1): one was counted, 2.4 posts ran out on average. Gear: your own average (GroupLearn.lua N.Tries). Returns the sum and the number of posts.
+function G.Deposits(id)
+	local one = ns.UnitDeposit and ns.UnitDeposit(id) or 0
+	local tries = G.IsGear(id) and G.Learn and G.Learn.Tries and G.Learn.Tries() or 1
+	return floor(one * tries + 0.5), tries
+end
+
 -- The group price of one item: vendor price x ratio, lowered for what is on offer below it. With more
 -- than 3 comparable listings below: the 4th cheapest of them. Then UNDER_STEP less for each of them,
 -- UNDER_MOST at most (Ben, Dec 27), but never under the cheapest one (that sells first anyway) and
@@ -1047,7 +1070,7 @@ end
 function G.Profit(c, unit)
 	if c.de then return c.price - unit end -- its value is after the cut and deposits
 	if c.mat then return c.profit end -- all units of the find; nil without a price history
-	return floor(c.price * CUT) - (c.deposit or 0) - unit
+	return floor(c.price * CUT) - (c.deposit or 0) - unit -- deposit: of all tries it takes (G.Deposits)
 end
 
 ---------------------------------------------------------------------------
@@ -1072,7 +1095,9 @@ end
 -- listings without it: that auction is gone, and a sold bargain must not cap today's prices.
 local function OnOffer(id, at, now)
 	local seen = G.scanSeen and G.scanSeen[id]
-	return now - at < LOW_FRESH and not (seen and at < seen)
+	local scan = G.Scan and G.Scan.current -- a full scan read everything
+	local read = scan and scan.house == (db and db.house or "faction") and scan.time and scan.time - 600
+	return now - at < LOW_FRESH and not (seen and at < seen) and not (read and at < read)
 end
 
 -- A stored price key taken apart, once per key (no garbage on a rebuild of the index); false: not
@@ -1081,7 +1106,8 @@ function G.facts.Entry(pk)
 	local e = G.facts.parsed[pk]
 	if e == nil then
 		local id, level, suffix = pk:match("^(%d+):(%d+):(%-?%d+):0$")
-		e = id and { id = tonumber(id), level = tonumber(level), pk = pk, num = suffix ~= "0" and tonumber(suffix) or nil } or false
+		e = id and { id = tonumber(id), level = tonumber(level), pk = pk, num = suffix ~= "0" and tonumber(suffix) or nil,
+			low = nil, old = nil } or false -- (the two are written by the index: room for them from the start)
 		G.facts.parsed[pk] = e
 	end
 	return e
@@ -1105,7 +1131,8 @@ function G.facts.Warm()
 			at = at + G.WARM_BATCH
 			if Clock() - from >= BUDGET / 2 then break end
 		end
-		if keys[at] then C_Timer.After(0.02, Go) end
+		if keys[at] then return C_Timer.After(0.02, Go) end
+		G.stale.Ready() -- and the index of them, in slices too: the first Sell list built it in one frame (400 ms, Jan 2)
 	end
 	Go()
 end
@@ -1198,9 +1225,13 @@ end
 function G.stale.BuildStep()
 	local co = G.stale.building
 	if not co then return end
-	local outer = sliceAt
-	sliceAt = Clock()
-	local ok, err = coroutine.resume(co)
+	local outer, from = sliceAt, Clock()
+	local ok, err
+	repeat
+		sliceAt = Clock()
+		ok, err = coroutine.resume(co)
+		-- the Sell list waits for it: three slices a frame
+	until not (ok and G.stale.rush and coroutine.status(co) ~= "dead" and Clock() - from < BUDGET * 2)
 	sliceAt = outer
 	if not ok then
 		G.stale.building = nil
@@ -1210,6 +1241,13 @@ function G.stale.BuildStep()
 	else
 		C_Timer.After(0, G.stale.BuildStep)
 	end
+end
+
+-- A row seen on sale this session (G.session), written over when it is seen again.
+function G.Seen(id, name, low, level)
+	local uid = id .. ":" .. name
+	local e = G.session[uid]
+	if e then e.low, e.level = low, level else G.session[uid] = { id = id, name = name, low = low, level = level } end
 end
 
 function G.stale.Build()
@@ -1240,11 +1278,12 @@ function G.stale.Build()
 			Put(index.all, kind, e)
 		end
 	end
-	local function Named(id, level, name, low)
+	-- e: a row with id, level and low is its own entry (a new one for each of some 30,000 rows every 2 min was garbage)
+	local function Named(id, level, name, low, e)
 		local kind = KindOf(id)
 		if not (kind and name) then return end
 		local suffix = name:match(".*( of .+)$")
-		local e = { id = id, level = level, low = low }
+		e = e or { id = id, level = level, low = low }
 		if suffix then Put(Under(index.text, suffix), kind, e) end
 		Put(index.all, kind, e)
 	end
@@ -1252,7 +1291,7 @@ function G.stale.Build()
 	for _, e in pairs(G.session) do session[#session + 1] = e end
 	for _, e in ipairs(session) do
 		Step()
-		Named(e.id, e.level, e.name, e.low)
+		Named(e.id, e.level, e.name, e.low, e)
 	end
 	-- (GroupScan.lua keeps every variant of the scan by its name; the scan's own entries only the
 	-- cheapest of an item and level)
@@ -1787,8 +1826,81 @@ function G.Cached(q, keep)
 			tremove(G.cache, i)
 		elseif GetTime() - c.at < (keep or CACHE_KEEP) and c.lo <= q.minLevel and (c.hi == 0 or (q.maxLevel > 0 and c.hi >= q.maxLevel))
 			and Covers(c.classes, q.itemClassFilters) then
-			return c.rows
+			return c
 		end
+	end
+end
+
+-- The browse rows of a run, one list per field: a round reads some 34,000 rows, and kept as the game's tables (two a
+-- row) they were 20 MB for the collector to go through. rows.skip[i]: "twice" (an earlier query of the run brought it)
+-- or "gone" (bought). Kept results (G.cache) are a stretch of such a list, from first to last.
+do
+	local R = {}
+	G.rows = R
+
+	function R.New()
+		return { n = 0, id = {}, level = {}, suffix = {}, pet = {}, price = {}, qty = {}, own = {}, skip = {} }
+	end
+
+	-- What tells two rows apart: a number (a text per row was the garbage), a text only for what does not fit in.
+	local function Num(id, level, suffix, pet)
+		if pet or level < 0 or level >= 1024 or suffix < 0 or suffix >= 1048576 then
+			return id .. ":" .. level .. ":" .. suffix .. ":" .. (pet or 0)
+		end
+		return (id * 1024 + level) * 1048576 + suffix
+	end
+
+	local function Put(run, id, level, suffix, pet, price, qty, own)
+		local rows, num = run.rows, Num(id, level, suffix, pet)
+		local i = rows.n + 1
+		rows.n = i
+		rows.id[i], rows.level[i], rows.suffix[i], rows.price[i], rows.qty[i] = id, level, suffix, price or false, qty or false
+		if pet then rows.pet[i] = pet end
+		if own then rows.own[i] = true end
+		if run.taken[num] then rows.skip[i] = "twice" else run.taken[num] = true end
+	end
+
+	-- Rows as the game gives them.
+	function R.Add(run, list)
+		for _, b in ipairs(list) do
+			local key = b.itemKey
+			if type(key) == "table" and key.itemID then
+				local pet = key.battlePetSpeciesID or 0
+				Put(run, key.itemID, key.itemLevel or 0, key.itemSuffix or 0, pet ~= 0 and pet or nil, b.minPrice, b.totalQuantity,
+					b.containsOwnerItem or b.containsAccountItem)
+			end
+		end
+	end
+
+	-- The rows of a kept result; in the run's slices.
+	function R.Copy(run, c)
+		local from = c.rows
+		if from == run.rows then return end -- a query of this very run
+		for i = c.first, c.last do
+			Step()
+			if from.skip[i] ~= "gone" then
+				Put(run, from.id[i], from.level[i], from.suffix[i], from.pet[i], from.price[i], from.qty[i], from.own[i])
+			end
+		end
+	end
+
+	-- Lets go of the rows from first on (the list of a query begins anew).
+	function R.Cut(run, first)
+		local rows = run.rows
+		for i = rows.n, first, -1 do
+			if not rows.skip[i] then run.taken[Num(rows.id[i], rows.level[i], rows.suffix[i], rows.pet[i])] = nil end
+			for _, field in pairs(rows) do
+				if type(field) == "table" then field[i] = nil end
+			end
+		end
+		rows.n = min(rows.n, first - 1)
+	end
+
+	-- The game's item key of a row; into: a table to fill instead of a new one.
+	function R.Key(rows, i, into)
+		into = into or {}
+		into.itemID, into.itemLevel, into.itemSuffix, into.battlePetSpeciesID = rows.id[i], rows.level[i], rows.suffix[i], rows.pet[i] or 0
+		return into
 	end
 end
 
@@ -1799,18 +1911,15 @@ end
 -- A purchase makes the kept results of that item old.
 local function Forget(key)
 	if not key then return end
-	local id = KeyID(key)
-	G.items[id] = nil
+	local item, level, suffix, pet = key.itemID, key.itemLevel or 0, key.itemSuffix or 0, key.battlePetSpeciesID or 0
+	G.items[KeyID(key)] = nil
 	for _, c in ipairs(G.cache) do
-		for i = #c.rows, 1, -1 do
-			local b = c.rows[i]
-			if KeyID(b.itemKey) == id then
-				local left = (b.totalQuantity or 1) - 1
-				if left < 1 then
-					tremove(c.rows, i)
-				else
-					c.rows[i] = { itemKey = b.itemKey, minPrice = b.minPrice, totalQuantity = left }
-				end
+		local rows = c.rows
+		local ids = rows.id
+		for i = c.first, c.last do
+			if ids[i] == item and rows.level[i] == level and rows.suffix[i] == suffix and (rows.pet[i] or 0) == pet and rows.skip[i] ~= "gone" then
+				local left = (rows.qty[i] or 1) - 1
+				if left < 1 then rows.skip[i] = "gone" else rows.qty[i] = left end
 			end
 		end
 	end
@@ -1957,7 +2066,7 @@ function P.Log(run)
 	end
 	ns.Log("groups: %d queries in %.0f s (%s), %d skipped, longest wait %.1f s (%s), %d rows read %dx, %d without a name", prog.done, GetTime() - prog.began,
 		table.concat(parts, ", "), run.skipped or 0, prog.longest, prog.longestAt or "-",
-		#(run.rows or {}), prog.reads or 0, #(run.unnamed or {}))
+		run.rows and run.rows.n or 0, prog.reads or 0, #(run.unnamed or {}))
 end
 
 -- The queries still to come, the one under way included.
@@ -2043,9 +2152,13 @@ function P.Text(run)
 end
 
 -- The progress as the status line, from a step of the run.
+-- The window is redrawn once a run (the finds of the round before stay until the new ones are priced): with the finds
+-- listed a redraw for every page and item was most of its work (15 ms and 300 KB each, Jan 2). Then only the line.
 function P.Show(run, write)
-	run.prog.wrote = P.Text(run)
-	write(run.prog.wrote)
+	local prog = run.prog
+	prog.wrote = P.Text(run)
+	if prog.drawn then return G.ScanStatus(prog.wrote) end
+	prog.drawn = write(prog.wrote)
 end
 
 -- The line between two answers, once a second.
@@ -2088,6 +2201,16 @@ function G.Below(group)
 	return Percent(max(group and tonumber(group.pct) or 0, db and tonumber(db.groupBelow) or 20))
 end
 
+-- Dear gear needs more room (Ben, Jan 1): 65 purchases from 2g on counted with less than 1.6 times their price tied up
+-- 228g and earned 18g; the field's tooltip says so. All of them were priced by their group: a weapon, a blue or an
+-- epic valued by its own steady price (c.leads) is left out, else no blue was ever a find again.
+G.DEAR, G.DEAR_BELOW = 20000, 38
+function G.BelowAt(c, unit)
+	local pct = G.Below(c.group)
+	if unit >= G.DEAR and not c.leads and not (c.group and c.group.virtual) and G.IsGear(c.id) then pct = max(pct, G.DEAR_BELOW) end
+	return pct
+end
+
 function G.MinProfit(group)
 	return max(group and tonumber(group.minProfit) or 0, db and tonumber(db.groupMinProfit) or 0)
 end
@@ -2101,7 +2224,7 @@ function G.SetMinProfit(silver)
 	ns.RefreshWindow()
 end
 
--- gold: the most to tie up in unsold gear of one suffix (GroupLearn.lua G.Stock.Over); empty or 0 is no limit.
+-- gold: the most to tie up in unsold gear of one suffix, and in one piece without a suffix (GroupLearn.lua G.Stock.Over); empty or 0 is no limit.
 function G.SetTied(gold)
 	if not db then return end
 	db.groupTied = max(floor(tonumber(gold) or 0), 0)
@@ -2129,7 +2252,10 @@ function G.Passes(c, now)
 	if c.de then return G.Own.DePasses(c, now) end
 	local least = G.LeastProfit(c)
 	if least > 0 and G.Profit(c, now) < least then return false end
-	return (c.price - now) * 100 >= G.Below(c.group) * c.price
+	-- the margin goes by the price counted without what your sales made of it (N.Brings): that share is in the profit
+	-- already. Both at once cut 73 purchases that had earned 24g (Ben's data, Jan 1)
+	local counted = c.price / (c.brings or 1)
+	return (counted - now) * 100 >= G.BelowAt(c, now) * counted
 end
 
 -- What of the items found is listed below its group price, the most profitable first. The margins
@@ -2140,16 +2266,74 @@ end
 -- sit far below what others of their kind cost. The median of its daily lows; nil for greens and with
 -- fewer than OWN_DAYS days (then only the group's price is known).
 G.OWN_DAYS = 2
-function G.OwnValue(id, key)
-	if (G.Quality(id) or 0) < FIXED then return nil end
+-- Weapons, too (Ben, Jan 1): what one goes for hangs on its own damage and speed. The low quarter of a weapon group
+-- is the vendor price (1.0 to 1.3 x), so none was ever a find; his own sold weapons went at their own usual low
+-- (1.2 to 3.9 x). From OWN_LEADS days on the value of a weapon, a blue or an epic is its own, not its group's.
+-- name: tells the suffix where the key does not (weapons in lists and in the scan); nil when its number is unknown,
+-- the plain key of an item with suffixes mixes them all.
+G.OWN_LEADS = 3
+function G.OwnValue(id, key, name)
+	local _, classID = G.facts.Instant(id)
+	if classID ~= WEAPON and (G.Quality(id) or 0) < FIXED then return nil end
+	local suffix = SuffixOf(id, name)
+	if suffix and (key.itemSuffix or 0) == 0 then
+		key = G.SuffixKey(id, key.itemLevel, suffix)
+		if not key then return nil end
+	end
 	local value, days, from = ns.Robust.Value(ns.DealKey(key))
-	if from == "lows" and days >= G.OWN_DAYS then return value, days end
+	if from == "lows" and days >= G.OWN_DAYS then return value, days, days >= G.OWN_LEADS and G.Steady(ns.DealKey(key), value) end
+end
+
+-- Asked about the same on most days (Ben, Jan 1: "Sinslayer's Smasher", a green mace of level 13, was listed between
+-- 82g and 251g day by day, and showed as a find at 86g). Wild prices are what sellers dream of, not what it goes for.
+G.STEADY_LOW, G.STEADY_HIGH, G.STEADY_SHARE = 0.6, 1.5, 0.6
+function G.Steady(pk, value)
+	local n, fit, oldest = 0, 0, floor(time() / 86400) - ns.Robust.DAYS
+	for d, v in ns.Days.Each(db.lowDays and db.lowDays[pk]) do
+		if type(d) == "number" and d > oldest and type(v) == "number" and v > 0 then
+			n = n + 1
+			if v >= value * G.STEADY_LOW and v <= value * G.STEADY_HIGH then fit = fit + 1 end
+		end
+	end
+	return n > 0 and fit >= n * G.STEADY_SHARE
+end
+
+-- The most an own value counts for, as a multiple of the vendor price: what three quarters of the group's items of
+-- that quality do not exceed. nil with fewer than SUFFIX_MIN of them: then nothing tells whether a price is sane.
+function G.fit.Most(group, quality, now)
+	local list, oldest = {}, (now or time()) - G.KEEP_DAYS * 86400
+	for pk, s in pairs(group.samples or {}) do
+		if (s.at or 0) >= oldest and (s.ratio or 0) > 0 and SampleQuality(pk, s) == quality then list[#list + 1] = s.ratio end
+	end
+	if #list < G.SUFFIX_MIN then return nil end
+	tsort(list)
+	return list[ceil(#list * 0.75)]
+end
+
+-- The key a variant's prices are kept under: its suffix text -> the number the auction house gives it
+-- (db.suffixText, learned by the searches); nil when it is not known.
+local numbers, numbersOf, numbersN = {}, nil, 0
+function G.SuffixKey(id, level, suffix)
+	local known = db and db.suffixText
+	if type(known) ~= "table" or type(known.text) ~= "table" or known.locale ~= (GetLocale and GetLocale() or "enUS") then return nil end
+	local t = known.text
+	local num = numbersOf == t and numbers[suffix] or nil
+	if not num and (numbersOf ~= t or GetTime() - numbersN > 5) then
+		numbers, numbersOf, numbersN = {}, t, GetTime()
+		for n, text in pairs(t) do
+			-- the lowest number, so that the key is the same every time
+			n = tonumber(n)
+			if n and n ~= 0 and type(text) == "string" and not (numbers[text] and numbers[text] < n) then numbers[text] = n end
+		end
+		num = numbers[suffix]
+	end
+	return num and { itemID = id, itemLevel = level or 0, itemSuffix = num, battlePetSpeciesID = 0 } or nil
 end
 
 function G.Candidates(group, list, ratio, samples, comps)
-	local out = {}
-	if not ratio then return out end
+	local out = {} -- without a ratio: only what has a value of its own
 	local each = type(ratio) == "function" and ratio
+	local most = {} -- quality -> G.fit.Most
 	comps = comps or G.Comparables(group, list)
 	for _, e in ipairs(list) do
 		Step()
@@ -2159,14 +2343,28 @@ function G.Candidates(group, list, ratio, samples, comps)
 		local suffix = SuffixOf(id, e.name)
 		if each then ratio, samples = nil, nil end
 		if each and vendor > 0 then ratio, samples = each(G.Quality(id), suffix or "") end
-		if ratio and vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link)) then
+		local fits = vendor > 0 and e.low and e.low > 0 and (list.of == group or G.Matches(group, id, e.name, e.link))
+		local market, days, leads
+		local topped
+		if fits then market, days, leads = G.OwnValue(id, e.key, e.name) end
+		if leads then
+			local q = G.Quality(id) or 0
+			if most[q] == nil then most[q] = G.fit.Most(group, q) or false end
+			topped = most[q]
+			leads = topped and true or false
+		end
+		if fits and (ratio or leads) then
 			-- how fast yours of this kind sell (GroupLearn.lua) is part of the group value
 			local learnt = G.Learn and G.Learn.Factor(id, e.name) or 1
-			local used = ratio * learnt
-			local full = floor(vendor * used)
+			local plain = ratio
+			if leads then plain, learnt = min(market / vendor, topped), min(learnt, 1) end
+			local used = plain * learnt
+			local full = floor(vendor * used + 1e-6)
 			local own = OwnId(id, e.name, e.key.itemLevel)
-			-- only what competes with it; at or above the group value it is no find anyway
+			-- only what competes with it; at or above the group value it is no find anyway. With a value of its
+			-- own: only the same item (others of its kind are worth what they are worth)
 			local rivals = e.low < full and G.Rivals(comps, id, e.name, Level(e.key, id)) or {}
+			if leads then rivals = G.fit.Same(rivals, own) end
 			local price = G.Price(id, vendor, used, rivals, own)
 			local grouped = price
 			local lowered = price < full and G.Under(rivals, vendor, full, id) or nil
@@ -2176,18 +2374,21 @@ function G.Candidates(group, list, ratio, samples, comps)
 					class = group.class })
 			end
 			if cap and cap < price then price = cap else ref, cap = nil, nil end
-			local market, days = G.OwnValue(id, e.key)
-			if market and market < price then price = market else market = nil end
+			if leads or not (market and market < price) then market = leads and market or nil else price = market end
 			-- yours ran out unsold at that price: it is not what you get (Sales.lua)
 			local unsold
 			if ns.ResalePrice then price, unsold = ns.ResalePrice(price, ns.HistoryKey(id, e.name), G.Floor(id, vendor)) end
 			local twin, twins = G.fit.Twin(rivals, vendor, own, price)
 			if twin then price = twin end
+			-- what your sales brought of such prices so far (GroupLearn.lua N.Brings)
+			local brings = e.low < price and not group.virtual and G.Learn and G.Learn.Brings and G.Learn.Brings(id, e.name, group) or 1
+			price = floor(price * brings + 1e-6)
 			if e.low < price then
+				local deposit, tries = G.Deposits(id)
 				local c = { key = e.key, id = id, name = e.name, unit = e.low, qty = e.qty or 1, suffix = suffix,
-					price = price, full = full, vendor = vendor, ratio = used, plain = ratio, grouped = grouped, learnt = learnt, group = group, samples = samples,
+					price = price, full = full, vendor = vendor, ratio = used, plain = plain, leads = leads, grouped = grouped, learnt = learnt, brings = brings, group = group, samples = samples,
 					comps = rivals, own = own, lowered = lowered, twin = twin, twins = twins,
-					floor = G.Floor(id, vendor), deposit = ns.UnitDeposit and floor(ns.UnitDeposit(id) or 0) or 0,
+					floor = G.Floor(id, vendor), deposit = deposit, tries = tries,
 					unsold = unsold and unsold.failed or nil,
 					keys = e.keys, cap = cap, substitute = ref, market = market, marketDays = market and days, quality = e.quality or quality, link = e.link, drilled = e.drilled,
 					icon = e.icon, commodity = e.commodity, level = level,
@@ -2204,12 +2405,13 @@ end
 
 local drawnAt = 0
 
--- A status line while a run goes on: the window is redrawn at most 5 times a second.
+-- A status line while a run goes on: the window is redrawn at most 5 times a second. Returns true with a redraw.
 local function Running(msg)
 	ns.ShopStatus(msg)
-	if GetTime() - drawnAt < 0.2 and GetTime() >= drawnAt then return end
+	if GetTime() - drawnAt < 0.2 and GetTime() >= drawnAt then return false end
 	drawnAt = GetTime()
 	Outside(ns.RefreshWindow)
+	return true
 end
 
 -- The same while a full scan is evaluated: nothing else changes on screen until the end, so only the line is
@@ -2253,7 +2455,7 @@ local function Finish(run)
 			kindAt[kind], kinds[#kinds + 1] = b, b
 		end
 		b.list[#b.list + 1] = e
-		G.session[e.key.itemID .. ":" .. e.name] = { id = e.key.itemID, name = e.name, low = e.low, level = e.key.itemLevel }
+		G.Seen(e.key.itemID, e.name, e.low, e.key.itemLevel)
 	end
 	G.Forget()
 	for i, group in ipairs(run.groups) do
@@ -2291,13 +2493,15 @@ local function Finish(run)
 			if most then ratio, total = by[most][1], by[most][2] else ratio, total = all, count end
 			G.comps[group] = G.Comparables(group, list)
 			local own = {} -- quality -> the ratios by suffix
-			found = G.Candidates(group, list, function(q, suffix)
+			local function Ratio(q, suffix)
 				if not (q and by[q]) then return all, count end
 				own[q] = own[q] or G.fit.Ratios(group, q)
 				local r = own[q][suffix]
 				if r then return r[1], r[2] end
 				return by[q][1], by[q][2]
-			end, total, G.comps[group])
+			end
+			found = G.Candidates(group, list, Ratio, total, G.comps[group])
+			if ns.SnipeGroups then ns.SnipeGroups.Collect(run, group, list, Ratio, total, G.comps[group]) end
 		end
 		G.found[group] = found
 		counts[group] = { ratio = ratio, total = total }
@@ -2651,19 +2855,20 @@ do
 		end
 	end
 
-	local function Entry(b, name, info)
-		ns.KeepItemInfo(b.itemKey.itemID) -- priced later, when the client may have forgotten it
-		local _, _, quality, _, _, _, _, _, _, icon = GetItemInfo(b.itemKey.itemID)
-		return { key = b.itemKey, name = name, low = b.minPrice, qty = b.totalQuantity, quality = info and info.quality or quality,
+	local function Entry(rows, i, name, info)
+		local id = rows.id[i]
+		ns.KeepItemInfo(id) -- priced later, when the client may have forgotten it
+		local _, _, quality, _, _, _, _, _, _, icon = GetItemInfo(id)
+		return { key = G.rows.Key(rows, i), name = name, low = rows.price[i] or nil, qty = rows.qty[i] or nil, quality = info and info.quality or quality,
 			icon = info and info.iconFileID or icon, commodity = info and info.isCommodity and true or false }
 	end
 
 	function G.fit.Cached(id) return ns.itemKept[id] ~= nil or C_Item.IsItemDataCachedByID(id) end
 
-	-- The row's entry; nil: not known yet; false: no group wants it.
+	-- The entry of a row (its number in run.rows); nil: not known yet; false: no group wants it.
 	function G.Name(run, b)
-		local key = b.itemKey
-		local id, num = key.itemID, key.itemSuffix or 0
+		local rows = run.rows
+		local id, num = rows.id[b], rows.suffix[b]
 		run.wanted, run.askedFor, run.odd, run.check = run.wanted or {}, run.askedFor or {}, run.odd or {}, run.check or {}
 		run.rare, run.loading = run.rare or {}, run.loading or {}
 		local texts = Learned()
@@ -2679,7 +2884,7 @@ do
 				if not rare and (run.loading[id] or not cached(id)) then return false end
 			end
 			local base = GetItemInfo(id)
-			return base and Entry(b, base) or nil
+			return base and Entry(rows, b, base) or nil
 		end
 		local text = num ~= 0 and not run.odd[num] and texts[num] or nil
 		local n = run.askedFor[num] or 0
@@ -2694,15 +2899,15 @@ do
 				if want then return nil end
 				return false
 			end
-			if want then return Entry(b, base .. text) end
-			G.session[id .. ":" .. base .. text] = { id = id, name = base .. text, low = b.minPrice, level = key.itemLevel }
+			if want then return Entry(rows, b, base .. text) end
+			G.Seen(id, base .. text, rows.price[b] or nil, rows.level[b])
 			return false
 		end
 		-- an unknown number: rows whose item is loaded answer sooner
 		if num ~= 0 and not run.odd[num] and n >= (cached and not cached(id) and ASK / 2 or ASK) then return nil end
 		run.askedFor[num] = n + 1
 		if text then run.check[num] = b end
-		local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+		local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(G.rows.Key(rows, b))
 		local base = GetItemInfo(id)
 		if not (info and info.itemName and base) then return nil end
 		if num ~= 0 then
@@ -2719,7 +2924,7 @@ do
 				texts[num] = rest
 			end
 		end
-		return Entry(b, info.itemName, info)
+		return Entry(rows, b, info.itemName, info)
 	end
 
 	-- What a run saw on sale is kept (Ben, Dec 26): the lowest price of every piece of gear of its types, by
@@ -2729,14 +2934,17 @@ do
 		if not (ns.StoreLow and ns.DealKey) then return end
 		local n, at = 0, time()
 		G.scanSeen = G.scanSeen or {}
-		for _, b in ipairs(run.rows) do
+		local rows, key = run.rows, {}
+		for i = 1, rows.n do
 			Step()
-			local price = b.minPrice
-			if run.fits[b.itemKey.itemID] then G.scanSeen[b.itemKey.itemID] = at end
-			-- (the lowest price may be your own auction's)
-			if run.fits[b.itemKey.itemID] and type(price) == "number" and price > 0 and not (b.containsOwnerItem or b.containsAccountItem) then
-				ns.StoreLow(ns.DealKey(b.itemKey), price)
-				n = n + 1
+			local id, price = rows.id[i], rows.price[i]
+			if run.fits[id] and not rows.skip[i] then
+				G.scanSeen[id] = at
+				-- (the lowest price may be your own auction's)
+				if type(price) == "number" and price > 0 and not rows.own[i] then
+					ns.StoreLow(ns.DealKey(G.rows.Key(rows, i, key)), price)
+					n = n + 1
+				end
 			end
 		end
 		run.stored = n
@@ -2760,12 +2968,15 @@ Read = function(run, tries)
 		local instant = C_Item and C_Item.GetItemInfoInstant
 		run.prog.reads = (run.prog.reads or 0) + 1
 		run.tells = run.tells or {}
+		local rows = run.rows
 		if run.prog.reads == 1 then
-			for _, b in ipairs(run.rows) do
+			for _, c in ipairs(run.kept or {}) do G.rows.Copy(run, c) end
+			run.taken, run.kept = nil, nil
+			for i = 1, rows.n do
 				Step()
-				if (b.itemKey.itemSuffix or 0) ~= 0 then
+				if rows.suffix[i] ~= 0 then
 					variants = true
-					local _, classID = G.facts.Instant(b.itemKey.itemID)
+					local _, classID = G.facts.Instant(rows.id[i])
 					if classID then run.tells[classID] = true end
 				end
 			end
@@ -2773,24 +2984,29 @@ Read = function(run, tries)
 		end
 		G.NewLook(run)
 		run.fits = run.fits or {} -- item ID -> some group takes its type (thousands of rows, few items)
-		for _, b in ipairs(run.unnamed or run.rows) do
+		local todo = run.unnamed -- numbers of rows; the first look takes them all
+		for n = 1, todo and #todo or rows.n do
 			Step()
-			local key = b.itemKey
-			local fits = run.fits[key.itemID]
+			local b = todo and todo[n] or n
+			local id = rows.id[b]
+			local fits = not rows.skip[b] and run.fits[id]
 			if fits == nil then
 				fits = not instant
 				for _, group in ipairs(run.groups) do
 					if fits then break end
-					fits = not G.IsMat(group) and TypeFits(group.type, key.itemID, group.qmin)
+					fits = not G.IsMat(group) and TypeFits(group.type, id, group.qmin)
 				end
-				run.fits[key.itemID] = fits
+				run.fits[id] = fits
 			end
 			if fits then
 				local e = G.Name(run, b)
 				if e then list[#list + 1] = e elseif e == nil then missing[#missing + 1] = b end
 			end
 		end
-		if run.anew then list, missing, run.unnamed, run.anew = {}, run.rows, nil, nil end
+		if run.anew then
+			list, missing, run.unnamed, run.anew = {}, {}, nil, nil
+			for i = 1, rows.n do missing[i] = i end
+		end
 		-- names still come: another look; none came in the last NAME_STILL looks: they never will
 		run.still = run.unnamed and #missing >= #run.unnamed and (run.still or 0) + 1 or 0
 		run.named, run.unnamed, run.variants = list, missing, variants
@@ -2802,8 +3018,8 @@ Read = function(run, tries)
 		run.prog.browse = false
 		if ns.FullLog then
 			local n = { 0, 0 }
-			for _, b in ipairs(run.rows) do
-				local _, classID = G.facts.Instant(b.itemKey.itemID)
+			for i = 1, rows.n do
+				local _, classID = G.facts.Instant(rows.id[i])
 				if classID == WEAPON then n[1] = n[1] + 1 elseif classID == ARMOR then n[2] = n[2] + 1 end
 			end
 			ns.FullLog("groups, live: %d weapon rows%s, %d armour rows", n[1], run.tells[WEAPON] and " with suffix" or "", n[2])
@@ -2825,24 +3041,21 @@ local function Progress(run)
 	G.Progress.Show(run, Running)
 end
 
-local function AddRows(run, rows)
-	for _, b in ipairs(rows) do
-		local uid = KeyID(b.itemKey)
-		if not run.taken[uid] then
-			run.taken[uid] = true
-			run.rows[#run.rows + 1] = b
-		end
-	end
+-- Sends the search of the query under way: its list begins anew, with an event for the whole list.
+local function Browse(run)
+	run.open, run.gen = false, ns.browseGen
+	AH.SendBrowseQuery(run.queries[run.qi])
 end
 
--- The next query that no kept result answers; with none left the rows are read.
+-- The next query that no kept result answers; with none left the rows are read (the kept ones there, in slices).
 local function Query(run)
 	local q = run.queries[run.qi]
 	while q do
-		local rows = G.Cached(q, run.keep)
-		if not rows then break end
+		local c = G.Cached(q, run.keep)
+		if not c then break end
 		run.reused = run.reused + 1
-		AddRows(run, rows)
+		run.kept = run.kept or {}
+		run.kept[#run.kept + 1] = c
 		run.qi = run.qi + 1
 		q = run.queries[run.qi]
 	end
@@ -2850,9 +3063,62 @@ local function Query(run)
 		run.sent = false
 		return Read(run, 0)
 	end
-	run.pages, run.asked = 0, run.asked + 1
+	run.pages, run.asked, run.first = 0, run.asked + 1, run.rows.n + 1
 	Progress(run)
-	Ask(run, function() AH.SendBrowseQuery(q) end)
+	Ask(run, function() Browse(run) end)
+end
+
+-- The rows of a browse event into the run, so that its rows from run.first on are always the game's list. Each page
+-- brings its own rows; the whole list (GetBrowseResults builds thousands of tables) is read only when the game says
+-- that it is a new one, and at the end when a page came without its rows.
+local function TakePage(run, event, added)
+	if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+		G.rows.Cut(run, run.first)
+		run.gap = nil
+		G.rows.Add(run, AH.GetBrowseResults and AH.GetBrowseResults() or {})
+	elseif type(added) == "table" then
+		G.rows.Add(run, added)
+	else
+		run.gap = true
+	end
+end
+
+-- An answer to the run's browse query. The next page is asked for before this one is worked on.
+local function Browsed(run, event, added)
+	-- a further page before our list has begun: a late one of another query
+	if event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" and not run.open then return end
+	G.Progress.Answered(run)
+	run.sent, run.open = false, true
+	run.pages = run.pages + 1
+	run.at = run.at + 1 -- the timeout of this query is off
+	ns.BuyAnswered()
+	local full = not AH.HasFullBrowseResults or AH.HasFullBrowseResults()
+	if not full and run.pages < MAX_PAGES then
+		Progress(run)
+		Ask(run, function()
+			-- a search of the player's came in between: the next page would be that one's
+			if ns.browseGen == run.gen then AH.RequestMoreBrowseResults() else Browse(run) end
+		end)
+		if G.run == run and run.open then TakePage(run, event, added) end
+		return
+	end
+	TakePage(run, event, added)
+	if run.gap then TakePage(run, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end
+	run.open = false
+	-- only a whole answer stands in for a later query
+	if full then
+		local q = run.queries[run.qi]
+		-- the same query again (continuous mode) or too old: its rows are let go
+		for i = #G.cache, 1, -1 do
+			local c = G.cache[i]
+			if GetTime() - c.at >= CACHE_KEEP or c.lo == q.minLevel and c.hi == q.maxLevel and Covers(q.itemClassFilters, c.classes) then tremove(G.cache, i) end
+		end
+		G.cache[#G.cache + 1] = { at = GetTime(), lo = q.minLevel, hi = q.maxLevel, classes = q.itemClassFilters,
+			rows = run.rows, first = run.first, last = run.rows.n }
+	end
+	G.Progress.Pages(run)
+	run.qi = run.qi + 1
+	Query(run)
 end
 
 -- One group or a list of them.
@@ -2866,7 +3132,7 @@ function G.Search(what, loop)
 		Status(L["Nothing to search live: this list is filled by the full scan."])
 		return false
 	end
-	local run = { groups = groups, queries = G.Queries(groups), qi = 1, pages = 0, rows = {}, taken = {}, asked = 0, reused = 0 }
+	local run = { groups = groups, queries = G.Queries(groups), qi = 1, pages = 0, rows = G.rows.New(), taken = {}, asked = 0, reused = 0 }
 	G.Progress.Start(run)
 	local old = G.run
 	G.run, G.job = run, nil
@@ -2900,6 +3166,11 @@ function G.OnEvent(_, event, arg)
 		wipe(G.items)
 		return
 	end
+	if run and run.open and not run.sent and (event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED") then
+		-- a page asked for twice came twice: no answer to wait for, but rows of our list
+		if run.gen == ns.browseGen then TakePage(run, event, arg) end
+		return
+	end
 	if not (run and run.sent) then return end
 	local mats = run.matIn and next(run.matIn) ~= nil
 	if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
@@ -2920,28 +3191,7 @@ function G.OnEvent(_, event, arg)
 		return G.TakeDrill(run)
 	end
 	if run.drilling or run.list then return end
-	G.Progress.Answered(run)
-	run.sent = false
-	run.pages = run.pages + 1
-	run.at = run.at + 1 -- the timeout of this query is off
-	ns.BuyAnswered()
-	if AH.HasFullBrowseResults and not AH.HasFullBrowseResults() and run.pages < MAX_PAGES then
-		Progress(run)
-		return Ask(run, AH.RequestMoreBrowseResults)
-	end
-	local rows = {}
-	for _, b in ipairs(AH.GetBrowseResults and AH.GetBrowseResults() or {}) do
-		if type(b.itemKey) == "table" and b.itemKey.itemID then rows[#rows + 1] = b end
-	end
-	-- only a whole answer stands in for a later query
-	if not AH.HasFullBrowseResults or AH.HasFullBrowseResults() then
-		local q = run.queries[run.qi]
-		G.cache[#G.cache + 1] = { at = GetTime(), lo = q.minLevel, hi = q.maxLevel, classes = q.itemClassFilters, rows = rows }
-	end
-	AddRows(run, rows)
-	G.Progress.Pages(run)
-	run.qi = run.qi + 1
-	Query(run)
+	return Browsed(run, event, arg)
 end
 
 if CreateFrame then
@@ -2959,7 +3209,7 @@ if CreateFrame then
 		"COMMODITY_SEARCH_RESULTS_ADDED", "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_CLOSED" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
-	frame:SetScript("OnEvent", G.OnEvent)
+	frame:SetScript("OnEvent", function(_, e, ...) ns.Timed("groups " .. e, G.OnEvent, _, e, ...) end)
 end
 
 ---------------------------------------------------------------------------
@@ -3278,7 +3528,8 @@ function G.Enough(c)
 	local list, at = (G.View(G.sel)), nil
 	for i, x in ipairs(list) do if x == c then at = i end end
 	G.pick = nil
-	G.AfterPick((G.View(G.sel)), at)
+	-- the list without it: the one below moves up
+	G.AfterPick(at and { [at] = list[at + 1], [at - 1] = list[at - 1] } or list, at)
 	return true
 end
 
@@ -3395,7 +3646,13 @@ function G.Tip(c)
 	end
 	local plain = c.plain or c.ratio
 	local by = ("%.1f"):format(plain)
-	Pair(c.samples and L["Vendor price × %s, from %d items"]:format(by, c.samples) or L["Vendor price × %s"]:format(by), Money(floor(c.vendor * plain)))
+	if c.leads then
+		Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market))
+		local top = floor(c.vendor * plain + 1e-6)
+		if top < c.market then Pair(L["Most of its kind cost no more than"], Money(top)) end
+	else
+		Pair(c.samples and L["Vendor price × %s, from %d items"]:format(by, c.samples) or L["Vendor price × %s"]:format(by), Money(floor(c.vendor * plain)))
+	end
 	if G.Learn and c.learnt and c.learnt ~= 1 then
 		Pair(G.Learn.FactorLabel(c.learnt, c.id, c.name), ("%s%d %%"):format(c.learnt < 1 and "−" or "+", floor(math.abs(c.learnt - 1) * 100 + 0.5)))
 	end
@@ -3407,12 +3664,13 @@ function G.Tip(c)
 	local least, times = G.LeastProfit(c)
 	if times > 1 then Pair(L["Minimum profit × %s, yours of this slot sell slowly"]:format(("%.1f"):format(times)), Money(least)) end
 	if c.substitute then Pair(L["Similar: %s, lvl %d"]:format(c.substitute.name, c.substitute.level), Money(c.cap)) end
-	if c.market then Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market)) end
+	if c.market and not c.leads then Pair(L["Its own lowest prices, %d days"]:format(c.marketDays), Money(c.market)) end
 	if c.unsold then Pair(L["Yours ran out unsold at"], Money(c.unsold)) end
 	if c.twin then Pair(L["The same once more, %d× from"]:format(c.twins), Money(c.twin)) end
+	if (c.brings or 1) < 1 then Pair(L["Your sales so far brought less than counted"], ("−%d %%"):format(floor((1 - c.brings) * 100 + 0.5))) end
 	Pair(L["Sell for"], Money(c.price), true)
 	Gap()
-	Pair(L["5% cut and deposit"], "−" .. Money(c.price - floor(c.price * CUT) + (c.deposit or 0)))
+	Pair((c.tries or 1) > 1 and L["5%% cut and the deposits of %s tries"]:format(("%.1f"):format(c.tries)) or L["5% cut and deposit"], "−" .. Money(c.price - floor(c.price * CUT) + (c.deposit or 0)))
 	Pair(L["Better than the vendor from"], Money(c.floor or G.Floor(c.id, c.vendor)))
 	if G.Learn then
 		Gap()
@@ -3454,7 +3712,7 @@ G.AfterPick = Advance
 -- A row that is gone or used up: out of every list; the next one is selected (never bought).
 function G.Drop(c, why)
 	G.Recount()
-	local at = PlaceIn((G.View(G.sel)), c)
+	local at = G.pick == c and PlaceIn((G.View(G.sel)), c) or nil
 	local lists = {}
 	if G.result then lists[1] = G.result.list end
 	for _, list in pairs(G.found) do lists[#lists + 1] = list end
@@ -3503,6 +3761,7 @@ function G.Check(c)
 	if ns.ResalePrice then price = ns.ResalePrice(price, ns.HistoryKey(c.id, c.name), G.Floor(c.id, c.vendor)) end
 	local twin, twins = G.fit.Twin(comps, c.vendor, c.own, price)
 	if twin then price = twin end
+	price = floor(price * (c.brings or 1) + 1e-6)
 	-- a find of the full scan: none of its auctions under this key, the item's next one is tried
 	if not first and c.keys and c.keys[2] then
 		tremove(c.keys, 1)
@@ -3513,7 +3772,7 @@ function G.Check(c)
 	if not first or first.unit >= price then
 		return G.Drop(c, first and twin and L["%s: %d more of the same from %s on, yours would not sell for more."]:format(c.name, twins, ns.Money(twin)))
 	end
-	local at = PlaceIn((G.View(G.sel)), c)
+	local old = { c.unit, c.price, c.profit }
 	c.unit, c.price, c.lowered, c.comps, c.grouped = first.unit, price, lowered, comps, grouped
 	c.below, c.more = G.Cheaper(comps, c.vendor, c.full, c.id)
 	c.twin, c.twins = twin, twins
@@ -3523,6 +3782,11 @@ function G.Check(c)
 		return
 	end
 	-- still below the group price, but no longer by enough: hidden, the next one is selected
+	-- (its place by what the table showed; the view is only worked out when the row goes)
+	local unit, now, profit = c.unit, c.price, c.profit
+	c.unit, c.price, c.profit = old[1], old[2], old[3]
+	local at = PlaceIn((G.View(G.sel)), c)
+	c.unit, c.price, c.profit = unit, now, profit
 	G.pick = nil
 	Advance((G.View(G.sel)), at)
 	Status(twin and L["%s: %d more of the same from %s on, yours would not sell for more."]:format(c.name, twins, ns.Money(twin))
@@ -3783,12 +4047,12 @@ local function Build(parent)
 	page.profit = Margin("coin", L["Min. profit"], ns.SILVER or "s", 4, function() return floor((db.groupMinProfit or 0) / 100) end,
 		G.SetMinProfit, L["In silver, after the cut and the deposit. Finds with less are left out; for materials the whole find counts."])
 	page.below = Margin("shirt", L["Gear below"], "%", 2, G.Below, G.SetBelow,
-		L["Weapons, armour and jewelry less than this far below the group price are left out."])
+		L["Weapons, armour and jewelry less than this far below the group price are left out. From %s on it is at least %d %%: dear pieces earned little with less. Weapons and blue items valued by their own price are left out of that."]:format(ns.Money(G.DEAR), G.DEAR_BELOW))
 	page.matBelow = Margin("layers", L["Materials below"], "%", 2, function() return G.Mat and G.Mat.Below() or 0 end,
 		function(v) G.Mat.SetBelow(v) end,
 		L["Units less than this far below the market value are not bought."])
 	page.tied = Margin("bag", L["Max. per suffix"], ns.GOLD or "g", 4, function() return db.groupTied or 0 end, G.SetTied,
-		L["The most gold to tie up in unsold gear of one suffix, over all groups. Finds that would go over it wait under Held back until something sells. 0: no limit."], true)
+		L["The most gold to tie up in unsold gear of one suffix, over all groups. Finds that would go over it wait under Held back until something sells. A piece without a suffix may cost this much at most. 0: no limit."], true)
 	-- spread over the room right of the list; too narrow: without the icons, then smaller (never cut)
 	function page:PlaceMargins()
 		local room = self.items:GetWidth() or 0
@@ -4318,10 +4582,13 @@ function G.Draw()
 		-- what you have of it, and the hours under the profit an hour
 		local stock = not c.de and G.Stock and G.Stock.Text(c) or ""
 		subs = subs or {}
-		if dim and suffix and G.Stock then
+		if dim and G.Stock then
 			local limit, sum = G.Stock.Over(c)
-			if limit then
-				subs[1] = suffix:gsub("^ ", "") .. "  |cffe0b45a" .. L["%dg tied up, limit %dg"]:format(floor(sum / 10000 + 0.5), limit / 10000) .. "|r"
+			if limit and not suffix then
+				subs[1] = "|cffe0b45a" .. L["over your limit of %dg"]:format(limit / 10000) .. "|r"
+				stock = ""
+			elseif limit then
+				subs[1] = tostring(suffix):gsub("^ ", "") .. "  |cffe0b45a" .. L["%dg tied up, limit %dg"]:format(floor(sum / 10000 + 0.5), limit / 10000) .. "|r"
 				stock = ""
 			end
 		end

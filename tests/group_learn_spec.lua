@@ -146,6 +146,12 @@ describe("learning what sells", function()
 		ns.db.groupTied = 10
 		assert.same({ "tied", 80000, 100000 }, { G.Stock.Held(bear) })
 		assert.is_nil(G.Held(owl))
+		-- a piece without a suffix counts alone
+		assert.is_nil(G.Held(Find("Ranger Cloak", 100000)))
+		local dear, alone = Find("Ranger Cloak", 100001), false
+		assert.same({ "tied", 0, 100000 }, { G.Stock.Held(dear) })
+		for _, line in ipairs(G.Tip(dear)) do alone = alone or type(line) == "string" and line:find("for one piece", 1, true) ~= nil end
+		assert.is_true(alone)
 		G.SetTied(11)
 		assert.is_nil(G.Held(bear)) -- 11g are allowed
 		G.SetTied(10)
@@ -322,5 +328,93 @@ describe("learning what sells", function()
 		assert.equal(math.floor(1000 * slow), c.full)
 		assert.equal(10, c.plain)
 		assert.equal(slow, c.learnt)
+	end)
+
+	-- Ben, Jan 1: "my sales have to improve the purchases"
+	describe("what sales bring of the counted price", function()
+		local NAME = { [501] = "Ranger Cloak of the Bear", [502] = "Bandit Cloak of the Bear" }
+		local at
+		before_each(function()
+			at = env.time() - 90000
+			ns.db.groupBook = { fees = true, last = 1, names = { [1] = "A / Cloaks" }, log = {} }
+		end)
+		local function Deal(id, share, kind, last)
+			at = at + 10
+			local log = ns.db.groupBook.log
+			log[#log + 1] = ("buy;%d;1;%d;1;500;1000;%s;%s"):format(at, id, last or "8.0", NAME[id])
+			log[#log + 1] = ("fee;%d;1;%d;1;5;0;;%s"):format(at, id, NAME[id])
+			log[#log + 1] = ("%s;%d;1;%d;1;500;%d;;%s"):format(kind or "sold", at + 5, id, math.floor(1000 * 0.95 * share + 0.5), NAME[id])
+		end
+
+		it("nothing with few sales, then the share they brought; at most 20 % less, never more", function()
+			for _ = 1, 30 do Deal(501, 0.9) end
+			assert.equal(1, (N.Brings(501, NAME[501])))
+			for _ = 1, 60 do Deal(501, 0.9) end
+			local share, n = N.Brings(502, NAME[502])
+			assert.is_true(share >= 0.9 and share <= 0.91)
+			assert.equal(90, n)
+			for _ = 1, 400 do Deal(501, 0.4, "out") end
+			assert.equal(0.8, (N.Brings(501, NAME[501])))
+			ns.db.groupBook.log = {}
+			for _ = 1, 90 do Deal(501, 1.3) end
+			assert.equal(1, (N.Brings(501, NAME[501])))
+		end)
+
+		it("an item counts for itself once that foretold its sales better", function()
+			for _ = 1, 60 do Deal(501, 1) Deal(502, 0.8) end
+			assert.is_true(N.Level() ~= "all")
+			assert.is_true(N.Brings(501, NAME[501], { folder = "A", name = "Cloaks" }) > N.Brings(502, NAME[502], { folder = "A", name = "Cloaks" }) + 0.1)
+		end)
+
+		it("does not learn from its own correction, and the book keeps it", function()
+			-- counted 1000 after 10 % off: the price before was 1111
+			for _ = 1, 90 do Deal(501, 1, nil, "8.0*0.90") end
+			local share = N.Brings(501, NAME[501])
+			assert.is_true(share >= 0.9 and share <= 0.91)
+			assert.equal(1111, (ns.GroupBook.Target(501, NAME[501])))
+			ns.GroupBook.Bought({ group = { name = "Cloaks" }, price = 900, brings = 0.9 }, 501, NAME[501], 1, 500)
+			local log = ns.db.groupBook.log
+			assert.truthy(log[#log]:find(";500;900;[%d.]+%*0.90;Ranger"))
+		end)
+
+		it("the profit falls with it, the margin goes by the counted price", function()
+			ns.db.groupBelow, ns.db.groupMinProfit = 30, 0
+			local group = { name = "Cloaks" }
+			local c = { id = 501, name = NAME[501], group = group, unit = 690, price = 890, brings = 0.89, deposit = 0 }
+			assert.equal(155, G.Profit(c, 690))
+			assert.is_true(G.Passes(c)) -- 31 % below 1000, 22 % below 890
+			c.brings = nil
+			assert.is_false(G.Passes(c))
+		end)
+	end)
+
+	-- Ben, Jan 1: the profit counted one deposit, his pieces lost 2.4 until they were gone
+	it("counts the deposits of all tries, by time and not by the order of the lines", function()
+		local log = {}
+		ns.db.groupBook = { fees = true, last = 1, names = {}, log = log }
+		rawset(ns, "UnitDeposit", function() return 100 end)
+		assert.equal(N.TRIES, N.Tries())
+		assert.equal(1, select(2, G.Deposits(701))) -- no gear
+		for i = 1, 30 do
+			log[#log + 1] = ("buy;%d;1;501;1;1000;3000;2.0;Ranger Cloak of Agility"):format(i * 1000)
+			log[#log + 1] = ("sold;%d;1;501;1;1000;3000;;Ranger Cloak of Agility"):format(i * 1000 + 900)
+		end
+		for i = 1, 30 do -- the past's deposits come last
+			for k = 1, 4 do log[#log + 1] = ("fee;%d;1;501;1;100;0;;Ranger Cloak of Agility"):format(i * 1000 + k * 100) end
+		end
+		env.now = (env.now or 0) + 1000
+		assert.equal(4, N.Tries())
+		assert.equal(400, (G.Deposits(501)))
+	end)
+
+	it("dear gear needs more room, not what is valued by its own price", function()
+		ns.db.groupBelow, ns.db.groupMinProfit = 20, 0
+		local c = { id = 501, name = "Ranger Cloak of Agility", price = 30000, unit = 20000, units = 1, group = {} }
+		assert.is_false(G.Passes(c))
+		assert.is_true(G.Passes(c, 18500))
+		c.leads = true
+		assert.is_true(G.Passes(c))
+		c.leads, c.price, c.unit = nil, 25000, 19000
+		assert.is_true(G.Passes(c)) -- below 2g your own percentage counts
 	end)
 end)

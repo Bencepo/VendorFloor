@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Groups: weapons and blue items by their own price**. A weapon, a blue or an epic is valued by what this very item usually costs (from 3 days of prices on), no longer by the low end of its whole group. That low end is about the vendor price for weapons, so good weapons and blue items hardly ever showed up. Wild asking prices do not count: the price has to be steady, and the value is at most what most items of its kind cost. The tooltip says where the value comes from.
+- **Snipe: group finds**. Switch on "Group finds" at the bottom of the Snipe page, and gear your groups look for shows there, too, when a round finds it cheap enough. It goes by the prices of your last full scan (up to 2 hours). Vendor finds go first, and purchases count for Buy > Groups. Off by default.
+- **Groups: the full scan keeps prices per suffix**, so "of the Monkey" and "of the Owl" of one item have their own price history without a live search.
+- **Groups learn from what your sales bring**: when your sales brought less than the finds were counted with, new finds are counted lower. It starts after 30 finished purchases, and details like slot, suffix or item only count once they foretold your sales better. The tooltip shows it.
+- **Groups: "Max. per suffix" counts for gear without a suffix, too**: a single piece that costs more waits under Held back.
+- **Sell: a lone high price is not followed**. When the only others ask more than 1.5 times what you counted on when you bought a piece, yours goes up at 1.2 times that, and lower after tries that ran out. Far above it hardly anything sells.
+- **Sell: slower steps down**. Gear nobody else lists gets 10% cheaper after every third try that ran out, no longer 25% after each one. Faster cuts sold no better.
+- **Sell: more patience**. Gear goes to a merchant or the disenchanter for lack of buyers after five tries at the earliest, no longer two. What you bought in Groups is posted at least once first, at the price you counted on.
+- **Sell: lost deposits no longer make you give up**. They are gone either way; only whether another try pays decides.
+- **Search: a button resets everything**: text, category, level, rarity and the other filters in one click. It shows while something is set.
+- **The export for the website is gone**: the numbers are on Sell > Statistics. A right-click on the minimap button opens it, also away from the auction house.
+- **Groups: weapons "of Stamina" are never a find**, whatever the group says. Nobody buys them.
+- **Groups: dear gear needs more room**. From 2g on a piece has to be at least 38% below its group price: with less it tied up much gold and earned little. Weapons and blue items valued by their own price are left out of that.
+- **Groups: the profit counts the deposits of every try**, as many as your own pieces took until they were gone, no longer just one.
+- **Groups: "of the Gorilla" counts as sought after** by shamans and paladins.
+- **Faster sniping**: the quick round asks for 200 items in a few seconds, no longer one by one: the 100 that paid off best every time, the others on your lists in turn. Continuous sniping reads the auction house in parts and comes back most often to those that bring you finds. The pause between rounds can be set to 0 (Settings > Snipe).
+- **Fewer frame drops**: buying in Groups, opening the auction house, posting, the full scan, collecting mail and the Snipe page do far less work per frame. The full scan does not take longer for it.
+- **Faster full scan**: the auctions are read while the list still arrives, no longer only after it. That saves about a third of the time. Thanks to rpearson-catdevnull.
+- **Price history takes half the memory**: it is packed once, in the background after login. The saved file gets smaller, too. `/vf history unpack` turns it back, needed before going back to an older version.
+
+### Fixed
+
+- Cheapest bag items: Delete works again, and one click is enough. Only rare and quest items, stacks without a known value and those worth more than 20 silver (Settings > Bags) ask first; after Yes you click the trash button once more.
+- Snipe: the text next to the ring at the top stands in the middle.
+- Snipe: the next finds no longer lie over "Bought today". They keep room for two rows, the open purchases scroll. Thanks to rpearson-catdevnull.
+- Crafting: "Craft profits" in the profession window opens the recipes again when Snipe was on screen. Thanks to rpearson-catdevnull.
+- Sell: gear no mail ever came for, such as after the realm went down, no longer stays on the books as held. A day later it is booked as sold when the game had told of the sale, else it is only taken off. A mail that still comes is not counted twice.
+- Sell: after three days and three tries a single dear day no longer keeps a piece held that is listed below its cost.
+- Sell: blue items and weapons nobody else lists are priced by their own steady price, not by similar items.
+- Groups: an auction the latest full scan no longer found does not cap the price of similar items any more.
+- Statistics: lost deposits of what you bought in Groups come off the Groups profit, also those of the past.
+- Sales read from the mail were booked an hour too early. Tries that ran out just before a sale counted as tries since, and the time a sale takes came out too short. Past sales are corrected.
+- Sell: what you just bought in Groups no longer counts as the current low of others, which showed it as "below cost" until the next search.
+- Sell: a piece is no longer held for the usual price when the current low is near what you counted on when you bought it.
+- Sales and auctions that ran out are booked to the post they belong to when several of one item were up.
+- Deposits lost on a piece you have sold no longer count against the next one.
+- Search: weapons without a suffix, like blue ones, show their DPS again.
+- Search: a search or a clicked item no longer waits forever when another page of results came in at that moment. What you ask for goes first, and a search the auction house dropped goes out again by itself.
+
 ## 2.2.0
 
 ### New

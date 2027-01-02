@@ -26,8 +26,10 @@ Locales.ruRU.lua
 WhatsNew.lua
 MarketHistory.lua
 Core.lua
+DayPack.lua
 Variants.lua
 Finds.lua
+Sources.lua
 Scan.lua
 Buy.lua
 BigFind.lua
@@ -69,6 +71,7 @@ GroupsEdit.lua
 GroupsMat.lua
 GroupScan.lua
 GroupLearn.lua
+GroupSnipe.lua
 Snipe.lua
 DayBar.lua
 Mailbox.lua

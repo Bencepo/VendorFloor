@@ -193,7 +193,7 @@ function ns.UpdateProgress()
 	-- progress: full scan (auctions read), check phase (candidates checked), browsing (no total known)
 	local fraction
 	if full.active then
-		fraction = full.phase == "reading" and full.count and full.count > 0 and full.index / full.count
+		fraction = ns.FullReadShare()
 			or (full.phase == "loading" or full.phase == "finishing") and 1 or 0
 	elseif craft.active then
 		fraction = craft.i / max(#craft.list, 1)
@@ -209,7 +209,7 @@ function ns.UpdateProgress()
 		ns.ui.bar:SetValue(fraction)
 		local label
 		if full.active then
-			label = full.phase == "reading" and L["Full scan %d%%"]:format(floor(fraction * 100))
+			label = ns.FullReadShare() and L["Full scan %d%%"]:format(floor(fraction * 100))
 				or full.phase == "loading" and L["Full scan: loading item data"]
 				or full.phase == "finishing" and L["Full scan: evaluating"]
 				or L["Full scan: waiting for the auction house"]
@@ -386,34 +386,65 @@ local function RefreshOwnAuctions()
 end
 
 -- The frames counted, to know a second redraw in the same one (stays 0 in the automated tests).
-local frameNo, sellDrawn, sellAgain = 0, nil, false
+local frameNo, sellOn, sellAgain = 0, false, false
 if CreateFrame then
-	CreateFrame("Frame"):SetScript("OnUpdate", function() frameNo = frameNo + 1 end)
+	ns.frameCounter = CreateFrame("Frame")
+	ns.frameCounter:SetScript("OnUpdate", function() frameNo = frameNo + 1 end)
 end
 
 function ns.RefreshSellTab()
 	local page = ns.SellPage()
 	if page == "stats" then return ns.RefreshStats() end
 	if page == "auctions" then return RefreshOwnAuctions() end
-	if frameNo > 0 and sellDrawn == frameNo then
-		-- a post draws the list two or three times in one frame, each time with every price worked out anew
-		-- (up to 144 ms, Ben, Dec 29): the first one shows, the last state follows in the next frame
+	if frameNo > 0 and sellOn then
+		-- the list is on screen: what happens in this frame (a post asks two or three times, each with every price
+		-- worked out anew, up to 144 ms, Ben, Dec 29) is drawn once, in the next one. The button says it at once.
 		ns.cachedView, ns.cachedCraft, ns.cachedSell = ns.sell.rows, false, true
+		local text, enabled = ns.SellActionState()
+		ns.ui.action:SetText(text)
+		ns.ui.action:SetEnabled(enabled)
 		if not sellAgain then
 			sellAgain = true
 			C_Timer.After(0, function()
+				sellAgain = false
+				if not (sellOn and ns.ui:IsShown() and db.tab == "sell" and ns.SellPage() == "sell") then return end
+				ns.Timed("sell list", ns.DrawSell)
+			end)
+		end
+		return
+	end
+	-- the similar items behind the prices are not read yet (a long time since the last visit): the list comes once
+	-- they are, half a second later, not with one frame of 400 ms
+	local G = ns.Groups
+	if frameNo > 0 and G and G.stale and not G.stale.Ready() then
+		G.stale.rush = true
+		ns.cachedView, ns.cachedCraft, ns.cachedSell = {}, false, true
+		ns.ui.empty:SetShown(true)
+		ns.ui.empty:SetText(L["Reading your bags …"])
+		ns.RenderRows()
+		if not sellAgain then
+			sellAgain = true
+			C_Timer.After(0.05, function()
 				sellAgain = false
 				if db.tab == "sell" and ns.SellPage() == "sell" then ns.RefreshWindow() end
 			end)
 		end
 		return
 	end
-	sellDrawn = frameNo
+	if G and G.stale then G.stale.rush = nil end
+	sellOn = true
+	ns.DrawSell()
+end
+
+function ns.DrawSell()
+	ns.sell.keep = frameNo > 0
 	local rows, flips = ns.SellRefresh()
 	ns.cachedView, ns.cachedCraft, ns.cachedSell = rows, false, true
 	ns.ui.empty:SetShown(#rows == 0)
 	ns.ui.empty:SetText(L["Nothing in your bags to post on the auction house. Items you can post appear here, your Market Flips purchases first."])
+	ns.sell.drawing = true
 	ns.RenderRows()
+	ns.sell.drawing = nil
 	-- again: reading the bags can move the selection to another row
 	if ns.UpdateRestock then ns.UpdateRestock(true) end
 	if ns.PlaceSummary then ns.PlaceSummary(true) end
@@ -430,7 +461,7 @@ local function CountFinds(tab, view)
 	counts.vendor = 0
 	for _, d in ipairs(order) do
 		if Shown(d) then
-			local m = d.mode or "vendor"
+			local m = ns.TabOf(d)
 			if counts[m] ~= nil then counts[m] = counts[m] + 1 end
 			if view and m == tab then view[#view + 1] = d end
 		end
@@ -469,6 +500,7 @@ ns.Refresh = function()
 	if ns.ui.side then ns.ui.side:Update() end -- the number of finds next to Snipe
 	-- the Sell side's pages (#113): its tab is "sell" whichever page shows
 	local page = ns.SellPage()
+	if curTab ~= "sell" or page ~= "sell" then sellOn = false end
 	for _, key in ipairs(ns.SIDE_TABS.sell) do
 		local tab = ns.ui.tabs[key]
 		if tab then
@@ -607,9 +639,9 @@ end
 -- Ben: it stood at 100 % for a long while).
 function ns.FullFraction()
 	if not full.active then return nil end
-	local phase, v = full.phase, nil
-	if phase == "reading" then
-		v = full.count and full.count > 0 and 0.8 * min((full.index or 0) / full.count, 1) or 0
+	local phase, v = full.phase, ns.FullReadShare()
+	if v then
+		v = 0.8 * v
 	elseif phase == "loading" then
 		full.pendStart = max(full.pendStart or 0, full.pendN or 0)
 		local start = full.pendStart

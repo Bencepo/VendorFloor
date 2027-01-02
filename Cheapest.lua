@@ -6,7 +6,8 @@
 -- auction price after the auction house cut (Prices.lua; Auctionator through the read-only access
 -- VendorFloor already has) and, for gear you can disenchant, the disenchant value (Disenchant.lua).
 -- The highest of these that you can actually get counts, and the list says which one.
--- Selling takes a click at an open merchant; deleting always asks first (BencepoUI's UI:Confirm).
+-- Selling takes a click at an open merchant. Deleting is one click per stack; rare, quest, unpriced and
+-- dearer stacks ask first (Cheap.Asks; Ben, Jan 2: three clicks per stack took too long).
 
 local _, ns = ...
 local ipairs, pcall, select, setmetatable, tonumber, tostring, type = ipairs, pcall, select, setmetatable, tonumber, tostring, type
@@ -23,7 +24,7 @@ local AH_CUT = ns.AH_CUT or 0.95
 local DEFAULT_BAGS = { 0, 1, 2, 3, 4 }
 local QUEST_CLASS = 12 -- item class "Quest"
 local RARE = 3 -- item quality from which deleting warns
-local WARN_SILVER = 100 -- default: deleting a stack worth more than this warns too
+local WARN_SILVER = 20 -- default: deleting a stack worth more than this asks first
 local CHAT_GAP = 15 -- seconds between two "bags full" chat lines
 local LINK = "addon:VendorFloor:cheapest"
 
@@ -246,7 +247,7 @@ function Cheap.Why(it)
 end
 
 ---------------------------------------------------------------------------
--- Actions: sell (one click at an open merchant), delete (always asks), ignore
+-- Actions: sell (one click at an open merchant), delete (one click, dear ones ask), ignore
 ---------------------------------------------------------------------------
 
 local merchantOpen = false
@@ -270,22 +271,54 @@ end
 
 -- Does deleting this stack need the warning line?
 function Cheap.Warns(it)
-	return (it.quality or 0) >= RARE or max(it.value or 0, it.paid or 0) > Cheap.WarnAbove()
+	return (it.quality or 0) >= RARE
+		or max(it.vendor or 0, it.market or 0, it.de or 0, it.value or 0, it.paid or 0) > Cheap.WarnAbove()
+end
+
+-- Does deleting this stack ask first? All others go with one click.
+function Cheap.Asks(it)
+	return not it.value or it.quest or Cheap.Warns(it) or false
 end
 
 local function DeleteNow(it)
 	if not StillThere(it) then
 		Print(L["That stack has moved. Nothing was deleted."])
-		return
+		return false
 	end
 	local CC = C_Container
 	if ClearCursor then ClearCursor() end
 	CC.PickupContainerItem(it.bag, it.slot)
-	if CursorHasItem and not CursorHasItem() then return end
+	if CursorHasItem and not CursorHasItem() then return false end
 	DeleteCursorItem()
+	return true
 end
 
+-- The game refuses DeleteCursorItem from the question's button (ADDON_ACTION_BLOCKED, Ben, Jan 2; the
+-- same as StartCommoditiesPurchase on Dec 28, Search.lua Guarded). So the yes is kept for this very
+-- stack for a short while, and the next click on its trash button deletes.
+local OK_TIME = 60 -- seconds a yes counts
+local deleteOk -- { id, bag, slot, count, link, at }
+local DOUBLE_CLICK = 0.25 -- seconds: the next stack moves under the mouse, a double-click must not take it too
+local deletedAt
+
+local function Confirmed(it)
+	local ok = deleteOk
+	return ok and GetTime() - ok.at <= OK_TIME and ok.id == it.id and ok.bag == it.bag and ok.slot == it.slot
+		and ok.count == it.count and ok.link == it.link or false
+end
+
+-- onDone(gone): gone is true when the stack was deleted
 function Cheap.Delete(it, onDone)
+	local now = GetTime()
+	if deletedAt and now - deletedAt < DOUBLE_CLICK then return end
+	local yes = Confirmed(it) or not Cheap.Asks(it)
+	deleteOk = nil -- a yes counts once, and never after a click on another stack
+	if yes then
+		local gone = DeleteNow(it)
+		if gone then deletedAt = now end
+		if onDone then onDone(gone) end
+		return
+	end
 	local UI = _G.LibStub and _G.LibStub("BencepoUI-1.0", true)
 	if not (UI and UI.Confirm) then return end
 	local text = L["Delete %s ×%d? This cannot be undone."]:format(it.link or it.name or ("item:" .. it.id), it.count or 1)
@@ -294,12 +327,13 @@ function Cheap.Delete(it, onDone)
 		text = text .. "\n\n|cffff4040" .. ((it.quality or 0) >= RARE and L["Warning: this item is rare or better."]
 			or L["Warning: this stack is worth more than %s."]:format(Money(Cheap.WarnAbove()))) .. "|r"
 	end
+	text = text .. "\n\n" .. L["After Yes, click the trash button of this stack once more."]
 	UI:Confirm(ns.ui and ns.ui.T, {
 		title = "VendorFloor", key = "vfCheapDelete", text = text, width = 380,
-		accept = L["Delete"],
+		accept = YES, cancel = NO,
 		onAccept = function()
-			DeleteNow(it)
-			if onDone then onDone() end
+			deleteOk = { id = it.id, bag = it.bag, slot = it.slot, count = it.count, link = it.link, at = GetTime() }
+			Print(L["Confirmed: click the trash button once more to delete %s."]:format(it.link or it.name or ("item:" .. it.id)))
 		end,
 	})
 end
@@ -416,7 +450,8 @@ local function Tip(frame, title, text)
 	frame:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(title)
-		if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+		local line = type(text) == "function" and text() or text
+		if line then GameTooltip:AddLine(line, 1, 1, 1, true) end
 		GameTooltip:Show()
 	end)
 	frame:HookScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
@@ -545,9 +580,11 @@ local function MakeRow(list, i)
 	end)
 	row.delete = IconButton(row, "trash", RED, { 0.541, 0.227, 0.188, 1 })
 	row.delete:SetPoint("RIGHT", row.ignore, "LEFT", -6, 0)
-	Tip(row.delete, L["Delete"], L["Deletes the stack after you confirm. Nothing is ever deleted on its own."])
+	Tip(row.delete, L["Delete"], function()
+		return L["One click deletes the stack. Rare items, quest items, stacks without a known value and those worth more than %s ask first."]:format(Money(Cheap.WarnAbove()))
+	end)
 	row.delete:SetScript("OnClick", function()
-		if row.entry then Cheap.Delete(row.entry, function() if win:IsShown() then win:Fill() end end) end
+		if row.entry then Cheap.Delete(row.entry, function(gone) win:Deleted(gone and row.entry) end) end
 	end)
 	row.sell = ns.FlatButton(row, 70, 24, "primary")
 	row.sell:SetText(L["Sell"])
@@ -703,12 +740,26 @@ local function Build()
 	hint:SetPoint("RIGHT", settings, "LEFT", -12, 0)
 	hint:SetJustifyH("CENTER")
 	hint:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-	hint:SetText(L["Hover a row: why this value counts. Delete always asks first."])
+	hint:SetText(L["Hover a row: why this value counts."])
 	win.hint = hint
 
 	function win:Fill()
 		self.items = Cheap.Sorted(Cheap.Scan())
 		self:Render()
+	end
+
+	-- After a delete: the row goes at once, without valuing every stack again; the bag update reads the
+	-- bags. Should the game have refused, no bag update comes: read them a second later.
+	function win:Deleted(it)
+		if not self:IsShown() then return end
+		if not it then self:Fill() return end
+		for i, x in ipairs(self.items or {}) do
+			if x == it then table.remove(self.items, i) break end
+		end
+		self:Render()
+		if C_Timer and C_Timer.After then
+			C_Timer.After(1, function() if win:IsShown() then win:Fill() end end)
+		end
 	end
 
 	function win:Render()
@@ -847,9 +898,9 @@ function ns.CheapSettings(w)
 	Check(sec, 16, -64, L["List soulbound items without vendor price"],
 		L["Off by default: soulbound items no merchant buys (a hearthstone, class items) are left out."],
 		function() return db.cheapBound == true end, function(v) db.cheapBound = v or nil end)
-	Slider(sec, 270, -8, L["Delete: warn above"], 0, 1000, 10, function() return tonumber(db.cheapWarn) or WARN_SILVER end,
+	Slider(sec, 270, -8, L["Delete: ask above"], 0, 1000, 10, function() return tonumber(db.cheapWarn) or WARN_SILVER end,
 		function(v) db.cheapWarn = v end,
-		L["Deleting a stack worth more than this shows a warning line, as do rare items and better."], 190,
+		L["Deleting a stack worth more than this asks first, as do rare items and better. Cheaper ones go with one click."], 190,
 		function(v) return v .. " s" end)
 	sec:Button(L["Cheapest bag items"], 190, function() ns.ToggleCheapest(true) end,
 		L["Opens the list of your cheapest bag stacks."], "trash"):SetPoint("TOPLEFT", 16, -92)

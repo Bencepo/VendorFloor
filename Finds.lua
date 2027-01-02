@@ -266,10 +266,29 @@ end
 
 -- price (optional, a browse price): an item at or above its sell price cannot be a vendor find,
 -- so its tooltip is not read (the browse reads thousands of items).
+-- By item ID it is kept for the session: the game forgets item data within seconds, so every round through the
+-- auction house asked for thousands of items again, with an event each for every addon (Jan 2).
+-- db.vendorOf (item ID -> copper, one game build): most rows of a round are told apart by it without any item data.
+local vendorKept = {} ---@type table<any, any>
+local build
+function ns.VendorTable()
+	build = build or tostring(GetBuildInfo and select(2, GetBuildInfo()) or "?")
+	if type(db.vendorOf) ~= "table" or db.vendorOf.build ~= build then db.vendorOf = { build = build } end
+	return db.vendorOf
+end
 local function VendorPrice(item, price)
-	local name, link, _, _, _, _, _, _, _, icon, sell = GetItemInfo(item)
-	if not name then return nil end
-	sell = sell or 0
+	local k = vendorKept[item] ---@type any
+	if not k then
+		local name, link, _, _, _, _, _, _, _, icon, sell = GetItemInfo(item)
+		if not name then return nil end
+		k = { sell or 0, name, link, icon }
+		if type(item) == "number" then
+			vendorKept[item] = k
+			local known = ns.VendorTable() ---@type table<any, any>
+			known[item] = k[1]
+		end
+	end
+	local sell, name, link, icon = k[1], k[2], k[3], k[4]
 	if sell > 0 and not (price and price >= sell) and NoVendor(item) then sell = 0 end
 	return sell, name, link, icon
 end
@@ -282,9 +301,16 @@ end
 local SINGLE_CLASS = { [1] = true, [2] = true, [4] = true, [9] = true, [17] = true }
 
 -- The stack size of an item (1 for a class that never stacks), nil when unknown.
+-- (kept by item ID: asked for every auction of a listing)
+local stackKept = {} ---@type table<any, any>
 local function StackOf(item)
+	local id = type(item) == "string" and tonumber(item:match("item:(%d+)")) or item
+	if stackKept[id] then return stackKept[id] end
 	local stack = select(8, GetItemInfo(item))
-	if type(stack) == "number" and stack > 0 then return stack end
+	if type(stack) == "number" and stack > 0 then
+		if type(id) == "number" then stackKept[id] = stack end
+		return stack
+	end
 	local classID = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(item))
 	if classID and SINGLE_CLASS[classID] then return 1 end
 	return nil
@@ -518,7 +544,7 @@ end
 -- gone again within two minutes (someone else bought it), is where the big profits are.
 -- kind "found": a new find; "gone": a find vanished without your purchase.
 function ns.LearnFind(d, kind)
-	if not (d and d.id) then return end
+	if not (d and d.id) or d.mode == "group" then return end -- quick rounds look for vendor finds
 	local h = HotEntry(d.id, d.key, d.mode or "vendor")
 	if kind == "found" then
 		if ns.ShareFind then ns.ShareFind(d.id) end
@@ -656,9 +682,11 @@ local function Confirm(d, quiet)
 	local mode = d.mode or "vendor"
 	if mode == "vendor" then Watch(d.id) end
 	newFinds[mode] = (newFinds[mode] or 0) + 1
+	if mode == "group" then ns.SnipeGroups.Found() end
 	d.foundAt = GetTime()
 	ns.Alert("snipe")
 	if ns.LearnFind then ns.LearnFind(d, "found") end
+	if ns.Sources then ns.Sources.Found(d) end
 end
 
 -- Every candidate is checked against its real auctions before it is listed: an item
@@ -719,7 +747,8 @@ end
 local function Evaluate(result)
 	local key = result.itemKey
 	local id, price = key.itemID, result.minPrice
-	if IsIgnored(id) then return end
+	local known = ns.VendorTable()[id]
+	if known and price >= known or IsIgnored(id) then return end
 	local vendor, name, link, icon = VendorPrice(id, price)
 	if vendor == nil then
 		pendingInfo[id] = pendingInfo[id] or {}
@@ -739,6 +768,7 @@ local function Process(results)
 			Evaluate(result)
 		end
 	end
+	if ns.SnipeGroups then ns.SnipeGroups.Look(results) end
 end
 
 -- Set the least profit of a Snipe find, all its units together (copper). The list follows at once

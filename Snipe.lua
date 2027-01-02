@@ -17,8 +17,9 @@ ns.ShareDB(function(value) db = value end)
 
 local P = {}
 ns.Snipe = P
-P.H = { band = 60, best = 104, foot = 38, fold = 30, bought = 26, sum = 26 }
+P.H = { band = 60, best = 104, foot = 38, fold = 30, bought = 26, sum = 26, find = 34 }
 P.BOUGHT = 5 -- rows of today's purchases at once, the rest scrolls
+P.NEXT = 2 -- rows of next finds that keep their room: the open purchases get fewer rows then, one at least
 
 function P.Running()
 	return (scan.active or scan.nextAt or queue[1] or buy.purpose == "check") and true or false
@@ -169,6 +170,7 @@ function ns.FindGone(d)
 	for i = #gone, 1, -1 do
 		if gone[i].k == d.k and gone[i].price == d.price then table.remove(gone, i) end
 	end
+	ns.Sources.Ended(d, "gone")
 	table.insert(gone, 1, { k = d.k, id = d.id, name = d.name, link = d.link, icon = d.icon, price = d.price,
 		vendor = d.vendor, count = d.count, at = GetTime() })
 end
@@ -238,7 +240,8 @@ function P.ToggleBig()
 end
 
 -- The switch with a tick for big finds.
-local function Chip(parent)
+-- o: text, on() and click(), box (the field behind it, or nil), tip(owner).
+local function Chip(parent, o)
 	local C = ns.C
 	local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
 	b:SetHeight(24)
@@ -250,31 +253,43 @@ local function Chip(parent)
 	b.icon:SetSize(20, 20)
 	b.icon:SetPoint("CENTER")
 	b.text = Kit.Text(b)
-	b.text:SetText(L["Big finds from"])
+	b.text:SetText(o.text)
 	b.text:SetPoint("LEFT", 26, 0)
 	b:SetWidth(ceil(b.text:GetStringWidth() + 34))
 	function b:Paint()
-		local on = ns.BigOn()
+		local on = o.on()
 		ns.Flat(self, on and C.panel or C.well, on and C.gold or C.line)
 		ns.Flat(self.box, C.well, on and C.gold or C.line)
 		self.icon:SetShown(on)
 		Kit.Color(self.text, on and C.text or C.muted)
-		local box = P.mins and P.mins.big
+		local box = o.box and P.mins and P.mins[o.box]
 		if box then
 			ns.Flat(box, C.well, on and C.gold or C.line)
 			box:SetAlpha(on and 1 or 0.5)
 		end
 	end
-	b:SetScript("OnClick", P.ToggleBig)
-	b:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Big finds"])
-		GameTooltip:AddLine(L["A vendor find with at least this profit, all its units together, is checked first and shown at once, with sound, ready for your click. The round waits up to 20 seconds and goes on afterwards."], 1, 1, 1, true)
-		GameTooltip:AddLine(L["Click: on or off."], 0.7, 0.7, 0.7, true)
-		GameTooltip:Show()
-	end)
+	b:SetScript("OnClick", o.click)
+	b:SetScript("OnEnter", o.tip)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	return b
+end
+
+local function BigTip(self)
+	GameTooltip:SetOwner(self, "ANCHOR_TOP")
+	GameTooltip:AddLine(L["Big finds"])
+	GameTooltip:AddLine(L["A vendor find with at least this profit, all its units together, is checked first and shown at once, with sound, ready for your click. The round waits up to 20 seconds and goes on afterwards."], 1, 1, 1, true)
+	GameTooltip:AddLine(L["Click: on or off."], 0.7, 0.7, 0.7, true)
+	GameTooltip:Show()
+end
+
+-- Finds of Buy > Groups on this page (GroupSnipe.lua).
+function P.ToggleGroups()
+	local SG = ns.SnipeGroups
+	if not SG.On() and not (type(db.groups) == "table" and db.groups[1]) then
+		ns.BuyStatus(L["You have no search groups yet: Buy > Groups."])
+		return ns.FindsChanged()
+	end
+	SG.Set(not SG.On())
 end
 
 -- Builds the page over the window's body (called from Window.lua once).
@@ -316,13 +331,13 @@ function P.Build(f)
 	P.go:SetPoint("RIGHT", -12, 0)
 	P.go:SetScript("OnClick", function() if P.Running() then P.Stop() else P.Start() end end)
 	P.head = Kit.Text(band, { template = "GameFontHighlightLarge" })
-	P.head:SetPoint("TOPLEFT", P.ring, "TOPRIGHT", 13, 0)
+	P.head:SetPoint("TOPLEFT", P.ring, "RIGHT", 13, 18) -- (P.PlaceBand)
 	P.status = Kit.Text(band, { color = C.muted })
 	P.status:SetPoint("TOPLEFT", P.head, "BOTTOMLEFT", 0, -3)
 	local track = band:CreateTexture(nil, "ARTWORK")
 	track:SetColorTexture(C.well[1], C.well[2], C.well[3], 1)
 	track:SetSize(240, 3)
-	track:SetPoint("BOTTOMLEFT", P.ring, "BOTTOMRIGHT", 13, -2)
+	track:SetPoint("TOPLEFT", P.status, "BOTTOMLEFT", 0, -5)
 	local fill = band:CreateTexture(nil, "OVERLAY")
 	fill:SetColorTexture(Kit.GREEN[1], Kit.GREEN[2], Kit.GREEN[3], 1)
 	fill:SetHeight(3)
@@ -347,6 +362,15 @@ function P.Build(f)
 	best.profit:SetPoint("BOTTOMRIGHT", P.action, "BOTTOMLEFT", -18, 5)
 	best.name = Kit.Text(best, { template = "GameFontHighlightLarge" })
 	best.name:SetPoint("TOPLEFT", best.icon, "TOPRIGHT", 16, -10)
+	-- "Groups" behind the name of a group find
+	local tag = CreateFrame("Frame", nil, best, "BackdropTemplate")
+	tag.text = Kit.Text(tag, { color = C.gold, size = 10 })
+	tag.text:SetText(L["Groups"])
+	tag.text:SetPoint("CENTER")
+	tag:SetSize(ceil(tag.text:GetStringWidth() + 14), 17)
+	ns.Flat(tag, C.well, C.gold)
+	tag:Hide()
+	best.tag = tag
 	best.deal = Kit.Text(best, { template = "GameFontHighlight" })
 	best.deal:SetPoint("BOTTOMLEFT", best.icon, "BOTTOMRIGHT", 16, 10)
 	-- another way brings more than the merchant (Better.lua)
@@ -395,7 +419,7 @@ function P.Build(f)
 	line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
 	line:SetSize(1, 20)
 	line:SetPoint("LEFT", at, "RIGHT", 12, 0)
-	P.chip = Chip(foot)
+	P.chip = Chip(foot, { text = L["Big finds from"], on = ns.BigOn, click = P.ToggleBig, box = "big", tip = BigTip })
 	P.chip:SetPoint("LEFT", at, "RIGHT", 24, 0)
 	at = Box("big", P.chip, -1)
 	at:SetScript("OnEnter", function(self)
@@ -404,6 +428,9 @@ function P.Build(f)
 		GameTooltip:AddLine(L["The profit of a find, all its units together, from which it is shown at once. 0: none."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
+	P.groups = Chip(foot, { text = L["Group finds"], on = ns.SnipeGroups.On, click = P.ToggleGroups, tip = ns.SnipeGroups.ChipTip })
+	P.groups:SetPoint("LEFT", at, "RIGHT", 12, 0)
+	at = P.groups
 	P.gold = Kit.Text(foot, { justify = "RIGHT", color = C.muted })
 	P.gold:SetPoint("RIGHT", -12, 0)
 	P.gold:SetPoint("LEFT", at, "RIGHT", 12, 0)
@@ -415,7 +442,7 @@ function P.Build(f)
 		{ title = L["Price"], width = 92, justify = "RIGHT", sort = "price" },
 		{ title = L["Worth"], width = 92, justify = "RIGHT", sort = "value" },
 		{ title = L["Profit"], width = 92, justify = "RIGHT", sort = "profit" },
-	}, 34)
+	}, P.H.find)
 	P.list.zebra = true
 	P.list.onSort = ns.SortBy
 
@@ -480,6 +507,16 @@ local function Each(d)
 	return (d.count or 0) > 1 and L["%s each"]:format(ns.Money(ns.UnitProfit(d))) or nil
 end
 
+-- The two lines stand in the middle of the band, with the bar below them when it shows (Ben, Jan 2: without the bar
+-- they stood too high).
+function P.PlaceBand()
+	local height = (P.head:GetStringHeight() or 0) + 3 + (P.status:GetStringHeight() or 0) + (P.track:IsShown() and 8 or 0)
+	local y = floor(height / 2 + 0.5)
+	if y == P.bandY then return end
+	P.bandY = y
+	P.head:SetPoint("TOPLEFT", P.ring, "RIGHT", 13, y)
+end
+
 function P.PaintBand()
 	local C = ns.C
 	local on, green = P.Running(), Kit.GREEN
@@ -497,11 +534,15 @@ function P.PaintBand()
 	P.track:SetShown(done ~= nil) -- no empty bar while nobody knows how long it takes
 	P.fill:SetShown(done ~= nil and done > 0)
 	if done then P.fill:SetWidth(max(done * min(room, 240), 1)) end
-	Kit.Fit(P.status, P.Line(left))
+	local groups = on and not full.active and ns.SnipeGroups.Line()
+	Kit.Fit(P.status, P.Line(left) .. (groups and " · " .. groups or ""))
+	P.PlaceBand()
 	P.go:SetText(on and L["Stop"] or L["Start sniping"])
 	if ns.FitButton then ns.FitButton(P.go, 120) end
 	P.go:SetEnabled(not full.active and ns.ahOpen and true or false)
 	P.chip:Paint()
+	P.groups:SetShown(ns.FeatureOn("buy"))
+	P.groups:Paint()
 	Kit.Fit(P.gold, L["Your gold: %s"]:format(ns.Money(GetMoney and GetMoney() or 0)))
 end
 
@@ -540,8 +581,18 @@ local function PaintSum(row, title, n, gain, left)
 	Kit.Fit(row.text, title .. " " .. Kit.Hex(ns.C.muted) .. "(" .. n .. ")|r")
 end
 
--- Today's purchases above the bottom row, the sums between them; returns the frame the area above ends at.
-local function PlaceBought()
+-- The height between the area at the top and the bottom row while a find is shown: the next finds and, below
+-- them, what PlaceBought puts there.
+local function Room()
+	return (P.panel:GetHeight() or 0) - (12 + P.H.band + 8 + P.H.best + 8) - (P.H.foot + 11)
+end
+
+-- The height the next finds need for that many rows: a table draws one row even where it has no room for it.
+local function NextHeight(rows) return P.list.top + rows * P.H.find + 1 end
+
+-- Today's purchases above the bottom row, the sums between them; returns the frame the area above ends at and
+-- the height it all takes. listed: the next finds are shown above it.
+local function PlaceBought(listed)
 	local sums = P.Sums()
 	local base = sums[1] and P.sums[2] or P.foot
 	-- from the bottom: all time, the last 7 days
@@ -554,10 +605,12 @@ local function PlaceBought()
 	local fold, open = P.fold, n ~= nil and db.snipeBoughtOpen or false
 	fold:SetShown(n ~= nil)
 	P.bought:SetShown(open)
-	if not n then return base end
+	local used = base == P.foot and 0 or 8 + #P.sums * (P.H.sum - 1) + 1
+	if not n then return base, used end
 	fold.chev:SetTexture(P.art .. (open and "chevron_down" or "chevron_right"))
 	PaintSum(fold, L["Bought today"], n, gain, 32)
 	local step = base == P.foot and 8 or -1 -- one box with the sums
+	used = used + step + P.H.fold
 	P.bought:ClearAllPoints()
 	P.bought:SetPoint("BOTTOMLEFT", base, "TOPLEFT", 0, step)
 	P.bought:SetPoint("BOTTOMRIGHT", base, "TOPRIGHT", 0, step)
@@ -567,12 +620,16 @@ local function PlaceBought()
 	fold:SetPoint("BOTTOMRIGHT", under, "TOPRIGHT", 0, gap)
 	if open then
 		local rows = BoughtRows()
-		P.bought:SetHeight(max(min(#rows, P.BOUGHT), 1) * P.H.bought + 2)
+		local most = P.BOUGHT
+		if listed then most = min(most, math.floor((Room() - used - 8 - NextHeight(P.NEXT) - 1) / P.H.bought)) end
+		local height = max(min(#rows, most), 1) * P.H.bought + 2
+		P.bought:SetHeight(height)
+		used = used + height - 1
 		P.bought:SetRows(rows)
 		-- purchases of the day before the list was kept (update to 2.1): in the total only
 		P.bought:SetEmpty(L["Today's earlier purchases are only in the total above. New ones are listed here."])
 	end
-	return fold
+	return fold, used
 end
 
 -- Without a find: the ring above its text where there is room, else next to it.
@@ -608,22 +665,24 @@ function P.Refresh(view, text, enabled)
 	if not found then d = ns.BestFind(view) end
 	if d ~= P.shown and ns.buyHoverAt then ns.BuyHover(true) end -- another find under the mouse
 	P.shown = d
-	local best, low = P.best, PlaceBought()
+	local best = P.best
+	P.goneShown = #P.Gone()
+	local listed = d ~= nil or P.goneShown > 0
+	local low, used = PlaceBought(listed)
 	-- a find always stands at the top in the same height, so that its button never moves; without one the area
 	-- takes the whole room
 	best:ClearAllPoints()
 	best:SetPoint("TOPLEFT", P.band, "BOTTOMLEFT", 0, -8)
 	best:SetPoint("TOPRIGHT", P.band, "BOTTOMRIGHT", 0, -8)
 	-- with missed finds below the area keeps that height, too
-	P.goneShown = #P.Gone()
-	local listed = d ~= nil or P.goneShown > 0
 	if listed then best:SetHeight(P.H.best) else best:SetPoint("BOTTOM", low, "TOP", 0, 8) end
 	P.list:ClearAllPoints()
 	P.list:SetPoint("TOPLEFT", best, "BOTTOMLEFT", 0, -8)
 	P.list:SetPoint("BOTTOMRIGHT", low, "TOPRIGHT", 0, 8)
-	P.list:SetShown(listed)
+	P.list:SetShown(listed and Room() - used - 8 >= NextHeight(1))
 	for _, w in ipairs({ best.icon, best.what, best.profit, best.name, best.deal, P.action }) do w:SetShown(d ~= nil) end
-	local way = d and ns.Better and ns.Better.Of({ id = d.id, link = d.link or d.name, key = type(d.key) == "table" and d.key or nil, pk = d.pk,
+	local group = d and d.mode == "group" and d.c or nil
+	local way = d and not group and ns.Better and ns.Better.Of({ id = d.id, link = d.link or d.name, key = type(d.key) == "table" and d.key or nil, pk = d.pk,
 		commodity = d.commodity }, true) or nil
 	best.more:SetShown(way ~= nil)
 	best.name:ClearAllPoints()
@@ -631,17 +690,18 @@ function P.Refresh(view, text, enabled)
 	best.deal:ClearAllPoints()
 	best.deal:SetPoint("BOTTOMLEFT", best.icon, "BOTTOMRIGHT", 16, way and 22 or 10)
 	best.idle:SetShown(d == nil)
+	best.tag:SetShown(group ~= nil)
 	ns.Flat(best, ns.C.panel, d and ns.C.gold or ns.C.line)
 	if d then
 		best.icon:SetTexture(d.icon or 134400)
-		best.what:SetText(L["Certain profit"] .. (Each(d) and ", " .. Each(d) or ""))
+		best.what:SetText((group and L["Expected profit"] or L["Certain profit"]) .. (Each(d) and ", " .. Each(d) or ""))
 		best.profit:SetText(ns.Money(d.profit or 0))
 		P.action:SetText(text)
 		if ns.FitButton then ns.FitButton(P.action, 190) end
 		P.action:SetEnabled(enabled)
 		local side = P.action:GetWidth() + max(best.what:GetStringWidth() or 0, best.profit:GetStringWidth() or 0) + 16 + 64 + 16 + 16 + 18 + 16
 		local room = max((best:GetWidth() or 0) - side, 80)
-		best.name:SetWidth(room)
+		best.name:SetWidth(group and max(room - best.tag:GetWidth() - 10, 60) or room)
 		best.deal:SetWidth(room)
 		if way then
 			best.more:SetWidth(room)
@@ -649,7 +709,11 @@ function P.Refresh(view, text, enabled)
 		end
 		local n = d.count or 1
 		Kit.Fit(best.name, ns.ColouredName(d.link, d.name, d.id) .. (n > 1 and " |cff9d9180×" .. n .. "|r" or ""))
-		Kit.Fit(best.deal, "|cff9d9180" .. L["Buy"] .. "|r " .. ns.Money(d.price or 0) .. "   |cff9d9180" .. L["Vendor pays"] .. "|r " .. ns.Money(d.vendor or 0))
+		Kit.Fit(best.deal, "|cff9d9180" .. L["Buy"] .. "|r " .. ns.Money(d.price or 0) .. "   |cff9d9180" .. (group and L["Sells at about"] or L["Vendor pays"]) .. "|r " .. ns.Money(group and group.price or d.vendor or 0))
+		if group then
+			best.tag:ClearAllPoints()
+			best.tag:SetPoint("LEFT", best.name, "LEFT", min(best.name:GetStringWidth() or 0, best.name:GetWidth() or 0) + 10, 0)
+		end
 	else
 		local idle = best.idle
 		idle.title:SetText(P.Running() and L["Watching the auction house"] or L["No find right now"])
@@ -660,8 +724,8 @@ function P.Refresh(view, text, enabled)
 	for _, x in ipairs(view) do
 		if x ~= d then
 			rows[#rows + 1] = { icon = x.icon or 134400, link = x.link, itemID = x.id,
-				cells = { ns.ColouredName(x.link, x.name, x.id) or "?",
-					ns.CountText(x), ns.Money(x.price or 0), ns.Money(x.vendor or 0), ns.Money(x.profit or 0) },
+				cells = { (ns.ColouredName(x.link, x.name, x.id) or "?") .. (x.mode == "group" and "  " .. Kit.Hex(ns.C.gold) .. L["Groups"] .. "|r" or ""),
+					ns.CountText(x), ns.Money(x.price or 0), ns.Money(x.mode == "group" and x.c.price or x.vendor or 0), ns.Money(x.profit or 0) },
 				subs = Each(x) and { "", "", "", "", Each(x) } or nil,
 				onClick = function(_, button) P.Click(P.list, x, button) end,
 				dim = x.stale or nil,
@@ -798,7 +862,10 @@ local function Paint()
 	Kit.Fit(f.name, (ns.ColouredName(d.link, d.name, d.id) or "?") .. (n > 1 and " |cff9d9180×" .. n .. "|r" or ""), 11)
 	f.name:SetWordWrap((f.name.GetUnboundedStringWidth and f.name:GetUnboundedStringWidth() or f.name:GetStringWidth() or 0) > M.ROOM)
 	f.cost:SetText(ns.Money(d.price or 0))
-	f.pays:SetText(ns.Money(d.vendor or 0))
+	local group = d.mode == "group" and d.c or nil -- (GroupSnipe.lua)
+	f.pays:SetText(ns.Money(group and group.price or d.vendor or 0))
+	Kit.Fit(f.paysLabel, group and L["Sells at about"] or L["Vendor pays"])
+	Kit.Fit(f.what, group and L["Expected profit"] or L["Certain profit"])
 	Kit.Fit(f.line, Kit.Hex(Kit.GREEN) .. (finds == 1 and L["1 find"] or L["%d finds"]:format(finds)) .. "|r · " .. (color == Kit.GREEN and line or title))
 end
 
@@ -930,6 +997,7 @@ function M.Create()
 	local costLabel, paysLabel
 	f.cost, costLabel = Price(-101, L["Buy"])
 	f.pays, paysLabel = Price(-117, L["Vendor pays"])
+	f.paysLabel = paysLabel
 	f.line = Kit.Text(panel, { color = C.muted, width = M.ROOM })
 	f.line:SetPoint("TOPLEFT", 10, -135)
 	f.buy = ns.FlatButton(panel, M.ROOM, 34, "primary")

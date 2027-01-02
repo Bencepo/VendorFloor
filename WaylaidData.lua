@@ -1771,10 +1771,13 @@ NextSearch = function()
 				f.cur = cur
 				if not (f.kindTotal and m.more) then W.status = L["Looking for Waylaid crates and writs on sale …"] end
 				if W.OnChange then W.OnChange() end
+				local query, gen = { searchString = m.learn, sorts = ns.SORTS, filters = {}, itemClassFilters = {} }, ns.browseGen
 				if m.more then
-					Ask(f, cur, function() AH.RequestMoreBrowseResults() end)
+					Ask(f, cur, function()
+						-- a search of the player's came in between: the next page would be that one's
+						if ns.browseGen == gen then AH.RequestMoreBrowseResults() else AH.SendBrowseQuery(query) end
+					end)
 				else
-					local query = { searchString = m.learn, sorts = ns.SORTS, filters = {}, itemClassFilters = {} }
 					Ask(f, cur, function() AH.SendBrowseQuery(query) end)
 				end
 				return

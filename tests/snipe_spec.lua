@@ -29,6 +29,16 @@ describe("the Snipe page", function()
 			function m.GetHighlightTexture(f) f.ht = f.ht or m.CreateTexture(f) return f.ht end
 			function m.IsVisible(f) return f.shown end
 			function m.CreateLine(f) return m.CreateTexture(f) end
+			function m.ClearAllPoints(f) f.points = {} end
+			function m.SetPoint(f, point, rel, relPoint, x, y)
+				if type(rel) ~= "table" then
+					rel, relPoint, x, y = nil, nil, rel, relPoint
+				elseif type(relPoint) ~= "string" then
+					relPoint, x, y = nil, relPoint, x
+				end
+				f.points = f.points or {}
+				f.points[point] = { rel = rel or f.parent, point = relPoint or point, y = y or 0 }
+			end
 			local create = e.CreateFrame
 			e.CreateFrame = function(...)
 				local f = create(...)
@@ -48,6 +58,7 @@ describe("the Snipe page", function()
 		ns.BuildUI()
 		ns.ui:Show()
 		P = ns.Snipe
+		P.panel.h = 600
 		ns.ahOpen = true
 	end)
 
@@ -304,6 +315,31 @@ describe("the Snipe page", function()
 		assert.equal("shop", ns.Side())
 	end)
 
+	it("Craft profits in the profession window opens Crafting, from every page", function()
+		ns.ui.IsVisible = function() return true end
+		local function Opens(from)
+			ns.OpenTab("craft")
+			P.Mini.Update()
+			assert.equal("craft", ns.db.tab, from)
+			assert.equal("shop", ns.ShownSide(), from)
+			assert.is_false(P.panel:IsShown(), from) -- lay over the recipes
+			assert.is_false(ns.shop.panel:IsShown(), from)
+			assert.is_true(ns.shop.craftBar:IsShown(), from)
+		end
+		ns.db.loop, ns.scan.active = true, true
+		Opens("Snipe")
+		Opens("Crafting itself")
+		ns.SetSide("buy")
+		assert.is_true(P.panel:IsShown())
+		assert.is_false(ns.shop.craftBar:IsShown())
+		P.Mini.Update()
+		assert.is_false(P.Mini.Shown())
+		ns.SetSide("sell")
+		Opens("Sell")
+		ns.SetSide("shop")
+		Opens("Buy")
+	end)
+
 	it("today's purchases are one line; a click opens at most five, the latest first", function()
 		local now = os.time()
 		env.time = function() return now end
@@ -338,6 +374,59 @@ describe("the Snipe page", function()
 		assert.equal(P.BOUGHT, P.bought:Visible())
 		P.fold.scripts.OnClick(P.fold)
 		assert.is_false(P.bought:IsShown())
+	end)
+
+	-- five rows of purchases left the next finds no height: their row was drawn over the "Bought today" line
+	it("the next finds are never drawn over today's purchases, whatever the height", function()
+		-- where the frames lie, from their anchors: the distance from the bottom of the page
+		local function Edge(f, side)
+			if f == P.panel then return side == "TOP" and f.h or 0 end
+			for at, p in pairs(f.points) do
+				if at:find(side, 1, true) then return Edge(p.rel, p.point:match("TOP") or "BOTTOM") + p.y end
+			end
+			local other = side == "TOP" and "BOTTOM" or "TOP"
+			return Edge(f, other) + (side == "TOP" and f.h or -f.h)
+		end
+		function P.list.GetHeight() return Edge(P.list, "TOP") - Edge(P.list, "BOTTOM") end
+		local now = os.time({ year = 2026, month = 12, day = 31, hour = 20 })
+		env.time = function(t) return t and os.time(t) or now end
+		env.date = function(f, t) return os.date(f, t or now) end
+		for i = 1, 8 do Find("Hide " .. i, "vendor", 400, 625 + i) end
+		local seen = {}
+		local function Check(where)
+			for h = 250, 700 do
+				P.panel.h = h
+				ns.Refresh()
+				local low = Edge(P.list, "BOTTOM")
+				if P.list:IsShown() then
+					assert.is_true(Edge(P.list, "TOP") - P.list.top - P.list:Visible() * P.H.find >= low, where .. " at " .. h)
+				end
+				if P.bought:IsShown() then
+					local rows = P.bought:Visible()
+					assert.is_true(rows == P.BOUGHT or P.list:Visible() <= P.NEXT, where .. " at " .. h) -- no row less than needed
+					seen[rows] = true
+				end
+			end
+			assert.is_true(P.list:IsShown(), where)
+		end
+		for _, sums in ipairs({ false, true }) do
+			ns.db.days, ns.db.snipeLog, ns.db.snipeBoughtOpen = {}, {}, nil
+			ns.db.snipeSums = sums or nil
+			ns.db.total = { buys = 50, spent = 10000, value = 90000 }
+			Check("nothing bought")
+			for i = 1, 8 do ns.RecordBuy(7100 + i, 1, 100, 200, "vendor", "Hide " .. i) end
+			Check("closed")
+			ns.db.snipeBoughtOpen = true
+			Check("open")
+			assert.equal(P.BOUGHT, P.bought:Visible()) -- there is room for all of them
+		end
+		assert.same({ true, true, true, true, true }, seen)
+		-- without a find the purchases have the room for themselves
+		P.panel.h = 330
+		for k in pairs(ns.deals) do ns.deals[k] = nil end
+		for i = #ns.order, 1, -1 do ns.order[i] = nil end
+		ns.Refresh()
+		assert.equal(P.BOUGHT, P.bought:Visible())
 	end)
 
 	it("the last 7 days and all time under them, only when switched on", function()
@@ -564,6 +653,32 @@ describe("the Snipe page", function()
 		S.events.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
 		assert.is_nil(S.inflight)
 		assert.is_true(S.AtHome())
+	end)
+
+	it("the reset button shows while something is set and clears text, level and filters", function()
+		local S = ns.shop
+		ns.SetSide("shop")
+		ns.ShowBuyTab("Search")
+		S.ResetAll()
+		assert.is_false(S.resetBtn:IsShown())
+		for key, value in pairs({ minLevel = "17", maxLevel = "19", usable = true, exact = true, rarity = 3 }) do
+			S[key] = value
+			S.PaintFilters()
+			assert.is_true(S.resetBtn:IsShown(), key)
+			S.resetBtn.scripts.OnClick(S.resetBtn)
+			assert.is_false(S.resetBtn:IsShown(), key)
+		end
+		S.node, S.results = { path = { 1 } }, { { id = 1, key = { itemID = 1 } } }
+		S.box:SetText("mace")
+		S.minLevel, S.maxLevel = "17", "19"
+		S.PaintFilters()
+		assert.same({ "17", "19" }, { S.minLevel, S.maxLevel })
+		S.resetBtn.scripts.OnClick(S.resetBtn)
+		assert.equal("", S.box:GetText())
+		assert.is_nil(S.node)
+		assert.same({ "", "", false, false, 1 }, { S.minLevel, S.maxLevel, S.usable, S.exact, S.rarity })
+		assert.is_true(S.AtHome())
+		assert.is_false(S.resetBtn:IsShown())
 	end)
 
 	it("an item's auctions carry its price history, a click opens it", function()

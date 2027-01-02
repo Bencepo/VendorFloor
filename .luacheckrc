@@ -17,7 +17,6 @@ globals = {
 	"VendorFloor_SideProfit",
 	"VendorFloor_SideSell",
 	"VendorFloor_BuyNext",
-	"VendorFloor_Ledger",
 	"VendorFloor_OnCompartmentClick",
 	"VendorFloor_Cheapest",
 	"SLASH_VENDORFLOOR1",

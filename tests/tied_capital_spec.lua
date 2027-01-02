@@ -83,7 +83,7 @@ describe("tied-up capital", function()
 		assert.equal("tries", p.fell)
 		assert.is_nil(p.vendor)
 		assert.is_false(p.hold)
-		assert.is_true(p.price <= 93300 and p.price > 80000)
+		assert.is_true(p.price <= 105740 and p.price > 100000)
 		lowest = p.price
 		assert.is_true(Plan(nil, {}).price < lowest)
 		-- after two tries: still at its break-even
@@ -116,5 +116,54 @@ describe("tied-up capital", function()
 		assert.is_false(p.hold)
 		assert.equal(60000, p.price)
 		assert.truthy(p.opened)
+	end)
+
+	-- Ben, Jan 1: 6 of 164 posts above 1.5 times the price a piece was bought for were sold
+	describe("a lone high price", function()
+		local function Counted(price, days)
+			local at = env.time() - (days or 0) * 86400
+			ns.db.groupBook = { names = {}, last = 1, fees = true, log = { "buy;" .. at .. ";1;" .. ID .. ";1;20000;" .. price .. ";8.0;" .. NAME } }
+			Buy(days or 0, 20000)
+		end
+
+		it("is not matched: the piece asks 1.2 times what it was counted with", function()
+			Counted(30000)
+			local p = Plan(60000)
+			assert.equal(36000, p.price)
+			assert.equal(60000, p.topped)
+			assert.is_false(p.hold)
+			assert.equal("below a lone high price", (ns.SellPriceNote(p)))
+			assert.equal(45000, Plan(45000).price) -- up to 1.5 times it is matched
+		end)
+
+		it("goes further down after tries, also below the counted price", function()
+			Counted(30000)
+			ns.SellHistory = function() return { fails = 2, failed = 31000, limit = 25000, lowest = 31000 } end
+			assert.equal(25000, Plan(60000).price)
+			ns.FeesLost = function() return 90000, 7 end -- lost at the high price: no reason to give it up now
+			assert.is_nil(Plan(60000).vendor)
+		end)
+
+		it("a price near the counted one is enough, whatever it usually costs", function()
+			Counted(30000)
+			robust = 45000
+			assert.is_false(Plan(27000).hold)
+			ns.db.groupBook.log = {}
+			assert.is_true(Plan(27000).hold) -- under 80 % of 45000
+		end)
+
+		it("keeps the price when yours sold there, without a purchase, and never goes below the cost", function()
+			Counted(30000)
+			ns.SellHistory = function() return { fails = 0, price = 55000 } end
+			assert.equal(60000, Plan(60000).price)
+			ns.SellHistory = function() return { fails = 0 } end
+			ns.db.paid = nil
+			assert.equal(60000, Plan(60000).price)
+			Counted(10000)
+			local p = Plan(60000)
+			assert.equal(p.breakEven, p.price)
+			ns.db.groupBook.log[1] = ns.db.groupBook.log[1]:gsub("^buy;%d+", "buy;" .. (env.time() - 15 * 86400))
+			assert.is_nil(ns.GroupBook.Target(ID, NAME)) -- too old
+		end)
 	end)
 end)

@@ -96,6 +96,19 @@ describe("groups: item quality", function()
 		assert.is_false(G.Matches({ type = "any", class = "DRUID", qmin = 3, useful = false }, 2, "Fang"))
 	end)
 
+	-- Ben, Jan 1: Ribsplitter of Stamina came through a blue group without "Only useful combinations"
+	it("weapons of Stamina are never a find, in no group and no quality; armour of Stamina may be", function()
+		Item(1, "Ribsplitter", 3, 2, 0, "INVTYPE_WEAPON")
+		Item(2, "Rune Sword", 2, 2, 8, "INVTYPE_2HWEAPON")
+		Item(3, "Rune Vest", 2, 4, 3, "INVTYPE_CHEST")
+		for _, text in ipairs({ "", "of Stamina" }) do
+			assert.is_false(G.Matches({ type = "any", useful = false, text = text }, 1, "Ribsplitter of Stamina"))
+			assert.is_false(G.Matches({ type = "any", useful = false, text = text }, 2, "Rune Sword of Stamina"))
+			assert.is_true(G.Matches({ type = "any", useful = false, text = text }, 3, "Rune Vest of Stamina"))
+		end
+		assert.is_true(G.Matches({ type = "any", useful = false }, 1, "Ribsplitter of Agility"))
+	end)
+
 	local function Entry(id, name, price)
 		return { key = { itemID = id, itemLevel = 30, itemSuffix = 0, battlePetSpeciesID = 0 }, name = name, low = price, qty = 1 }
 	end

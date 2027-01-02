@@ -46,7 +46,7 @@ describe("sale history", function()
 	local function Sale(price)
 		Post(price)
 		now = now + 7200
-		env.mails = { { subject = "Auction successful: " .. NAME, money = price, days = 30 + 1 / 24, invoice = { "seller", NAME, "x", price, price, 0, 0, 0, 0, 0, 1 } } }
+		env.mails = { { subject = "Auction successful: " .. NAME, money = price, days = 30, invoice = { "seller", NAME, "x", price, price, 0, 0, 0, 0, 0, 1 } } }
 		ns.salesTest.ScanMail()
 	end
 	local function Plan(low, extra)
@@ -77,7 +77,7 @@ describe("sale history", function()
 		assert.equal(0, ns.db.total.sold)
 	end)
 
-	it("nobody else lists it: 25 % less after each try, down to a margin, and anew after a sale", function()
+	it("nobody else lists it: 15 % less after each try, down to a margin, and anew after a sale", function()
 		local function Alone()
 			local row = { key = "staff", id = 3185, count = 1, deposit = 404, name = NAME, variant = true,
 				itemKey = { itemID = 3185, itemLevel = 34, itemSuffix = 14331, battlePetSpeciesID = 0 } }
@@ -93,20 +93,22 @@ describe("sale history", function()
 		assert.is_true(first > 50000)
 		local margin = math.ceil((20000 * 1.1 + 404) / 0.95)
 		local want, asked = first, {}
-		for i = 1, 6 do
+		for i = 1, 8 do
 			local p = Alone()
 			asked[i] = p.price
 			assert.is_true(math.abs(p.price - math.max(want, margin)) <= 2, i .. ": " .. p.price .. " / " .. want)
 			assert.is_falsy(p.hold)
 			assert.is_nil(p.vendor)
-			assert.equal(i > 1, p.stepped or false)
+			assert.equal(i > 1 and (i - 1) % 3 == 0, p.stepped or false)
 			Fail(p.price)
-			want = math.floor(p.price * 0.75)
+			if i % 3 == 0 then want = math.floor(p.price * 0.9) end -- 10 % less after every third try
 		end
-		assert.is_true(math.abs(asked[6] - margin) <= 2) -- a margin is left
-		assert.is_true(math.floor(asked[6] * 0.95) - 404 - 20000 >= 1990)
+		assert.is_true(asked[3] == asked[1] and asked[4] < asked[3])
 		-- somebody lists it: as before, by the market
 		assert.is_nil(Plan(55000).stepped)
+		-- never without a margin
+		Fail(margin + 100) Fail(margin + 100) Fail(margin + 100)
+		assert.is_true(math.abs(Alone().price - margin) <= 2)
 		-- what ran out below the margin already is not asked more for
 		Fail(21500)
 		assert.is_true(Alone().price <= 21500)
@@ -263,6 +265,28 @@ describe("sale history", function()
 		assert.equal(2, ns.SellHistory(KEY).fails)
 	end)
 
+	it("price test: odd item IDs keep the price, even ones go down, both noted in the journal", function()
+		ns.Paid.Add(3185, NAME, 1, 9000)
+		local function Plan0()
+			local _, row = Plan(nil)
+			return ns.SellPlan(row)
+		end
+		local first = Plan0().price
+		for _ = 1, 3 do Fail(first) end
+		assert.is_nil(Plan0().arm) -- off unless switched on
+		assert.is_true(Plan0().price < first)
+		ns.db.priceTest = now - 100
+		local p = Plan0()
+		assert.equal("hold", p.arm)
+		assert.equal(first, p.price)
+		assert.equal("step", ns.SellMarket.Arm({ id = 3184 }, { basis = "flip" }))
+		ns.db.sellLog = { ("sold;3185;10000;%d;%d;0;similar+hold;1;8088;x"):format(now, now), ("expired;3184;9000;%d;%d;0;market+step;1;8088;x"):format(now, now),
+			("sold;3185;10000;%d;%d;0;similar+hold;1;8088;x"):format(now, now - 500) }
+		local by = ns.SellMarket.TestResult()
+		assert.same({ 1, 1, 9500 }, by.hold)
+		assert.same({ 1, 0, -404 }, by.step)
+	end)
+
 	it("lowers the price of gear nobody offers as well", function()
 		local function New()
 			local p, row = Plan(nil)
@@ -271,7 +295,9 @@ describe("sale history", function()
 		end
 		local first = New().price
 		Fail(first) Fail(first)
-		assert.equal(math.floor(first * 0.75), New().price)
+		assert.equal(first, New().price)
+		Fail(first)
+		assert.equal(math.floor(first * 0.9), New().price)
 	end)
 
 	it("cancels an undercut sooner where yours ran out before", function()
@@ -306,5 +332,55 @@ describe("sale history", function()
 		Post(15000)
 		assert.equal(KEY, ns.HistoryKeyOf("3185:34:14331:0"))
 		assert.is_nil(ns.HistoryKeyOf("3185:34:99:0"))
+	end)
+
+	-- Ben's data, Jan 1: half of his 2 h auctions had "sold" up to an hour before they were posted
+	it("sales booked an hour too early are moved once, with the hours and the tries after them", function()
+		local now = env.time()
+		local at = now - 20000
+		ns.db.saleTimeFix = nil
+		ns.db.sellHist = { [77] = { id = 77, name = "Belt", sold = 2, expired = 1, air = 900 + 5000, airSold = 2, lastSold = at - 1800, log = {
+			{ "sold", 100, at - 1800, at }, { "expired", 100, at + 1000, at - 6200 }, { "sold", 100, at - 50000, at - 55000 } } } }
+		ns.db.sellLog = { "sold;77;100;" .. at - 1800 .. ";" .. at .. ";0;low;1;50;Belt", "sold;77;100;" .. at - 50000 .. ";" .. at - 55000 .. ";0;low;1;50;Belt",
+			"expired;77;100;" .. at .. ";" .. at - 7200 .. ";0;low;1;50;Belt" }
+		ns.FixSaleTimes()
+		ns.FixSaleTimes()
+		local h = ns.db.sellHist[77]
+		assert.equal(at + 1800, h.log[1][3])
+		assert.equal(at - 50000, h.log[3][3]) -- an hour later is past its 2 h: left
+		assert.equal(at + 1800, h.lastSold)
+		assert.equal(1800 + 5000, h.air)
+		assert.equal(0, ns.SellHistory(77).fails) -- ran out before the sale, not after it
+		assert.equal("sold;77;100;" .. at + 1800 .. ";" .. at .. ";0;low;1;50;Belt", ns.db.sellLog[1])
+		assert.truthy(ns.db.sellLog[2]:find(";" .. at - 50000 .. ";", 1, true))
+		assert.truthy(ns.db.sellLog[3]:find(";" .. at .. ";", 1, true))
+	end)
+
+	-- Ben's data, Jan 1: some mails were booked to another post of the same item
+	it("a mail goes to the post its time and price fit, not to the oldest", function()
+		env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
+		local first = now
+		Post(30000)
+		now = first + 3600
+		Post(20000)
+		now = first + 4000
+		Post(20000)
+		now = first + 20000
+		-- read at once: the third sold, the first two ran out
+		env.mails = {
+			{ subject = "Auction expired: " .. NAME, money = 0, days = 30 - (now - first - 3600 - 7200) / 86400 },
+			{ subject = "Auction successful: " .. NAME, money = 19000, days = 30 - (now - first - 7800) / 86400,
+				invoice = { "seller", NAME, "x", 20000, 20000, 0, 0, 0, 0, 0, 1 } },
+			{ subject = "Auction expired: " .. NAME, money = 0, days = 30 - (now - first - 7200) / 86400 },
+		}
+		ns.salesTest.ScanMail()
+		local h, ran = ns.db.sellHist[KEY], {}
+		for _, x in ipairs(h.log) do if x[1] == "expired" then ran[#ran + 1] = { x[2], x[3] - x[4] } end end
+		table.sort(ran, function(a, b) return a[1] < b[1] end)
+		assert.equal(1, h.sold)
+		assert.equal(2, #ran)
+		assert.equal(20000, ran[1][1])
+		assert.equal(30000, ran[2][1])
+		assert.is_true(math.abs(ran[1][2] - 7200) <= 60 and math.abs(ran[2][2] - 7200) <= 60)
 	end)
 end)

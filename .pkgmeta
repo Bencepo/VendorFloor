@@ -8,7 +8,6 @@ ignore:
   - .luarc.json
   - docs
   - media
-  - web
   - tools
   - tests
   - .busted

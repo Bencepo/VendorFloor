@@ -1,7 +1,6 @@
 local wow = require("tests.helpers.wow")
 
--- Ben, Dec 28: the deposits lost on an item are counted; once they eat up the profit or the minimum profit
--- of Buy > Groups, posting it again is no longer proposed.
+-- Ben, Dec 28: the deposits lost on an item are counted.
 describe("lost deposits", function()
 	local ns, env, bags, knows
 
@@ -37,71 +36,17 @@ describe("lost deposits", function()
 		ns.db.sellHist = { [7] = { id = 7, name = "Gloves", log = {}, fees = fees, feeN = posts, feesAt = env.time() } }
 	end
 
-	it("stays a post while a sale still earns more", function()
-		least = nil
-		Lost(400, 4)
+	-- Ben, Jan 1: what is lost is gone; only whether another try pays counts (giving up, below)
+	it("are shown, and never end the posting by themselves", function()
+		least = 200
+		ns.Paid.Add(7, "Gloves", 1, 500)
+		knows = true
+		Lost(5000, 9)
 		local p = Plan()
 		assert.equal(1000, p.price)
 		assert.is_falsy(p.vendor)
-		assert.equal(400, p.fees)
-		assert.equal(850, p.feeLimit) -- 950 after the cut less 100 from the vendor
-	end)
-
-	it("ends once they reach what a sale earns", function()
-		least = nil
-		Lost(850, 9)
-		local p = Plan()
-		assert.equal("fees", p.vendor)
-		assert.is_true(p.hold)
-		assert.equal(100, p.price)
-		assert.matches("Vendor it", ns.SellHoldText(p))
-	end)
-
-	-- Ben, Dec 29: "Duskwoven Turban of Shadow Wrath", up at its break-even
-	it("an expensive purchase with no profit left is not thrown out for a few deposits", function()
-		least = nil
-		ns.Paid.Add(7, "Gloves", 1, 930) -- a sale earns 20, giving it up loses 830
-		Lost(20, 2)
-		local p = Plan()
-		assert.is_falsy(p.vendor)
-		assert.same({ 830, "loss" }, { p.feeLimit, p.feeBy })
-	end)
-
-	it("a good profit goes on until less than the minimum profit would be left", function()
-		least = 200 -- a sale earns 850
-		Lost(649, 3)
-		assert.is_falsy(Plan().vendor)
-		Lost(650, 3)
-		local p = Plan()
-		assert.equal("fees", p.vendor)
-		assert.equal("left", p.feeBy)
-		assert.matches("minimum profit of", ns.SellHoldText(p))
-	end)
-
-	it("a small profit may lose the minimum profit once", function()
-		least = 500
-		Lost(500, 3)
-		knows = true
-		local p = Plan()
-		assert.equal("margin", p.feeBy)
-		assert.equal(300, p.deOut)
-		assert.matches("Disenchant it", ns.SellHoldText(p))
-		Lost(499, 3)
-		assert.is_falsy(Plan().vendor)
-	end)
-
-	it("an expensive purchase goes on until the deposits cost as much as giving it up", function()
-		least = 200
-		ns.Paid.Add(7, "Gloves", 1, 500) -- 400 lost at the vendor, 450 earned by a sale
-		Lost(399, 4)
-		local p = Plan()
-		assert.is_falsy(p.vendor)
-		assert.same({ 400, "loss" }, { p.feeLimit, p.feeBy })
-		Lost(400, 4)
-		assert.equal("fees", Plan().vendor)
-		assert.matches("giving it up costs", ns.SellHoldText(Plan()))
-		knows = true -- disenchanting brings 300: what the minimum profit leaves room for
-		assert.same({ 250, "left" }, { Plan().feeLimit, Plan().feeBy })
+		assert.is_false(p.hold)
+		assert.same({ 5000, 9 }, { p.fees, p.feePosts })
 	end)
 
 	describe("giving up", function()
@@ -122,19 +67,19 @@ describe("lost deposits", function()
 		it("compares the deposits until a sale with what a sale brings on top", function()
 			assert.is_falsy(Give({ fails = 5 }).vendor) -- 90 in deposits against 850
 			hours = 200 -- 100 posts: 990
-			assert.is_falsy(Give({ fails = 1 }).vendor)
-			local p = Give({ fails = 2 })
+			assert.is_falsy(Give({ fails = 4 }).vendor) -- five tries at least (Ben, Jan 2)
+			local p = Give({ fails = 5 })
 			assert.same({ "odds", 100, 990 }, { p.vendor, p.price, p.odds })
 			assert.matches("Vendor it", ns.SellHoldText(p))
 			hours = 120 -- 60 posts: 590 for one, 890 for the average of two
-			assert.is_falsy(Give({ fails = 3 }).vendor)
-			assert.equal("odds", Give({ fails = 3, count = 2 }).vendor)
-			assert.equal(900, Give({ fails = 3, count = 2, own = 900 }).price)
+			assert.is_falsy(Give({ fails = 5 }).vendor)
+			assert.equal("odds", Give({ fails = 5, count = 2 }).vendor)
+			assert.equal(900, Give({ fails = 5, count = 2, own = 900 }).price)
 		end)
 
 		it("disenchants instead when that brings more, only with Enchanting", function()
 			hours, knows = 200, true
-			local p = Give({ fails = 3 })
+			local p = Give({ fails = 5 })
 			assert.same({ "odds", 300, 300 }, { p.vendor, p.price, p.deOut })
 			assert.matches("Disenchant it", ns.SellHoldText(p))
 			ns.DisenchantValue = function() return 960 end
@@ -146,11 +91,11 @@ describe("lost deposits", function()
 
 		it("a held purchase too: what was paid does not count", function()
 			ns.Paid.Add(7, "Gloves", 1, 5000)
-			local p = Give({ fails = 3 })
+			local p = Give({ fails = 5 })
 			assert.is_true(p.hold)
 			assert.is_falsy(p.vendor)
 			hours = 200
-			assert.equal("odds", Give({ fails = 3 }).vendor)
+			assert.equal("odds", Give({ fails = 5 }).vendor)
 		end)
 
 		it("no 80 % floor near your own last sale", function()

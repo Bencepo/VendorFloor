@@ -308,7 +308,7 @@ local function BuildSettings()
 
 	w:Tab("profit")
 	sec = w:Section("scanning", L["Scanning"], 104, "search")
-	Slider(sec, 16, -8, L["Pause between rounds (seconds)"], 1, 120, 1, function() return db.interval end,
+	Slider(sec, 16, -8, L["Pause between rounds (seconds)"], 0, 120, 1, function() return db.interval end,
 		function(v) db.interval = v end, L["How long continuous mode waits before the next round."], 190,
 		function(v) return v .. " s" end)
 	Check(sec, 270, -14, L["Small window on the other pages"], L["While you are on Buy or Sell, sniping goes on in a small window with the best find and its buy button. Drag it anywhere, the corner at the bottom right changes its size. It rests on Buy > Groups and Buy > Crafting."],

@@ -23,7 +23,10 @@ local FRESH = 3 * 86400  -- a sold price counts this long
 local MIN_ENDED = 3      -- ended auctions needed before the sell rate counts
 local MAIL_DAYS = 30
 local SEEN_KEEP = (MAIL_DAYS + 1) * 86400
-local SALE_MAIL_OFFSET = MAIL_DAYS * 86400 + 3600
+-- The countdown of a sale's mail runs from the sale, though the mail comes an hour later (Ben's data, Jan 1: with that
+-- hour taken off too, half of his 2 h auctions had sold before they were posted; the auction house's own sale times
+-- were 60 minutes later in 46 of 49 cases).
+local SALE_MAIL_OFFSET = MAIL_DAYS * 86400
 local EARLY = 900        -- a mail's sale time is about right: this much before the post is still that post
 local DAY_KEEP = 30      -- days of units sold kept per item
 local RATE_DAYS = 7      -- units per day: the average over the last 7 days
@@ -123,6 +126,36 @@ function ns.MarkLateCancels()
 	end
 end
 
+-- Once: sales booked from the mail stood an hour too early (SALE_MAIL_OFFSET). Moved: those an hour later still
+-- within the 2 h they were posted for (8 h and 24 h where the journal knows it). With them the hours listed until a
+-- sale and the time of the last one: tries that ran out before a sale counted as tries since.
+local EARLY_BY = 3600
+function ns.FixSaleTimes()
+	if not db or db.saleTimeFix then return end
+	db.saleTimeFix = 1
+	for _, h in pairs(type(db.sellHist) == "table" and db.sellHist or {}) do
+		local last
+		for _, x in ipairs(h.log or {}) do
+			if x[1] == "sold" and x[3] and x[4] then
+				if x[3] - x[4] <= 7200 - EARLY_BY then
+					local was = max(x[3] - x[4], SOLD_LEAST)
+					x[3] = x[3] + EARLY_BY
+					if h.airSold then h.air = (h.air or 0) + max(x[3] - x[4], SOLD_LEAST) - was end
+				end
+				last = max(last or 0, x[3])
+			end
+		end
+		if last and h.lastSold and last > h.lastSold and last - h.lastSold <= EARLY_BY then h.lastSold = last end
+	end
+	local hours = { 2, 8, 24 }
+	for i, line in ipairs(type(db.sellLog) == "table" and db.sellLog or {}) do
+		local head, at, posted, mid, dur, tail = tostring(line):match("^(sold;%d+;%d+;)(%d+);(%d+);([^;]*;[^;]*;)(%d+)(;.*)$")
+		if head and tonumber(at) - tonumber(posted) <= (hours[tonumber(dur)] or 2) * 3600 - EARLY_BY then
+			db.sellLog[i] = head .. ("%d"):format(tonumber(at) + EARLY_BY) .. ";" .. posted .. ";" .. mid .. dur .. tail
+		end
+	end
+end
+
 -- Once: the hours from the history kept so far.
 function ns.CountAirTime()
 	if not db or db.airTime then return end
@@ -193,7 +226,10 @@ local FEE_DAYS = 14
 local function Units(id, key)
 	local n, get = 0, C_Item and C_Item.GetItemCount
 	for _, x in ipairs(db.open or {}) do
-		if x.id == id and (x.key or ns.HistoryKey(x.id, x.name)) == key then n = n + (x.qty or 1) end
+		-- a sold post stays in the list for days: of gear nothing is left in it
+		if x.id == id and (x.key or ns.HistoryKey(x.id, x.name)) == key and not (x.hit and ns.IsGearInstant and ns.IsGearInstant(id)) then
+			n = n + (x.qty or 1)
+		end
 	end
 	return n + (get and tonumber((get(id))) or 0)
 end
@@ -263,14 +299,14 @@ end
 
 -- The history of an item: its record with rate (share of the ended auctions that sold, from 3 on),
 -- fails (tries that ran out since the last sale), failed (the price that was too high twice) and
--- limit (the most to ask now), lowest (the lowest price that ran out since then), or nil. key: ns.HistoryKey.
+-- limit (the most to ask now), lowest (the lowest price that ran out since then), atLowest (so many tries at it), or nil. key: ns.HistoryKey.
 function ns.SellHistory(key, now)
 	local h = key and db and type(db.sellHist) == "table" and db.sellHist[key]
 	if not h then return nil end
 	now = now or time()
 	local ended = (h.sold or 0) + (h.expired or 0)
 	h.rate = ended >= MIN_ENDED and h.sold / ended or nil
-	h.fails, h.failed, h.limit, h.stale, h.lowest = 0, nil, nil, nil, nil
+	h.fails, h.failed, h.limit, h.stale, h.lowest, h.atLowest = 0, nil, nil, nil, nil, nil
 	-- a day in the auction house without a sale: the price comes down hard
 	local function Stale()
 		if h.airLimit and h.airLimit < (h.limit or math.huge) and now - (h.airAt or h.airTo or 0) < FAIL_DAYS * 86400 then
@@ -291,6 +327,9 @@ function ns.SellHistory(key, now)
 	end
 	h.fails = #tries
 	for _, t in ipairs(tries) do h.lowest = min(h.lowest or t[1], t[1]) end
+	local n = 0
+	for _, t in ipairs(tries) do if t[1] <= h.lowest * 1.02 then n = n + 1 end end
+	h.atLowest = #tries > 0 and n or nil
 	if #tries >= FAILS then
 		tsort(tries, function(a, b) return a[1] < b[1] end)
 		h.failed = tries[FAILS][1]
@@ -356,7 +395,7 @@ local function OnPost(loc, qty, unit, duration, commodity)
 	e.units = e.units + (qty or 1)
 	e.from = e.from or Day(time())
 	db.open = db.open or {}
-	local o = { id = id, name = name, unit = unitVal, at = time(), deposit = PostDeposit(loc, qty, duration, commodity, id), qty = commodity and qty or nil }
+	local o = { id = id, name = name, unit = unitVal, at = time(), char = ns.CharKey and ns.CharKey() or nil, deposit = PostDeposit(loc, qty, duration, commodity, id), qty = commodity and qty or nil }
 	o.key = ns.HistoryKey(id, name)
 	-- bought on Snipe for a merchant and posted instead (Better.lua): its sale counts for Snipe (Trade.lua)
 	local paid = db.paid and db.paid[o.key]
@@ -433,6 +472,27 @@ local function Oldest(name)
 	return first, firstI
 end
 
+-- The post a mail tells of (Ben's data, Jan 1: with several posts of one item some mails were booked to another post of
+-- it, with its price; a 2 h post that "sold" after 8 h). One that ran out at `at` was posted its hours before; one sold
+-- at `at` was up then, of several the one at that price. Nothing fits (after the realm was down auctions run longer): the
+-- oldest, as before.
+local function PostAt(name, kind, at, unit)
+	local best, bestI, score
+	for i, o in ipairs(at and db.open or {}) do
+		if o.name == name and o.at and not (o.hit and (kind == "sold" or ns.IsGearInstant and ns.IsGearInstant(o.id))) then
+			local ends, s = o.at + (ns.SellHours and ns.SellHours(o.dur or 1) or 2) * 3600, nil
+			if kind == "expired" then
+				if abs(ends - at) <= EARLY then s = abs(ends - at) + (o.hit and EARLY or 0) end
+			elseif at >= o.at - EARLY and at <= ends + EARLY then
+				s = (unit and o.unit and abs(o.unit - unit) > 1) and 1 or 0 -- several alike: the oldest
+			end
+			if s and (not score or s < score) then best, bestI, score = o, i, s end
+		end
+	end
+	if best then return best, bestI end
+	return Oldest(name)
+end
+
 local function Purge()
 	local now = time()
 	local open = db.open
@@ -440,7 +500,7 @@ local function Purge()
 		local w, n = 0, 0
 		for i, o in ipairs(open) do
 			n = i
-			if now - o.at < KEEP then
+			if now - o.at < KEEP or ns.Lost.Waiting(o, now) then
 				w = w + 1
 				open[w] = o
 			end
@@ -474,7 +534,7 @@ end
 -- A sale or an expiry, matched to the oldest posted auction of that name.
 -- Returns what the units sold had cost, nil unless the cost of all of them is known (Mailbox.lua).
 local function Sold(name, unit, at, qty)
-	local o = Oldest(name)
+	local o = PostAt(name, "sold", at, unit)
 	if not o then return end
 	local e = Entry(o.id)
 	local saleAt = at or time()
@@ -545,9 +605,10 @@ end
 -- posts in taken are skipped (already matched to another auction). Of several commodity posts at
 -- that price the one of qty units goes first: each stack has its own deposit. name: only posts of
 -- this variant (its full name), when there is one.
-function ns.OpenPostFor(id, unit, taken, qty, name)
+function ns.OpenPostFor(id, unit, taken, qty, name, index)
 	local open = db and db.open
 	if not open then return nil end
+	open = index and (index[id] or {}) or open
 	if name then
 		local named = false
 		for _, o in ipairs(open) do if o.id == id and o.name == name and not (taken and taken[o]) then named = true end end
@@ -566,12 +627,24 @@ function ns.OpenPostFor(id, unit, taken, qty, name)
 	return same or any
 end
 
+-- The open posts by item ID, for a caller that asks for many (Auctions.lua: 88 auctions against 454 posts).
+function ns.OpenPosts()
+	local by = {}
+	for _, o in ipairs(db and db.open or {}) do
+		local list = by[o.id] or {}
+		by[o.id] = list
+		list[#list + 1] = o
+	end
+	return by
+end
+
 -- A post that ran out or was cancelled lost its deposit (#96): the share of the Snipe units in it comes off the
 -- Snipe profit, only the rest can be a Market Flips deposit (Trade.lua).
 local function LostDeposit(o)
 	if not o.deposit then return end
 	local snipe = ns.RecordSnipeDeposit and ns.RecordSnipeDeposit(o) or 0
 	if ns.RecordFlipDeposit then ns.RecordFlipDeposit(o.id, o.deposit - snipe) end
+	if ns.GroupBook then ns.GroupBook.Fee(o.key or ns.HistoryKey(o.id, o.name), o.id, o.name, o.deposit - snipe) end
 end
 
 -- An auction of yours was cancelled (#97): its post is over. Returns the deposit lost (nil when
@@ -588,7 +661,7 @@ function ns.CancelledPost(id, unit, name)
 end
 
 local function Expired(name, at)
-	local o, i = Oldest(name)
+	local o, i = PostAt(name, "expired", at)
 	if not o then return end
 	local e = Entry(o.id)
 	if not o.hit then
@@ -693,9 +766,179 @@ function ns.FixDoubleSales()
 	if ns.Log then ns.Log("sales counted twice taken out: %d of %d mails", twins, mails) end
 end
 
+---------------------------------------------------------------------------
+-- Auctions without a mail (Ben, Jan 2: the realm was down on Dec 31 from about 16:05 to 19:00; of 28 pieces up then no
+-- mail ever came, neither sold nor expired, and they stayed on the books as held). Only gear bought to sell again, only
+-- when its latest post ended W.WAIT ago and it is nowhere: not in the bags, the bank, the mail or up. Then
+--   the game had told of its sale (db.ownSold): booked as sold at your price. Its mail, should it still come, is not
+--     counted again (db.soldAhead);
+--   else: off the books without a sale (db.vanished), and back on them when a mail tells of it or it turns up.
+-- The notice alone proves nothing: after that restart a piece "sold" at 16:00 came back unsold at 19:41.
+-- Checked after the whole inbox was read.
+---------------------------------------------------------------------------
+local W = { WAIT = 86400, KEEP = 32 * 86400, SAME = 6 * 3600, HOLD = 14 * 86400 }
+ns.Lost = W
+
+local function EndOf(o) return (o.at or 0) + (ns.SellHours and ns.SellHours(o.dur or 1) or 2) * 3600 end
+
+-- The latest post of its item, without any result since?
+local function Silent(o)
+	if o.hit or not o.key or not (ns.IsGearInstant and ns.IsGearInstant(o.id)) then return false end
+	for _, x in ipairs(db.open) do if x ~= o and x.key == o.key and (x.at or 0) > o.at then return false end end
+	local h = type(db.sellHist) == "table" and db.sellHist[o.key]
+	for _, x in ipairs(h and h.log or {}) do
+		if x[1] ~= "posted" and (x[3] or 0) > o.at then return false end
+	end
+	return true
+end
+
+-- Kept beyond KEEP until it is settled.
+function W.Waiting(o, now)
+	return now - (o.at or 0) < W.HOLD and type(db.paid) == "table" and db.paid[o.key or 0] ~= nil and Silent(o)
+end
+
+-- Where your pieces are, by full name: bags (any item) and the attachments of this mailbox.
+local function Around()
+	local have = {}
+	local function Saw(link)
+		local name = link and ns.LinkName(link)
+		if name and name ~= "" then have[name] = true end
+	end
+	local CC = C_Container
+	for _, bag in ipairs(CC and CC.GetContainerNumSlots and ns.BAGS or {}) do
+		for slot = 1, CC.GetContainerNumSlots(bag) or 0 do
+			local info = CC.GetContainerItemInfo(bag, slot)
+			if info then Saw(info.hyperlink) end
+		end
+	end
+	for i = 1, GetInboxItemLink and GetInboxNumItems() or 0 do
+		for a = 1, type(ATTACHMENTS_MAX_RECEIVE) == "number" and ATTACHMENTS_MAX_RECEIVE or 16 do Saw(GetInboxItemLink(i, a)) end
+	end
+	for _, u in pairs(type(db.ownUp) == "table" and db.ownUp or {}) do
+		for _, x in pairs(u.rows or {}) do if x.name then have[x.name] = true end end
+	end
+	return have
+end
+
+-- In the bank by its item ID (any suffix of it: better to wait than to take off too much)?
+local function Banked(id)
+	local count = C_Item and C_Item.GetItemCount
+	if not count then return false end
+	local all, bags = CleanNum(count(id, true)), CleanNum(count(id))
+	return (all or 0) > (bags or 0)
+end
+
+-- This character posted it, and its auctions were read after that post ended.
+local function Mine(o)
+	local me = ns.CharKey and ns.CharKey()
+	local up = me and type(db.ownUp) == "table" and db.ownUp[me]
+	if not up or (up.at or 0) < EndOf(o) then return false end
+	if o.char then return o.char == me end
+	return next(up.rows or {}) ~= nil -- posts of before Jan 2 do not say who
+end
+
+-- The notice of the game that it sold, not followed by a mail.
+local function Notice(o)
+	for _, r in pairs(type(db.ownSold) == "table" and db.ownSold or {}) do
+		if type(r) == "table" and r.id == o.id and r.name == o.name and not r.mail and not r.booked and (r.amount or 0) > 0
+			and (r.qty or 1) == 1 and (not r.char or not ns.CharKey or r.char == ns.CharKey())
+			and r.at >= o.at - EARLY and r.at <= EndOf(o) + EARLY and abs(r.amount - (o.unit or 0)) <= 1 then return r end
+	end
+end
+
+local function Drop(list, keep)
+	for i = #list, 1, -1 do if not keep(list[i]) then tremove(list, i) end end
+end
+
+-- A mail of a piece taken off the books: as if nothing had happened, the mail then does its work.
+local function BackFor(name)
+	for i, x in ipairs(type(db.vanished) == "table" and db.vanished or {}) do
+		if x.name == name then
+			tremove(db.vanished, i)
+			ns.Paid.Back(x.key, x.gone, 1)
+			if x.o then db.open[#db.open + 1] = x.o end
+			return
+		end
+	end
+end
+
+-- The mail of a sale booked without it: returns its entry, which is used up.
+local function Ahead(name, unit, at)
+	for i, x in ipairs(type(db.soldAhead) == "table" and db.soldAhead or {}) do
+		if x.name == name and abs(x.at - at) <= W.SAME and (not unit or abs(x.unit - unit) <= 1) then return tremove(db.soldAhead, i) end
+	end
+end
+
+function W.Check(now)
+	now = now or time()
+	if not (db and type(db.open) == "table" and ns.Paid and type(db.paid) == "table" and GetInboxNumItems) then return end
+	local shown, total = GetInboxNumItems()
+	if total and total > (shown or 0) then return end -- more mails are waiting
+	db.soldAhead = type(db.soldAhead) == "table" and db.soldAhead or {}
+	db.vanished = type(db.vanished) == "table" and db.vanished or {}
+	Drop(db.soldAhead, function(x) return now - x.t < W.KEEP end)
+	Drop(db.vanished, function(x) return now - x.t < W.KEEP end)
+	local have, todo = Around(), {}
+	for i = #db.vanished, 1, -1 do
+		local x = db.vanished[i]
+		if have[x.name] and not db.paid[x.key] then -- not one bought since
+			tremove(db.vanished, i)
+			ns.Paid.Back(x.key, x.gone, 1)
+			ns.Print(L["Turned up again, back on your books: %s"]:format(x.name))
+		end
+	end
+	for _, o in ipairs(db.open) do
+		if db.paid[o.key or 0] and now - EndOf(o) >= W.WAIT and not have[o.name] and Silent(o) and Mine(o) and not Banked(o.id) then todo[#todo + 1] = o end
+	end
+	local sold, gone = {}, {}
+	for _, o in ipairs(todo) do
+		local r = Notice(o)
+		if r then
+			r.booked = now
+			local cost = ns.salesTest.Sold(o.name, r.amount, r.at, 1)
+			db.soldAhead[#db.soldAhead + 1] = { name = o.name, unit = r.amount, at = r.at, t = now, cost = cost }
+			sold[#sold + 1] = o.name
+		else
+			local key = o.key
+			local out = ns.Paid.Out(key, 1)
+			for i, x in ipairs(db.open) do if x == o then tremove(db.open, i) break end end
+			if out then
+				db.vanished[#db.vanished + 1] = { name = o.name, key = key, gone = out, o = o, t = now }
+				gone[#gone + 1] = o.name
+			end
+		end
+	end
+	if sold[1] then ns.Print(L["Sold, but no mail came. Booked at your price: %s"]:format(tconcat(sold, ", "))) end
+	if gone[1] then ns.Print(L["Neither sold nor back, no mail came. Taken off your books: %s"]:format(tconcat(gone, ", "))) end
+	if (sold[1] or gone[1]) and ns.Log then ns.Log("auctions without a mail: %d booked as sold, %d taken off", #sold, #gone) end
+	return #sold, #gone
+end
+
+-- Some seconds after the last reading of the inbox, never while it is being emptied.
+local due
+local function CheckSoon()
+	if due or not (C_Timer and C_Timer.After) then return end
+	due = true
+	C_Timer.After(5, function()
+		due = nil
+		if ns.Mailbox and ns.Mailbox.Running and ns.Mailbox.Running() then return CheckSoon() end
+		if not (MailFrame and MailFrame.IsShown and MailFrame:IsShown()) then return end -- closed: the inbox reads as empty
+		local ok, err = pcall(W.Check)
+		if not ok and ns.Log then ns.Log("auctions without a mail: %s", tostring(err)) end
+	end)
+end
+
+-- One mail that cannot be booked must not stop those after it.
+local function Book(fn, ...)
+	local ok, cost = pcall(fn, ...)
+	if ok then return cost end
+	if ns.Log then ns.Log("mail not booked: %s", tostring(cost)) end
+end
+
 local seenThisPass = {}
 
 local function ScanMail()
+	CheckSoon()
 	if not (db and db.open and db.open[1] and GetInboxNumItems and GetInboxHeaderInfo) then return end
 	local seenMail = db.seenMail
 	if not seenMail then
@@ -730,15 +973,17 @@ local function ScanMail()
 					local price = PositiveNum(bid) or PositiveNum(buyout)
 					local qty = PositiveNum(count)
 					local unit = price and qty and floor(price / qty + 0.5) or nil
-					-- the money mail goes out about an hour after the sale
-					local cost = Sold(itemName, unit, expires - SALE_MAIL_OFFSET, qty)
+					local early = Ahead(itemName, unit, expires - SALE_MAIL_OFFSET)
+					if not early then BackFor(itemName) end
+					local cost = early and early.cost or not early and Book(Sold, itemName, unit, expires - SALE_MAIL_OFFSET, qty) or nil
 					local before = type(prev) == "table" and prev.cost
 					if cost and (occ == 1 or before) then seenMail[key].cost = (before or 0) + cost end
 				else
 					local expiredName = EXPIRED_SUBJECT and subject:match(EXPIRED_SUBJECT)
 					if expiredName then
 						seenMail[key] = { n = occ, at = now }
-						Expired(expiredName, expires - MAIL_DAYS * 86400)
+						BackFor(expiredName)
+						Book(Expired, expiredName, expires - MAIL_DAYS * 86400)
 					end
 				end
 			end
@@ -806,6 +1051,28 @@ function ns.SoldSince(since)
 	return sold
 end
 
+-- The inbox tells of every take two or three times: read once a frame. While the mailbox collects only the books are
+-- kept that closely (a new mail must be counted before its gold is taken), the sums and the count once a second.
+ns.inboxReaders = ns.inboxReaders or {} -- (Trade.lua is loaded before this file)
+local readers, reading, readAt = ns.inboxReaders, false, nil
+function ns.InboxRead()
+	reading = false
+	pcall(ScanMail)
+	local now = GetTime()
+	if ns.Mailbox and ns.Mailbox.Running() and readAt and now - readAt < 1 then return end
+	readAt = now
+	for _, fn in ipairs(readers) do pcall(fn) end
+end
+-- Before a take: a mail must be in the books before its gold is out (an emptied one shows 0).
+function ns.InboxNow() if reading then ns.InboxRead() end end
+local function InboxSoon()
+	if reading then return end
+	if not (C_Timer and C_Timer.After) then return ns.InboxRead() end
+	reading = true
+	C_Timer.After(0, function() if reading then ns.InboxRead() end end)
+end
+ns.InboxSoon = InboxSoon
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("MAIL_INBOX_UPDATE")
 events:RegisterEvent("PLAYER_LOGIN")
@@ -813,13 +1080,15 @@ events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		if db then
 			ns.FixDoubleSales()
+			ns.FixSaleTimes()
+			if ns.GroupBook then ns.GroupBook.BackFees() end
 			ns.CountAirTime()
 			ns.MarkLateCancels()
 			if C_Timer and C_Timer.After then C_Timer.After(15, function() ns.FillFacts() end) end
 			Purge()
 		end
 	else
-		pcall(ScanMail)
+		InboxSoon()
 	end
 end)
 

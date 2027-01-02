@@ -21,7 +21,7 @@ In these files and here, a newer decision wins over an older one. Also: `docs/AP
 ### Purchases and clicks
 - No automated purchases. Every purchase, bid, post and cancel is the player's click, one click per purchase. Scans, big finds and timers never buy.
 - Selecting never buys (Dec 30, a player bought a flip by clicking its row): `Select(d, button)` (Buy.lua) only gets a find ready (`MakeReady`) unless `button` is set, which only the gold button, its key and the small window's button do. Rows, the round and `ns.Gone` never pass it; a row click never buys. The button's text (`ns.BuyButtonState`) must always say what the click does.
-- Never start a purchase, bid or cancel from a `UI:Confirm` button: the game blocked `StartCommoditiesPurchase` there (ADDON_ACTION_BLOCKED, Dec 28; cause not proven, the question had been opened by /vf click). Search.lua `Guarded` keeps the yes in `S.overOk`; the next click on the big button buys.
+- Never start a purchase, bid or cancel from a `UI:Confirm` button: the game blocked `StartCommoditiesPurchase` there (ADDON_ACTION_BLOCKED, Dec 28; cause not proven, the question had been opened by /vf click). Search.lua `Guarded` keeps the yes in `S.overOk`; the next click on the big button buys. The same happened to `DeleteCursorItem` (Jan 2): Cheapest.lua keeps the yes for the stack, the next click on its trash button deletes. Cheap stacks go with one click without a question (`Cheap.Asks`; Ben, Jan 2).
 - Never register Send (mail) with `ns.GoldButton`, never resend mail by itself. The key and the macro never press Send or the small Snipe window's button.
 
 ### Items and prices
@@ -41,7 +41,7 @@ In these files and here, a newer decision wins over an older one. Also: `docs/AP
 - Never call `AuctionHouseFrame:SetScale` in an addon: BencepoUI does it (`UI:AHScaleHold`), shared size with TransmogSweep.
 
 ### BencepoUI
-`Libs/BencepoUI` is the shared toolkit of all Bencepo addons (nine addons) and must be the identical file in each (canonical: minor 38). Change it in one repo, bump the LibStub minor, copy it to the others: two different copies with the same minor make the result depend on load order. API summary: `docs/notes/ui.md`.
+`Libs/BencepoUI` is the shared toolkit of all Bencepo addons (nine addons) and must be the identical file in each (canonical: minor 39). Change it in one repo, bump the LibStub minor, copy it to the others: two different copies with the same minor make the result depend on load order. API summary: `docs/notes/ui.md`.
 
 ### Translations
 - Translations live in `Locales.xxXX.lua`, listed in the .toc right after `Locales.lua`, each with a `## Notes-xxXX` line in the .toc; missing texts fall back to English, so they may lag. `L` returns its key.
@@ -65,12 +65,13 @@ Wowhead data (wowhead.com/forever or similar) is allowed only for the Waylaid ta
 
 ## Ben's standing decisions (details in the area notes)
 
-- Profit sniping is about speed; a big find holds the round (Dec 25). Snipe finds are vendor finds only; gear to disenchant is its own group (Dec 29).
+- Profit sniping is about speed; a big find holds the round (Dec 25). Snipe finds are vendor finds, and with "Group finds" on (Jan 2, off by default) gear of your groups after them (`GroupSnipe.lua`); gear to disenchant is its own group (Dec 29).
 - No gold tied up for long: after 3 days a bought item may be offered at today's price or go to merchant/disenchant, loss shown (Dec 31).
 - One identical piece of gear up at a time (`ns.SellWaits`, `db.sellOne`; Dec 29). Never held only for lack of a buyer (Dec 29).
 - A tick in Groups is no precondition (none ticked = all); no watchlist items are ever "held back" (Dec 28).
 - The group "rest" is called Market Flips (Dec 28).
 - The "Auction house (Blizzard)" style is gone (Dec 27).
+- The ledger export for the website, `VendorFloor_Ledger()` and `web/` are gone (Jan 1 2027); Statistics shows the numbers. Nothing another Bencepo addon already does is built or kept here.
 - The full scan button stays in the header; the scan starts with a click (retry after a long break: `docs/notes/scan.md`).
 
 ## API quirks of the Forever client (measured)
@@ -80,7 +81,7 @@ Wowhead data (wowhead.com/forever or similar) is allowed only for the Waylaid ta
 - Item data events (ITEM_KEY_ITEM_INFO_RECEIVED, GET_ITEM_INFO_RECEIVED, ITEM_DATA_LOAD_RESULT) come in bursts: never loop over a list or redraw per event.
 - Item data is forgotten within seconds when thousands were read: never rely on `C_Item.GetItemInfo` or `IsItemDataCachedByID` for an item read a while ago; `ns.GetItemInfo(id)` / `ns.KeepItemInfo(id)` (Locales.lua) keep it for the session.
 - Never wait for `GetItemKeyInfo` of every browse row (24,000 rows, a few hundred names a second).
-- Random suffixes: the link has no suffix field (it is a bonus ID); a variant is told by its name differing from the item's own. Browse rows of armour carry `itemSuffix`, rows of weapons usually none (on Dec 28 a whole-class query brought 128 weapons with suffix numbers). Never put weapons and armour into one group query (Dec 29: 19,370 rows and no weapon; cause inferred).
+- Random suffixes: the link has no suffix field (it is a bonus ID); a variant is told by its name differing from the item's own. Browse rows carry it as `itemSuffix`, those of weapons too (checked Jan 2: suffix numbers in Snipe purchases since Dec 6, in every group search since Jan 1; the notes of Dec 27 said never). Never put weapons and armour into one group query (Dec 29: 19,370 rows and no weapon; cause inferred).
 - A plain item's game item key carries its level only once the item is loaded.
 - The game's item key is needed to open a find; browse results of other items during a `SearchForItemKeys` quick look are a late page of another round, never an answer: ignore them and let the wait run out.
 - Prices are whole copper; Forever takes copper unit prices (19c sold), no 1 silver minimum.
@@ -107,6 +108,7 @@ Wowhead data (wowhead.com/forever or similar) is allowed only for the Waylaid ta
 - Features (Ben, Dec 28): Buy and Sell can be switched off, Snipe stays. `db.featureBuy`/`db.featureSell` (nil = on), read `ns.FeatureOn(key)`, set only `ns.SetFeature(key, on)`. A new way into Buy or Sell, or new background work of theirs, has to check the feature. Sales recording, price data, public API and price sharing run whatever is off. `tests/features_spec.lua`.
 - Public API `VendorFloorAPI` (version 1, `docs/API.md`; Ben, Dec 24: VendorFloor's scans are the data base of his other addons): the contract only grows, never rename or remove a field.
 - Price keys: one key per item. `DealKey` writes level 0 for everything that is no weapon or armour (`ns.KeepsLevel`), has no suffix and no battle pet. Shared prices go by item ID on the wire and in `db.share`.
+- `db.lowDays[pk]`, `db.prices[pk]`, `.days`/`.units` of `db.marketHistory[pk]` are packed strings or tables: only through `ns.Days` (`DayPack.lua`; `docs/notes/scan.md`). The saved file may hold at most 262,144 different constants.
 - Saved data is migrated once with a flag (e.g. `ns.MigratePriceKeys`, `db.priceKeys`, `db.minsSplit`, `db.saleMailFix`).
 
 ## Layout
@@ -116,8 +118,10 @@ Load order is the `.toc`; each file only needs the ones it works on. `Libs/` hol
 | File | Content |
 |---|---|
 | `Core.lua` | constants, defaults, shared state, money formatting, log, query sending (`Send`), `ns.FitLine` |
+| `DayPack.lua` | price history by day as packed strings: `ns.Days`, migration, `/vf history pack` and `unpack`, bundles in the saved file |
 | `Variants.lua` | links of random-suffix variants (suffix by bonus ID) |
 | `Finds.lua` | candidates, find list, watch list, hot items, `ns.MINS`, `DealKey` |
+| `Sources.lua` | parts of the item list, which round is next, what became of each find |
 | `Scan.lua` / `Buy.lua` / `BigFind.lua` | browse, quick and watchlist rounds / checking and buying / big finds |
 | `Prices.lua` / `Targets.lua` | price history, usual and believable prices (`ns.Robust`) / what you paid (`ns.Paid`), group books |
 | `MarketHistory.lua` | daily lows for Market Flips |
@@ -130,18 +134,17 @@ Load order is the `.toc`; each file only needs the ones it works on. `Libs/` hol
 | `Craft.lua` / `CraftPlan.lua` / `CraftInfo.lua` | crafting tab, `ns.CraftPrice` / reagent runs, ignored recipes, stock / lines in the profession window |
 | `Sales.lua` / `Sell.lua` / `SellRows.lua` | own sales and history / Sell tab and price logic / row decoration, own price |
 | `Auctions.lua` / `AuctionsSum.lua` | your auctions, undercut check, cancel / summary bar, sold in the mail |
-| `Export.lua` / `Community.lua` / `Comm.lua` | ledger export, minimap button / community prices / price sharing in game (opt-in) |
+| `Export.lua` / `Community.lua` / `Comm.lua` | realm name, own prices for sharing, minimap button (right-click: Statistics) / community prices / price sharing in game (opt-in) |
 | `Lists.lua` / `Tooltip.lua` / `Cheapest.lua` / `Intro.lua` | extra and list windows / item tooltip lines / cheapest bag items / first steps |
 | `BuyKit.lua` / `SearchHistory.lua` / `Shopping.lua` / `History.lua` | Buy tab widgets (`Kit.Register`, `Kit.Table`) / search history / shopping lists, Search home / price history |
-| `GroupList.lua` / `Groups.lua` / `GroupsEdit.lua` / `GroupsMat.lua` / `GroupScan.lua` / `GroupLearn.lua` | group list / Groups tab / texts, folders, edit window / material groups / groups from the full scan, own groups / learning, held back |
+| `GroupList.lua` / `Groups.lua` / `GroupsEdit.lua` / `GroupsMat.lua` / `GroupScan.lua` / `GroupLearn.lua` / `GroupSnipe.lua` | group list / Groups tab / texts, folders, edit window / material groups / groups from the full scan, own groups / learning, held back / group finds on Snipe |
 | `Snipe.lua` / `DayBar.lua` | Snipe page, small window / bar for the day, merchant panel |
 | `Mailbox.lua` / `MailSend.lua` / `MailLetter.lua` | mailbox page / send / read letters |
 | `ItemCard.lua` / `Better.lua` / `Today.lua` | item card / worth more than the merchant pays / Today |
 | `WaylaidStatic.lua` (generated) / `WaylaidData.lua` / `WaylaidRoute.lua` / `Waylaid.lua` | Waylaid writs and crates |
 | `Locales.lua` / `Locales.xxXX.lua` / `WhatsNew.lua` (generated) | item info shims and `L` / translations / What's new lines |
-| `web/index.html` | ledger page on bencepo.github.io/vendorfloor |
 
-`docs`, `tests`, `tools`, `web`, `media` and `*.md` are excluded from the package (`.pkgmeta`).
+`docs`, `tests`, `tools`, `media` and `*.md` are excluded from the package (`.pkgmeta`).
 
 ## Not built on purpose (Dec 29)
 
@@ -153,4 +156,5 @@ One list for watchlist, shopping lists and material groups, and one price store 
 - Tests that load `VendorFloor.lua` get all core modules (the helper expands the `.toc`; it also loads `GroupsEdit.lua` with `Groups.lua`). The mock answers unknown globals with a stub, so a reference broken by moving code does not fail a test: check with `luacheck --no-config --std lua51` that a moved file reads no former local as a global.
 - `tests/settings_window_spec.lua` builds the whole settings window with the real BencepoUI.
 - Pages outside the game: `lua5.1 tools/layout/pages.lua DIR`, then `python3 tools/layout/draw.py DIR` (pictures, lists uncentred button contents). Run after layout changes, before asking Ben to look. Font widths differ a few %; not covered: disenchant basket, first steps.
+- `tests/work_budget_spec.lua` counts game reads, redraws and queries per action: when it fails, make the action do less work; raise a budget only for work the action really needs, and say why in its comment.
 - Area tests are named in the notes files.

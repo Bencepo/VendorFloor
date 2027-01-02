@@ -25,6 +25,7 @@ local SEND_TIMEOUT = 15
 local BUY_SILENT = 5       -- seconds a purchase check waits before it tries the other item key or gives up
 local keyStyle = {}        -- itemID -> "plain" when gear is only found with the plain item key
 local CHECK_TIMEOUT = 1.2  -- seconds a check waits after send before it tries again later
+local EMPTY_WAIT = { 0.25, 0.6 } -- seconds after the auction house answered without results: first and second try (ns.EmptyAnswer)
 local CACHE_WAIT = 0.35    -- results the auction house already holds come without an event: read them after this
 local FULL_COOLDOWN = 15 * 60  -- the auction house allows one full scan every 15 minutes
 -- Seconds a full scan waits for the auction house to answer; no other search goes out meanwhile. Ben's log of
@@ -79,7 +80,7 @@ local defaults = {
 	snipeGone = true,     -- missed finds stay on the Snipe page for 30 s (Snipe.lua P.GONE)
 	groupLoopPause = 30,  -- Buy > Groups, continuous mode: seconds between two rounds
 	groupMinProfit = 0,   -- Buy > Groups: the least profit of a find, in copper; a group's own counts when it is higher
-	groupTied = 0,        -- Buy > Groups: the most gold in unsold gear of one suffix (0: no limit)
+	groupTied = 0,        -- Buy > Groups: the most gold in unsold gear of one suffix or one piece without (0: no limit)
 	groupBelow = 20,      -- Buy > Groups: a row shows from this many percent below the group price     -- Buy side (#119 5a): ask first when the unit price is this many percent over the usual price (0: never)
 	groupLook = "compact", -- Buy > Groups, the list: "compact" or "classic"
 	groupClassChips = false, -- Buy > Groups: the class filter chips of the compact list
@@ -117,7 +118,6 @@ ns.viewList = {}
 ns.craftView = {}
 ns.tabCounts = { vendor = 0, de = 0 }
 ns.qScratch = {}
-ns.pScratch = {}
 ns.CmpDealProfit = function(a, b)
 	local pa, pb = a.profit or 0, b.profit or 0
 	if pa ~= pb then return pa > pb end
@@ -126,6 +126,7 @@ end
 ns.CmpScore = function(x, y) return x.score > y.score end
 -- Big finds (BigFind.lua, round 23) go before everything else, the biggest first.
 ns.CmpQueue = function(a, b)
+	if (a.mode == "group") ~= (b.mode == "group") then return b.mode == "group" end -- vendor finds first
 	local ba, bb = ns.BigScore and ns.BigScore(a) or 0, ns.BigScore and ns.BigScore(b) or 0
 	if ba ~= bb then return ba > bb end
 	-- nil and false both mean "not a commodity": compared raw, nil ~= false made both orders
@@ -144,6 +145,7 @@ ns.CmpDeCount = function(a, b) return a.e.n > b.e.n end
 -- the list, so a change shows at once in both directions: raised, finds hide; lowered, they come back.
 local function Shown(d)
 	if ns.OverCap(d) then return false end -- above the max price per purchase (settings)
+	if d.mode == "group" then return ns.SnipeGroups.Shown(d) end
 	local net = db and ns.GetMin and ns.GetMin(d.mode, "net") or 0
 	local gain = d.profit or d.vendor and d.price and d.vendor - d.price
 	if net > 0 and gain and gain < net then return false end
@@ -151,12 +153,15 @@ local function Shown(d)
 	return ns.Worth(d.vendor, d.price, d.mode)
 end
 
+-- The tab a find stands on: Snipe shows those of your groups as well (GroupSnipe.lua).
+function ns.TabOf(d) return d.mode ~= "group" and d.mode or "vendor" end
+
 -- tab: that tab's finds instead ("vendor": Snipe's, whichever side shows).
 local function View(tab)
 	local list = {}
 	tab = tab or db and db.tab or "vendor"
 	for _, d in ipairs(order) do
-		if (d.mode or "vendor") == tab and Shown(d) then list[#list + 1] = d end
+		if ns.TabOf(d) == tab and Shown(d) then list[#list + 1] = d end
 	end
 	if ns.SortList then ns.SortList(list) end
 	return list
@@ -354,10 +359,42 @@ function ns.ColouredName(link, name, id)
 	return ns.Coloured(shown, ns.ItemQuality(link, id))
 end
 
+-- Frames of VendorFloor's own that took long, for /vf debug (Ben, Jan 2: SpikeSpotter names the addon, not the
+-- function): db.slowLog, the last SLOW_KEEP calls over SLOW_MS ms, with the memory change (falling: the game tidied up).
+local SLOW_MS, SLOW_KEEP = 25, 80
+function ns.Timed(what, fn, ...)
+	local clock = rawget(_G, "debugprofilestop")
+	local t0 = clock and clock()
+	if type(t0) ~= "number" then return fn(...) end
+	local kb = collectgarbage("count")
+	fn(...)
+	local ms = clock() - t0
+	if ms < SLOW_MS or not db then return end
+	local log = type(db.slowLog) == "table" and db.slowLog or {}
+	db.slowLog = log
+	log[#log + 1] = ("%s %s %.0f ms, %+.1f MB, side %s%s"):format(date("%d.%m. %H:%M:%S"), what, ms, (collectgarbage("count") - kb) / 1024,
+		tostring(db.tab), full.active and (", full scan " .. tostring(full.phase)) or "")
+	while #log > SLOW_KEEP do table.remove(log, 1) end
+end
+
 -- A one-line text that never runs out of its room (Ben: texts are never cut): the whole text, the
 -- font made smaller (down to 8) only when it does not fit at its size.
+-- A redraw mostly finds the same texts: measuring and setting the font again is the dearest part of a row. True when
+-- exactly this text stands there, fitted to this width and font; with font, size and width: remembers it.
+function ns.Fitted(fs, text, least, font, size, w)
+	if font then
+		fs.vfFit, fs.vfFitFont, fs.vfFitSize, fs.vfFitW, fs.vfFitBase, fs.vfFitLeast = text, font, size, w, fs.vfSize, least
+		return true
+	end
+	if fs.vfFit ~= text or fs.vfFitBase ~= fs.vfSize or fs.vfFitLeast ~= least or type(fs.vfFitW) ~= "number" then return false end
+	if fs:GetText() ~= text then return false end
+	local f, s = fs:GetFont()
+	return f == fs.vfFitFont and s == fs.vfFitSize and fs:GetWidth() == fs.vfFitW
+end
+
 function ns.FitLine(fs, text)
 	if not fs then return end
+	if ns.Fitted(fs, text or "", 8) then return end
 	fs:SetText(text or "")
 	if not (fs.GetFont and fs.GetWidth and fs.GetStringWidth) then return end
 	local font, size, flags = fs:GetFont()
@@ -374,6 +411,7 @@ function ns.FitLine(fs, text)
 		size = size - 1
 		fs:SetFont(font, size, flags)
 	end
+	ns.Fitted(fs, text or "", 8, font, size, w)
 end
 
 -- The status line at the bottom: a text too long for it even in the smallest font loses its last
@@ -469,6 +507,9 @@ function ns.FlushSend()
 		ns.pendingSend, ns.sentAt = nil, now
 		if buy.state == "verifying" then buy.t = now end
 		if craft.active and craft.cur then craft.t = now end
+		-- the Buy side waits for its answer from now on
+		local shop = ns.shop
+		if shop and shop.inflight and shop.sentFn == fn then shop.sentAt = now end
 		fn()
 		return true
 	end
@@ -489,11 +530,11 @@ end
 
 local SORTS = { { sortOrder = PRICE_SORT, reverseSort = false } }
 
--- The item list to read: all of it.
-local function BrowseQuery()
+-- The item list to read: all of it, or one class ({ classID, subClassID }, Sources.lua).
+local function BrowseQuery(class)
 	local qualities = { "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality",
 		"EpicQuality", "LegendaryQuality", "ArtifactQuality" }
-	local classes = {}
+	local classes = class and { { classID = class.classID, subClassID = class.subClassID } } or {}
 	local filters = {}
 	for _, name in ipairs(qualities) do
 		local value = Enum.AuctionHouseFilter and Enum.AuctionHouseFilter[name]
@@ -509,6 +550,7 @@ ns.BUY_SILENT = BUY_SILENT
 ns.BrowseQuery = BrowseQuery
 ns.CACHE_WAIT = CACHE_WAIT
 ns.CHECK_TIMEOUT = CHECK_TIMEOUT
+ns.EMPTY_WAIT = EMPTY_WAIT
 ns.CharKey = CharKey
 ns.CommodityReady = CommodityReady
 ns.FULL_COOLDOWN = FULL_COOLDOWN

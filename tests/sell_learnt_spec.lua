@@ -68,9 +68,8 @@ describe("the Sell price and what sells", function()
 		assert.is_nil(p.vendor)
 		assert.equal(p.breakEven, p.price)
 		assert.is_true(Plan(950).hold and true or false)
-		-- until the deposits lost are as much as giving it up costs
-		ns.FeesLost = function() return 1850, 9 end
-		assert.equal("fees", Plan().vendor)
+		ns.FeesLost = function() return 1850, 9 end -- what is lost is gone (Ben, Jan 1)
+		assert.is_nil(Plan().vendor)
 	end)
 
 	it("the only listing asks a fantasy price: it is shown, and yours is offered at what it is worth, not held", function()

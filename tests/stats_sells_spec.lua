@@ -41,7 +41,7 @@ describe("what sells", function()
 	it("counts the share sold of the period from the mail", function()
 		local now = env.time()
 		local function Mail(subject, money, agoDays, n)
-			local bucket = math.floor((now - agoDays * 86400 + 30 * 86400 + 3600) / 600)
+			local bucket = math.floor((now - agoDays * 86400 + 30 * 86400) / 600)
 			ns.db.seenMail[subject .. "|" .. money .. "|" .. bucket] = { at = now, n = n or 1 }
 		end
 		ns.db.seenMail = {}

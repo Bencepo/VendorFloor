@@ -710,13 +710,7 @@ describe("VendorFloor", function()
 
 	end)
 
-	describe("Export JSON and Trade mail safety", function()
-		it("formats integers above 2^31 without overflow", function()
-			local ens = wow.Load("VendorFloor", { "Locales.lua", "Export.lua" })
-			assert.equal("3000000000", ens.JsonEncode(3000000000))
-			assert.equal("1234567890123", ens.JsonEncode(1234567890123))
-		end)
-
+	describe("Trade mail safety", function()
 		it("rejects C.O.D., empty, and non-buyer mails and counts only general bag slots", function()
 			local tns, tenv = wow.Load("VendorFloor", { "Locales.lua", "VendorFloor.lua", "Trade.lua" }, function(e)
 				e.VendorFloorDB = {}

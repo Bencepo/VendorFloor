@@ -75,4 +75,20 @@ describe("what you paid on the Buy side", function()
 		assert.is_nil(ns.db.paid[7])
 		assert.is_nil(ns.Paid.Out(7, 1))
 	end)
+
+	it("the auction bought is no longer the current low of the item", function()
+		local key = { itemID = 7, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+		local pk = ns.DealKey(key)
+		ns.db.lows = { [pk] = { 1900, env.time() } }
+		ns.shop.Record({ id = 7, name = "Gloves", key = key }, 7, "Gloves", 1, 2500) -- a dearer one: the low is still there
+		assert.truthy(ns.db.lows[pk])
+		ns.shop.Record({ id = 7, name = "Gloves", key = key }, 7, "Gloves", 1, 1900)
+		assert.is_nil(ns.db.lows[pk])
+	end)
+
+	it("a new book of the groups takes no lost deposits from the old log", function()
+		ns.db.groupBook = nil
+		ns.shop.Record({ id = 7, name = "Gloves", group = { name = "Belts" }, price = 3000 }, 7, "Gloves", 1, 1900)
+		assert.is_true(ns.db.groupBook.fees)
+	end)
 end)

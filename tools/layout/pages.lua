@@ -170,6 +170,17 @@ Try("main_snipe_find", function()
 	return ns.ui
 end)
 -- today's purchases with the last 7 days and all time (Settings > Snipe)
+Try("main_snipe_groups", function()
+	db.snipeGroups, db.groups, db.loop = true, { { name = "Platte 40-49", type = "a:4", samples = {} } }, true
+	ns.SnipeGroups.Shown, ns.SnipeGroups.Line = function() return true end, function() return "group prices from 11:02" end
+	local d = ns.order[1]
+	d.mode, d.name, d.link, d.profit = "group", "Glorious Sabatons of the Bear", "|cff1eff00|Hitem:14972|h[Glorious Sabatons of the Bear]|h|r", 999999
+	d.c = { price = 24900, group = db.groups[1], id = d.id, name = d.name }
+	if ns.order[3] then ns.order[3].mode, ns.order[3].c = "group", { price = 81000 } end
+	ns.Refresh() return ns.ui
+end)
+for _, x in ipairs(ns.order) do x.mode = "vendor" end
+db.snipeGroups, db.groups, db.loop = nil, nil, nil
 Try("main_snipe_sums", function()
 	db.snipeSums, db.snipeBoughtOpen = true, true
 	for i = 1, 3 do ns.RecordBuy(1000 + i, 1, 300 * i, 9000 * i, "vendor", names[i]) end

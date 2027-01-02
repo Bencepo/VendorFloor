@@ -24,7 +24,6 @@ local StopAll = ns.StopAll
 ns.MENU_ENTRIES = {
 	{ L["Disenchant basket"], function() if ns.ToggleBasket then ns.ToggleBasket() end end, "basket" },
 	{ L["Your disenchants"], function() ns.ShowInfo(L["Your disenchants"], nil, ns.DeLines) end, "sparkle" },
-	{ L["Export for the website"], function() ns.ShowExport() end, "export" },
 	{ L["Purchase log"], function() if ns.ShowCopy then ns.ShowCopy(L["VendorFloor: purchase log"], ns.Diagnose(buy.deal)) end end, "file" },
 	{ L["How it works"], function() if ns.ShowIntro then ns.ShowIntro(true) end end, "help" },
 }
@@ -354,6 +353,7 @@ end
 
 -- A find's tooltip: the item, how its worth comes about, units and profit.
 function ns.DealTip(owner, d)
+	if d.mode == "group" then return ns.SnipeGroups.Tip(owner, d) end
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:SetHyperlink(d.link or ("item:" .. d.id))
 	GameTooltip:AddLine(" ")
@@ -571,11 +571,11 @@ local function BuildUI()
 		tab:SetScript("OnClick", function()
 			db.tab, ns.offset = mode, 0
 			ns.cueClick = GetTime()
-			if ns.selected and (ns.selected.mode or "vendor") ~= mode then ns.selected = nil end
+			if ns.selected and ns.TabOf(ns.selected) ~= mode then ns.selected = nil end
 			-- a find of another tab still waiting for its buy click is let go: it would keep
 			-- the Scan button grey and continuous mode waiting on a tab that does not show it
 			local st = buy.state
-			if buy.deal and (buy.deal.mode or "vendor") ~= mode
+			if buy.deal and ns.TabOf(buy.deal) ~= mode
 				and (st == "item_ready" or st == "commodity_ready" or st == "quote_ok") then
 				if st == "quote_ok" then CancelQuote() end
 				ns.ResetBuy(L["Tab changed: the purchase waiting on the other tab was let go."])
@@ -815,7 +815,7 @@ local function BuildUI()
 	f.share:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Share"])
-		GameTooltip:AddLine(L["Today's and all-time profit as a short text to copy, e.g. for Discord. For a share image: Menu > Export for the website."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Today's and all-time profit as a short text to copy, e.g. for Discord."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	f.share:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
@@ -867,10 +867,10 @@ local function BuildUI()
 		end
 		if elapsed >= 0.1 then
 			elapsed = 0
-			ns.Tick()
+			ns.Timed("tick", ns.Tick)
 			if ns.Snipe then ns.Snipe.Mini.Update() end -- the small window on the other pages
-		elseif full.active and (full.phase == "reading" or full.phase == "loading" or full.phase == "finishing") then
-			FullTick(GetTime())
+		elseif full.active and (full.phase == "arriving" or full.phase == "reading" or full.phase == "loading" or full.phase == "finishing") then
+			ns.Timed("full scan", FullTick, GetTime())
 		end
 	end)
 
@@ -1067,14 +1067,33 @@ function ns.ShowMins()
 	end
 end
 
+local holding -- inside ns.OneRefresh: 1, 2 once a redraw was asked for
 function ns.RefreshWindow()
+	if holding then holding = 2 return end
 	if ns.ui and ns.ui:IsShown() then ns.Refresh() end
+end
+
+-- Runs fn and redraws once after it, however often it asks for a redraw (a purchase drew the Groups page 2 to 4 times
+-- in one frame).
+function ns.OneRefresh(fn, ...)
+	if holding then return fn(...) end
+	holding = 1
+	local ok, err = pcall(fn, ...)
+	local due = holding == 2
+	holding = nil
+	if due then ns.RefreshWindow() end
+	if not ok then error(err, 0) end
 end
 
 -- Open the window on a tab (the crafting button in the profession window uses it).
 function ns.OpenTab(mode)
 	local side = mode == "craft" and "shop" or ns.SideOf(mode)
 	if not ns.SideOn(side) then return ns.FeatureOffLine(side == "shop" and "buy" or side) end
+	-- Crafting the way its tab opens it: with only the tab noted, the page shown before stayed over the recipes
+	if mode == "craft" then
+		ns.ShowCraft()
+		return ShowWindow()
+	end
 	if ns.SideOf(mode) ~= ns.Side() then ns.SetSide(ns.SideOf(mode)) end
 	db.tab, ns.offset = mode, 0
 	ShowWindow()

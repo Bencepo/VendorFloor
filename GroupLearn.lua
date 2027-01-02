@@ -35,6 +35,7 @@ local KEEP = 20 -- seconds the counts are kept
 local SLOT = { INVTYPE_ROBE = "INVTYPE_CHEST" }
 
 local index, indexAt, factors = {}, -KEEP, {} -- key -> { sold, hours }; "id:name" -> price factor
+local slotKept = {} -- item ID -> N.SlotFactor, as long as the index
 
 local function Pool(id) return G.IsGear(id) and "gear" or "mat" end
 
@@ -63,7 +64,7 @@ end
 
 local function Index()
 	if GetTime() - indexAt < KEEP then return index end
-	index, indexAt, factors = {}, GetTime(), {}
+	index, indexAt, factors, slotKept = {}, GetTime(), {}, {}
 	for key, h in pairs(db and type(db.sellHist) == "table" and db.sellHist or {}) do
 		local hours, sold = (h.air or 0) / 3600, h.airSold or 0
 		if h.id and (hours > 0 or sold > 0) then
@@ -80,6 +81,147 @@ end
 
 function N.Forget() indexAt = -KEEP end
 
+-- What your sales bring of what a find was counted with (Ben, Jan 1: "my sales have to improve the purchases"; his
+-- first 249 brought 89 %). From the books of the groups (Targets.lua db.groupBook.log): each purchase, first in first out,
+-- with its sale after the cut, or what giving it up brought.
+-- Which estimate counts is measured, not assumed: at every purchase each level of LEVELS says what it will bring, at
+-- its end that is compared. Checked on Ben's data: all gear together foretold later sales better than no learning,
+-- slot, suffix, group and item no better than that. So a level counts only from DEALS_FROM ended purchases on and
+-- when its error was smaller than that of the level before it: by GAIN, a finer one by FINER.
+-- Only ever lower, at most to BRINGS_LEAST: a price above the counted one is the market's, not yours.
+N.DEALS_FROM, N.GAIN, N.FINER, N.DEAL_WEIGHT, N.BRINGS_LEAST = 30, 0.99, 0.95, 8, 0.8
+N.LEVELS = { "slot", "suffix", "group", "item" } -- each drawn towards "all" by DEAL_WEIGHT purchases
+local RATIO_LEAST, RATIO_MOST, DEAL_CUT = 0.3, 1.5, 0.95
+local deals
+
+local function DealKeys(id, name, group)
+	local _, suffix, _, slot = Keys(id, name)
+	return { slot = slot, suffix = suffix, group = group and "g:" .. group or nil, item = "i:" .. id .. ":" .. name }
+end
+
+local function Expect(keys)
+	local all = deals.sums.all
+	local out = { none = 1, all = (all[1] + N.DEAL_WEIGHT) / (all[2] + N.DEAL_WEIGHT) }
+	for _, level in ipairs(N.LEVELS) do
+		local e = keys[level] and deals.sums[keys[level]]
+		out[level] = e and (e[1] + N.DEAL_WEIGHT * out.all) / (e[2] + N.DEAL_WEIGHT) or out.all
+	end
+	return out
+end
+
+local function Ended(deal, ratio)
+	ratio = min(max(ratio, RATIO_LEAST), RATIO_MOST)
+	if deals.sums.all[2] >= N.DEAL_WEIGHT then
+		deals.tested = deals.tested + 1
+		for level, said in pairs(deal.said) do deals.errors[level] = (deals.errors[level] or 0) + (ratio - said) ^ 2 end
+	end
+	local function Into(key)
+		local e = deals.sums[key] or { 0, 0 }
+		deals.sums[key] = e
+		e[1], e[2] = e[1] + ratio, e[2] + 1
+	end
+	Into("all")
+	for _, key in pairs(deal.keys) do Into(key) end
+end
+
+-- Reads the lines added since the last time.
+local function Deals()
+	local book = db and type(db.groupBook) == "table" and db.groupBook or nil ---@type any
+	local log = book and type(book.log) == "table" and book.log or nil ---@type any
+	if not log then return nil end
+	if not deals or deals.log ~= log or #log < deals.read then
+		deals = { log = log, read = 0, sums = { all = { 0, 0 } }, errors = {}, tested = 0, open = {} }
+	end
+	for i = deals.read + 1, #log do
+		local kind, group, id, units, value, last, name = tostring(log[i]):match("^(%a+);%d+;([^;]*);(%d+);(%d+);%d+;(%d+);([^;]*);(.*)$")
+		id, units, value = tonumber(id), tonumber(units) or 0, tonumber(value) or 0
+		-- Market Flips and the watchlist count with other prices; only gear
+		if kind and kind ~= "fee" and group ~= "rest" and group ~= "watch" and units > 0 and G.IsGear(id) then
+			local key = id .. ":" .. name
+			local list = deals.open[key] or {}
+			deals.open[key] = list
+			if kind == "buy" and value > 0 then
+				-- the value as it was without this learning, else it would learn from itself
+				local brings = tonumber(last:match("%*([%d.]+)$")) or 1
+				local keys = DealKeys(id, name, book.names and (book.names[tonumber(group)] or book.names[group]) or group)
+				local said = Expect(keys)
+				for _ = 1, min(units, 50) do list[#list + 1] = { value = value / brings, keys = keys, said = said } end
+			elseif kind == "sold" or kind == "out" then
+				for _ = 1, min(units, #list) do
+					local deal = table.remove(list, 1)
+					Ended(deal, value / units / DEAL_CUT / deal.value)
+				end
+			end
+		end
+	end
+	deals.read = #log
+	return deals
+end
+
+-- The level that foretold best so far, nil while there are too few or none beats "no learning".
+function N.Level()
+	local d = Deals()
+	if not d or d.tested < N.DEALS_FROM or d.errors.all > d.errors.none * N.GAIN then return nil, d end
+	local best, least = "all", d.errors.all * N.FINER
+	for _, level in ipairs(N.LEVELS) do
+		if d.errors[level] < least then best, least = level, d.errors[level] end
+	end
+	return best, d
+end
+
+-- The share of the counted price a find really brings, 1 while nothing is known; second and third: how many ended
+-- purchases it rests on, the level.
+function N.Brings(id, name, group)
+	local level, d = N.Level()
+	if not (level and d and id and name) or not G.IsGear(id) then return 1 end
+	local said = Expect(DealKeys(id, name, type(group) == "table" and (group.folder and group.folder .. " / " or "") .. (group.name or "?") or nil))[level]
+	return floor(min(max(said, N.BRINGS_LEAST), 1) * 100 + 0.5) / 100, d.sums.all[2], level
+end
+
+-- The posts of a piece that ran out before it was gone, on average over your ended purchases of gear; N.TRIES while
+-- there are too few. By time, not by the order of the lines: the lost deposits of the past were added later
+-- (Targets.lua B.BackFees). Worked out anew at most every TRIES_KEEP seconds, from the last TRIES_LINES lines.
+N.TRIES, N.TRIES_MOST = 2, 8
+local TRIES_KEEP, TRIES_LINES = 600, 3000
+local ORDER = { buy = 1, fee = 2, sold = 3, out = 3 }
+local tries = {}
+function N.Tries()
+	local book = db and type(db.groupBook) == "table" and db.groupBook or nil ---@type any
+	local log = book and type(book.log) == "table" and book.log or nil ---@type any
+	if not log then return N.TRIES end
+	local now = GetTime()
+	if tries.log == log and (tries.lines == #log or now - tries.at < TRIES_KEEP) then return tries.value end
+	local events = {}
+	for i = max(#log - TRIES_LINES + 1, 1), #log do
+		local kind, at, group, id, units, name = tostring(log[i]):match("^(%a+);(%d+);([^;]*);(%d+);(%d+);%d+;%d+;[^;]*;(.*)$")
+		id = tonumber(id)
+		if kind and ORDER[kind] and group ~= "rest" and group ~= "watch" and G.IsGear(id) then
+			events[#events + 1] = { kind = kind, at = tonumber(at) or 0, i = i, units = min(tonumber(units) or 0, 50), key = id .. ":" .. name }
+		end
+	end
+	table.sort(events, function(a, b)
+		if a.at ~= b.at then return a.at < b.at end
+		if ORDER[a.kind] ~= ORDER[b.kind] then return ORDER[a.kind] < ORDER[b.kind] end
+		return a.i < b.i
+	end)
+	local open, ended, lost = {}, 0, 0
+	for _, e in ipairs(events) do
+		local list = open[e.key] or {} -- the lost posts of each piece not gone yet, oldest first
+		open[e.key] = list
+		if e.kind == "buy" then
+			for _ = 1, e.units do list[#list + 1] = 0 end
+		elseif e.kind == "fee" then
+			if list[1] then list[1] = list[1] + 1 end
+		else
+			for _ = 1, min(e.units, #list) do ended, lost = ended + 1, lost + table.remove(list, 1) end
+		end
+	end
+	tries.log, tries.lines, tries.at = log, #log, now
+	tries.value = ended >= N.DEALS_FROM and min(max(lost / ended, 1), N.TRIES_MOST) or N.TRIES
+	return tries.value
+end
+
+local STEPS = { "all", "slot", "item" }
 -- Hours until a sale of this item, and what it rests on: { item, kind, suffix, all = { sold, hours } or nil,
 -- known = your own auctions of it tell something }. Third: the hours of the average.
 function N.Of(id, name)
@@ -91,7 +233,7 @@ function N.Of(id, name)
 		item = idx["i:" .. tostring(key)] }
 	local rate = 1 / N.START[pool] -- sales an hour
 	local average = rate
-	for _, step in ipairs({ "all", "slot", "item" }) do
+	for _, step in ipairs(STEPS) do
 		local e = why[step] ---@type any
 		local w = N.WEIGHT[step]
 		if step == "item" then why.before = 1 / rate end -- the hours without the item itself
@@ -108,12 +250,15 @@ end
 N.SLOT_WEIGHT, N.SLOT_FROM, N.SLOT_MOST = 4, 1.5, 3
 function N.SlotFactor(id)
 	local idx = Index()
+	local known = slotKept[id]
+	if known then return known end
+	local function Keep(f) slotKept[id] = f return f end
 	local pool, _, _, slot = Keys(id)
 	local all, own = idx[pool], slot and idx[slot] ---@type any, any
-	if pool ~= "gear" or not (all and own) or all.sold < 10 then return 1 end
+	if pool ~= "gear" or not (all and own) or all.sold < 10 then return Keep(1) end
 	local average = all.hours / all.sold
 	local f = (own.hours + N.SLOT_WEIGHT * average) / (own.sold + N.SLOT_WEIGHT) / average
-	return f >= N.SLOT_FROM and min(floor(f * 10 + 0.5) / 10, N.SLOT_MOST) or 1
+	return Keep(f >= N.SLOT_FROM and min(floor(f * 10 + 0.5) / 10, N.SLOT_MOST) or 1)
 end
 
 -- What your sales make of a price: 0.92 = 8 % lower, because it takes longer than your average. 1 while
@@ -311,13 +456,13 @@ function S.Tied(suffix)
 	return sum
 end
 
--- The limit in copper (db.groupTied, gold; 0 = off) and what is tied up, when this find would go over it.
+-- The limit in copper (db.groupTied, gold; 0 = off) and what is tied up, when this find would go over it. A piece
+-- without a suffix (most blues) counts alone (Ben, Jan 1: finds of 50g with 120g in hand): 0 tied up, its price decides.
 function S.Over(c)
 	local limit = (db and tonumber(db.groupTied) or 0) * 10000
 	if limit <= 0 or c.mat or c.de then return nil end
 	local suffix = G.fit.Suffix(c.id, c.name)
-	if not suffix then return nil end
-	local sum = S.Tied(suffix)
+	local sum = suffix and S.Tied(suffix) or 0
 	if sum + (c.unit or 0) <= limit then return nil end
 	return limit, sum
 end
@@ -376,7 +521,9 @@ end
 -- The tooltip's lines for it.
 function S.Lines(c, lines, pair, gap)
 	local why, n, limit = S.Held(c)
-	if why == "tied" then
+	if why == "tied" and not G.fit.Suffix(c.id, c.name) then
+		lines[#lines + 1] = "|cffe0705a" .. L["Held back: costs more than your limit of %s for one piece"]:format(ns.Money(limit or 0)) .. "|r"
+	elseif why == "tied" then
 		lines[#lines + 1] = "|cffe0705a" .. L["Held back: with this one more than %s would be tied up in this suffix (now %s)"]:format(ns.Money(limit or 0), ns.Money(floor(n or 0))) .. "|r"
 	elseif why then
 		lines[#lines + 1] = "|cffe0705a" .. (why == "tries" and L["Held back: %d of yours ran out unsold"]
