@@ -17,8 +17,9 @@ ns.ShareDB(function(value) db = value end)
 
 local P = {}
 ns.Snipe = P
-P.H = { band = 60, best = 104, foot = 38, fold = 30, bought = 26, sum = 26 }
+P.H = { band = 60, best = 104, foot = 38, fold = 30, bought = 26, sum = 26, find = 34 }
 P.BOUGHT = 5 -- rows of today's purchases at once, the rest scrolls
+P.NEXT = 2 -- rows of next finds that keep their room: the open purchases get fewer rows then, one at least
 
 function P.Running()
 	return (scan.active or scan.nextAt or queue[1] or buy.purpose == "check") and true or false
@@ -415,7 +416,7 @@ function P.Build(f)
 		{ title = L["Price"], width = 92, justify = "RIGHT", sort = "price" },
 		{ title = L["Worth"], width = 92, justify = "RIGHT", sort = "value" },
 		{ title = L["Profit"], width = 92, justify = "RIGHT", sort = "profit" },
-	}, 34)
+	}, P.H.find)
 	P.list.zebra = true
 	P.list.onSort = ns.SortBy
 
@@ -540,8 +541,18 @@ local function PaintSum(row, title, n, gain, left)
 	Kit.Fit(row.text, title .. " " .. Kit.Hex(ns.C.muted) .. "(" .. n .. ")|r")
 end
 
--- Today's purchases above the bottom row, the sums between them; returns the frame the area above ends at.
-local function PlaceBought()
+-- The height between the area at the top and the bottom row while a find is shown: the next finds and, below
+-- them, what PlaceBought puts there.
+local function Room()
+	return (P.panel:GetHeight() or 0) - (12 + P.H.band + 8 + P.H.best + 8) - (P.H.foot + 11)
+end
+
+-- The height the next finds need for that many rows: a table draws one row even where it has no room for it.
+local function NextHeight(rows) return P.list.top + rows * P.H.find + 1 end
+
+-- Today's purchases above the bottom row, the sums between them; returns the frame the area above ends at and
+-- the height it all takes. listed: the next finds are shown above it.
+local function PlaceBought(listed)
 	local sums = P.Sums()
 	local base = sums[1] and P.sums[2] or P.foot
 	-- from the bottom: all time, the last 7 days
@@ -554,10 +565,12 @@ local function PlaceBought()
 	local fold, open = P.fold, n ~= nil and db.snipeBoughtOpen or false
 	fold:SetShown(n ~= nil)
 	P.bought:SetShown(open)
-	if not n then return base end
+	local used = base == P.foot and 0 or 8 + #P.sums * (P.H.sum - 1) + 1
+	if not n then return base, used end
 	fold.chev:SetTexture(P.art .. (open and "chevron_down" or "chevron_right"))
 	PaintSum(fold, L["Bought today"], n, gain, 32)
 	local step = base == P.foot and 8 or -1 -- one box with the sums
+	used = used + step + P.H.fold
 	P.bought:ClearAllPoints()
 	P.bought:SetPoint("BOTTOMLEFT", base, "TOPLEFT", 0, step)
 	P.bought:SetPoint("BOTTOMRIGHT", base, "TOPRIGHT", 0, step)
@@ -567,12 +580,16 @@ local function PlaceBought()
 	fold:SetPoint("BOTTOMRIGHT", under, "TOPRIGHT", 0, gap)
 	if open then
 		local rows = BoughtRows()
-		P.bought:SetHeight(max(min(#rows, P.BOUGHT), 1) * P.H.bought + 2)
+		local most = P.BOUGHT
+		if listed then most = min(most, math.floor((Room() - used - 8 - NextHeight(P.NEXT) - 1) / P.H.bought)) end
+		local height = max(min(#rows, most), 1) * P.H.bought + 2
+		P.bought:SetHeight(height)
+		used = used + height - 1
 		P.bought:SetRows(rows)
 		-- purchases of the day before the list was kept (update to 2.1): in the total only
 		P.bought:SetEmpty(L["Today's earlier purchases are only in the total above. New ones are listed here."])
 	end
-	return fold
+	return fold, used
 end
 
 -- Without a find: the ring above its text where there is room, else next to it.
@@ -608,20 +625,21 @@ function P.Refresh(view, text, enabled)
 	if not found then d = ns.BestFind(view) end
 	if d ~= P.shown and ns.buyHoverAt then ns.BuyHover(true) end -- another find under the mouse
 	P.shown = d
-	local best, low = P.best, PlaceBought()
+	local best = P.best
+	P.goneShown = #P.Gone()
+	local listed = d ~= nil or P.goneShown > 0
+	local low, used = PlaceBought(listed)
 	-- a find always stands at the top in the same height, so that its button never moves; without one the area
 	-- takes the whole room
 	best:ClearAllPoints()
 	best:SetPoint("TOPLEFT", P.band, "BOTTOMLEFT", 0, -8)
 	best:SetPoint("TOPRIGHT", P.band, "BOTTOMRIGHT", 0, -8)
 	-- with missed finds below the area keeps that height, too
-	P.goneShown = #P.Gone()
-	local listed = d ~= nil or P.goneShown > 0
 	if listed then best:SetHeight(P.H.best) else best:SetPoint("BOTTOM", low, "TOP", 0, 8) end
 	P.list:ClearAllPoints()
 	P.list:SetPoint("TOPLEFT", best, "BOTTOMLEFT", 0, -8)
 	P.list:SetPoint("BOTTOMRIGHT", low, "TOPRIGHT", 0, 8)
-	P.list:SetShown(listed)
+	P.list:SetShown(listed and Room() - used - 8 >= NextHeight(1))
 	for _, w in ipairs({ best.icon, best.what, best.profit, best.name, best.deal, P.action }) do w:SetShown(d ~= nil) end
 	local way = d and ns.Better and ns.Better.Of({ id = d.id, link = d.link or d.name, key = type(d.key) == "table" and d.key or nil, pk = d.pk,
 		commodity = d.commodity }, true) or nil
