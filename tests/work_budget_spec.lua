@@ -336,22 +336,20 @@ describe("work budget per action", function()
 	it("6. a Groups purchase with 10,000 kept browse rows", function()
 		ns.SetSide("shop")
 		local G = ns.Groups
-		local read = { __index = function(t, k)
-			if k == "itemLevel" then Count("key text of a kept row") end
-			return t.v[k]
-		end }
-		local rows = {}
+		local rows, level = G.rows.New(), {}
 		for i = 1, 10000 do
-			rows[i] = { itemKey = setmetatable({ v = Key(30000 + i) }, read), minPrice = 100, totalQuantity = 1 }
+			rows.id[i], rows.suffix[i], rows.pet[i], rows.price[i], rows.qty[i] = 30000 + i, 0, 0, 100, 1
+			level[i] = Key(30000 + i).itemLevel or 0
 		end
-		G.cache[1] = { at = env.now, rows = rows }
+		rows.level = setmetatable({}, { __index = function(_, i) Count("key of a kept row") return level[i] end })
+		G.cache[1] = { at = env.now, rows = rows, first = 1, last = 10000 }
 		G.bids[77] = { c = { id = 30005, name = "Kept", key = Key(30005), qty = 1 }, per = 1, at = env.now }
 		Reset()
 		Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 77)
 		Pass(1)
 		assert.is_nil(G.bids[77])
-		assert.equal(9999, #rows)
-		Within("key text of a kept row", 2) -- now 1: only rows of the bought item
+		assert.equal("gone", rows.skip[5])
+		Within("key of a kept row", 2) -- now 1: only rows of the bought item
 		Within("RefreshWindow", 3) -- now 2
 		Within("Refresh", 3) -- now 2
 		Within("DrawSell", 0)
