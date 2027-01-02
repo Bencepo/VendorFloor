@@ -99,14 +99,16 @@ describe("sale history", function()
 			assert.is_true(math.abs(p.price - math.max(want, margin)) <= 2, i .. ": " .. p.price .. " / " .. want)
 			assert.is_falsy(p.hold)
 			assert.is_nil(p.vendor)
-			assert.equal(i > 1, p.stepped or false)
+			assert.equal(i > 1 and (i - 1) % 3 == 0, p.stepped or false)
 			Fail(p.price)
-			want = math.floor(p.price * 0.85)
+			if i % 3 == 0 then want = math.floor(p.price * 0.9) end -- 10 % less after every third try
 		end
-		assert.is_true(math.abs(asked[8] - margin) <= 2) -- a margin is left
-		assert.is_true(math.floor(asked[8] * 0.95) - 404 - 20000 >= 1990)
+		assert.is_true(asked[3] == asked[1] and asked[4] < asked[3])
 		-- somebody lists it: as before, by the market
 		assert.is_nil(Plan(55000).stepped)
+		-- never without a margin
+		Fail(margin + 100) Fail(margin + 100) Fail(margin + 100)
+		assert.is_true(math.abs(Alone().price - margin) <= 2)
 		-- what ran out below the margin already is not asked more for
 		Fail(21500)
 		assert.is_true(Alone().price <= 21500)
@@ -263,6 +265,28 @@ describe("sale history", function()
 		assert.equal(2, ns.SellHistory(KEY).fails)
 	end)
 
+	it("price test: odd item IDs keep the price, even ones go down, both noted in the journal", function()
+		ns.Paid.Add(3185, NAME, 1, 9000)
+		local function Plan0()
+			local _, row = Plan(nil)
+			return ns.SellPlan(row)
+		end
+		local first = Plan0().price
+		for _ = 1, 3 do Fail(first) end
+		assert.is_nil(Plan0().arm) -- off unless switched on
+		assert.is_true(Plan0().price < first)
+		ns.db.priceTest = now - 100
+		local p = Plan0()
+		assert.equal("hold", p.arm)
+		assert.equal(first, p.price)
+		assert.equal("step", ns.SellMarket.Arm({ id = 3184 }, { basis = "flip" }))
+		ns.db.sellLog = { ("sold;3185;10000;%d;%d;0;similar+hold;1;8088;x"):format(now, now), ("expired;3184;9000;%d;%d;0;market+step;1;8088;x"):format(now, now),
+			("sold;3185;10000;%d;%d;0;similar+hold;1;8088;x"):format(now, now - 500) }
+		local by = ns.SellMarket.TestResult()
+		assert.same({ 1, 1, 9500 }, by.hold)
+		assert.same({ 1, 0, -404 }, by.step)
+	end)
+
 	it("lowers the price of gear nobody offers as well", function()
 		local function New()
 			local p, row = Plan(nil)
@@ -271,7 +295,9 @@ describe("sale history", function()
 		end
 		local first = New().price
 		Fail(first) Fail(first)
-		assert.equal(math.floor(first * 0.85), New().price)
+		assert.equal(first, New().price)
+		Fail(first)
+		assert.equal(math.floor(first * 0.9), New().price)
 	end)
 
 	it("cancels an undercut sooner where yours ran out before", function()

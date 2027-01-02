@@ -1876,7 +1876,6 @@ local ru = {
 	["No answer last time. Send again?"] = "Нет ответа. Отправить снова?",
 	["No letter lately."] = "Недавних писем нет.",
 	["No longer on sale: somebody else bought it, or the seller took it back."] = "Лот уже купили или продавец снял его с аукциона.",
-	["Nobody else lists it: %d%% less after each try, never without a margin."] = "Других продавцов нет. После каждой попытки цена снижается на %d%%, пока продажа остаётся прибыльной.",
 	["Not enough gold for the letter and its postage."] = "Недостаточно денег на перевод и пересылку.",
 	["Only %d for sale, about %s."] = "В продаже только %d шт. на общую сумму около %s.",
 	["open"] = "открыть",

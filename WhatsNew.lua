@@ -8,7 +8,8 @@ ns.WhatsNew = {
 	{ 1, "Groups learn from what your sales bring: when your sales brought less than the finds were counted with, new finds are counted lower. It starts after 30 finished purchases, and details like slot, suffix or item only count once they foretold your sales better. The tooltip shows it." },
 	{ 1, "Groups: \"Max. per suffix\" counts for gear without a suffix, too: a single piece that costs more waits under Held back." },
 	{ 1, "Sell: a lone high price is not followed. When the only others ask more than 1.5 times what you counted on when you bought a piece, yours goes up at 1.2 times that, and lower after tries that ran out. Far above it hardly anything sells." },
-	{ 1, "Sell: smaller steps down. Gear nobody else lists gets 15% cheaper after each try that ran out, no longer 25%. Deeper cuts sold no better." },
+	{ 1, "Sell: slower steps down. Gear nobody else lists gets 10% cheaper after every third try that ran out, no longer 25% after each one. Faster cuts sold no better." },
+	{ 1, "Sell: more patience. Gear goes to a merchant or the disenchanter for lack of buyers after five tries at the earliest, no longer two. What you bought in Groups is posted at least once first, at the price you counted on." },
 	{ 1, "Sell: lost deposits no longer make you give up. They are gone either way; only whether another try pays decides." },
 	{ 1, "Search: a button resets everything: text, category, level, rarity and the other filters in one click. It shows while something is set." },
 	{ 1, "The export for the website is gone: the numbers are on Sell > Statistics. A right-click on the minimap button opens it, also away from the auction house." },
@@ -19,6 +20,9 @@ ns.WhatsNew = {
 	{ 1, "Faster sniping: an item that is gone already no longer holds the round up for more than two seconds, and the pause between rounds can be set to 0 (Settings > Snipe)." },
 	{ 1, "Fewer frame drops: buying in Groups, posting, the full scan, collecting mail and the Snipe page do far less work per frame. The full scan does not take longer for it." },
 	{ "h", "Fixed" },
+	{ 1, "Sell: after three days and three tries a single dear day no longer keeps a piece held that is listed below its cost." },
+	{ 1, "Sell: blue items and weapons nobody else lists are priced by their own steady price, not by similar items." },
+	{ 1, "Groups: an auction the latest full scan no longer found does not cap the price of similar items any more." },
 	{ 1, "Statistics: lost deposits of what you bought in Groups come off the Groups profit, also those of the past." },
 	{ 1, "Sales read from the mail were booked an hour too early. Tries that ran out just before a sale counted as tries since, and the time a sale takes came out too short. Past sales are corrected." },
 	{ 1, "Sell: what you just bought in Groups no longer counts as the current low of others, which showed it as \"below cost\" until the next search." },
@@ -62,4 +66,4 @@ ns.WhatsNew = {
 	{ 1, "Waylaid: no more boxes in place of signs on Russian clients, short names in the planner. Reported by Nafancheg (#170)." },
 	{ 1, "Translations: 19 texts were always shown in English, such as the first steps and the names of the sounds. Thanks, Nafancheg (#173)." },
 }
-ns.WhatsNewSum = "ab8a1dc1"
+ns.WhatsNewSum = "2bf5ebec"
