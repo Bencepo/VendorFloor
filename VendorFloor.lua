@@ -200,8 +200,10 @@ function ns.PruneDB()
 	local priceCutoff = Today() - MARKET_DAYS
 	if type(db.prices) == "table" then
 		for pk, h in pairs(db.prices) do
-			if type(pk) ~= "string" or pk:find("^table:") or type(h) ~= "table" then
+			if type(pk) ~= "string" or pk:find("^table:") or not ns.Days.Is(h) then
 				db.prices[pk] = nil
+			elseif type(h) == "string" then
+				db.prices[pk] = ns.Days.Since(h, priceCutoff + 1)
 			else
 				local kept = false
 				for d, v in pairs(h) do
@@ -226,11 +228,7 @@ function ns.PruneDB()
 	-- the daily lows of items not seen for as long as they count (group searches keep thousands)
 	if type(db.lowDays) == "table" then
 		for pk, days in pairs(db.lowDays) do
-			local kept = false
-			for d in pairs(type(days) == "table" and days or {}) do
-				if type(d) == "number" and d > priceCutoff then kept = true else days[d] = nil end
-			end
-			if not kept then db.lowDays[pk] = nil end
+			db.lowDays[pk] = ns.Days.Since(days, priceCutoff + 1)
 		end
 	end
 	if type(db.buyNow) == "table" then
@@ -292,6 +290,7 @@ function handlers.ADDON_LOADED(name)
 	ns.freshInstall = type(VendorFloorDB) ~= "table" -- a fresh install opens on the Buy side (#119 2)
 	if ns.freshInstall then VendorFloorDB = {} end
 	ns.SetDB(VendorFloorDB)
+	ns.Days.Load()
 	for key, value in pairs(defaults) do
 		if db[key] == nil then db[key] = value end
 	end
@@ -942,6 +941,8 @@ SlashCmdList.VENDORFLOOR = function(msg)
 		ns.DebugCapture("debug waylaid", function() if ns.Waylaid and ns.Waylaid.Debug then ns.Waylaid.Debug() end end)
 	elseif cmd == "debug" then
 		ns.DebugCapture("debug", DebugState)
+	elseif cmd == "history" then
+		ns.Days.Command(arg)
 	elseif cmd == "minimap" then
 		Print(ns.ToggleMinimap() and L["Minimap button shown."] or L["Minimap button hidden."])
 	elseif cmd == "full" then

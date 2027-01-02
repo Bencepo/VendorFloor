@@ -108,6 +108,7 @@ Wowhead data (wowhead.com/forever or similar) is allowed only for the Waylaid ta
 - Features (Ben, Dec 28): Buy and Sell can be switched off, Snipe stays. `db.featureBuy`/`db.featureSell` (nil = on), read `ns.FeatureOn(key)`, set only `ns.SetFeature(key, on)`. A new way into Buy or Sell, or new background work of theirs, has to check the feature. Sales recording, price data, public API and price sharing run whatever is off. `tests/features_spec.lua`.
 - Public API `VendorFloorAPI` (version 1, `docs/API.md`; Ben, Dec 24: VendorFloor's scans are the data base of his other addons): the contract only grows, never rename or remove a field.
 - Price keys: one key per item. `DealKey` writes level 0 for everything that is no weapon or armour (`ns.KeepsLevel`), has no suffix and no battle pet. Shared prices go by item ID on the wire and in `db.share`.
+- `db.lowDays[pk]`, `db.prices[pk]`, `.days`/`.units` of `db.marketHistory[pk]` are packed strings or tables: only through `ns.Days` (`DayPack.lua`; `docs/notes/scan.md`). The saved file may hold at most 262,144 different constants.
 - Saved data is migrated once with a flag (e.g. `ns.MigratePriceKeys`, `db.priceKeys`, `db.minsSplit`, `db.saleMailFix`).
 
 ## Layout
@@ -117,6 +118,7 @@ Load order is the `.toc`; each file only needs the ones it works on. `Libs/` hol
 | File | Content |
 |---|---|
 | `Core.lua` | constants, defaults, shared state, money formatting, log, query sending (`Send`), `ns.FitLine` |
+| `DayPack.lua` | price history by day as packed strings: `ns.Days`, migration, `/vf history pack` and `unpack`, bundles in the saved file |
 | `Variants.lua` | links of random-suffix variants (suffix by bonus ID) |
 | `Finds.lua` | candidates, find list, watch list, hot items, `ns.MINS`, `DealKey` |
 | `Scan.lua` / `Buy.lua` / `BigFind.lua` | browse, quick and watchlist rounds / checking and buying / big finds |

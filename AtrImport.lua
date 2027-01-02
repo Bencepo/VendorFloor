@@ -60,7 +60,8 @@ local function ImportItem(base, key, id, j)
 	if not (ok and type(rows) == "table") then return 0 end
 	local pk = ns.PlainKey(id)
 	local entry = j.history[pk]
-	local added = 0
+	local Days, added = ns.Days, 0
+	if type(entry) == "table" then entry.days, entry.units = Days.Open(entry.days), Days.Open(entry.units) end
 	for _, r in ipairs(rows) do
 		local raw = type(r) == "table" and tonumber(r.rawDay)
 		local price = raw and Num(r.minSeen)
@@ -91,6 +92,7 @@ local function ImportItem(base, key, id, j)
 		-- an imported day counts as a reading, so the history is ready from 3 days
 		entry.scans = (Num(entry.scans) or 0) + added
 	end
+	if type(entry) == "table" then entry.days, entry.units = Days.Close(entry.days), Days.Close(entry.units) end
 	return added
 end
 

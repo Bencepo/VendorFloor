@@ -117,9 +117,9 @@ end
 function M.Volume(id)
 	local h = db and db.marketHistory and db.marketHistory[ns.PlainKey(id)]
 	local units = h and h.units
-	if type(units) ~= "table" then return nil end
+	if not units then return nil end
 	local list, today = {}, floor(time() / 86400)
-	for day, n in pairs(units) do
+	for day, n in ns.Days.Each(units) do
 		if type(day) == "number" and day > today - VOLUME_DAYS and type(n) == "number" then list[#list + 1] = n end
 	end
 	if not list[1] then return nil end

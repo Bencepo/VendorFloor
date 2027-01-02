@@ -829,12 +829,11 @@ M.TIED, M.MARKS, M.LOOK = 3, 2, 7
 -- Was the lowest price of each of the last days below limit? since: a time, only later days count.
 function M.LowsUnder(pk, limit, since, need, now)
 	local days = pk and db and type(db.lowDays) == "table" and db.lowDays[pk]
-	if type(days) ~= "table" then return false end
+	if not days then return false end
 	local today, n = floor(now / 86400), 0
 	local first = max(today - M.LOOK + 1, since and floor(since / 86400) + 1 or 0)
-	for d = first, today do
-		local v = days[d]
-		if type(v) == "number" and v > 0 then
+	for d, v in ns.Days.Each(days) do
+		if d >= first and d <= today and type(v) == "number" and v > 0 then
 			if v >= limit then return false end
 			n = n + 1
 		end

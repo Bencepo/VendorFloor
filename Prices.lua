@@ -10,6 +10,8 @@ ns.ShareDB(function(value) db = value end)
 local MARKET_DAYS = ns.MARKET_DAYS
 -- from Finds.lua
 local DealKey = ns.DealKey
+-- from DayPack.lua: every day table is read and written through it (a table or a packed string)
+local Days = ns.Days
 
 ---------------------------------------------------------------------------
 -- Prices: the usual price of an item is the median of its daily median prices
@@ -91,24 +93,15 @@ local matCache = {} -- itemID -> value of a disenchant material (false: none); c
 
 local function StorePrice(pk, value)
 	db.prices = db.prices or {}
-	local h = db.prices[pk]
-	if not h then
-		h = {}
+	local h, today = db.prices[pk], Today()
+	local had = Days.Get(h, today)
+	value = floor(value + 0.5)
+	if value ~= had then
+		h = Days.Set(h, today, value)
+		if not had then h = Days.Keep(h, MARKET_DAYS) end
 		db.prices[pk] = h
 	end
-	local today = Today()
-	local isNew = h[today] == nil
-	h[today] = floor(value + 0.5)
 	if ns.API then ns.API.PricesChanged() end
-	if isNew then
-		local keys = ns.pScratch
-		wipe(keys)
-		for d in pairs(h) do keys[#keys + 1] = d end
-		if #keys > MARKET_DAYS then
-			table.sort(keys)
-			for i = 1, #keys - MARKET_DAYS do h[keys[i]] = nil end
-		end
-	end
 end
 
 -- Units listed up to the usual price (your own auctions left out; without a usual price above the
@@ -131,19 +124,10 @@ local function StoreLow(pk, value, med, a)
 	db.lows[pk] = { floor(value + 0.5), time(), depth or nil }
 	-- the lowest price of each day, for the Price history tab (History.lua)
 	db.lowDays = db.lowDays or {}
-	local days = db.lowDays[pk]
-	if not days then
-		days = {}
-		db.lowDays[pk] = days
-	end
-	local today = Today()
-	if not days[today] or value < days[today] then
-		if days[today] == nil then
-			for d in pairs(days) do
-				if d <= today - MARKET_DAYS then days[d] = nil end
-			end
-		end
-		days[today] = floor(value + 0.5)
+	local days, today = db.lowDays[pk], Today()
+	local had = Days.Get(days, today)
+	if not had or value < had then
+		db.lowDays[pk] = Days.Set(days, today, floor(value + 0.5), today - MARKET_DAYS + 1)
 	end
 	if med and ns.ShareRecord then ns.ShareRecord(pk, med, value) end
 end
@@ -292,9 +276,9 @@ local dayValues, kept = {}, {} -- reused: called for every similar item
 function R.Value(pk, now)
 	local days = pk and db and db.lowDays and db.lowDays[pk]
 	wipe(dayValues)
-	if type(days) == "table" then
+	if days then
 		local today = floor((now or time()) / 86400)
-		for d, v in pairs(days) do
+		for d, v in Days.Each(days) do
 			if type(d) == "number" and d > today - R.DAYS and type(v) == "number" and v > 0 then dayValues[#dayValues + 1] = v end
 		end
 	end
@@ -407,7 +391,7 @@ local function MarketValue(pk)
 	local h = db.prices and db.prices[pk]
 	if not h then return nil, 0 end
 	local list = {}
-	for _, v in pairs(h) do list[#list + 1] = v end
+	for _, v in Days.Each(h) do list[#list + 1] = v end
 	return MedianOf(list), #list
 end
 ns.MarketValue = MarketValue
@@ -695,10 +679,11 @@ end
 
 local MERGE = {}
 function MERGE.prices(a, b)
+	a, b = Days.Open(a), Days.Open(b)
 	if type(a) ~= "table" then return b end
 	if type(b) ~= "table" then return a end
 	MergeDays(a, b, nil, NewestDay(a) >= NewestDay(b))
-	return a
+	return Days.Close(a)
 end
 function MERGE.lows(a, b)
 	if type(a) ~= "table" then return b end
@@ -706,19 +691,22 @@ function MERGE.lows(a, b)
 	return ((tonumber(b[2]) or 0) > (tonumber(a[2]) or 0)) and b or a
 end
 function MERGE.lowDays(a, b)
+	a, b = Days.Open(a), Days.Open(b)
 	if type(a) ~= "table" then return b end
 	if type(b) ~= "table" then return a end
 	MergeDays(a, b, "min")
-	return a
+	return Days.Close(a)
 end
 function MERGE.marketHistory(a, b)
 	if type(a) ~= "table" then return b end
 	if type(b) ~= "table" then return a end
-	a.days = type(a.days) == "table" and a.days or {}
-	MergeDays(a.days, b.days, "min")
-	if type(b.units) == "table" then
-		a.units = type(a.units) == "table" and a.units or {}
-		MergeDays(a.units, b.units, "max")
+	a.days = Days.Is(a.days) and Days.Open(a.days) or {}
+	MergeDays(a.days, Days.Open(b.days), "min")
+	a.days = Days.Close(a.days)
+	if Days.Is(b.units) then
+		a.units = Days.Is(a.units) and Days.Open(a.units) or {}
+		MergeDays(a.units, Days.Open(b.units), "max")
+		a.units = Days.Close(a.units)
 	end
 	a.scans = (tonumber(a.scans) or 0) + (tonumber(b.scans) or 0)
 	local la, lb = tonumber(a.lastDay), tonumber(b.lastDay)
@@ -789,4 +777,5 @@ ns.PriceLow = PriceLow
 ns.StoreLow = StoreLow
 ns.StorePrice = StorePrice
 ns.Today = Today
+ns.dayMerge = MERGE
 ns.matCache = matCache

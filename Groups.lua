@@ -2202,7 +2202,7 @@ end
 G.STEADY_LOW, G.STEADY_HIGH, G.STEADY_SHARE = 0.6, 1.5, 0.6
 function G.Steady(pk, value)
 	local n, fit, oldest = 0, 0, floor(time() / 86400) - ns.Robust.DAYS
-	for d, v in pairs(db.lowDays and db.lowDays[pk] or {}) do
+	for d, v in ns.Days.Each(db.lowDays and db.lowDays[pk]) do
 		if type(d) == "number" and d > oldest and type(v) == "number" and v > 0 then
 			n = n + 1
 			if v >= value * G.STEADY_LOW and v <= value * G.STEADY_HIGH then fit = fit + 1 end
