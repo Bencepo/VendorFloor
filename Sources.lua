@@ -30,7 +30,8 @@ S.PARTS = {
 	{ key = "armor", guess = 0.0015, secs = 8, { 4, 4 }, { 4, 0 }, { 4, 6 }, { 4, 5 }, { 4, 7 }, { 4, 8 }, { 4, 9 }, { 4, 10 }, { 4, 11 } },
 }
 local QUICK = { key = "quick", guess = 0.01, secs = 3 }
-local at = {}      -- key -> GetTime() of its last start in this visit
+local at = {}      -- key -> GetTime() of its last start in this visit ("whole": only once it was read to its end)
+local wholeAt      -- start of a whole list that has not come to its end (yet); kept when the auction house closes
 local rows = {}    -- key -> { rows, at } as read last
 local empty = {}   -- "class:sub" -> when it had no auctions
 
@@ -67,9 +68,11 @@ function S.Next(quick)
 	local now = GetTime()
 	-- the first round of a visit only reads the whole list while no comparison of the last day stands behind the parts
 	if not at.whole and db.sourceOk and time() - db.sourceOk < 86400 then at.whole = now end
-	if now - (at.whole or -S.WHOLE) >= S.WHOLE then return nil end
+	local due = now - (at.whole or -S.WHOLE) >= S.WHOLE
+	-- one that was broken off (window closed, full scan) comes again, but after a part: else it could start over for ever
+	if due and not wholeAt then return nil end
 	local best, most
-	for i = quick and 0 or 1, #S.PARTS do
+	for i = quick and not due and 0 or 1, #S.PARTS do
 		local part = i == 0 and QUICK or S.PARTS[i]
 		local b, age = Book(part), now - (at[part.key] or -S.CAP)
 		local score = b.f / max(b.g, 1) * age * age / max(b.c, 1)
@@ -84,7 +87,13 @@ local gap = 0 -- seconds since it was read before
 function S.Start(key)
 	local now = GetTime()
 	gap = at[key] and min(now - at[key], 600) or 0
-	at[key], scan.src = now, key
+	scan.src = key
+	if key == "whole" then
+		wholeAt = now
+	else
+		at[key] = now
+		if key ~= "quick" then wholeAt = nil end
+	end
 end
 
 -- The queries of a part still worth asking.
@@ -112,6 +121,7 @@ function S.Done(key, seconds, seen, partial)
 		b.c = b.c * 0.8 + min(seconds, 3 * part.secs) * 0.2 -- (a find waiting for its click holds a round)
 	end
 	if partial or key == "quick" then return end
+	if key == "whole" then at.whole, wholeAt = wholeAt or GetTime(), nil end
 	rows[key] = { seen, GetTime() }
 	local whole, sum = rows.whole, 0
 	if not whole or whole[1] < 2000 then return end

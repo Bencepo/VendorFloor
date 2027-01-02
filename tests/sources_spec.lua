@@ -102,7 +102,7 @@ describe("parts of the item list", function()
 	end)
 
 	it("a part that brings finds comes up more often", function()
-		S.Start("whole")
+		S.Start("whole") S.Done("whole", 40, 10000)
 		local count = {}
 		for _ = 1, 60 do
 			local part = S.Next(false)
@@ -113,6 +113,39 @@ describe("parts of the item list", function()
 			S.Done(part.key, 8, 3000)
 		end
 		for _, key in ipairs({ "cloth", "leather", "armor", "weapons" }) do assert.is_true(count.mail > 2 * count[key]) end
+	end)
+
+	it("a whole list broken off does not count as read and comes again after one part", function()
+		ns.NextRound()
+		assert.equal("whole", T.Scan().src)
+		ns.StopScan() -- another tab, a full scan
+		for _ = 1, 3 do -- never twice in a row, however often it is broken off
+			assert.is_not.equal("quick", S.Next(true).key)
+			ns.NextRound()
+			assert.is_not.equal("whole", T.Scan().src)
+			Finish({ Result(1, 5) })
+			ns.NextRound()
+			assert.equal("whole", T.Scan().src)
+			ns.StopScan()
+		end
+		S.Forget() -- the auction house closed meanwhile: a part first, too
+		ns.NextRound()
+		assert.is_not.equal("whole", T.Scan().src)
+		Finish({ Result(1, 5) })
+		ns.NextRound()
+		assert.equal("whole", T.Scan().src)
+		Finish({ Result(1, 5) })
+		env.now = env.now + S.WHOLE - 60
+		assert.truthy(S.Next(false))
+		env.now = env.now + 61
+		assert.is_nil(S.Next(false))
+	end)
+
+	it("a whole list read only in part does not count as read", function()
+		S.Start("whole") S.Done("whole", 20, 5000, true)
+		assert.truthy(S.Next(true))
+		S.Start("cloth") S.Done("cloth", 9, 3000)
+		assert.is_nil(S.Next(true))
 	end)
 
 	it("the parts are left alone when they miss rows, and trusted for a day when they do not", function()
