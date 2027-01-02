@@ -153,4 +153,5 @@ One list for watchlist, shopping lists and material groups, and one price store 
 - Tests that load `VendorFloor.lua` get all core modules (the helper expands the `.toc`; it also loads `GroupsEdit.lua` with `Groups.lua`). The mock answers unknown globals with a stub, so a reference broken by moving code does not fail a test: check with `luacheck --no-config --std lua51` that a moved file reads no former local as a global.
 - `tests/settings_window_spec.lua` builds the whole settings window with the real BencepoUI.
 - Pages outside the game: `lua5.1 tools/layout/pages.lua DIR`, then `python3 tools/layout/draw.py DIR` (pictures, lists uncentred button contents). Run after layout changes, before asking Ben to look. Font widths differ a few %; not covered: disenchant basket, first steps.
+- `tests/work_budget_spec.lua` counts game reads, redraws and queries per action: when it fails, make the action do less work; raise a budget only for work the action really needs, and say why in its comment.
 - Area tests are named in the notes files.
